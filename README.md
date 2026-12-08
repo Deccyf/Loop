@@ -127,7 +127,7 @@ Each prints how to use it in its first line.
 
 | Folder | What is in it |
 | --- | --- |
-| `docs/` | The status and roadmap document that is also kept in the Claude project |
+| `docs/` | The status and roadmap document that is also kept in the Claude project, and `pictures-wanted.md`: the photographs and screenshots still wanted, and what to send for each |
 | `archive/` | Scripts that made one-off changes to earlier versions. Kept for the record, and not run by anything |
 
 ## Releasing a version
