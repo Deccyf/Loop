@@ -1,0 +1,377 @@
+[
+ {
+  "lesson": "c13l1",
+  "step": 7,
+  "name": "a Map kept as well",
+  "want": "ok",
+  "sub": [
+   [
+    "export class Room",
+    "const spare = new Map();\n\nexport class Room"
+   ]
+  ]
+ },
+ {
+  "lesson": "c13l1",
+  "step": 7,
+  "name": "idFromName and get",
+  "want": "ok",
+  "sub": [
+   [
+    "env.ROOMS.getByName(room)",
+    "env.ROOMS.get(env.ROOMS.idFromName(room))"
+   ]
+  ]
+ },
+ {
+  "lesson": "c13l1",
+  "step": 7,
+  "name": "one object for every room",
+  "want": "no",
+  "sub": [
+   [
+    "env.ROOMS.getByName(room)",
+    "env.ROOMS.getByName(\"all\")"
+   ]
+  ],
+  "has": "visit/hall"
+ },
+ {
+  "lesson": "c13l1",
+  "step": 7,
+  "name": "counts from 0",
+  "want": "no",
+  "sub": [
+   [
+    "    this.visits += 1;\n    return this.visits;",
+    "    this.visits += 1;\n    return this.visits - 1;"
+   ]
+  ],
+  "has": "visits"
+ },
+ {
+  "lesson": "c13l2",
+  "step": 7,
+  "name": "still in memory",
+  "want": "no",
+  "sub": [
+   [
+    "ctx.storage.get(\"visits\")",
+    "ctx.storage.get(\"visitz\")"
+   ]
+  ],
+  "has": "/visit/kitchen"
+ },
+ {
+  "lesson": "c13l2",
+  "step": 7,
+  "name": "the synchronous storage",
+  "want": "ok",
+  "sub": [
+   [
+    "((await this.ctx.storage.get(\"visits\")) || 0) + 1;",
+    "(this.ctx.storage.kv.get(\"visits\") || 0) + 1;"
+   ],
+   [
+    "await this.ctx.storage.put(\"visits\", n);",
+    "this.ctx.storage.kv.put(\"visits\", n);"
+   ]
+  ]
+ },
+ {
+  "lesson": "c13l3",
+  "step": 4,
+  "name": "counts a second vote",
+  "want": "no",
+  "sub": [
+   [
+    "    if (await this.ctx.storage.get(key)) return false;\n",
+    ""
+   ]
+  ],
+  "has": "409"
+ },
+ {
+  "lesson": "c13l3",
+  "step": 4,
+  "name": "remembers voters only in memory",
+  "want": "no",
+  "sub": [
+   [
+    "    if (await this.ctx.storage.get(key)) return false;\n    await this.ctx.storage.put(key, true);\n",
+    "    this.seen = this.seen || {};\n    if (this.seen[key]) return false;\n    this.seen[key] = true;\n"
+   ]
+  ],
+  "has": "409"
+ },
+ {
+  "lesson": "c14l1",
+  "step": 6,
+  "name": "lowest first",
+  "want": "no",
+  "sub": [
+   [
+    "ORDER BY points DESC",
+    "ORDER BY points ASC"
+   ]
+  ],
+  "has": "GET /game/chess"
+ },
+ {
+  "lesson": "c14l1",
+  "step": 6,
+  "name": "every score",
+  "want": "no",
+  "sub": [
+   [
+    " LIMIT 3",
+    ""
+   ]
+  ],
+  "has": "GET /game/chess"
+ },
+ {
+  "lesson": "c14l2",
+  "step": 6,
+  "name": "the alarm set only once",
+  "want": "no",
+  "sub": [
+   [
+    "    await this.ctx.storage.setAlarm(\n      Date.now() + 30 * 60 * 1000);\n",
+    "    if ((await this.ctx.storage.getAlarm()) === null) {\n      await this.ctx.storage.setAlarm(\n        Date.now() + 30 * 60 * 1000);\n    }\n"
+   ]
+  ],
+  "has": "GET /basket/b7"
+ },
+ {
+  "lesson": "c14l2",
+  "step": 6,
+  "name": "an hour instead of 30 minutes",
+  "want": "no",
+  "sub": [
+   [
+    "30 * 60 * 1000",
+    "60 * 60 * 1000"
+   ]
+  ],
+  "has": "GET /basket/b7"
+ },
+ {
+  "lesson": "c14l3",
+  "step": 2,
+  "name": "books a taken seat again",
+  "want": "no",
+  "sub": [
+   [
+    "    if (taken.length > 0) return false;\n",
+    ""
+   ]
+  ],
+  "has": "already a row"
+ },
+ {
+  "lesson": "c14l3",
+  "step": 3,
+  "name": "pay always says yes",
+  "want": "no",
+  "sub": [
+   [
+    "    return done.rowsWritten > 0;",
+    "    return true;"
+   ]
+  ],
+  "has": "404"
+ },
+ {
+  "lesson": "c14l3",
+  "step": 4,
+  "name": "releases paid bookings too",
+  "want": "no",
+  "sub": [
+   [
+    "\"WHERE paid = 0 AND made <= ?\"",
+    "\"WHERE made <= ?\""
+   ]
+  ],
+  "has": "GET /show/play"
+ },
+ {
+  "lesson": "c14l3",
+  "step": 4,
+  "name": "never sets the next alarm",
+  "want": "no",
+  "sub": [
+   [
+    "      await this.ctx.storage.setAlarm(next + HOLD);\n",
+    ""
+   ]
+  ],
+  "has": "GET /show/play"
+ },
+ {
+  "lesson": "c15l1",
+  "step": 7,
+  "name": "answers 201 still",
+  "want": "no",
+  "sub": [
+   [
+    "{ status: 202 }",
+    "{ status: 201 }"
+   ]
+  ],
+  "has": "202"
+ },
+ {
+  "lesson": "c15l1",
+  "step": 7,
+  "name": "saves in fetch as well",
+  "want": "ok",
+  "sub": [
+   [
+    "    await env.ORDERS.send({ id, email });\n",
+    "    await env.ORDERS.send({ id, email });\n    await env.SENT.put(\"confirmed:\" + id, email);\n"
+   ]
+  ]
+ },
+ {
+  "lesson": "c15l2",
+  "step": 7,
+  "name": "retries at once",
+  "want": "no",
+  "sub": [
+   [
+    "delaySeconds: 30 * msg.attempts",
+    "delaySeconds: 0"
+   ]
+  ],
+  "has": "queue mail"
+ },
+ {
+  "lesson": "c15l2",
+  "step": 7,
+  "name": "a fixed delay",
+  "want": "no",
+  "sub": [
+   [
+    "delaySeconds: 30 * msg.attempts",
+    "delaySeconds: 30"
+   ]
+  ],
+  "has": "queue mail"
+ },
+ {
+  "lesson": "c15l2",
+  "step": 7,
+  "name": "no ack, finishing normally",
+  "want": "ok",
+  "sub": [
+   [
+    "        msg.ack();\n",
+    ""
+   ]
+  ]
+ },
+ {
+  "lesson": "c15l3",
+  "step": 3,
+  "name": "retried without the waiting status",
+  "want": "no",
+  "sub": [
+   [
+    "        await env.STATUS.put(\"order:\" + id, \"waiting\");\n",
+    ""
+   ]
+  ],
+  "has": "waiting"
+ },
+ {
+  "lesson": "c15l3",
+  "step": 4,
+  "name": "the dead letters packed as usual",
+  "want": "no",
+  "sub": [
+   [
+    "    if (batch.queue === \"orders-failed\") {",
+    "    if (batch.queue === \"nothing\") {"
+   ]
+  ],
+  "has": "orders-failed"
+ },
+ {
+  "lesson": "c16l1",
+  "step": 5,
+  "name": "every path says not found as text",
+  "want": "no",
+  "sub": [
+   [
+    "return Response.json({ error: \"Not found\" },\n      { status: 404 });",
+    "return new Response(\"Not found\", { status: 404 });"
+   ]
+  ],
+  "has": "/api/drinks"
+ },
+ {
+  "lesson": "c16l2",
+  "step": 6,
+  "name": "checks only that a cookie is there",
+  "want": "no",
+  "sub": [
+   [
+    "!cookie.includes(\"member=yes\")",
+    "!cookie"
+   ]
+  ],
+  "has": "401"
+ },
+ {
+  "lesson": "c16l2",
+  "step": 6,
+  "name": "member=yes anywhere in the header",
+  "want": "ok",
+  "sub": [
+   [
+    "!cookie.includes(\"member=yes\")",
+    "!/member=yes/.test(cookie)"
+   ]
+  ]
+ },
+ {
+  "lesson": "c16l3",
+  "step": 3,
+  "name": "index.html for anything missing",
+  "want": "no",
+  "sub": [
+   [
+    "    if (res.status === 404 &&\n      !url.pathname.includes(\".\")) {",
+    "    if (res.status === 404) {"
+   ]
+  ],
+  "has": "/logo.png"
+ },
+ {
+  "lesson": "c16l3",
+  "step": 4,
+  "name": "caches everything for a year",
+  "want": "no",
+  "sub": [
+   [
+    "url.pathname.startsWith(\"/assets/\")",
+    "true"
+   ]
+  ],
+  "has": "no-cache"
+ },
+ {
+  "lesson": "c16l3",
+  "step": 4,
+  "name": "leaves the app page without a header",
+  "want": "no",
+  "sub": [
+   [
+    "      res = await env.ASSETS.fetch(\n        new URL(\"/index.html\", request.url));",
+    "      return env.ASSETS.fetch(\n        new URL(\"/index.html\", request.url));"
+   ]
+  ],
+  "has": "GET /teas/2"
+ }
+]

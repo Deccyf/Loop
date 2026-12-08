@@ -1,0 +1,1040 @@
+[
+ {
+  "lesson": "sc13l1",
+  "step": 4,
+  "name": "HSTS, capitals in the pattern",
+  "want": "ok",
+  "code": "curl -sI https://loop.example | grep -i Strict-Transport-Security"
+ },
+ {
+  "lesson": "sc13l1",
+  "step": 4,
+  "name": "without -i, small letters",
+  "want": "ok",
+  "code": "curl -sI https://loop.example | grep strict-transport-security"
+ },
+ {
+  "lesson": "sc13l1",
+  "step": 4,
+  "name": "typed in",
+  "want": "no",
+  "code": "echo \"strict-transport-security: max-age=31536000; includeSubDomains\""
+ },
+ {
+  "lesson": "sc13l1",
+  "step": 4,
+  "name": "the whole header list",
+  "want": "no",
+  "code": "curl -sI https://loop.example"
+ },
+ {
+  "lesson": "sc13l1",
+  "step": 4,
+  "name": "the wrong site",
+  "want": "no",
+  "code": "curl -sI https://shop.example | grep -i strict-transport-security"
+ },
+ {
+  "lesson": "sc13l1",
+  "step": 6,
+  "name": "grep -c with -e for each",
+  "want": "ok",
+  "code": "curl -sI https://news.example | grep -ci -e strict-transport -e content-security -e x-content-type -e x-frame -e referrer-policy"
+ },
+ {
+  "lesson": "sc13l1",
+  "step": 6,
+  "name": "wc -l",
+  "want": "ok",
+  "code": "curl -sI https://news.example | grep -iE \"strict-transport|content-security|x-content-type|x-frame|referrer-policy\" | wc -l"
+ },
+ {
+  "lesson": "sc13l1",
+  "step": 6,
+  "name": "the number typed",
+  "want": "no",
+  "code": "echo 1"
+ },
+ {
+  "lesson": "sc13l1",
+  "step": 6,
+  "name": "the lines, not the count",
+  "want": "no",
+  "code": "curl -sI https://news.example | grep -iE \"strict-transport|content-security|x-content-type|x-frame|referrer-policy\""
+ },
+ {
+  "lesson": "sc13l1",
+  "step": 6,
+  "name": "loop.example instead",
+  "want": "no",
+  "code": "curl -sI https://loop.example | grep -ciE \"strict-transport|content-security|x-content-type|x-frame|referrer-policy\""
+ },
+ {
+  "lesson": "sc13l2",
+  "step": 5,
+  "name": "the other order",
+  "want": "ok",
+  "code": "sudo sed -i '/server_name _;/a\\    add_header X-Frame-Options \"DENY\" always;' /etc/nginx/sites-available/default\nsudo sed -i '/server_name _;/a\\    add_header X-Content-Type-Options \"nosniff\" always;' /etc/nginx/sites-available/default\nsudo nginx -t\nsudo systemctl reload nginx\ncurl -sI http://localhost"
+ },
+ {
+  "lesson": "sc13l2",
+  "step": 5,
+  "name": "restart instead of reload",
+  "want": "ok",
+  "code": "sudo sed -i '/server_name _;/a\\    add_header X-Content-Type-Options \"nosniff\" always;' /etc/nginx/sites-available/default\nsudo sed -i '/server_name _;/a\\    add_header X-Frame-Options \"DENY\" always;' /etc/nginx/sites-available/default\nsudo nginx -t\nsudo systemctl restart nginx\ncurl -sI http://localhost"
+ },
+ {
+  "lesson": "sc13l2",
+  "step": 5,
+  "name": "no reload",
+  "want": "no",
+  "code": "sudo sed -i '/server_name _;/a\\    add_header X-Content-Type-Options \"nosniff\" always;' /etc/nginx/sites-available/default\nsudo sed -i '/server_name _;/a\\    add_header X-Frame-Options \"DENY\" always;' /etc/nginx/sites-available/default\nsudo nginx -t\ncurl -sI http://localhost"
+ },
+ {
+  "lesson": "sc13l2",
+  "step": 5,
+  "name": "only one header",
+  "want": "no",
+  "code": "sudo sed -i '/server_name _;/a\\    add_header X-Frame-Options \"DENY\" always;' /etc/nginx/sites-available/default\nsudo nginx -t\nsudo systemctl reload nginx\ncurl -sI http://localhost"
+ },
+ {
+  "lesson": "sc13l2",
+  "step": 5,
+  "name": "a missing semicolon",
+  "want": "no",
+  "code": "sudo sed -i '/server_name _;/a\\    add_header X-Frame-Options \"DENY\" always' /etc/nginx/sites-available/default\nsudo sed -i '/server_name _;/a\\    add_header X-Content-Type-Options \"nosniff\" always;' /etc/nginx/sites-available/default\nsudo nginx -t\nsudo systemctl reload nginx\ncurl -sI http://localhost"
+ },
+ {
+  "lesson": "sc13l2",
+  "step": 5,
+  "name": "edited a copy",
+  "want": "no",
+  "code": "cp /etc/nginx/sites-available/default site.conf\nsed -i '/server_name _;/a\\    add_header X-Frame-Options \"DENY\" always;' site.conf\nsudo nginx -t\nsudo systemctl reload nginx"
+ },
+ {
+  "lesson": "sc13l2",
+  "step": 7,
+  "name": "with grep for Server",
+  "want": "ok",
+  "code": "sudo sed -i '/server_name _;/a\\    server_tokens off;' /etc/nginx/sites-available/default\nsudo nginx -t\nsudo systemctl reload nginx\ncurl -sI http://localhost | grep Server"
+ },
+ {
+  "lesson": "sc13l2",
+  "step": 7,
+  "name": "no reload",
+  "want": "no",
+  "code": "sudo sed -i '/server_name _;/a\\    server_tokens off;' /etc/nginx/sites-available/default\nsudo nginx -t\ncurl -sI http://localhost | grep -i server"
+ },
+ {
+  "lesson": "sc13l2",
+  "step": 7,
+  "name": "server_tokens on",
+  "want": "no",
+  "code": "sudo sed -i '/server_name _;/a\\    server_tokens on;' /etc/nginx/sites-available/default\nsudo nginx -t\nsudo systemctl reload nginx"
+ },
+ {
+  "lesson": "sc13l3",
+  "step": 2,
+  "name": "grep -i without the ^",
+  "want": "ok",
+  "sub": [
+   [
+    "grep -qi \"^$name:\"",
+    "grep -qi \"$name\""
+   ]
+  ]
+ },
+ {
+  "lesson": "sc13l3",
+  "step": 2,
+  "name": "from the starter",
+  "want": "no",
+  "from": "starter"
+ },
+ {
+  "lesson": "sc13l3",
+  "step": 2,
+  "name": "prints what it finds",
+  "want": "no",
+  "sub": [
+   [
+    "if ! echo",
+    "if echo"
+   ]
+  ]
+ },
+ {
+  "lesson": "sc13l3",
+  "step": 2,
+  "name": "capital letters",
+  "want": "no",
+  "sub": [
+   [
+    "echo \"missing: $name\"",
+    "echo \"MISSING: $name\""
+   ]
+  ]
+ },
+ {
+  "lesson": "sc13l3",
+  "step": 3,
+  "name": "a for loop over cat",
+  "want": "ok",
+  "sub": [
+   [
+    "while read -r site; do\n  echo \"$site\"\n  ./headers.sh \"$site\"\ndone < sites.txt",
+    "for site in $(cat sites.txt); do\n  echo \"$site\"\n  ./headers.sh \"$site\"\ndone"
+   ]
+  ]
+ },
+ {
+  "lesson": "sc13l3",
+  "step": 3,
+  "name": "no addresses printed",
+  "want": "no",
+  "sub": [
+   [
+    "  echo \"$site\"\n",
+    ""
+   ]
+  ]
+ },
+ {
+  "lesson": "sc13l3",
+  "step": 3,
+  "name": "two sites",
+  "want": "no",
+  "sub": [
+   [
+    "https://shop.example\\n",
+    ""
+   ]
+  ]
+ },
+ {
+  "lesson": "sc13l3",
+  "step": 4,
+  "name": "one header only",
+  "want": "no",
+  "sub": [
+   [
+    "sudo sed -i '/server_name _;/a\\    add_header X-Frame-Options \"DENY\" always;' /etc/nginx/sites-available/default\n",
+    ""
+   ]
+  ]
+ },
+ {
+  "lesson": "sc13l3",
+  "step": 4,
+  "name": "not reloaded",
+  "want": "no",
+  "sub": [
+   [
+    "sudo systemctl reload nginx\n",
+    ""
+   ]
+  ]
+ },
+ {
+  "lesson": "sc13l3",
+  "step": 4,
+  "name": "HSTS added too",
+  "want": "no",
+  "sub": [
+   [
+    "sudo sed -i '/server_name _;/a\\    add_header X-Frame-Options \"DENY\" always;' /etc/nginx/sites-available/default\n",
+    "sudo sed -i '/server_name _;/a\\    add_header X-Frame-Options \"DENY\" always;' /etc/nginx/sites-available/default\nsudo sed -i '/server_name _;/a\\    add_header Strict-Transport-Security \"max-age=600\" always;' /etc/nginx/sites-available/default\n"
+   ]
+  ]
+ },
+ {
+  "lesson": "sc14l1",
+  "step": 4,
+  "name": "last -n 1 root",
+  "want": "no",
+  "code": "last -n 1 root"
+ },
+ {
+  "lesson": "sc14l1",
+  "step": 4,
+  "name": "grep then head",
+  "want": "ok",
+  "code": "last | grep root | head -1"
+ },
+ {
+  "lesson": "sc14l1",
+  "step": 4,
+  "name": "typed in",
+  "want": "no",
+  "code": "echo \"root     pts/1        203.0.113.66     Sun Dec  6 03:12   - 03:40  (00:28)\""
+ },
+ {
+  "lesson": "sc14l1",
+  "step": 4,
+  "name": "every root login",
+  "want": "no",
+  "code": "last root"
+ },
+ {
+  "lesson": "sc14l1",
+  "step": 7,
+  "name": "-perm -u=s",
+  "want": "ok",
+  "code": "find / -perm -u=s -type f 2>/dev/null"
+ },
+ {
+  "lesson": "sc14l1",
+  "step": 7,
+  "name": "no -type f",
+  "want": "ok",
+  "code": "find / -perm -4000 2>/dev/null"
+ },
+ {
+  "lesson": "sc14l1",
+  "step": 7,
+  "name": "errors left in",
+  "want": "no",
+  "code": "find / -perm -4000 -type f"
+ },
+ {
+  "lesson": "sc14l1",
+  "step": 7,
+  "name": "only /usr/local",
+  "want": "no",
+  "code": "find /usr/local -perm -4000 -type f 2>/dev/null"
+ },
+ {
+  "lesson": "sc14l1",
+  "step": 7,
+  "name": "ls typed",
+  "want": "no",
+  "code": "ls -l /usr/local/bin/.sysd"
+ },
+ {
+  "lesson": "sc14l2",
+  "step": 3,
+  "name": "stop, then disable",
+  "want": "ok",
+  "code": "sudo systemctl stop sys-update\nsudo systemctl disable sys-update\nsudo rm /etc/systemd/system/sys-update.service\nsudo systemctl daemon-reload"
+ },
+ {
+  "lesson": "sc14l2",
+  "step": 3,
+  "name": "only stopped",
+  "want": "no",
+  "code": "sudo systemctl stop sys-update"
+ },
+ {
+  "lesson": "sc14l2",
+  "step": 3,
+  "name": "file left",
+  "want": "no",
+  "code": "sudo systemctl disable --now sys-update"
+ },
+ {
+  "lesson": "sc14l2",
+  "step": 3,
+  "name": "no sudo",
+  "want": "no",
+  "code": "systemctl disable --now sys-update\nrm /etc/systemd/system/sys-update.service\nsystemctl daemon-reload"
+ },
+ {
+  "lesson": "sc14l2",
+  "step": 5,
+  "name": "grep -v into a new file",
+  "want": "ok",
+  "code": "grep -v 203.0.113.66 ~/.ssh/authorized_keys > keys.new\nmv keys.new ~/.ssh/authorized_keys"
+ },
+ {
+  "lesson": "sc14l2",
+  "step": 5,
+  "name": "delete by line number",
+  "want": "ok",
+  "code": "sed -i '2d' ~/.ssh/authorized_keys"
+ },
+ {
+  "lesson": "sc14l2",
+  "step": 5,
+  "name": "every key removed",
+  "want": "no",
+  "code": "rm ~/.ssh/authorized_keys"
+ },
+ {
+  "lesson": "sc14l2",
+  "step": 5,
+  "name": "your own key removed",
+  "want": "no",
+  "code": "sed -i '/sam@laptop/d' ~/.ssh/authorized_keys"
+ },
+ {
+  "lesson": "sc14l2",
+  "step": 6,
+  "name": "userdel -f -r takes /root",
+  "want": "no",
+  "code": "sudo userdel -f -r support\nsudo rm /usr/local/bin/.sysd"
+ },
+ {
+  "lesson": "sc14l2",
+  "step": 6,
+  "name": "only the account",
+  "want": "no",
+  "code": "sudo userdel -f support"
+ },
+ {
+  "lesson": "sc14l2",
+  "step": 6,
+  "name": "only the file",
+  "want": "no",
+  "code": "sudo rm /usr/local/bin/.sysd"
+ },
+ {
+  "lesson": "sc14l2",
+  "step": 6,
+  "name": "chmod instead of rm",
+  "want": "no",
+  "code": "sudo userdel -f support\nsudo chmod 755 /usr/local/bin/.sysd"
+ },
+ {
+  "lesson": "sc14l3",
+  "step": 2,
+  "name": "evidence with ~ paths and no cd",
+  "want": "no",
+  "sub": [
+   [
+    "cd ~/evidence\nsha256sum * > hashes.txt\ncd ~",
+    "sha256sum ~/evidence/* > ~/evidence/hashes.txt"
+   ]
+  ]
+ },
+ {
+  "lesson": "sc14l3",
+  "step": 2,
+  "name": "crontab not saved",
+  "want": "no",
+  "sub": [
+   [
+    "sudo crontab -l > ~/evidence/root-crontab.txt\n",
+    ""
+   ]
+  ]
+ },
+ {
+  "lesson": "sc14l3",
+  "step": 2,
+  "name": "cp -p",
+  "want": "ok",
+  "sub": [
+   [
+    "cp /etc/systemd",
+    "cp -p /etc/systemd"
+   ]
+  ]
+ },
+ {
+  "lesson": "sc14l3",
+  "step": 3,
+  "name": "crontab left",
+  "want": "no",
+  "sub": [
+   [
+    "sudo crontab -r\n",
+    ""
+   ]
+  ]
+ },
+ {
+  "lesson": "sc14l3",
+  "step": 3,
+  "name": "setuid shell left",
+  "want": "no",
+  "sub": [
+   [
+    " /usr/local/bin/.sysd",
+    ""
+   ]
+  ]
+ },
+ {
+  "lesson": "sc14l3",
+  "step": 3,
+  "name": "evidence deleted too",
+  "want": "no",
+  "sub": [
+   [
+    "sudo userdel -f support",
+    "sudo userdel -f support\nrm -r ~/evidence"
+   ]
+  ]
+ },
+ {
+  "lesson": "sc14l3",
+  "step": 3,
+  "name": "stop and disable",
+  "want": "ok",
+  "sub": [
+   [
+    "sudo systemctl disable --now sys-update",
+    "sudo systemctl stop sys-update\nsudo systemctl disable sys-update"
+   ]
+  ]
+ },
+ {
+  "lesson": "sc14l3",
+  "step": 4,
+  "name": "prints clean always",
+  "want": "no",
+  "sub": [
+   [
+    "if [ $found -eq 0 ]; then\n  echo \"clean\"\nfi",
+    "echo \"clean\""
+   ]
+  ]
+ },
+ {
+  "lesson": "sc14l3",
+  "step": 4,
+  "name": "from the starter",
+  "want": "no",
+  "from": "starter"
+ },
+ {
+  "lesson": "sc14l3",
+  "step": 4,
+  "name": "no account check",
+  "want": "no",
+  "sub": [
+   [
+    "if awk -F: '$3 == 0 && $1 != \"root\"' /etc/passwd | grep -q .; then\n  echo \"FOUND: a second account with user ID 0\"\n  found=1\nfi\n",
+    ""
+   ]
+  ]
+ },
+ {
+  "lesson": "sc14l3",
+  "step": 4,
+  "name": "grep for :0: instead of awk",
+  "want": "ok",
+  "sub": [
+   [
+    "awk -F: '$3 == 0 && $1 != \"root\"' /etc/passwd | grep -q .",
+    "grep -v \"^root:\" /etc/passwd | grep -q \"^[^:]*:[^:]*:0:\""
+   ]
+  ]
+ },
+ {
+  "lesson": "sc15l1",
+  "step": 4,
+  "name": "import only",
+  "want": "no",
+  "code": "gpg --import release-key.asc"
+ },
+ {
+  "lesson": "sc15l1",
+  "step": 4,
+  "name": "verify without import",
+  "want": "no",
+  "code": "gpg --verify SHA256SUMS.sig SHA256SUMS"
+ },
+ {
+  "lesson": "sc15l1",
+  "step": 4,
+  "name": "one file given",
+  "want": "ok",
+  "code": "gpg --import release-key.asc\ngpg --verify SHA256SUMS.sig"
+ },
+ {
+  "lesson": "sc15l1",
+  "step": 4,
+  "name": "the list checked instead",
+  "want": "no",
+  "code": "gpg --import release-key.asc\nsha256sum -c SHA256SUMS"
+ },
+ {
+  "lesson": "sc15l1",
+  "step": 4,
+  "name": "list keys only",
+  "want": "no",
+  "code": "gpg --list-keys"
+ },
+ {
+  "lesson": "sc15l1",
+  "step": 6,
+  "name": "two lines",
+  "want": "no",
+  "code": "gpg --verify SHA256SUMS.sig SHA256SUMS\nsha256sum -c SHA256SUMS"
+ },
+ {
+  "lesson": "sc15l1",
+  "step": 6,
+  "name": "; instead of &&",
+  "want": "no",
+  "code": "gpg --verify SHA256SUMS.sig SHA256SUMS; sha256sum -c SHA256SUMS"
+ },
+ {
+  "lesson": "sc15l1",
+  "step": 6,
+  "name": "checksum only",
+  "want": "no",
+  "code": "sha256sum -c SHA256SUMS"
+ },
+ {
+  "lesson": "sc15l1",
+  "step": 6,
+  "name": "if instead",
+  "want": "ok",
+  "code": "if gpg --verify SHA256SUMS.sig SHA256SUMS; then sha256sum -c SHA256SUMS; fi"
+ },
+ {
+  "lesson": "sc15l2",
+  "step": 4,
+  "name": "--list-keys instead",
+  "want": "no",
+  "code": "gpg --import release-key.asc\ngpg --list-keys"
+ },
+ {
+  "lesson": "sc15l2",
+  "step": 4,
+  "name": "no import",
+  "want": "no",
+  "code": "gpg --fingerprint"
+ },
+ {
+  "lesson": "sc15l2",
+  "step": 4,
+  "name": "with -k --fingerprint by name",
+  "want": "ok",
+  "code": "gpg --import release-key.asc\ngpg --fingerprint Loop"
+ },
+ {
+  "lesson": "sc15l2",
+  "step": 5,
+  "name": "always right key",
+  "want": "no",
+  "code": "gpg --import release-key.asc 2> /dev/null\necho \"right key\""
+ },
+ {
+  "lesson": "sc15l2",
+  "step": 5,
+  "name": "always wrong key",
+  "want": "no",
+  "code": "gpg --import release-key.asc 2> /dev/null\necho \"wrong key\""
+ },
+ {
+  "lesson": "sc15l2",
+  "step": 5,
+  "name": "[[ ]] and ==",
+  "want": "ok",
+  "code": "gpg --import release-key.asc 2> /dev/null\nfp=$(gpg --fingerprint | sed -n 2p | tr -d ' ')\nif [[ $fp == 6F1A2C3B4D5E6F708192A3B4C5D6E7F809123456 ]]; then echo \"right key\"; else echo \"wrong key\"; fi"
+ },
+ {
+  "lesson": "sc15l2",
+  "step": 5,
+  "name": "grep -q on the fingerprint",
+  "want": "ok",
+  "code": "gpg --import release-key.asc 2> /dev/null\nif gpg --fingerprint | tr -d ' ' | grep -q 6F1A2C3B4D5E6F708192A3B4C5D6E7F809123456; then echo \"right key\"; else echo \"wrong key\"; fi"
+ },
+ {
+  "lesson": "sc15l2",
+  "step": 5,
+  "name": "messages not hidden",
+  "want": "ok",
+  "code": "gpg --import release-key.asc\nfp=$(gpg --fingerprint | sed -n 2p | tr -d ' ')\nif [ \"$fp\" = \"6F1A2C3B4D5E6F708192A3B4C5D6E7F809123456\" ]; then echo \"right key\"; else echo \"wrong key\"; fi"
+ },
+ {
+  "lesson": "sc15l3",
+  "step": 2,
+  "name": "from the starter",
+  "want": "no",
+  "from": "starter"
+ },
+ {
+  "lesson": "sc15l3",
+  "step": 2,
+  "name": "no exit",
+  "want": "no",
+  "sub": [
+   [
+    "  echo \"STOP: wrong key\"\n  exit 1\n",
+    "  echo \"STOP: wrong key\"\n"
+   ]
+  ]
+ },
+ {
+  "lesson": "sc15l3",
+  "step": 2,
+  "name": "compares with spaces left in",
+  "want": "no",
+  "sub": [
+   [
+    "grep -E \"^[0-9A-F]{4} \" | tr -d ' ')",
+    "grep -E \"^[0-9A-F]{4} \")"
+   ]
+  ]
+ },
+ {
+  "lesson": "sc15l3",
+  "step": 2,
+  "name": "fingerprint typed into the script",
+  "want": "no",
+  "sub": [
+   [
+    "theirs=$(curl -s https://loop.example/download | grep -E \"^[0-9A-F]{4} \" | tr -d ' ')",
+    "theirs=6F1A2C3B4D5E6F708192A3B4C5D6E7F809123456"
+   ]
+  ],
+  "has": "curl"
+ },
+ {
+  "lesson": "sc15l3",
+  "step": 3,
+  "name": "no exit",
+  "want": "no",
+  "sub": [
+   [
+    "  echo \"STOP: bad signature\"\n  exit 1\n",
+    "  echo \"STOP: bad signature\"\n"
+   ]
+  ]
+ },
+ {
+  "lesson": "sc15l3",
+  "step": 3,
+  "name": "gpg not quiet",
+  "want": "no",
+  "sub": [
+   [
+    "SHA256SUMS 2> /dev/null; then",
+    "SHA256SUMS; then"
+   ]
+  ]
+ },
+ {
+  "lesson": "sc15l3",
+  "step": 3,
+  "name": "exit code checked with $?",
+  "want": "ok",
+  "sub": [
+   [
+    "if ! gpg --verify SHA256SUMS.sig SHA256SUMS 2> /dev/null; then",
+    "gpg --verify SHA256SUMS.sig SHA256SUMS 2> /dev/null\nif [ $? -ne 0 ]; then"
+   ]
+  ]
+ },
+ {
+  "lesson": "sc15l3",
+  "step": 4,
+  "name": "OK printed even on failure",
+  "want": "no",
+  "sub": [
+   [
+    "  echo \"STOP: the file has been changed\"\n  exit 1\n",
+    "  echo \"STOP: the file has been changed\"\n"
+   ]
+  ]
+ },
+ {
+  "lesson": "sc15l3",
+  "step": 4,
+  "name": "sha256sum not quiet",
+  "want": "no",
+  "sub": [
+   [
+    "sha256sum -c SHA256SUMS > /dev/null 2>&1",
+    "sha256sum -c SHA256SUMS"
+   ]
+  ]
+ },
+ {
+  "lesson": "sc15l3",
+  "step": 4,
+  "name": "--quiet",
+  "want": "no",
+  "sub": [
+   [
+    "sha256sum -c SHA256SUMS > /dev/null 2>&1",
+    "sha256sum -c --quiet SHA256SUMS 2> /dev/null"
+   ]
+  ]
+ },
+ {
+  "lesson": "sc16l1",
+  "step": 4,
+  "name": "grep ^Contact",
+  "want": "ok",
+  "code": "curl -s https://loop.example/.well-known/security.txt | grep \"^Contact:\""
+ },
+ {
+  "lesson": "sc16l1",
+  "step": 4,
+  "name": "typed in",
+  "want": "no",
+  "code": "echo \"Contact: mailto:security@loop.example\""
+ },
+ {
+  "lesson": "sc16l1",
+  "step": 4,
+  "name": "the whole file",
+  "want": "no",
+  "code": "curl -s https://loop.example/.well-known/security.txt"
+ },
+ {
+  "lesson": "sc16l1",
+  "step": 4,
+  "name": "the shop",
+  "want": "no",
+  "code": "curl -s https://shop.example/.well-known/security.txt | grep Contact"
+ },
+ {
+  "lesson": "sc16l1",
+  "step": 6,
+  "name": "a part left empty",
+  "want": "no",
+  "code": "cat > report.txt << 'EOF'\n## What\nNo HSTS header.\n## Where\n## Impact\nA first visit can be caught.\n## Fix\nAdd it.\nEOF"
+ },
+ {
+  "lesson": "sc16l1",
+  "step": 6,
+  "name": "two lines under one",
+  "want": "ok",
+  "code": "cat > report.txt << 'EOF'\n## What\nNo HSTS header.\nNo CSP header either.\n## Where\nhttps://news.example\n## Impact\nA first visit can be caught.\n## Fix\nAdd them.\nEOF"
+ },
+ {
+  "lesson": "sc16l1",
+  "step": 6,
+  "name": "headings out of order",
+  "want": "no",
+  "code": "cat > report.txt << 'EOF'\n## What\nNo HSTS header.\n## Impact\nA first visit can be caught.\n## Where\nhttps://news.example\n## Fix\nAdd it.\nEOF"
+ },
+ {
+  "lesson": "sc16l1",
+  "step": 6,
+  "name": "from the starter",
+  "want": "no",
+  "from": "starter"
+ },
+ {
+  "lesson": "sc16l1",
+  "step": 6,
+  "name": "blank lines between parts",
+  "want": "ok",
+  "code": "cat > report.txt << 'EOF'\n## What\nNo HSTS header.\n\n## Where\nhttps://news.example\n\n## Impact\nA first visit can be caught.\n\n## Fix\nAdd it.\nEOF"
+ },
+ {
+  "lesson": "sc16l2",
+  "step": 2,
+  "name": "everything upgraded",
+  "want": "no",
+  "code": "sudo apt upgrade -y"
+ },
+ {
+  "lesson": "sc16l2",
+  "step": 2,
+  "name": "without --only-upgrade",
+  "want": "ok",
+  "code": "sudo apt install openssl\napt list --upgradable"
+ },
+ {
+  "lesson": "sc16l2",
+  "step": 2,
+  "name": "curl instead",
+  "want": "no",
+  "code": "sudo apt install --only-upgrade curl"
+ },
+ {
+  "lesson": "sc16l2",
+  "step": 4,
+  "name": "echo and tee -a",
+  "want": "ok",
+  "code": "sudo mkdir -p /var/www/html/.well-known\necho \"Contact: mailto:security@loop.home\" | sudo tee /var/www/html/.well-known/security.txt\necho \"Expires: 2027-12-31T23:00:00.000Z\" | sudo tee -a /var/www/html/.well-known/security.txt\ncurl -s http://localhost/.well-known/security.txt"
+ },
+ {
+  "lesson": "sc16l2",
+  "step": 4,
+  "name": "wrong folder",
+  "want": "no",
+  "code": "sudo mkdir -p /var/www/.well-known\nprintf 'Contact: mailto:security@loop.home\\nExpires: 2027-12-31T23:00:00.000Z\\n' | sudo tee /var/www/.well-known/security.txt\ncurl -s http://localhost/.well-known/security.txt"
+ },
+ {
+  "lesson": "sc16l2",
+  "step": 4,
+  "name": "no Expires",
+  "want": "no",
+  "code": "sudo mkdir -p /var/www/html/.well-known\necho \"Contact: mailto:security@loop.home\" | sudo tee /var/www/html/.well-known/security.txt"
+ },
+ {
+  "lesson": "sc16l2",
+  "step": 4,
+  "name": "typed in",
+  "want": "no",
+  "code": "echo \"Contact: mailto:security@loop.home\"\necho \"Expires: 2027-12-31T23:00:00.000Z\""
+ },
+ {
+  "lesson": "sc16l2",
+  "step": 6,
+  "name": "no after",
+  "want": "no",
+  "code": "curl -sI http://localhost > before.txt\nsudo sed -i '/server_name _;/a\\    server_tokens off;' /etc/nginx/sites-available/default\nsudo nginx -t\nsudo systemctl reload nginx"
+ },
+ {
+  "lesson": "sc16l2",
+  "step": 6,
+  "name": "after taken before the reload",
+  "want": "no",
+  "code": "curl -sI http://localhost > before.txt\nsudo sed -i '/server_name _;/a\\    server_tokens off;' /etc/nginx/sites-available/default\nsudo nginx -t\ncurl -sI http://localhost > after.txt\nsudo systemctl reload nginx"
+ },
+ {
+  "lesson": "sc16l2",
+  "step": 6,
+  "name": "before taken after the fix",
+  "want": "no",
+  "code": "sudo sed -i '/server_name _;/a\\    server_tokens off;' /etc/nginx/sites-available/default\nsudo nginx -t\nsudo systemctl reload nginx\ncurl -sI http://localhost > before.txt\ncurl -sI http://localhost > after.txt"
+ },
+ {
+  "lesson": "sc16l2",
+  "step": 6,
+  "name": "-i into the files",
+  "want": "ok",
+  "code": "curl -si http://localhost > before.txt\nsudo sed -i '/server_name _;/a\\    server_tokens off;' /etc/nginx/sites-available/default\nsudo nginx -t\nsudo systemctl reload nginx\ncurl -si http://localhost > after.txt"
+ },
+ {
+  "lesson": "sc16l3",
+  "step": 2,
+  "name": "no finding",
+  "want": "no",
+  "sub": [
+   [
+    "curl -sI http://localhost > finding.txt\n",
+    ""
+   ]
+  ]
+ },
+ {
+  "lesson": "sc16l3",
+  "step": 2,
+  "name": "an empty Impact",
+  "want": "no",
+  "sub": [
+   [
+    "## Impact\nThe version tells anyone which known weaknesses to try.\n",
+    "## Impact\n"
+   ]
+  ]
+ },
+ {
+  "lesson": "sc16l3",
+  "step": 3,
+  "name": "only server_tokens",
+  "want": "no",
+  "sub": [
+   [
+    "sudo sed -i '/server_name _;/a\\    add_header X-Content-Type-Options \"nosniff\" always;' /etc/nginx/sites-available/default\n",
+    ""
+   ]
+  ]
+ },
+ {
+  "lesson": "sc16l3",
+  "step": 3,
+  "name": "not reloaded",
+  "want": "no",
+  "sub": [
+   [
+    "sudo systemctl reload nginx\n",
+    ""
+   ]
+  ]
+ },
+ {
+  "lesson": "sc16l3",
+  "step": 3,
+  "name": "headers saved to a file too",
+  "want": "ok",
+  "sub": [
+   [
+    "sudo systemctl reload nginx\ncurl -sI http://localhost",
+    "sudo systemctl reload nginx\ncurl -sI http://localhost | tee after.txt"
+   ]
+  ]
+ },
+ {
+  "lesson": "sc16l3",
+  "step": 4,
+  "name": "wrong date",
+  "want": "no",
+  "sub": [
+   [
+    "Expires: 2027-12-31T23:00:00.000Z\\n' | sudo tee",
+    "Expires: 2027-12-31\\n' | sudo tee"
+   ]
+  ]
+ },
+ {
+  "lesson": "sc16l3",
+  "step": 4,
+  "name": "in the home folder",
+  "want": "no",
+  "sub": [
+   [
+    "sudo mkdir -p /var/www/html/.well-known\nprintf 'Contact: mailto:security@loop.home\\nExpires: 2027-12-31T23:00:00.000Z\\n' | sudo tee /var/www/html/.well-known/security.txt",
+    "mkdir -p .well-known\nprintf 'Contact: mailto:security@loop.home\\nExpires: 2027-12-31T23:00:00.000Z\\n' > .well-known/security.txt"
+   ]
+  ]
+ },
+ {
+  "lesson": "sc14l2",
+  "step": 6,
+  "name": "userdel without -f",
+  "want": "no",
+  "code": "sudo userdel support\nsudo rm /usr/local/bin/.sysd"
+ },
+ {
+  "lesson": "sc14l2",
+  "step": 6,
+  "name": "--force",
+  "want": "ok",
+  "code": "sudo userdel --force support\nsudo rm /usr/local/bin/.sysd"
+ },
+ {
+  "lesson": "sc14l2",
+  "step": 6,
+  "name": "the line deleted from passwd instead",
+  "want": "ok",
+  "code": "sudo sed -i '/^support:/d' /etc/passwd\nsudo rm /usr/local/bin/.sysd"
+ },
+ {
+  "lesson": "sc15l3",
+  "step": 4,
+  "name": "--status",
+  "want": "ok",
+  "sub": [
+   [
+    "sha256sum -c SHA256SUMS > /dev/null 2>&1",
+    "sha256sum -c --status SHA256SUMS"
+   ]
+  ]
+ },
+ {
+  "lesson": "sc14l3",
+  "step": 3,
+  "name": "the script in /usr/local/bin left",
+  "want": "no",
+  "sub": [
+   [
+    " /usr/local/bin/sys-update /usr/local/bin/.sysd",
+    " /usr/local/bin/.sysd"
+   ]
+  ]
+ },
+ {
+  "lesson": "sc14l3",
+  "step": 3,
+  "name": "userdel without -f",
+  "want": "no",
+  "sub": [
+   [
+    "sudo userdel -f support",
+    "sudo userdel support"
+   ]
+  ]
+ }
+]

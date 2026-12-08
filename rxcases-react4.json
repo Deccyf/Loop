@@ -1,0 +1,758 @@
+[
+ {
+  "lesson": "r13l1",
+  "step": 11,
+  "name": "memo without useCallback",
+  "want": "no",
+  "sub": [
+   [
+    "  const pick = useCallback((name) => {\n    setPicked(name);\n  }, []);\n",
+    "  function pick(name) {\n    setPicked(name);\n  }\n"
+   ]
+  ],
+  "has": "useCallback"
+ },
+ {
+  "lesson": "r13l1",
+  "step": 11,
+  "name": "useCallback without memo",
+  "want": "no",
+  "sub": [
+   [
+    "  function pick(name) {\n    setPicked(name);\n  }\n",
+    "  const pick = useCallback((name) => {\n    setPicked(name);\n  }, []);\n"
+   ],
+   [
+    "import { useState, useRef } from 'react';",
+    "import { useState, useRef, useCallback } from 'react';"
+   ]
+  ],
+  "from": "starter",
+  "has": "memo"
+ },
+ {
+  "lesson": "r13l1",
+  "step": 11,
+  "name": "hand over the setter itself",
+  "want": "ok",
+  "sub": [
+   [
+    "onPick={pick}",
+    "onPick={setPicked}"
+   ]
+  ]
+ },
+ {
+  "lesson": "r13l1",
+  "step": 11,
+  "name": "useMemo that returns the function",
+  "want": "ok",
+  "sub": [
+   [
+    "  const pick = useCallback((name) => {\n    setPicked(name);\n  }, []);\n",
+    "  const pick = useMemo(() => (name) => setPicked(name), []);\n"
+   ],
+   [
+    "memo, useCallback,",
+    "memo, useMemo,"
+   ]
+  ]
+ },
+ {
+  "lesson": "r13l1",
+  "step": 11,
+  "name": "the draw counter taken out",
+  "want": "no",
+  "sub": [
+   [
+    "  draws.current += 1;\n",
+    ""
+   ]
+  ],
+  "has": "counts the draws"
+ },
+ {
+  "lesson": "r13l2",
+  "step": 9,
+  "name": "deferred, but Results not memo",
+  "want": "no",
+  "sub": [
+   [
+    "const Results = memo(function Results({ query }) {",
+    "function Results({ query }) {"
+   ],
+   [
+    "});\n\nexport default",
+    "}\n\nexport default"
+   ]
+  ],
+  "has": "memo"
+ },
+ {
+  "lesson": "r13l2",
+  "step": 9,
+  "name": "no stale class",
+  "want": "no",
+  "sub": [
+   [
+    "className={stale ? \"stale\" : \"\"}",
+    ""
+   ]
+  ],
+  "has": "stale"
+ },
+ {
+  "lesson": "r13l2",
+  "step": 9,
+  "name": "the list still given query",
+  "want": "no",
+  "sub": [
+   [
+    "<Results query={later} />",
+    "<Results query={query} />"
+   ]
+  ],
+  "has": "stale"
+ },
+ {
+  "lesson": "r13l2",
+  "step": 9,
+  "name": "compared the other way round",
+  "want": "ok",
+  "sub": [
+   [
+    "query !== later",
+    "later !== query"
+   ]
+  ]
+ },
+ {
+  "lesson": "r13l3",
+  "step": 2,
+  "name": "no lower case",
+  "want": "no",
+  "sub": [
+   [
+    "const q = query.toLowerCase();",
+    "const q = query;"
+   ]
+  ],
+  "has": "capitals"
+ },
+ {
+  "lesson": "r13l3",
+  "step": 2,
+  "name": "sorts the filtered array in place",
+  "want": "ok",
+  "sub": [
+   [
+    "[...found].sort",
+    "found.sort"
+   ]
+  ]
+ },
+ {
+  "lesson": "r13l3",
+  "step": 2,
+  "name": "price sorted the wrong way",
+  "want": "no",
+  "sub": [
+   [
+    "a.price - b.price",
+    "b.price - a.price"
+   ]
+  ],
+  "has": "Blue bowl"
+ },
+ {
+  "lesson": "r13l3",
+  "step": 2,
+  "name": "no name sort",
+  "want": "no",
+  "sub": [
+   [
+    ": a.name.localeCompare(b.name)",
+    ": 0"
+   ]
+  ],
+  "has": "Black bowl"
+ },
+ {
+  "lesson": "r13l3",
+  "step": 2,
+  "name": "name sort with a comparison",
+  "want": "ok",
+  "sub": [
+   [
+    ": a.name.localeCompare(b.name)",
+    ": a.name < b.name ? -1 : 1"
+   ]
+  ]
+ },
+ {
+  "lesson": "r13l3",
+  "step": 3,
+  "name": "useCallback without the updater",
+  "want": "no",
+  "sub": [
+   [
+    "setBasket((b) => [...b, id]);",
+    "setBasket([...basket, id]);"
+   ]
+  ],
+  "has": "updater"
+ },
+ {
+  "lesson": "r13l3",
+  "step": 3,
+  "name": "memo but a plain add",
+  "want": "no",
+  "sub": [
+   [
+    "  const add = useCallback((id) => {\n    setBasket((b) => [...b, id]);\n  }, []);\n",
+    "  function add(id) {\n    setBasket((b) => [...b, id]);\n  }\n"
+   ]
+  ],
+  "has": "drew the rows again"
+ },
+ {
+  "lesson": "r13l3",
+  "step": 3,
+  "name": "useCallback listing basket",
+  "want": "no",
+  "sub": [
+   [
+    "    setBasket((b) => [...b, id]);\n  }, []);",
+    "    setBasket([...basket, id]);\n  }, [basket]);"
+   ]
+  ],
+  "has": "drew the rows again"
+ },
+ {
+  "lesson": "r13l3",
+  "step": 4,
+  "name": "useMemo still reads query",
+  "want": "no",
+  "sub": [
+   [
+    "const q = later.toLowerCase();",
+    "const q = query.toLowerCase();"
+   ],
+   [
+    "}, [later, sort]);",
+    "}, [query, sort]);"
+   ]
+  ],
+  "has": "stale"
+ },
+ {
+  "lesson": "r13l3",
+  "step": 4,
+  "name": "no stale class",
+  "want": "no",
+  "sub": [
+   [
+    "<ul className={stale ? \"stale\" : \"\"}>",
+    "<ul>"
+   ]
+  ],
+  "has": "stale"
+ },
+ {
+  "lesson": "r14l1",
+  "step": 8,
+  "name": "one boundary round both",
+  "want": "no",
+  "sub": [
+   [
+    "      <Boundary>\n        <News fail={fail} />\n      </Boundary>\n      <Boundary>\n        <Weather />\n      </Boundary>\n",
+    "      <Boundary>\n        <News fail={fail} />\n        <Weather />\n      </Boundary>\n"
+   ]
+  ],
+  "has": "boundary of its own"
+ },
+ {
+  "lesson": "r14l1",
+  "step": 8,
+  "name": "only the weather wrapped",
+  "want": "no",
+  "sub": [
+   [
+    "      <Boundary>\n        <News fail={fail} />\n      </Boundary>\n      <Boundary>\n        <Weather />\n      </Boundary>\n",
+    "      <News fail={fail} />\n      <Boundary>\n        <Weather />\n      </Boundary>\n"
+   ]
+  ],
+  "has": "This panel is unavailable"
+ },
+ {
+  "lesson": "r14l1",
+  "step": 8,
+  "name": "other words in the fallback",
+  "want": "no",
+  "sub": [
+   [
+    "This panel is unavailable",
+    "Panel unavailable"
+   ]
+  ],
+  "has": "This panel is unavailable"
+ },
+ {
+  "lesson": "r14l1",
+  "step": 8,
+  "name": "not static",
+  "want": "no",
+  "sub": [
+   [
+    "static getDerivedStateFromError",
+    "getDerivedStateFromError"
+   ]
+  ],
+  "has": "static"
+ },
+ {
+  "lesson": "r14l1",
+  "step": 8,
+  "name": "React.Component and a default import",
+  "want": "ok",
+  "sub": [
+   [
+    "import { useState, Component } from 'react';",
+    "import React, { useState } from 'react';"
+   ],
+   [
+    "extends Component",
+    "extends React.Component"
+   ]
+  ]
+ },
+ {
+  "lesson": "r14l1",
+  "step": 8,
+  "name": "state set in a constructor",
+  "want": "ok",
+  "sub": [
+   [
+    "  state = { error: null };",
+    "  constructor(props) {\n    super(props);\n    this.state = { error: null };\n  }"
+   ]
+  ]
+ },
+ {
+  "lesson": "r14l2",
+  "step": 7,
+  "name": "lazy made inside App",
+  "want": "no",
+  "sub": [
+   [
+    "\nconst Settings = lazy(loadSettings);\n",
+    ""
+   ],
+   [
+    "const [open, setOpen] = useState(false);",
+    "const [open, setOpen] = useState(false);\n  const Settings = lazy(loadSettings);"
+   ]
+  ],
+  "has": "top level"
+ },
+ {
+  "lesson": "r14l2",
+  "step": 7,
+  "name": "fallback without its class",
+  "want": "no",
+  "sub": [
+   [
+    "<p className=\"wait\">Loading settings…</p>",
+    "<p>Loading settings…</p>"
+   ]
+  ],
+  "has": "fallback"
+ },
+ {
+  "lesson": "r14l2",
+  "step": 7,
+  "name": "the panel itself inside Suspense",
+  "want": "no",
+  "sub": [
+   [
+    "          <Settings />",
+    "          <SettingsPanel />"
+   ]
+  ],
+  "has": "fallback"
+ },
+ {
+  "lesson": "r14l2",
+  "step": 7,
+  "name": "lazy with an arrow, three dots",
+  "want": "ok",
+  "sub": [
+   [
+    "lazy(loadSettings)",
+    "lazy(() => loadSettings())"
+   ],
+   [
+    "Loading settings…",
+    "Loading settings..."
+   ]
+  ]
+ },
+ {
+  "lesson": "r14l3",
+  "step": 2,
+  "name": "one boundary round all three",
+  "want": "no",
+  "sub": [
+   [
+    "      <Boundary name=\"Sales\">\n        <Sales />\n      </Boundary>\n      <Boundary name=\"Weather\">\n        <Weather city={city} />\n      </Boundary>\n      <Boundary name=\"Shares\">\n        <Shares />\n      </Boundary>\n",
+    "      <Boundary name=\"Dashboard\">\n        <Sales />\n        <Weather city={city} />\n        <Shares />\n      </Boundary>\n"
+   ]
+  ],
+  "has": "Shares is unavailable"
+ },
+ {
+  "lesson": "r14l3",
+  "step": 2,
+  "name": "fallback without the name",
+  "want": "no",
+  "sub": [
+   [
+    "{this.props.name} is unavailable",
+    "Unavailable"
+   ]
+  ],
+  "has": "Shares is unavailable"
+ },
+ {
+  "lesson": "r14l3",
+  "step": 3,
+  "name": "no key on the weather boundary",
+  "want": "no",
+  "sub": [
+   [
+    " key={city}",
+    ""
+   ]
+  ],
+  "has": "key"
+ },
+ {
+  "lesson": "r14l3",
+  "step": 3,
+  "name": "Try again does nothing",
+  "want": "no",
+  "sub": [
+   [
+    "\n            onClick={() => this.setState({ error: null })}>",
+    ">"
+   ]
+  ],
+  "has": "setState"
+ },
+ {
+  "lesson": "r14l3",
+  "step": 4,
+  "name": "lazy made inside App",
+  "want": "no",
+  "sub": [
+   [
+    "\nconst Chart = lazy(loadChart);\n",
+    ""
+   ],
+   [
+    "const [city, setCity] = useState(\"Leeds\");",
+    "const [city, setCity] = useState(\"Leeds\");\n  const Chart = lazy(loadChart);"
+   ]
+  ],
+  "has": "outside"
+ },
+ {
+  "lesson": "r14l3",
+  "step": 4,
+  "name": "no boundary round the chart",
+  "want": "no",
+  "sub": [
+   [
+    "      <Boundary name=\"Chart\">\n",
+    ""
+   ],
+   [
+    "        </Suspense>\n      </Boundary>\n",
+    "        </Suspense>\n"
+   ]
+  ],
+  "has": "Chart"
+ },
+ {
+  "lesson": "r15l1",
+  "step": 9,
+  "name": "tenths added to the list instead",
+  "want": "no",
+  "sub": [
+   [
+    "}, [running]);",
+    "}, [running, tenths]);"
+   ]
+  ],
+  "from": "starter",
+  "has": "function"
+ },
+ {
+  "lesson": "r15l1",
+  "step": 9,
+  "name": "updater without brackets",
+  "want": "ok",
+  "sub": [
+   [
+    "setTenths((t) => t + 1)",
+    "setTenths(t => t + 1)"
+   ]
+  ]
+ },
+ {
+  "lesson": "r15l1",
+  "step": 9,
+  "name": "updater with another name",
+  "want": "ok",
+  "sub": [
+   [
+    "setTenths((t) => t + 1)",
+    "setTenths((before) => before + 1)"
+   ]
+  ]
+ },
+ {
+  "lesson": "r15l2",
+  "step": 7,
+  "name": "a new colour keeps the redo trail",
+  "want": "no",
+  "sub": [
+   [
+    "      now: action.value,\n      future: [],",
+    "      now: action.value,\n      future: h.future,"
+   ]
+  ],
+  "has": "redo trail"
+ },
+ {
+  "lesson": "r15l2",
+  "step": 7,
+  "name": "Undo never disabled",
+  "want": "no",
+  "sub": [
+   [
+    "<button id=\"undo\" disabled={h.past.length === 0}",
+    "<button id=\"undo\""
+   ]
+  ],
+  "has": "Undo should be disabled"
+ },
+ {
+  "lesson": "r15l3",
+  "step": 2,
+  "name": "changes the array in place",
+  "want": "no",
+  "sub": [
+   [
+    "    setCells(cells.map((c, j) => (j === i ? ink : c)));",
+    "    cells[i] = ink;\n    setCells(cells);"
+   ]
+  ],
+  "has": "paint it black"
+ },
+ {
+  "lesson": "r15l3",
+  "step": 2,
+  "name": "counts truthy squares",
+  "want": "ok",
+  "sub": [
+   [
+    "cells.filter((c) => c !== \"\").length",
+    "cells.filter((c) => c).length"
+   ]
+  ]
+ },
+ {
+  "lesson": "r15l3",
+  "step": 3,
+  "name": "Redo never disabled",
+  "want": "no",
+  "sub": [
+   [
+    "<button id=\"redo\" disabled={h.future.length === 0}",
+    "<button id=\"redo\""
+   ]
+  ],
+  "has": "redo"
+ },
+ {
+  "lesson": "r15l3",
+  "step": 4,
+  "name": "keeps six",
+  "want": "no",
+  "sub": [
+   [
+    ".slice(-5)",
+    ".slice(-6)"
+   ]
+  ],
+  "has": "last 5"
+ },
+ {
+  "lesson": "r15l3",
+  "step": 4,
+  "name": "Clear starts afresh",
+  "want": "no",
+  "sub": [
+   [
+    "onClick={() => dispatch({ type: \"set\", value: EMPTY })}",
+    "onClick={() => dispatch({ type: \"clear\" })}"
+   ],
+   [
+    "  return h;\n}\n\nconst start",
+    "  if (action.type === \"clear\") return start;\n  return h;\n}\n\nconst start"
+   ]
+  ],
+  "has": "Undo after Clear"
+ },
+ {
+  "lesson": "r15l3",
+  "step": 4,
+  "name": "limit by dropping the oldest",
+  "want": "ok",
+  "sub": [
+   [
+    "[...h.past, h.now].slice(-5)",
+    "h.past.length < 5 ? [...h.past, h.now] : [...h.past.slice(1), h.now]"
+   ]
+  ]
+ },
+ {
+  "lesson": "r16l1",
+  "step": 8,
+  "name": "button never disabled",
+  "want": "no",
+  "sub": [
+   [
+    " disabled={busy}",
+    ""
+   ]
+  ],
+  "has": "page 2 twice"
+ },
+ {
+  "lesson": "r16l1",
+  "step": 8,
+  "name": "spreads posts rather than the updater",
+  "want": "ok",
+  "sub": [
+   [
+    "setPosts((old) => [...old, ...page.items]);",
+    "setPosts([...posts, ...page.items]);"
+   ]
+  ]
+ },
+ {
+  "lesson": "r16l1",
+  "step": 8,
+  "name": "button never removed",
+  "want": "no",
+  "sub": [
+   [
+    "      {next !== null && (\n        <button onClick={more} disabled={busy}>\n          {busy ? \"Loading…\" : \"Load more\"}\n        </button>\n      )}\n",
+    "      <button onClick={more} disabled={busy}>\n        Load more\n      </button>\n"
+   ]
+  ],
+  "has": "null"
+ },
+ {
+  "lesson": "r16l2",
+  "step": 6,
+  "name": "only the header uses the hook",
+  "want": "no",
+  "sub": [
+   [
+    "function Footer() {\n  const theme = useTheme();",
+    "function Footer() {\n  const theme = themes.read();"
+   ]
+  ],
+  "has": "footer"
+ },
+ {
+  "lesson": "r16l3",
+  "step": 2,
+  "name": "loads on every visit",
+  "want": "no",
+  "sub": [
+   [
+    "if (!feed.read(topic)) feed.load(topic);",
+    "feed.load(topic);"
+   ]
+  ],
+  "has": "asked for again"
+ },
+ {
+  "lesson": "r16l3",
+  "step": 2,
+  "name": "reads the cache directly",
+  "want": "ok",
+  "sub": [
+   [
+    "() => feed.read(topic)",
+    "() => cache.get(topic)"
+   ]
+  ]
+ },
+ {
+  "lesson": "r16l3",
+  "step": 3,
+  "name": "never marks updating",
+  "want": "no",
+  "sub": [
+   [
+    "    if (old) feed.save(topic, { ...old, updating: true });\n",
+    ""
+   ]
+  ],
+  "has": "Updating"
+ },
+ {
+  "lesson": "r16l3",
+  "step": 3,
+  "name": "updating never cleared",
+  "want": "no",
+  "sub": [
+   [
+    "feed.save(topic, { items: data.items });",
+    "feed.save(topic, { ...feed.read(topic), items: data.items });"
+   ]
+  ],
+  "has": "should go"
+ },
+ {
+  "lesson": "r16l3",
+  "step": 4,
+  "name": "a failure empties the list",
+  "want": "no",
+  "sub": [
+   [
+    "items: saved ? saved.items : [],",
+    "items: [],"
+   ]
+  ],
+  "has": "four saved stories"
+ },
+ {
+  "lesson": "r16l3",
+  "step": 4,
+  "name": "failed never cleared",
+  "want": "no",
+  "sub": [
+   [
+    "      feed.save(topic, { items: data.items });",
+    "      feed.save(topic, { ...feed.read(topic), items: data.items, updating: false });"
+   ]
+  ],
+  "has": "problem line should go"
+ }
+]

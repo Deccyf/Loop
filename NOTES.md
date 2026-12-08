@@ -1,0 +1,760 @@
+# Loop: working notes (kept in loop-source.zip so they survive between sessions)
+
+## Layout
+See README.md for where everything is and how to build, test and release. src/README.md lists the parts of the three largest scripts.
+Artifact: (link not shared) (publish with file_path + url). Zip the loop-app folder to loop-app.zip after building.
+(Below this line the notes are a history, oldest first. File names in old entries are the names of the time: t_v40.py is now t_yours.py,
+t_v42.py is t_hello.py, the patch scripts are in archive/, and src/app/22-yours, 22-zblink and 23-start are now 23-yours, 24-blink and 25-start.)
+
+## Step schema (courses)
+learn {h, md, code?, setup?, out?, norun?} · choice {q, opts, a (0-based), why, code?} · blank {q, code with ___, gaps, opts, why}
+order {q, lines (correct order), out?, why, inline?} · spot {q, code, a (1-based line), why} · type {q, gap?, answers, why}
+code/fix {q, starter, hint, sol, must [[re, msg]], mustNot, verify?, goalNote?, unordered?, carry?, setup?, alt?}
+Lesson {id, title, blurb, build?, steps}. Unit {id, title, lessons}. Course {id, lang, name, file, main, says, setup?, units}.
+Prose rules: no straight quotes in md/q/why/hint outside backticks; use ’ and “ ”. British spelling. No em dashes.
+
+## Dec 2026 request (the owner)
+1. Add Linux, ethical hacking, networking, PC hardware courses, plus ideas of my own.
+2. Add more lessons to the existing courses (the six with Level 1 only: tsql, excel, git, react, next, cf).
+3. Then a full review of Loop as a learning tool and how to make it one of the best.
+
+
+## Dec 2026 additions to the request (same session)
+4. Pictures/diagrams inside lessons as learning aids.  5. Exercises where the learner builds an app, to solidify learning.
+
+## Dec 2026 design decisions
+- sim-sh.js defines LOOP_SH: a practice Linux machine (shell, files, permissions, processes, apt, systemctl, ufw, pretend network).
+  Worlds = langs: 'sh' (course id linux), 'net' (course id net), 'sec' (course id sec). core.js: isSh(lang). app.js: isTerm(lang) = git or isSh.
+  Steps: setup (commands run silently as root first; `sim ...` commands shape the world: sim wifi off | gateway down | internet down |
+  dns <ip> down | host <name> down | proc <pid> <user> <cpu> <cmd> | service <name> <port> on|off | firewall on | upgrades a b | own root <path>).
+  Judging (LOOP_SH.check): if the model answer changes the machine -> compare end states (files, modes, owners, processes, packages, services,
+  firewall, wifi, exported vars; `where: true` also compares the folder); else -> one of the learner's commands must print what the model's last
+  command prints. `show: true` = both. `verify: 'cmd'` = compare that command's output after both. `alt: 'cmds'` = run again on a second world
+  (catches typed-in answers). must/mustNot regexes run last. Output tasks get a goal box automatically (LOOP_SH.goal).
+- sim-pc.js defines LOOP_PC: parts-list checker, lang 'pc' (course id pc). Steps use rules: { max, keep, min: {cores, ram, storage}, gpu, socket, size }.
+- build.js concatenates: CORE = sim-sh.js + sim-pc.js + core.js; COURSE = course-linux/net/sec/pc.js + courses.all.js + ext-*.js (extra levels).
+- New lesson id prefixes: lx (linux), nw (net), sc (sec), pc (pc). Test engines in node: t_sh.js; check every step: check-new.js.
+- Figures: figs.js defines LOOP_FIGS (inline SVG, theme-aware). A learn or choice step can have fig: 'id'.
+- Ethical hacking course is defensive: how attacks work in outline, the law (UK Computer Misuse Act 1990), spotting and fixing weaknesses,
+  safe puzzles. No working exploit code, payloads or attack tooling, by design.
+
+## Status (6 Dec 2026, end of session)
+DONE and tested through the UI (walk.py right + wrong, e2e_sets):
+- course-linux.js (12 lessons, lx), course-net.js (14, nw), course-sec.js (14, sc, defensive), course-pc.js (13, pc).
+- figs.js: 19 diagrams; used across the four new courses and in s4l2 (sql-join), g3l1 (git-branch), w4l1 (box-model).
+- ext-git.js: Git Level 2, units g5 to g8 (12 lessons). core.js Git simulator gained .gitignore, rm --cached, commit --amend, tag, show,
+  stash, reset, revert, cherry-pick, rebase, merge --abort, branch -m, log <ref>/-n, and HEAD~n style names (patch20.py).
+- ext-projects.js (written by gen_projects.py, never by hand): six-stage "Project" lessons u8l4 (Python expense tracker), j8l4 (JS to-do list).
+  Expected output comes from really running each stage's model answer with python3 / node.
+- Total 379 lessons in 14 courses. New lessons sit after the old ones in window.__loop.lessons(): git L2 at 314-325, new courses 326-378;
+  the two project lessons are at 24 and 85.
+- App changes: choice options render `code` (inline()); learn + choice steps take fig; terminal courses wrap long example lines (style v18);
+  sim-sh: ls -l columns as on a real machine, unquoted variables split into words, DNS falls through to the next nameserver, 404 for missing pages.
+Helper scripts: check-new.js (new-engine courses, node), check-git.js (Git L2, node), sh.js / pc.js / g.js (try a simulator from the shell),
+look.py (screenshots of chosen steps), views.py / views2.py (main screens), figs_preview.py.
+
+NOT DONE (offered to the owner as next steps):
+- Level 2 for tsql, excel, react, next, cf (each needs its own engine read first; pattern = ext-<course>.js pushing four units).
+- A course of my own: ideas were regular expressions, Bash scripting (needs if/for in sim-sh), PowerShell, how computers work.
+- More project lessons (SQL library database, HTML/CSS profile page, React habit tracker), and projects at the end of later levels.
+
+## Review (6 Dec 2026)
+Written as a Claude Doc: "Loop as a learning tool: review and next steps", (link not shared)
+A short status-and-roadmap copy is in the Project's docs (claude/loop-status-and-roadmap.md).
+Order of next work proposed there: open-ended projects; bridge lessons to a real computer; Level 2 for the nine one-level courses;
+harder task kinds; three-step hints; diagrams for older courses; a record of what the learner can do.
+Published artifact is Version 28 (same URL). loop-app.zip was sent to the owner in this session.
+
+## Second request of 6 Dec 2026 (evening): "do all three for all courses", plus protect-yourself content, a UI review and a code review
+DONE and tested through the UI:
+- New step kinds in app.js (patch21.py): 'open' = open-ended project (q, md, starter, checks[{text, tip, re|not|out|lines|probe+want|dom|rules}], sol, why)
+  and 'do' = tick list for real-world steps (h, md, code?, as?, items[]). Neither is rated, reviewed or put in checkpoints. walk.py plays both;
+  walk.py can pick lessons: '=id,id'  '~suffix'  '^prefix' (quote the argument: ~lp is a shell home directory).
+- ext-rbridge.js: 14 "Now for real" lessons (ids end 4lr), one per course, at the end of Level 1. Install steps checked on official pages.
+- ext-qopen.js: 9 open-ended projects (ids end lp): u8lp, j8lp, s8lp, w4lp, lx4lp, nw4lp, sc4lp, g4lp, pc4lp. NOT done: tsql, excel, react, next, cf
+  (their checkers need work first: excel is one formula per task, react/next/cf are flow-based).
+- ext-sec.js: Ethical hacking Level 2 "protecting yourself" (sc5 to sc8, 12 lessons). sim-sh ufw now understands `deny from <ip>`.
+- UI review fixes (patch22.py, style v20): grouped course lists (GROUPS in app.js), distinct tab labels (linux.sh, network.sh, security.sh),
+  course-neutral first-run wording, chips with courses in use first, dashboard Continue button no longer overflows, toasts per course kind.
+- Code review: review.js prints the static scan. Fixed: failed saves are now reported (saveOk / cloudOk). Findings to write up:
+  big closures (app.js 234 KB, core.js 183 KB, 96 lines over 300 chars), all course text parsed at start (1.3 MB), 70 globals from course files,
+  24 empty catch blocks, no unit tests for streak/review dates, simulators tested mostly through lessons, error listeners in checkJsx/checkNext
+  removed on normal paths only, older courses' step schema not validated by a node checker. No duplicate ids; learner HTML and tutor text are sanitised.
+- Build order of ext files is alphabetical: ext-git, ext-projects, ext-qopen, ext-rbridge, ext-sec. Level 2 files must sort so that anything pushing
+  into unit index 3 keeps the order: build lesson, open project (ext-qopen), bridge (ext-rbridge).
+- ext-pc.js: PC hardware Level 2 (pc5 to pc8, 12 lessons; shop gained am5-12 and nvme-4000). Passes check-new and walk right/wrong.
+STILL TO DO, in this order: Level 2 for next, cf (12 lessons each, file ext-<course>.js
+pushing four units); then full test pass, publish, send loop-app.zip, add UI + code review sections to the review doc, update the project roadmap doc.
+- sim-sh.js (backup sim-sh.v2.bak.js, patch23.py + patch23/*.js): scripting added. if/elif/else/fi, for, while/until, break/continue, `! cmd`,
+  $( ), $(( )), "$@" $# $?, here-documents (<< EOF, quoted or not), [ ] / test, read (with `done < file`, IFS), exit in scripts, scripts run in
+  their own shell (only exported variables, cd doesn't leak), date +FORMAT, basename/dirname. sed: s///gip, addresses (N, $, /re/, ranges), d, p, -n, -i.
+  awk: a real small interpreter (patterns, fields, NR/NF, variables, arrays + for-in, if/else, printf, BEGIN/END, -F, -v, length/substr/toupper/tolower/int).
+  New commands: tar (-c -x -t -z -v -f -C; archives are files starting with TAR marker), crontab (-l, -r, file, -), journalctl -u/-n, useradd/usermod/
+  groupadd/userdel/chgrp (edit /etc/passwd, /etc/group), id/groups NAME, ssh-keygen, ssh-copy-id, ssh host cmd (canned), scp (nas.home has ssh + files).
+  systemctl --now. shape() now includes `remote` (keys + files on ssh hosts). run()/prepare()/script() group lines with chunks(). Tests: node t_sh2.js (96).
+- ext-linux.js: Linux Level 2 (lx5 to lx8, 12 lessons). Passes check-new and walk right/wrong.
+- a11y: tab aria-label is now "file, Course" (axe label-content-name-mismatch). Dashboard Continue button wraps instead of cutting (layout.py flagged the ellipsis).
+- sim-sh.js (backup sim-sh.v3.bak.js, patch24.py): network additions. dig NAME TYPE (A, AAAA, MX, TXT, NS, CNAME; hosts carry `rec`), nslookup -type=,
+  www.shop.example alias (CNAME), flaky.example (drops pings 3, 6, 7 and jitters), curl -w '%{http_code}' / %{time_total} (000 when unreachable, -s hides
+  the error), ss -uln (UDP list), ip -6 addr, ipcalc ADDRESS/PREFIX, nc -zv HOST PORT (refused vs timed out; hosts carry `ports`).
+- ext-net.js: Networking Level 2 (nw5 to nw8, 12 lessons). Passes check-new and walk right/wrong.
+- core.js (backup core.v17.bak.js, patch25.py + two follow-ups): T-SQL engine. GO and USE are one-line statements (GO followed by SELECT used to be swallowed),
+  OUTPUT parameters, @@TRANCOUNT with counted BEGIN TRAN/COMMIT/ROLLBACK (errors when none open; a note if one is left open), DECIMAL(p,s) rounds to s,
+  CREATE [NONCLUSTERED] INDEX … INCLUDE (…), SET SHOWPLAN_TEXT ON prints a simplified plan from EXPLAIN QUERY PLAN (Scan / Seek / Key Lookup / Sort),
+  CREATE VIEW must have a batch to itself, CREATE OR ALTER VIEW and ALTER VIEW. app.js: SQL tasks can carry their own `setup` (base tables + extras),
+  window.__loop.run = runCode (test hook). trun.py LANG 'code' runs code in the app's engines from the command line.
+- ext-tsql.js: SQL Server Level 2 (t5 to t8, 12 lessons; credit table via T2_DB). check-new.js now checks Level 2 of tsql/excel/react/next/cf for wording and shape.
+- core.js XL engine (backup core.v18.bak.js, app.v27.bak.js, patch26.py): dates (XD wrapper; sheet strings dd/mm/yyyy become dates; date +/- number is a
+  date; date - date is a number; joined with & a date shows its serial, as in Excel), TODAY DATE YEAR MONTH DAY WEEKDAY EDATE EOMONTH DAYS NETWORKDAYS
+  WORKDAY DATEDIF TEXT, COUNTIFS (rewritten) MAXIFS MINIFS AVERAGEIFS, UNIQUE SORT FILTER with spilling (Sheet.spills; #SPILL!, #CALC!), range arithmetic
+  inside formulas (broadcast), named cells (step field `names: { Rate: 'B1' }`; cells['@RATE']), task field `also: [...]` = extra cells compared (for spills).
+  varied() now shifts dates too. Tests: node t_xl2.js (31). check-new.js runs Excel Level 2 examples and tasks for real (node check-new.js --show x5).
+- ext-excel.js: Excel Level 2 (x5 to x8, 12 lessons). Passes check-new and walk right/wrong.
+- app.js React sandbox: fetch (pretend network: a step's `net` map; api.loop.dev unknown paths give 404; anything else fails), localStorage (frame.__store,
+  lasts between runs in one preview; a task's `stored` seeds it), flow steps `wait: ms`, `saved: [key, text or regex]`, `click` with `nth`. friendlyJsx tells
+  custom hooks from React's. trx.py file.json tries React code against a flow from the command line.
+- ext-react.js: React Level 2 (r5 to r8, 12 lessons). Passes check-new (wording) and walk right/wrong.
+- app.js Next engine (backup app.v28.bak.js, patch27.py + two follow-ups): loading.js and error.js conventions (nearest file up the tree; error.js must be a
+  Client Component), next/cache (revalidatePath/revalidateTag/updateTag/refresh mark the page stale; cacheLife/cacheTag are no-ops), slow pretend server for
+  URLs containing /slow/ (900 ms in a preview, 160 ms in a check), unknown api.loop.dev paths give 404, process.env (step field `env`; client files only see
+  NEXT_PUBLIC_*), FormData, generateMetadata + title templates, forms: a function `action`/`formAction` is called with FormData (page redrawn only if stale or
+  redirected), a plain GET form with a string `action` navigates to action?query. Flow steps: `{go, during:[dom rules]}`, `{wait}`, `click` with `nth`.
+  Fixed: a flow that OPENS with {go, during} used to skip the during check (the starter passed n6l1). tnx.py file.json tries Next code against a flow.
+- ext-next.js: Next.js Level 2 (n5 to n8, 12 lessons). Passes check-new (wording) and walk right/wrong. Taught in prose only (not run): <Suspense>,
+  "use cache"/cacheLife, useActionState.
+- core.js Cloudflare engine (backup core.v19.bak.js, app.v29.bak.js, patch inline in session): KV put options (expirationTtl >= 60, expiration, metadata),
+  get(key, { type }), getWithMetadata, list({ prefix, limit, cursor }) with expiration/metadata, expiry on a pretend clock (request line `wait 600`);
+  R2 buckets (step field `r2: { FILES: { key: 'text' | { body, type } } }`: head/get/put/delete/list, body/text()/json(), httpMetadata); D1 batch is one
+  transaction (BEGIN/COMMIT refused with a pointer to batch), run() report shared with batch; fetch: `{ $status, $body }` values in `net`, unknown
+  api.loop.dev paths give 404; ctx.waitUntil is awaited before the next request; Cron Triggers (request line `cron 0 0 * * *` calls scheduled(controller, env, ctx));
+  new Headers(); request.body. Checker: `stored: true` compares what is left in KV, `calls: true` counts calls to other services, `types: true` compares
+  every Content-Type, `alt.msg` replaces the generic second-world message. friendlyJs: "x.y is not a function" no longer always mentions console.log.
+  tcf.py file.json runs Workers; tcfc.py file.json tries learner code against a task's checker.
+- ext-cf.js: Cloudflare Level 2 (c5 to c8, 12 lessons). Passes check-new (wording) and walk right/wrong. Facts checked against developers.cloudflare.com on
+  2026-12-07 (KV TTL minimum 60 s, eventual consistency up to 60 s, 1 write/s per key; cron in UTC; batch = one transaction; waitUntil 30 s; free plan 100,000
+  requests/day; `cf` CLI in beta since 2026-09-28, Wrangler still the stable tool).
+- Open projects for the Level 2 courses (ext-zopen.js, loaded last): t8lp (SQL Server, probes), r8lp (React, flows), n8lp (Next.js, flows), c8lp (Cloudflare,
+  reqs + expect; KV or D1 both accepted). app.js openTest: checks may carry `flow` (React/Next) or `reqs` + `expect` (Cloudflare); T-SQL probes get a batch of
+  their own (GO); stepOpen's bench gets net/stored/env/cf. Dom rules inside a flow need a msg to count as failing (helper D in ext-zopen.js).
+  Cloudflare request lines (`// try:` and step reqs) may carry a body and headers: `POST /path {json} | Header: value`. Also `cron …` and `wait N`.
+  window.__loop.openTest(id, code) + topen.py file.json print Y/n per check. Excel has no open project (one formula per task; no free sheet to judge).
+- UI pass after Level 2 (style.css v22, backup style.v21.bak.css): read-only code (learn examples, choice/predict/type question code) now wraps on a narrow
+  screen: codeLines() draws each line's indent as padding (--in) and a wrapped line hangs 2ch in behind a small arrow. Measured first: at 390 px 35 characters
+  fit, and 408 of 1,038 examples (39%) had a longer line; nearly all in React, Next.js and Cloudflare. The editor still scrolls sideways. The Learn screen's
+  Continue button wraps a long title on to a second line (.go2). The "Run the example…" placeholder wraps in terminal and SQL courses.
+- checkJsx / checkNext: body in try/catch/finally, so the error listener and the hidden page are always removed, and a thrown error becomes a message.
+- stats.js prints the counts used in the review. FINAL STATE 2026-12-07: 14 courses, 514 lessons, 3,222 steps, 709 run-for-real tasks, 78 guided builds,
+  13 open projects (all but Excel), 14 "Now for real" lessons, 24 diagrams. Full walk right 514/514, wrong 514/514 (2,891 wrong answers tried; the two
+  "accepted" notes are the free "print any message" tasks), layout 320/360/412 clean, axe 0 problems, e2e_sets 42, e2e_opt 25, store 11, monkey 3 runs,
+  pwa_test 35, CSP samples pass, t_sh2 96, t_xl2 31, check-new 0 failures.
+- STILL TO DO (ideas, none started): wrap or shorten long lines in the editor; collapse the brief on open projects after the first check; an Excel free sheet
+  so that Excel can have an open project; Level 3 for the nine two-level courses; harder task kinds; three-step hints; diagrams for the older courses.
+- 2026-12-07, second pass ("Finish the interface"). Backups app.v30.bak.js, style.v22.bak.css. style.css v23.
+  * The editor folds long lines (Editor in app.js). The coloured layer is one block per line; paint() measures each block, gives its number in the gutter the
+    same height (a small arrow marks folded rows), and sizes the editor and the step-through band by rows, not lines. A ResizeObserver repaints when the width
+    changes. Settings: "Wrap long lines" (S.wrap, on unless false). Safety net: a hidden twin textarea (.ed-probe, no height) holds the same text; if its
+    height differs from the coloured layer's, that editor drops back to sideways scrolling. Only Chromium could be tested here (WebKit and Firefox are not
+    installed): t_wrap.py puts all 1,106 model answers and starters into editors at six widths, 0 out of step. t_editor.py drives it as a learner would (15 checks).
+  * FOUND AND FIXED, an old fault: the line-number gutter set the editor's height, so code longer than the limit (12 rows in lessons) stretched the frame to
+    show all of it while the textarea stayed at the limit. The lower lines could be seen and not tapped. The gutter's inner div is now absolutely placed, the
+    frame is the height of the typing area, longer code scrolls inside it, and fades at the top and bottom show where more code lies. On a tall screen the
+    limit grows (MAXR: (innerHeight - 430) / 24 rows, at most 28).
+  * Open projects: the brief and checklist are a <details class="op-fold">, open at first, folded by the first check that leaves something to do
+    (count shown in the summary), and left alone after that.
+  * window.__loop.Editor exposed for tests. NB the test style QUIET turns every style change into a 1 ms transition, so read positions a frame later.
+  Tests on this build: full right walk 514/514 (before the gutter fix), samples after it right 129/129 and wrong 65/65, open projects wrong 13/13, layout
+  320/360/412 clean, axe 0, e2e_sets 42, e2e_opt 25, store 11, monkey 3, pwa 35, CSP samples, t_wrap 6, t_editor 15, check-new 0 failures.
+- 2026-12-07, third pass ("harder kinds of task"). Backups app.v31.bak.js, core.v20.bak.js, style.v23.bak.css.
+  * REBUILD FROM A BLANK PAGE (app.js: canRebuild, rebuilds, rebuildStep, startRebuild; S.rb = { lessonId: day }; S.done[id].d = day first finished).
+    A finished Build whose later stages all carry over comes back REBUILD_GAP (7) days later as one task: the first stage's starter, a brief listing
+    every stage, and the final stage's own checks. 60 of the 78 builds qualify (not Excel: one formula per stage; not Git or the later Python/JavaScript
+    builds, whose stages don't carry). Practise has a card for it ("From a blank page", with "Rebuild it early" while one is waiting) and the dashboard
+    lists a ready one under Next up. Session kind 'rebuild': 20 XP, result "Rebuilt from a blank page", the Playground keeps the new version.
+    A code step may now carry `md`: shown under the question in a fold that closes after the first miss. Test: python3 t_rebuild.py [all].
+  * BUG HUNTS and TIDY-UPS. Lesson flag `hard: 'hunt' | 'tidy'`; their tasks are `long: true`, which keeps them out of reviews, speed rounds and
+    checkpoints. gen_hard.py writes ext-hard.js (Python u6lh, u6lt, u10lh; JavaScript j6lh, j6lt, j10lh), running every model answer with python3 / node
+    and proving that each buggy program and each half-fixed version fails. ext-yhard.js (by hand, loaded after the Level 2 files): SQL s6lh, HTML & CSS
+    w6lh, React r6lh, Cloudflare c6lh. 10 lessons, 20 long tasks. core.js checkCode: `maxLines` (blank lines and comments not counted); stepCode shows a
+    live line counter (.lim) for it. Not done: Linux bug hunt, tidy-ups beyond Python and JavaScript Level 2.
+  * HELP IN THREE STEPS (stepCode, every code task): miss 1 says what is wrong (+ the task's `nudge`, if it has one) with a "Show a hint" button; from
+    miss 2 the hint is shown unasked, with the pieces or the answer on offer as before; long tasks get no pieces, and the answer only after four misses.
+    Only the 20 long tasks have a hand-written nudge so far.
+  * React handler errors: guardReact() wraps on* handlers of host elements for learner code (mountJsx, and Client Components in mountNext), so an error
+    thrown by a press is caught, explained by checkJsx / checkNext, and shown under the live preview (onThrow). It used to arrive as "Script error.".
+    friendlyJsx: assigning to state gets its own explanation.
+  * Milestones: Bug hunter, From a blank page. Test helpers: tchk.py (py/js/sql checkers), tjx.py (React/Next/HTML checkers), units.js, showl.js.
+  FINAL STATE after the third pass: 14 courses, 524 lessons, 3,268 steps, 729 run-for-real tasks, 78 guided builds (60 can come back as rebuilds),
+  13 open projects, 14 "Now for real" lessons, 10 bug-hunt / tidy-up lessons. Full walk right 524/524 and wrong 524/524 (2,947 wrong answers), layout
+  320/360/412 clean, axe 0, e2e_sets 42, e2e_opt 25, store 11, monkey 3, pwa 35, CSP samples, t_wrap 6, t_editor 15, t_rebuild 12 + all 60, check-new 0 failures.
+  NEXT (none started): bug hunts for the other eight courses (Linux first), tidy-ups beyond Python/JavaScript, a written nudge for each ordinary task.
+- 2026-12-07, fourth pass ("keep going": the next two rows of the roadmap). Backups app.v32.bak.js, core.v21.bak.js.
+  * BUG HUNTS FOR THE OTHER EIGHT COURSES, all in ext-yhard.js (same IIFE as the first four, so they share HOW, Q2 and NUDGE):
+    lx6lh (a script that miscounts: grep case + variable case; cut field, > for >>, wrong input file), nw8lh (units[7]: a monitor with $ missing and
+    its branches swapped; http for https, > for >>, grep case), sc6lh (DEFENSIVE: safeguards that protect nothing: a log tally with the wrong case and
+    no sort; chmod 644, cp without -r, a firewall never enabled), g6lh (a commit with nothing staged, a misspelt command; switch without -c, commit
+    without -a, merge of the wrong branch, with a `must` so that skipping the branch can't pass), pc6lh (four faults that uncover a fifth; five faults
+    under a budget), x7lh (units[6]: IF with > for >= and an unpinned cell; SUMIF with a quoted reference, the wrong column and a short range),
+    t6lh (IF without BEGIN/END, = NULL; a WHILE with no step, a NULL total and an off-by-one), n6lh (a link to /games/ for /game/, params not
+    awaited; fetch not awaited, the wrong property, a missing "use client"). Each lesson: learn, choice, a second question, two long fix tasks.
+    Proved with scratch cases: for every task, the model answer passes and EVERY subset of the fixes short of all of them fails (120 partial fixes).
+    Engine changes for them: app.js shell tasks may set `goal` (shown in place of the worked-out one); core.js xl check drops its "check the dollar
+    signs" advice on long tasks (it would mislead on a second bug); core.js Git differ names the first commit whose message is wrong before it
+    complains about the count. New helper: txl.py (formula vs an Excel task's checker).
+    Known gap: the sheet engine's SUMIF does not stretch a short sum range to match the criteria range, as real Excel does (Range holds values only).
+  * THE FIRST STEP OF HELP, FOR EVERY TASK (732 code/fix tasks: 36 have a nudge in the lesson, 243 a written one, 453 a card to read again).
+    - ext-zzback.js (written by gen_back.js, which build.js now runs on every build): LOOP_BACK = { lessonId: { stepIndex: cardIndex } }. For each
+      ordinary task, the teaching card of the SAME lesson that covers most of what the task's new code needs (tokens weighted by rarity in the course;
+      an earlier card wins a near tie; the first card with code is the fallback). back-overrides.json holds 65 corrections made by reading every
+      choice (node cards.js courseId lists a lesson's cards beside the choices). Builds, bridge lessons and projects are left out on purpose:
+      a card from another lesson is too easy to get wrong.
+    - ext-zznudge.js: LOOP_NUDGE = { 'lessonId#step': text }, 243 hand-written nudges for the stages of the 78 builds and the 3 capture-the-flag steps.
+    - app.js: at start-up each step takes s.back = { l, i } and s.nudge. At a first miss stepCode shows the nudge, or "A nudge: this uses what you met
+      in ‘<card>’. Read it again"; from the second miss the link stays under the hint. lookBack() shows the card in a sheet (text, figure, code, and
+      for Excel the sheet worked out), with the lesson's other cards one tap away. Test: python3 t_back.py (40 checks).
+    - check-new.js fails if any task in any course has no first step of help, if a pointer isn't a card before its task, or if a written nudge
+      breaks the wording rules or repeats the hint.
+  * Found by the tests and fixed: the console's output box could not be reached from a keyboard once it scrolled (axe, only when output was long:
+    now tabindex 0 with a label; sweep.py axe scans a first miss and the card sheet too); a speed round left by anything but its own button kept its
+    clock and could draw a question over another screen (only reachable through the test hooks; go() now stops it).
+  FINAL STATE after the fourth pass: 14 courses, 532 lessons, 3,308 steps, 745 run-for-real tasks, 78 guided builds (60 can come back as rebuilds),
+  13 open projects, 14 "Now for real" lessons, 18 bug-hunt / tidy-up lessons (16 hunts, one or two in every course; 36 long tasks).
+  Tests: full walk right 532/532 and wrong 532/532 (2,995 wrong answers) before the last two small fixes; on the final build, every third lesson right
+  (178/178), every fourth wrong (133/133, 727 wrong answers), the eight new lessons wrong, CSP samples 14/14 twice, layout 320/360/412 clean (645 to 656
+  screens each), axe 0, e2e_sets 42, e2e_opt 25, store 11, monkey 3 (three times over), pwa 35, t_wrap 6, t_editor 15, t_rebuild 12 + all 60, t_back 40,
+  check-new 0 failures, check-git 0, t_sh2 96, t_xl2 31.
+  NEXT (none started): a trial with a real learner; tidy-ups beyond Python/JavaScript and a second, harder hunt at the upper levels; written nudges
+  for the harder ordinary tasks; diagrams for the older courses; a record of what you can do; splitting the big files.
+- 2026-12-07, fifth pass ("keep working through the roadmap until it is done"). Backups app.v33.bak.js, core.v22.bak.js, style.v25.bak.css.
+  ROADMAP BEING WORKED, IN ORDER: (2) more harder tasks, (3) written nudges for the harder ordinary tasks, (5) a record of what you can do,
+  (4) diagrams for the older courses, (6) tidying the code, (7) Level 3 for the ten two-level courses. (1) needs the owner; (8) needs a server.
+  * DONE (2): ext-ytidy.js. Tidy-ups s6lt, w6lt, r6lt, c6lt, lx6lt, t6lt, x7lt (two long tasks each) and second bug hunts s12lh, w12lh.
+    core.js overLimit(lang, step, code): `maxLines` now works in every engine (checkCode wraps the terminal, Git, Cloudflare and T-SQL checkers;
+    app.js stepCode wraps the HTML, React and Next.js ones). tjx.py applies it too. Proved with scratch cases (92 cases: starters fail, model
+    answers pass, every partial fix of the two hunts fails, near-misses behave as intended).
+  * DONE (3): 232 more written nudges in ext-zznudge.js, for the ordinary tasks of the upper levels (units 9+ of the four big courses, units 5+
+    of the other ten). 475 written nudges in all. A task may now have a sentence AND a card: the sentence shows first, with "Read ‘card’ again".
+    stages.js --upper lists such tasks; check-new no longer objects to both. t_back.py: 42 checks.
+  * DONE (5): "What you can do" (app.js: lessonKind, proofOf, canDo, canText, viewCan; view 'can'; dashboard section with [data-can]).
+    Built from S.done alone: each ordinary finished lesson is a skill, proved by its last written task; builds and projects (with rebuilds),
+    harder tasks, and real-computer lessons under their own headings; one <details> per course; "Copy as text" (falls back to a sheet with the
+    text selected when the clipboard is refused). Test: python3 t_can.py (42 checks, both themes, axe, 320 px, calm). Added to sweep.py axe and
+    monkey, and to layout.py.
+  * DONE (4): 47 new diagrams in figs.js (helpers T, B, L, A, N and a new C for dots), placed on 65 teaching cards by ext-zzfigs.js
+    (LOOP_FIGMAP: 'lessonId#step' -> figure id; 15 are shared by Python and JavaScript, 3 by SQL and SQL Server). 89 steps now carry a picture
+    (24 before). figshots.py draws any set of them in a grid for looking over. check-new verifies placements, captions and descriptions.
+
+## Fifth pass, continued (7 Dec 2026): rows 6 and 7
+
+**Row 6, tidying the code: DONE (in Version 33).**
+- `logic.js` (new): `LOOP_LOGIC`, the calendar rules with no page or storage: dkey, addDays, dayNum, streakFrom/streak/bestStreak/daysAway,
+  settle (pure: returns what to do), earnsFreeze, goalHit, GAPS/remember/isDue, levelOf/levelStart, TIERS/nextTiers. app.js delegates to it
+  (`const LG = LOOP_LOGIC`). Loaded first in CORE_SRC. `node t_logic.js`: 100 direct tests (London clock, both clock-change days,
+  400 made-up histories checked against a second way of counting). 21 planted mistakes all caught (scratchpad mut/run.js).
+- app.js, core.js, sim-sh.js are now JOINED from parts: `src/app/*.js` (25), `src/core/*.js` (11), `src/sim-sh/*.js` (18).
+  `node join.js` (build.js runs it first) joins in name order; `--check` reports staleness; it REFUSES to overwrite a joined file that
+  was edited by hand (hash memo in src/.joined.json; `--force` overrides). Middle parts must parse alone (checked on every join).
+  **Edit the parts, never app.js/core.js/sim-sh.js.** src/README.md says what each part holds. Still one scope per script (said so).
+- sim-sh's 900-line command table became `var CMDS = {}` plus one `Object.assign(CMDS, {…})` per group file.
+
+**Row 7, Level 3 for the ten two-level courses: IN PROGRESS.** Pattern: units 9 to 12, three lessons each, builds in units 10 and 12,
+file `ext-<course>3.js`, every task has `nudge:` in the lesson. Levels are counted automatically (four units = a level).
+
+- **Linux: DONE** (`ext-linux3.js`, lx9l1 … lx12l3; 20 tasks). Engine work in src/sim-sh: functions (`name() { }`, `function name`,
+  local, return), `case … esac`, `{ }` groups, shift, `set -e/-u/-x/-o pipefail`, `bash -x`, full `${ }` (:- := :? :+ # % %% ## / // ^^ ,,),
+  aliases, source/., type, command -v, PATH lookup for own scripts (`onPath`), `&` jobs / jobs / wait / nohup / kill %n and named signals,
+  xargs (-n, -I), find (-mtime -size -newer -empty -maxdepth -mindepth -not -type l -exec …\; / + -delete -print), symbolic links
+  (`LN`, `P.follow`, node/get take keepLast; ln -s/-f/-n, readlink, ls -l arrows, shape() compares link targets), diff (normal, -u, -q),
+  ages and sizes for lessons (`sim age DAYS path…`, `sim size 3M path…`; `ageOf`, `when`), systemd units of your own
+  (/etc/systemd/system/*.service, daemon-reload, start/stop/enable with real faults, Restart=always after kill, journal kept in
+  sim.journal so the route taken doesn't change the judged state, python3 -m http.server PORT is served to curl and shown by ss).
+  Judge now also compares which command a kept process runs.
+  Tests: `node t_sh3.js` (127), `node shrun.js lessonIds` (shows every example and model answer), `node shtry.js cases.json`
+  (92 right and wrong answers behave as intended; cases in scratchpad lx3cases.json). Walks right 12/12, wrong 12/12 (73 wrong answers).
+- Networking, Ethical hacking (defensive only), PC hardware, Git, Excel, SQL Server, React, Next.js, Cloudflare: still to do, in that order.
+
+**Version 34 published (7 Dec, evening): Level 3 for Linux and Networking, plus two fixes.**
+- FOUND AND FIXED: `traceroute`, `tracepath` and `host` had been lost from the practice machine some time after the v3 backup (a rewrite of
+  curl took its neighbours with it). Walks did not catch it, because the model answer and the learner's answer both said "command not
+  found" and so matched. Restored from sim-sh.v3.bak.js. Guards added: check-new FAILS any example or model answer that runs a missing
+  command (say `oops: true` where that is the point); t_sh3 checks every command the manual lists exists.
+- Accessibility: a code block wider than the screen is now reachable by keyboard (`scrollers()` in 01-icons-helpers, called by reach()
+  and openSheet); style v27.
+- Networking Level 3 DONE (`ext-net3.js`, nw9l1 … nw12l3, 24 tasks). Engine: ip route add/del/get with longest-prefix choice, networks
+  beyond a second router (`sim net 10.8.0.0/24 via 192.168.1.30`, `sim addhost NAME IP`), `tcpdump -r` with filters over saved captures
+  (text files whose first line is `# packet capture`), `nmcli dev wifi list` (-f, -t), ufw `allow from NET to any port N` and delete,
+  `P.letsIn` / `P.knock`, `ssh host curl|nc` aimed back at this machine (refused = nothing listening or bound to 127.0.0.1; timed out =
+  firewall), http.server `--bind`, dig/nslookup/host skip /etc/hosts, `tail -n +N`, `head -n -N`, `grep -x`, ssh stops reading its own
+  options at the host name, `systemctl is-active/is-enabled` print on stdout with an exit code (and --quiet). Judge compares routes.
+  96 answers tried (scratchpad nw3cases.json): 95 as intended, 1 harmless.
+- Tests on the V34 build: shell lessons right 110/110 and wrong 110/110 (660 wrong answers), every fourth of all lessons right 142/142,
+  every seventh wrong 81/81, axe 0, rebuild-all 64, monkey 3, store 11, e2e_sets 42, e2e_opt 25, pwa 35, editor 15, rebuild 12, wrap 6,
+  back 42, can 42, CSP 16 + 14. (Layout sweep still running when it was published.)
+
+**After V34 (not yet built or published):**
+- Ethical hacking Level 3 DONE at source level (`ext-sec3.js`, sc9l1 … sc12l3, 27 tasks; defensive throughout: spotting, checking,
+  fixing, scope and law). Engine: `sha256sum -c`, `grep -f`, curl -v certificate details and failures (`sim cert HOST expired|soon|
+  selfsigned|wrongname`, error 60, `-k`). 92 answers tried (sc3cases.json), all as intended.
+- PC hardware Level 3 DONE at source level (`ext-pc3.js`, pc9l1 … pc12l3, 23 tasks). sim-pc.js: noise (dB) and idle watts in the summary,
+  board.sata and .wifi, case.bays/.psu/.damp, new parts (boards am5-atx-wifi, am5-matx-wifi; cases tiny, silent, server; cooler quiet;
+  psu sfx-600; storage hdd-8000), rules quiet/idle/wifi/tiny/mirror/disks/ssd. `node pctry.js cases.json` (89 lists tried).
+- Still to do: Git, Excel, SQL Server, React, Next.js, Cloudflare.
+
+## Version 35 published (7 Dec 2026): Level 3 for Ethical hacking, PC hardware and Git
+
+- New lesson files: `ext-sec3.js`, `ext-pc3.js`, `ext-git3.js` (12 lessons each, units 9 to 12, builds in units 10 and 12).
+- Git simulator (`src/core/07-git.js`): log searching (`--grep`, `-S`, `-- file`, `--stat`, `-p`, ranges `A..B`), `blame`, `diff A B`, `show REV:file`,
+  `restore --source`, looking at old commits (detached HEAD), `reflog` and `HEAD@{n}`, `bisect`, `merge --squash`, `commit --amend`, forced pushes with a lease,
+  remotes other than origin (`upstream`), `remote rename`, `push --delete`, `fetch --all`, `pull --rebase`, `branch -r/-a`, and `status` against the remote branch.
+  Set-up directives: `!readonly URL` (somebody else's project: pushes get a 403) and `!merged FROM BRANCH TO` (a pull request accepted).
+  The judge now compares extra remotes, and words a missing-in-the-middle commit and a branch left on GitHub properly.
+- Five diagrams for Git Level 3 (`git-reflog`, `git-bisect`, `git-amend`, `git-squash`, `git-fork`).
+- New tools: `check-git.js` covers Levels 2 and 3; `gtry.js cases.json` tries right and wrong answers; `t_git.js` has 126 direct tests of the simulator.
+  `suite.sh LOG [ids]` runs the whole pre-publish suite (never build while it runs).
+- Suite on the published build: Git and Excel lessons right 66/66 and wrong 66/66 (371 wrong answers), sample walk 101/101, axe 0, rebuild-all 70,
+  random tapping x3, store, e2e 42 and 25, pwa 35, editor 15, rebuild 12, wrap, back 42, can 42, strict-policy walks 13 and 12, layout clean at 320/360/412.
+  The build before it walked all 189 lessons of the five shell-style courses right and wrong (1,124 wrong answers).
+
+## After V35 (not yet published)
+
+- Excel engine (`src/core/06-excel.js`): LET, IFNA, SWITCH, TEXTBEFORE/TEXTAFTER/TEXTSPLIT, SORTBY, TAKE, DROP, SEQUENCE, CHOOSECOLS, HSTACK, VSTACK, TRANSPOSE,
+  ROWS, COLUMNS, XMATCH, RANK, EXACT, MROUND, CEILING, FLOOR, PMT, FV, PV, the `E2#` spill reference, any formula can now spill, functions work across a list
+  (`SUMIFS(…, E2#)`, `IF(range>…)`), XLOOKUP match and search modes and whole rows or columns handed back. The "check which references need dollar signs" hint
+  is now only given when pinning would really fix the answer. `ext-excel3.js` holds Level 3; `check-xl.js`, `xtry.js`, `xlq.js` are its tools.
+- SQL Server engine (`src/core/09-sql-server.js`): UPDATE … FROM with joins, DELETE alias FROM … JOIN, OUTPUT (as RETURNING), MERGE (matched / not matched /
+  not matched by source), DATEFROMPARTS, foreign keys enforced, constraint errors worded as SQL Server words them. The engine runs in node with `vendor/sql-asm.js`:
+  `node tq.js 'SELECT …'`, and `check-tsql.js` checks the lessons. `ext-tsql3.js` holds Level 3.
+
+## Version 36 published (7 Dec 2026)
+
+Level 3 for Excel (x9 to x12) and SQL Server (t9 to t12), six new diagrams, and SQL Server examples that
+stop with an error now show the error. 625 lessons. Suite: Excel and SQL Server lessons right 79/79 and
+wrong 79/79 (462 wrong answers), sample 105/105, accessibility 0, rebuild-all 70, random tapping x3, old
+saves, e2e 42 and 25, PWA 35, editor 15, rebuild 12, wrap 6, back 42, can 42, strict-policy walks 14 and
+12, layout clean at 320, 360 and 412, all node tests. Release copy in /home/claude/rel36.
+
+## After V36 (not yet published)
+
+Workers engine (src/core/08-cloudflare.js): crypto (randomUUID, subtle digest/importKey/sign/verify,
+HMAC-SHA-256 only), a practice clock in place of Date (starts 2026-12-07T08:00Z, moved on by `wait`),
+TextEncoder/TextDecoder/btoa/atob, Set-Cookie and Cache-Control compared part by part, `stored: true`
+also compares expiry, and D1 practice databases are now closed after each run (they never were, which
+ended in Aborted(OOM) after a few hundred runs in one page). Cloudflare Level 3 is ext-cf3.js.
+
+## Version 37 published (7 Dec 2026)
+
+Cloudflare Level 3 (c9 to c12), the Workers engine changes listed above, and Workers examples that stop
+with an error now show it. 637 lessons. Suite: all 36 Cloudflare lessons right and wrong (221 wrong
+answers), sample 107/107, accessibility 0, rebuild-all 72, random tapping x3, old saves, e2e 42 and 25,
+PWA 35, editor 15, rebuild 12, wrap 6, back 42, can 42, strict-policy walks 14 and 13, layout clean at
+320, 360 and 412, all node tests. Release copy in /home/claude/rel37.
+
+## Version 38 (7 Dec 2026): what went in
+
+- Blink says something different in every course (ext-zzblink.js, LOOP_BLINK[courseId] = { first, early, go, far, win, miss };
+  blinkSay() in src/app/04-progress-rules.js picks by day and lessons done). check-blink.js checks the lines; t_blink.py tests them.
+- UK spelling sweep: check-spell.js reads every lesson and every string in the app's source. It found eight places, all in HTML & CSS,
+  where the CSS colour `gray` or `prefers-color-scheme` sat in prose. The CSS lessons now use `grey` (valid CSS) throughout. Words that
+  belong to a language (`color`, `center`, `Math`, the Authorization header) and real tool output (Git's "Initialized empty Git
+  repository", SQL Server's "is not a recognized…") are allowed, and listed in the checker.
+- The row of courses on Practise and of languages in the Playground no longer scrolls sideways: it shows the courses in use, wrapped,
+  and a More button that opens the Courses sheet (courseSheet({ pick, title, lead, sel, langs })).
+- React Level 3 (ext-react3.js, units r9 to r12). The pretend network grew: "POST https://…" keys, a key ending in "?" for any query,
+  answers of { $: status, body, wait } ($: 0 is a dead connection) or a function of the request; flow steps `sent`, `key`, `blur`.
+  check-rx.py (react|next) checks examples, model answers and starters in the browser; rxcases.py runs wrong-answer cases
+  (scratchpad r3cases.py: 115 cases).
+
+## After V38 (the review)
+
+- Home tab strip: whole tabs only (fitTabs in 14-home.js). It used to scroll sideways, and on a wide screen it scrolled the current
+  course out of sight (offsetLeft was measured from the page column).
+- Editor symbol keys: wrap with a mouse; on touch one scrolling row with a fade (.keys.more) while there is more to the right.
+- Feedback buttons wrap rather than cut "Try again" to "Tr…" at 320px. Key colour tiles no longer push the fourth off screen at 320px.
+- layout.py: #main no longer counts as a place content may hide sideways; a second miss on a task is visited; buttons half hidden in a
+  sideways-scrolling row are reported (LOOP_ROWS switch is temporary).
+- Python engine: Skulpt printed floats to 16 significant figures (0.94 came out as 0.9399999999999999). pyFloats() in
+  src/core/02-python.js now prints the shortest text that reads back as the same number, as Python does.
+- AI from scratch, Level 1 (course-ai.js, id 'ai', lang 'py'): 12 lessons. Two courses can now share a language: canon(lang) in
+  13-chrome.js gives the Playground one editor per language. check-py.py checks it; pycases.py runs wrong-answer cases.
+- Three drawn maps of real tools (figs.js): xl-window, ssms-window, gh-pr. Real screenshots of Excel, SSMS and GitHub are their
+  makers' copyright, and the workspace cannot reach Wikimedia, Unsplash or Pexels (only GitHub and the package registries).
+
+## Next.js Level 3: plan (not started)
+
+Row 7's last course. Units n9 to n12, builds in n10 and n12, nudge and hint on every task; check with `python3 check-rx.py next` and rxcases.py.
+Checked on 7 Dec 2026 against https://nextjs.org/docs/app/guides/forms (last updated 23 Nov 2026):
+- Validation messages: the form's component becomes a Client Component and uses `const [state, formAction, pending] = useActionState(createUser, initialState)`
+  from 'react'; the Server Function's signature becomes `(prevState, formData)` and it returns the new state. `<form action={formAction}>`.
+- A pending button in a component of its own: `const { pending } = useFormStatus()` from 'react-dom', nested inside the form.
+- Optimistic updates: `const [optimistic, addOptimistic] = useOptimistic(items, (state, newItem) => [...state, newItem])` from 'react'.
+- Extra arguments: `updateUser.bind(null, userId)`. Always check who is signed in inside each Server Function.
+The practice engine runs React 18.3.1, which has none of these three hooks, so 08-engine-next.js needs shims for them (in ClientReact and in
+the 'react-dom' module), and a 'next/headers' module with cookies() if sign-in is taught. Still to verify with a search before writing:
+whether middleware.js is now proxy.js in the current Next.js, and the current caching directives. Suggested units: forms people trust
+(useActionState, useFormStatus, useOptimistic); signing in (cookies, a protected page, a redirect; Build: a members' area);
+data that stays fresh; finishing touches (Build).
+
+## Version 39: published (7 December, late evening)
+Review fixes (tab strip shows whole tabs, symbol keys fade and hide with a mouse, feedback buttons share a row on narrow screens, key colours fit, Blink's welcome),
+Python prints floats the short way, AI from scratch Level 1 (12 lessons), three drawn tool maps (Excel, SSMS, a pull request).
+Suite clean: Python + AI + three map lessons 81/81 right and wrong (473 wrong answers), every-6th walk 111/111, axe 0, monkey x3, store, e2e 42/27, pwa 35, editor 15, rebuild 12, wrap 6, blink 30,
+back 42, can 42, strict-policy walks, layout 320/360/412 all 0 (777/775/783 screens), check-rx react 0 failures, check-py ai 0 failures, node checks all clean.
+Found while reading for V40: mergeState() drops calm, exp, proj, rb and wrap when the account copy is merged in. Fix in V40.
+
+## Version 40: what went in (7 December, night)
+The eight suggestions from the review, the first photographs, and a saving fix.
+- New part src/app/22-yours.js holds nearly all of it. The words are in ext-zzyours.js (LOOP_PROJECT: one project a course, a stage for each unit of Level 1; LOOP_REAL: a card for each unit of Level 2).
+  State: S.pj[unitId] is a bitmask of ticks, S.real[unitId] = 1, S.fit (Blink's outfit), S.size 0/1/2, S.hc, S.name (for certificates), S.wk { w: Monday's date, n: lessons this week }.
+- Learn list: after a unit's checkpoint come "Your project: ..." and "Try it for real: ..." rows (yoursRows). They wait until the unit is finished. Under a folded, finished unit they stay until ticked off.
+  The Playground shows the stage in hand above the editor (pjCard). t_project.py runs a model answer for each stage that uses a practice machine or database.
+- Search: the magnifier in the header. Every lesson title and blurb and every teaching card (heading, text, code), in every course. A card opens to read; a lesson can be started or shown in the course.
+- Week's challenge (weekly): days, XP or lessons, rotating by week, sized to the daily goal. On the dashboard under This week. Done -> a result card with Copy as text (and Share in the installed app). Not in calm mode. No XP.
+- Blink: outfits (cap 5 lessons, glasses 15, bow tie a level, crown 50) drawn in CSS on a <u> inside .blink; picker in settings; a spin on a level-up or a finished challenge; tap Blink on Learn for another line.
+- Text size: a CSS zoom on #app, #sheet and #toast (--zoom), 1 / 1.1 / 1.2, never letting the layout go under 320 px wide (applyLook). High contrast: token overrides under :root[data-hc="1"], light and dark.
+  The settings button is data-hcset, NOT data-hc: the root carries data-hc, so closest('[data-hc]') matched every tap on the page (found by t_v40).
+- Certificates (certSheet): one for each finished level, from the Learn list, the skills list and the level-up result. Name kept in S.name. Print only in the installed app (the artifact frame blocks printing). Says plainly it is not a qualification.
+- Wide screens (1000 px and up): 760 px column; coding tasks (.step.two with .pane-l / .pane-r) and the Playground (.page.play) in two panes. #app[data-two="1"] puts the footer under the right pane.
+- Photographs: photos/*.webp (nine, all CC0 from the WordPress Photo Directory, cropped by photos/make.py; the router's sticker and a wireless card's label are blurred) -> gen_photos.py -> photos.js (LOOP_PHOTOS).
+  ext-zzphotos.js has sizes, alt text, captions and the map to teaching cards. figHtml draws an <img> when a figure has .img. Five more pictures from Wikimedia Commons are held back until their licences are confirmed.
+- Fixes found on the way: mergeState() dropped calm, exp, wrap, proj and rb when the account copy was merged in (now kept; ticks are OR-ed together);
+  screen-reader-only text made the page itself taller than the screen, so scrollIntoView could slide the whole app up (#main is now position: relative).
+- Tests: t_v40.py (91 checks, phone, wide and 320 px), t_project.py (12), sweep.py axe now covers the new sheets and high contrast (0 problems), e2e_opt updated for the search chip. Both new scripts are in suite.sh.
+
+## Version 40: published (8 December, 01:45)
+Suite clean on the build of 7 Dec 23:16: 69 chosen lessons right and wrong (388 wrong answers), every-6th walk 111/111, axe 0, monkey x3, store, e2e 42/27, pwa 35, editor 15, rebuild 12, wrap 6, blink 30, t_v40 91, t_project 12,
+back 42, can 42, strict-policy walks, layout 320/360/412 all 0 (777/769/778 screens), check-rx, check-py and every node check clean. Release copy in /home/claude/rel40.
+The session stopped at a usage limit at 23:20 on the 7th with the suite running; it finished at 23:42 and was published when the session resumed.
+Next.js Level 3 was started in a second copy, /home/claude/app41 (patch41.py written there, not applied). That copy is now dropped: the work carries on in /home/claude/app.
+
+## Version 41: what went in (8 December, small hours)
+Next.js Level 3, which finishes roadmap row 7: every course that had two levels now has three.
+- ext-next3.js (units n9 Forms people trust, n10 Signing in) and ext-next3b.js (n11 Data that stays fresh, n12 Finishing touches). 12 lessons, 76 steps, 26 tasks, builds n10l3 (a members' area) and n12l3 (a notice board).
+- The practice Next.js (08-engine-next.js, applied by patch41.py and a few edits after it) gained: useActionState and useOptimistic (on ClientReact), useFormStatus ('react-dom'; a <form> whose action is a function is drawn
+  through SimForm, which knows when that function is running), cookies() from 'next/headers' (read anywhere; set and delete only while a Server Function or Route Handler runs; an empty value or maxAge 0 deletes),
+  proxy.js with a matcher and NextResponse.redirect (middleware.js gets a message saying it was renamed in Next.js 16), and a real small cache: a function declaration that starts with "use cache" is rewritten by cacheWrap()
+  to run through __cached, keyed by its name and arguments; cacheTag labels the entry, updateTag deletes it (Server Functions only), revalidateTag marks it stale (the next reader gets the old answer once), revalidatePath empties the cache.
+  cookies() inside a cached function is refused. A pressed button's name and value now reach the Server Function (FormData with the submitter).
+- New in lesson steps: `cookies: { name: value }` starts the preview's browser with cookies. New in checks: `{ click, during: [rules], after: ms }` looks at the page while the function is still running; `{ cookie: [name, value | true | null] }` looks in the jar.
+  An `api` step whose handler throws now gives the error and then the step's own message.
+- Expected text must not need a curly apostrophe: the app straightens curly quotes in submitted code (core 01-languages.js), so "That code isn’t right." could never match. check-rx.py now re-checks each model answer with its quotes straightened.
+- Facts checked on nextjs.org on 7 and 8 Dec 2026: forms guide, authentication guide, cookies, proxy (Middleware was renamed Proxy in Next.js 16), "use cache" (needs cacheComponents; key = arguments and closed-over values; no cookies/headers inside),
+  cacheTag (one or more strings), Revalidating (updateTag in Server Functions only; revalidateTag(tag, 'max') is stale-while-revalidate and works in Route Handlers).
+- Two Level 2 sentences that said the preview couldn't run useActionState or cache anything were changed to point at Level 3.
+- Tests: check-rx.py next 0 failures; scratchpad nxcases.py 58 wrong-answer cases, all as expected; nxeng.js engine experiments; the 12 lessons walked right and wrong through the UI.
+
+## Version 41: published (8 December, 02:38)
+Suite clean: all 39 Next.js lessons right and wrong (220 wrong answers), every-6th walk 113/113, axe 0, monkey x3, store, e2e 42/27, pwa 35, editor 15, rebuild 12, wrap 6, blink 30, t_v40 91, t_project 12,
+back 42, can 42, strict-policy walks, layout 320/360/412 all 0 (777/776/775 screens), check-rx react and next 0 failures, check-py ai 0, every node check clean. Release copy in /home/claude/rel41.
+Version 42 (five more photographs with credits, and more of Blink) was built alongside the run in a second copy, /home/claude/app42, and brought back into /home/claude/app afterwards.
+
+## Version 42: what went in (8 December, about 02:45)
+Five more photographs, with credits, and more of Blink. Built in /home/claude/app42 while the V41 suite ran, then copied back.
+- Photographs: ph-m2 (pc1l3#5), ph-board (pc1l2#1), ph-plug (nw3l4#3), ph-fibre (nw1l1#5), ph-tidy (nw11l2#1). All from Wikimedia Commons; the owner read each page's licence and sent screenshots,
+  because the workspace cannot open Commons (WebFetch fails, and no browser was connected). M.2 and fibre are CC0; board, plug and rack are CC BY-SA 4.0. LOOP_PHOTO_CREDITS in ext-zzphotos.js lists them;
+  figHtml adds a "Photo from Wikimedia Commons, CC BY-SA 4.0" link under those three; creditsSheet() (22-yours.js) is opened from settings. The authors' names are not in the app: the credit links to each
+  picture's page, which names its author (CC BY-SA 4.0 section 3(a)(2) allows a link). Add the names if the owner sends them. photos/make.py turns the tall M.2 picture on its side (TURN).
+- New part src/app/22-zblink.js: dayPart/HOURS/hourSay (six parts of the day), formSay() (a sentence and a mood from S.rec), noteForm(acc) (records a lesson in S.rec and returns a remark for the result screen),
+  fbBlink(ok) (Blink in the feedback panel; L.bad counts misses running), RECOVER titles, helloDue/helloScreen/helloMaybe (the opening screen). patch42.py made the edits to the older parts.
+- State: S.rec = last 12 [accuracy, day] for lessons and practice; S.hi = when the opening screen was last shown; S.nohello = switched off. All three are tidied and merged.
+- The opening screen is a sheet with class "hello" (full height). It shows over 'home' or 'dash' (someone with a history lands on the dashboard), once a browser session (sessionStorage loop.hi) and once in three hours (S.hi),
+  and again on coming back to the tab after three hours. shot.py sets loop.hi to "never" unless new(..., hello=True), so the older tests never meet it. window.__loop.hello() opens it for tests.
+- Home message: on a quiet day it opens with hourSay(); the streak line has midday, afternoon and after-midnight forms; on alternate turns a remark on form takes the place of the course line (only when S.rec has something to say).
+  Tapping Blink: hour, then form, then course lines, with a different move each time.
+- CSS (end of style.css): faces oops, wow, kind, sleepy; moves nod, no, wave, cheer, droop, peek, wake; the eyes glance with `translate` so the wink's `transform` still works.
+- Tests: t_v42.py (47 checks), sweep.py axe covers the opening screen, the credits sheet and a credited photograph; t_blink and t_v40 had three expectations brought up to date; check-spell.js skips web addresses.
+
+## Version 42 published (8 December, 03:15)
+Suite clean (v42.log): 25 chosen lessons right and wrong (128 wrong answers), every sixth lesson 113/113, axe 0, monkey x3, t_v42 47/0, layout 779/779/774 clean, all checks 0 failures.
+Release copy in /home/claude/rel42. Next: V43 = stages and real cards for later levels (ext-zzyours2.js) + AI from scratch Level 2 (ext-ai2.js), being prepared in /home/claude/app43.
+
+## Version 43 published (8 December, about 04:05)
+What went in: AI from scratch Level 2 (ext-ai2.js: units a5 to a8, 12 lessons, 72 steps, 26 tasks: a network with layers, training a small network,
+longer context, attention in miniature); a project stage for every unit of every course and a "Try it for real" card for every unit from Level 2 up
+(ext-zzyours2.js: 148 stages and 92 cards added); course-files.js, the one list of lesson files, which the build and every helper script now ask.
+Checked: check-py.py ai 0 failures; cases-ai2.json 66 other answers and wrong answers, all as expected; the 12 lessons walked right and wrong.
+Suite clean (v43.log): 29 chosen lessons right and wrong (143 wrong answers), every sixth lesson 115/115, axe 0, monkey x3, layout 777/777/779.
+Found on the way: the engine's random numbers differ from ordinary Python's, so a seed that trains in one can fail in the other (the card in a6l2
+uses seeds 1 and 2, which were chosen by running them in the engine).
+Release copy in /home/claude/rel43. Next: V44 = AI Level 3, AI diagrams, the tidy-up, prepared in /home/claude/app44.
+
+## Version 44 published (8 December, 07:10)
+What went in: AI from scratch Level 3 (ext-ai3.js and ext-ai3b.js: units a9 to a12, 12 lessons: a tokeniser that learns its own merges,
+positions and the context window, causal attention, residual connections and counting parameters, a tiny transformer that predicts the next token,
+perplexity, held-out data and smoothing, evals, top-k and top-p, the context budget, and a build that picks notes for a prompt); stages and real
+cards for the AI units; 14 AI diagrams (figs.js, pinned in ext-zzfigs.js, which now walks COURSES); twelve early fix tasks in Python and JavaScript
+that passed when the answer was typed out now need a real fix (cases-fixes.json); check-all.js (the shape of every step); check-py.py also tries
+"keep the starter's functions and print the goal"; e2e_sets.py everycp (every unit checkpoint and level test of a course).
+Tidy-up: README.md (the map of the folder); course-files.js and its load() for every helper script; src/app parts renamed 23-yours, 24-blink,
+25-start; t_v40.py and t_v42.py renamed t_yours.py and t_hello.py; one-off patch scripts moved to archive/; old backups, logs and screenshots removed.
+Suite clean (v44.log): 44 chosen lessons right and wrong (247 wrong answers), every sixth lesson 117/117, axe 0, monkey x3, layout 777/775/777,
+all checks 0 failures. Every checkpoint and level test of all 15 courses taken through the interface (everycp.log): all pass.
+Release copy in /home/claude/rel44. /home/claude/app45 is a clean working copy for the next version (builds to /home/claude/out45).
+
+## Version 45 published (8 December, 07:50)
+What went in: 19 diagrams (React 3, Next.js 4, Cloudflare 4, Linux 4, Ethical hacking 4; figs.js, pinned in ext-zzfigs.js); a Now for real
+lesson for AI from scratch (a4lr, in ext-rbridge.js, sharing the Python install step with u4lr). check-py.py now accepts a lesson that ends on a
+tick list. Dropped: reshaping code to 46 characters, because the editor already wraps long lines with a marker and a phone fits about 36.
+Suite clean (v45.log): 31 chosen lessons right and wrong (167 wrong answers), every sixth lesson 117/117, axe 0, layout clean, all checks 0 failures.
+The user chose: TypeScript, Lua and Ruby next (Rust can't run in the app), then a Level 4 for the 11 three-level courses.
+He also asked for a back button in lessons and help for terminal tasks that never fills in the commands (in /home/claude/app46, for V46).
+
+## Version 46 published (8 December, about 12:55)
+What went in: a back button in lessons (look again at the cards already seen in this lesson, from the top bar) and help for terminal tasks
+(each command's manual entry, and a "Show me the commands" panel that can't be copied: pasting is switched off for those tasks, so the
+learner types every command); the TypeScript engine (the real compiler, version 6.0.3, checks the types; ts-blank-space removes them and the
+JavaScript runs; engines/ has the standard types and the type stripper; the compiler itself comes from a CDN in the artifact and is in vendor/ in
+the installable version) and TypeScript Level 1 (course-ts.js, 13 lessons) with Blink lines, a project, and a Now for real lesson (ts4lr).
+Suite clean (v46.log): 28 chosen lessons right and wrong (131 wrong answers), every sixth lesson 119/119, axe 0, layout 823/832/825,
+t_help 22/22, check-py ts 0 failures, all checks 0 failures. Release copy in /home/claude/rel46.
+Next: V47 = TypeScript Levels 2 and 3 (ext-ts.js, ext-ts3.js), 5 TypeScript diagrams and more error tips, prepared in /home/claude/app46.
+Lua (Fengari, bundled in engines/fengari.min.js) is under way in /home/claude/app48.
+
+## Version 47 published (8 December, afternoon)
+What went in: TypeScript Levels 2 and 3 (ext-ts.js: units ts5 to ts8, missing values, tuples and records, tagged unions with never, generics;
+ext-ts3.js: units ts9 to ts12, classes, keyof and utility types, unknown and type guards, promises and satisfies), with builds of a scoreboard,
+an order's journey, a stack, a bank account, settings with defaults, reading saved data and a to-do list; stages and real cards for ts5 to ts12;
+5 TypeScript diagrams (ts-erase, ts-narrow, ts-tagged, ts-generic, ts-guard) and 2 shared ones placed; friendlier messages for readonly,
+private, unknown, implements, uninitialised fields, missing properties, keys typed as string, a missed case at a never check, and a missing await.
+Checked: check-py ts 0 failures; cases-ts.json 52 and cases-ts3.json 59 other answers, all as expected; every TypeScript checkpoint.
+Suite clean (v47.log): 30 chosen lessons right and wrong (152 wrong answers), every sixth lesson 123/123, axe 0, layout 832/816/826.
+Release copy in /home/claude/rel47.
+Ruby: Opal (the only Ruby written in JavaScript) gets 7 / 2 = 3.5 and prints 1.0 as 1, so it's ruled out. Real Ruby needs WebAssembly,
+which the hosted page blocks. mruby matches Ruby 3.4 closely (checked against CRuby here), but building it without Emscripten hits
+setjmp/longjmp. Asked the user to choose: Ruby in the installable app only, keep trying mruby, or drop Ruby for now.
+Next: V48 = Lua Levels 1 to 3 (course-lua.js, ext-lua.js, ext-lua3.js) and the Lua engine, prepared in /home/claude/app48.
+
+## Version 48 published (8 December, evening)
+What went in: the Lua course, Levels 1 to 3 (course-lua.js, ext-lua.js, ext-lua3.js: units lu1 to lu12), run by Fengari 0.1.5 (Lua 5.3)
+bundled into engines/fengari.min.js; live io.read through a coroutine, a step-through from line hooks, a time limit from the count hook;
+friendlier Lua errors; "Now for real: Lua" (lu4lr); a game of your own for Lua; stages and real cards for lu5 to lu12; diagrams lua-list and
+lua-scope with shared placements. Ruby was dropped at the user's request ("lets just do code we can actually do stuff with").
+Checked: check-py lua 0 failures; cases-lua, cases-lua2 and cases-lua3 (134 other answers) all as expected; every Lua checkpoint.
+Suite clean (v48.log): 40 chosen lessons right and wrong (196 wrong answers), every sixth lesson 129/129, axe 0, layout 874/882/881.
+Release copy in /home/claude/rel48.
+Next: V49 = Level 4 for TypeScript, Lua and AI from scratch, ready in /home/claude/app49. React Level 4 under way in /home/claude/app50
+(built on app49, with a small engine change: caught errors go to the preview's console).
+
+## Version 49 published (8 December, evening)
+What went in: Level 4 for TypeScript (ext-ts4.js, ts13 to ts16: types that compute, data that stays put, errors you can trust, code fit for
+a library; builds of a typed reducer, a form checker and a typed event emitter), Lua (ext-lua4.js, lu13 to lu16: text in depth, algorithms
+with a BFS maze, tables that guard themselves, game machinery; builds of a template filler, a maze, a strict record and a tiny engine) and
+AI from scratch (ext-ai4.js, a13 to a16: training that works, inside a modern block, from predicting to helping, using models safely; builds
+of a race of trainers, positions by waves, a tiny reward model and a careful agent). Stages and real cards for all twelve units; diagrams
+ts-mapped, lua-bfs, ai-heads and ai-agent; more TypeScript error tips; jsFmt prints Map and Set by name; ``double backticks`` in prose.
+Checked: check-py ts, lua and ai 0 failures; cases-ts4 40, cases-lua4 35, cases-ai4 34, all as expected.
+Suite clean (v49.log): 40 chosen lessons right and wrong (184 wrong answers), every sixth lesson 135/135, axe 0, layout 877/873/883.
+Release copy in /home/claude/rel49.
+
+## Version 50 published (8 December, night)
+What went in: React Level 4 (ext-react4.js, units r13 to r16): fast enough (memo and useCallback, useDeferredValue and useTransition;
+build: a quick product finder), when things go wrong (error boundaries, lazy and Suspense; build: a dashboard that keeps going), state
+over time (stale closures and updaters, undo and redo; build: a pixel painter), and data from outside (pages of results, a store with
+useSyncExternalStore; build: a feed with a memory). Engine: an error a boundary caught goes to the preview's console instead of the
+browser's; RX carries React's own names, so `import React, { … }` works; tips for the new hook names. Diagrams react-memo,
+react-boundary and react-history; stages and real cards for r13 to r16; rxcases-react4.json (56 cases) and rxcases in the suite.
+Suite (v50.log): 19 chosen lessons right and wrong (108 wrong answers); every sixth lesson 136 of 137 (one timing failure while other
+tests were running alongside; a re-walk on its own went 137 of 137); axe 0, layout 885/877/877, all checkers and cases clean.
+The suite now keeps the walks' FAIL lines in its log. Release copy in /home/claude/rel50.
+Next: V51 = Next.js and Cloudflare Level 4, ready in /home/claude/app52 (app51 had Next.js alone).
+
+## Version 51 published (8 December, late)
+What went in: Next.js Level 4 (ext-next4.js, n13 to n16: streaming with Suspense and no waterfalls; two languages, with a proxy that
+reads a cookie and then Accept-Language; long lists with pages, search and sort in the address; ready to ship, with route groups and
+after(); builds of a dashboard that streams, a café in two languages, a seed catalogue and a tea shop) and Cloudflare Level 4
+(ext-cf4.js, c13 to c16: Durable Objects with storage, SQL and alarms; queues with retries and a dead letter queue; a whole site from
+static assets with the Worker in front; builds of a poll, a booking desk, an order pipeline and a site with an API). Engines: React's
+cache and use on the server, Stream for Suspense, request headers, after(); Durable Objects (storage, kv, sql.exec, alarms,
+blockConcurrencyWhile), queues and static assets in the practice Cloudflare. Diagrams next-stream, next-waterfall, next-groups,
+cf-do and cf-queue; stages and real cards; rxcases-next4.json (33) and cfcases-cf4.json (29), with cfcases.js in the suite.
+Python fix, found by this suite: Skulpt pauses a long run every 100 ms so the page can repaint, and the pause lost the value a function
+had just given back. Loops inside functions then stopped early, so a correct answer could be marked wrong on a slow phone (the strict
+page's walk caught a15l3 giving [3.62, …] for [3.96, …]). 02-python.js now carries that value through the pause (pyPauses). Every Python
+and AI example and model answer (562) now gives the same output with no pauses and with a pause at every step; before, 22 differed.
+Suite (v51.log, then v51b.log for the Python re-run): 32 chosen lessons right and wrong (165 wrong answers), every sixth lesson
+141/141, axe 0, layout 880/885/876, all checkers and cases clean; after the fix, the strict page's sample 16/16 and 12 Python and AI
+lessons right and wrong.
+
+## Version 52 published (8 December, late)
+What went in: SQL Server Level 4 (ext-tsql4.js, units t13 to t16): tables that react (AFTER INSERT triggers and the inserted table,
+SET NOCOUNT ON, the one-row-in-variables mistake, AFTER UPDATE and AFTER DELETE with deleted, triggers that refuse a change with THROW;
+build: a price history), talking JSON (FOR JSON PATH with dotted aliases, ROOT, WITHOUT_ARRAY_WRAPPER and INCLUDE_NULL_VALUES;
+JSON_VALUE, JSON_QUERY, ISJSON and OPENJSON with WITH and paths; build: orders that arrive as JSON), functions of your own (scalar
+functions and why they need dbo., inline table-valued functions and why they can't hold an ORDER BY; build: a sale price kit) and
+dynamic SQL done safely (EXEC (@sql), SQL injection shown and explained, sp_executesql with parameters, an apostrophe in a title,
+QUOTENAME and allowed lists for names, ASC and DESC; build: a search procedure with optional filters).
+Engine (09-sql-server.js): AFTER triggers (INSERT, UPDATE, DELETE, with inserted and deleted, once per statement, undone as a whole
+when one throws), FOR JSON PATH and AUTO, OPENJSON, the JSON functions, scalar and inline table-valued functions, EXEC (@sql),
+sp_executesql, QUOTENAME and ERROR_NUMBER. New rules, as SQL Server has them: a function of your own needs dbo. when it's called;
+an inline function can't hold an ORDER BY without TOP; CREATE TRIGGER and CREATE FUNCTION start their batch; lines after a
+procedure's, trigger's or function's END with no GO between are refused with a message saying why. Column names with spaces
+come out whole in "Invalid column name". A task can say `last: true`, so that only its final result is compared (builds whose
+earlier stages still print).
+Diagrams sql-trigger, sql-json and sql-inject; stages and real cards for t13 to t16; check-tsql.js covers Levels 3 and 4;
+tsqlcases.js and tsqlcases-tsql4.json (73 cases) run in the suite.
+Suite (v52.log): 16 chosen lessons right and wrong (87 wrong answers), every sixth lesson 143/143, the strict pages' samples 19/19 and
+17/17, axe 0, layout 884/881/878, all checkers and cases clean (tsqlcases 73). Release copy in /home/claude/rel52.
+Next: V53 = Linux Level 4, ready in /home/claude/app54 (built on V52).
+
+## Version 53 published (8 December, late): Linux Level 4
+What went in: Linux Level 4 (ext-linux4.js, units lx13 to lx16): patterns in text (grep -E with . [0-9] ^ $ + ? {n} and |, grep -o,
+sed -E with groups and other dividers, sed -i.bak, ~ and !~ in awk; build: a report from a web log), lists and options (arrays, "${a[@]}",
+${#a[@]}, +=, filled from a pattern or a command; getopts with OPTARG and shift $((OPTIND - 1)), a usage message; build: pack.sh, a
+command with options and a dry run), scripts you can trust (mktemp, trap on EXIT and ERR, the error stream and >&2, exit codes, || { …; exit; };
+build: a report written aside and moved into place, so it can't half-finish) and looking after a machine (df -h, du -sh | sort -h,
+find -size, systemctl --failed, journalctl -u; build: a health check with an exit code, run hourly by cron).
+Practice machine (src/sim-sh): arrays (name=(…), +=, name[i]=, ${a[i]}, ${a[@]}, ${#a[@]}, ${!a[@]}, ${a[@]:from:n}, unset a[i]; arrays
+stay in their script), getopts (grouped flags, values joined on or apart, --, silent mode), trap EXIT/ERR (and - and -p), mktemp (names
+are worked out from a counter, so runs are repeatable), >&2 and 1>&2, a script's errors kept apart when its output or its errors are
+sent somewhere (so ./s.sh 2>/dev/null and ./s.sh > f behave as in bash), $( ) as a shell of its own (an exit or set -e inside it no
+longer ends the script; x=$(cmd) takes cmd's exit code, so set -e stops there as bash does), escaped dividers in sed's s command,
+grep -h, sort -h, df for one disk, sizes written as GNU tools write them (902M, 3.7G), systemctl --failed and failed services in
+status, sim disk N and sim failed NAME [HH:MM:SS], OPTIND starting at 1. Manual entries for sed, awk, du, getopts, trap and mktemp.
+Diagrams sh-regex and sh-streams; stages and real cards for lx13 to lx16; t_sh4.js (63 tests); shcases.js and shcases-linux4.json
+(70 cases) in the suite.
+Suite (v53.log): 23 chosen lessons right and wrong (132 wrong answers), every sixth lesson 145/145, the strict pages' samples 19/19 and
+17/17, axe 0, layout 882/877/882, all checkers and cases clean (shcases 70, t_sh4 63). Release copy in /home/claude/rel53.
+Next: V54 = Git & GitHub Level 4 and fairer choice questions, ready in /home/claude/app55 (built on V53).
+
+## Version 54 published (8 December, late): Git & GitHub Level 4, fairer choice questions
+What went in: Git & GitHub Level 4 (ext-git4.js, units g13 to g16): making Git yours (git config, global and per repository, your
+name on commits, aliases; log --format with %h %H %s %an %ae %d, --author, shortlog; build: a repository set up properly), releases
+(semantic versioning, annotated tags with -a and -m, git show on a tag, ranges such as v1.0..main, git describe, release notes from the
+log; build: a fix for an old release, on a release branch with a new tag and cherry-picked into main), keeping secrets out (.gitignore
+and an example settings file, git grep and log -S to find a secret, taking it out of an unpushed commit, and why a pushed key must be
+replaced rather than hidden; build: a clean push) and checks on GitHub (a workflow in .github/workflows, on: push, jobs, runs-on,
+actions/checkout, run steps; gh run list, gh run view and --log-failed; build: a guard for the project, one check, then two, then the
+project's own test).
+Practice Git (src/core/07-git.js): settings (global and per repository, user.name and user.email, aliases expanded as Git does),
+authors kept on each commit, log --format/--pretty=format, --author, shortlog, describe, grep, annotated tags (and their messages on
+GitHub), heredocs in cat > file << EOF, redirects for git and gh, and GitHub Actions in miniature: a small YAML reader, and a workflow
+that runs on push, each step in the practice Linux machine with bash -e, its log kept for gh run view.
+Every choice question in every course (1,250) now passes a balance check: the right answer was much the longest in 185 of them,
+which made guessing too easy. Wrong answers were lengthened (or right ones trimmed) without changing what's right. check-choice.js runs
+in the suite, so new questions can't slip back.
+Diagrams git-semver and git-actions; stages and real cards for g13 to g16; t_git4.js (31 tests); gitcases.js and gitcases-git4.json
+(56 cases) in the suite.
+Suite (v54.log): 26 chosen lessons right and wrong (146 wrong answers), every sixth lesson 147/147, the strict pages' samples 19/19 and
+17/17, axe 0, layout 887/874/878, all checkers and cases clean (gitcases 56, t_git4 31, check-choice 1,250). Release copy in /home/claude/rel54.
+Next: V55 = Excel Level 4, ready in /home/claude/app56 (built on V54); V56 = Networking Level 4, ready in /home/claude/app57.
+
+## Version 55 published (8 December, late): Excel Level 4
+What went in: Excel Level 4 (ext-excel4.js, units x13 to x16): cleaning up data (TRIM, PROPER, UPPER, CLEAN and LEN; patterns with
+REGEXTEST, REGEXEXTRACT and REGEXREPLACE; build: a clean contact list, with names tidied, phone numbers cut to their digits, and repeats
+flagged with COUNTIF(B$2:B2, B2)), functions of your own (LAMBDA called at once and named in Name Manager, MAP, BYROW, SCAN and REDUCE;
+build: mileage pay, with a named rule tried on hand-worked tests, MAP over every trip, and SCAN over C2#), summaries by formula (GROUPBY
+with its function, totals, sort and filter parts, PERCENTOF, PIVOTBY, and when a PivotTable is still the better tool; build: a weekly
+report, ending in a headline built from E2#) and sheets that check themselves (totals that must agree, ABS with a tolerance, COUNTA less
+COUNT, data validation and conditional formatting rules tried beside the data; build: an expense claim that flags its own lines, pays
+only what passes, and gives one verdict). Availability is stated where it matters: LAMBDA in Excel 2024 and Microsoft 365; GROUPBY,
+PIVOTBY and the REGEX functions in Microsoft 365 and Excel for the web.
+Practice sheet (06-excel.js): function values (LAMBDA, a LAMBDA called straight after with (…), one named with LET and called as f(x),
+one named in the Name Manager, and a built-in function passed by its name alone; a function left on its own in a cell shows #CALC!;
+parameters that look like cells are refused; r and c are allowed, as in Microsoft's own examples; a LAMBDA that calls itself for ever
+stops with #NUM!), MAP, BYROW, BYCOL, REDUCE, SCAN, MAKEARRAY, GROUPBY and PIVOTBY (one column of groups each way; headings found by
+themselves or said with 3; totals, sort and filter parts; PERCENTOF as the function), PERCENTOF, REGEXTEST, REGEXEXTRACT (modes 0, 1
+and 2), REGEXREPLACE (every match or one, $1 groups, case), CLEAN, and SUBSTITUTE's fourth part (and an empty old text now leaves the
+text alone, as in Excel). A task with asName is answered with a LAMBDA, which the sheet keeps under that name and its cells use; the
+formula bar then reads "Name Manager: NAME". The dollar-sign hint now also knows answers that pin only a column or a row, such as $D2.
+Diagrams xl-lambda and xl-groupby; stages and real cards for x13 to x16; check-xl.js covers Levels 3 and 4 (PIVOTBY's blank top-left
+cell allowed); t_xl4.js (71 tests); xlcases.js and xlcases-excel4.json (134 cases) in the suite.
+Suite (v55.log): 18 chosen lessons right and wrong (107 wrong answers), every sixth lesson 149/149, the strict pages' samples 19/19 and
+17/17, axe 0, layout 882/884/872, all checkers and cases clean (xlcases 134, t_xl4 71, check-choice 1,261). Release copy in /home/claude/rel55.
+Next: V56 = Networking Level 4, ready in /home/claude/app57; V57 = Ethical hacking Level 4 in /home/claude/app58; V58 = PC hardware
+Level 4 in /home/claude/app59 (each built on the one before).
+
+## Version 56 published (8 December, night): Networking Level 4
+What went in: Networking Level 4 (ext-net4.js, units nw13 to nw16): talking to web APIs (status codes, a token in a header read from a
+file, POST with a JSON body, DELETE; jq for paths, [], select, -r and "\(…)"; build: an API check that tests the status code first and
+then lists what's out of stock), SSH done properly (~/.ssh/config and why ssh refuses a config others can write to; ssh -f -N -L
+tunnels to a page that only listens on the far machine's localhost; sshd_config with PasswordAuthentication and PermitRootLogin,
+sshd -t before systemctl reload ssh; build: the NAS, safely), a VPN of your own (WireGuard keys, wg0.conf readable by root only,
+wg-quick, wg show, the phone's half of the config and what AllowedIPs sends home, ufw allow 51820/udp; build: a way home, ending with
+a handshake) and your own domain (TTLs, asking the domain's own name server with @, SPF and DMARC, curl --resolve to test a new server
+before the switch, the four steps of a move; build: moving the shop).
+Practice machine (src/sim-sh, new part 11b-commands-net4.js): a JSON API at api.shop.example (status, products, orders with a bearer
+token, POST with stock checks, DELETE, a report limited to once a minute with 429 and retry-after, 405 and 415 where they belong);
+curl's -X, -H (more than once), -d (and -d @file), --json, -i, -f (exit 22), --resolve, --output and --write-out with values, and a
+request shown with -v; jq 1.7.1 as an optional package (paths, negative indexes, [], |, ",", //, and/or, comparisons and sums, select,
+map, length, keys, add, sort, sort_by, unique, has, join, test, tostring, tonumber, @csv, @tsv, objects, "\(…)", -r, -c, -e, -n, and
+jq's own error messages); ~/.ssh/config (Host, HostName, User, IdentityFile, LocalForward, and the bad-permissions refusal); ssh -f -N
+-L tunnels, listed by ss and ended with kill or pkill -f (pkill -f now matches the whole command line); /etc/ssh/sshd_config, sshd -t
+and -T, and reloads that refuse broken settings, with the judge noticing settings changed and not reloaded; wireguard-tools as an
+optional package (wg genkey, pubkey, show, show wg0 public-key and listen-port; wg-quick up and down, with the world-accessible warning
+and wg-quick's parsing errors), keys worked out rather than random, and a phone that connects only when both keys, the port, its
+allowed address and the firewall are right; ufw rules for one protocol (51820/udp); dig with TTLs, flags, +noall +answer, @ a name
+server by name, REFUSED for names it doesn't serve, and no A record where there's none; new places on the practice network (the API,
+the shop's new server, its DNS host, _dmarc), the NAS admin page on its own localhost, and https://www.shop.example on the shop's
+certificate. Scenes: sim phone, stock, price, order, api, ttl, move, expire, txt and server. Manual entries for jq, wg, wg-quick and
+sshd, and fuller ones for curl, dig, ssh and ufw.
+Diagrams net-tunnel and net-wg; stages and real cards for nw13 to nw16; t_net4.js (115 tests); shcases-net4.json (85 cases).
+Also: two older lessons (nw6l2 and nw9l3) named a TTL of 300, and the resolver's copy now counts down to 186; their wording now matches.
+Suite (v56.log): 20 chosen lessons right and wrong (106 wrong answers), every sixth lesson 151/151, the strict pages' samples 20/20 and
+18/18, axe 0, layout 876/882/880, all checkers and cases clean (shcases-net4 85, t_net4 115). Release copy in /home/claude/rel56.
+A screen-by-screen comparison of every older terminal lesson against the version before (check-new --show) is now done before each
+terminal release; it found the TTL wording, and in app58 an nginx start that failed where no settings files exist (fixed).
+
+## Version 57 published (8 December, night): Ethical hacking Level 4
+What went in: Ethical hacking Level 4 (ext-sec4.js, units sc13 to sc16), defensive throughout: every task spots, checks or fixes something
+on a machine that's yours. Headers that protect a site (what Strict-Transport-Security, Content-Security-Policy, nosniff, X-Frame-Options,
+Referrer-Policy and the Secure, HttpOnly and SameSite cookie flags each guard against; counting them with grep -ciE; add_header with always,
+nginx -t, systemctl reload nginx, server_tokens off; build: headers.sh, a list of sites, then your own nginx, where HSTS means nothing over
+plain HTTP), what an intruder leaves behind (last, root's crontab, new units in /etc/systemd/system, authorized_keys, a second user ID 0,
+set-user-ID files with find -perm -4000; evidence first with hashes, then systemctl disable --now, sed '/…/d', userdel -f (it has to be -f:
+a user-ID-0 account shares root's processes, and -r would take /root); build: evidence, removal, and check.sh printing FOUND lines or clean),
+checking what you download (why a checksum list on the same mirror isn't enough; gpg --import, --verify, Good and BAD, && before sha256sum -c;
+fingerprints, the "not certified" warning, and a lookalike key; build: verify.sh, key then signature then file, each stopping with exit 1)
+and reporting a weakness (security.txt with Contact, Expires and Policy, one expired and one missing; stop and report, not test further,
+with the Computer Misuse Act named; a report in What, Where, Impact and Fix; apt install --only-upgrade for one advisory; a security.txt
+of your own served by nginx; before and after; build: a finding, fixed). Two diagrams: sec-persist (sc14l1) and sec-chain (sc15l3).
+Project stages and real cards for sc13 to sc16.
+Practice machine (src/sim-sh, new part 11c-commands-sec4.js): last (with -n and a user) and who from a login list, and sim login to add
+one; nginx installed by apt with /etc/nginx/sites-available/default and /var/www/html, nginx -t and -T with nginx's own errors (a missing
+semicolon, an unknown directive), add_header (always), server_tokens, files served from its root with nginx's own 404 page, header names
+with capitals over HTTP/1.1, reloads and restarts that refuse broken settings, and the judge noticing settings changed and not reloaded;
+gpg with --import (and "not changed" the second time), --list-keys, --fingerprint, --verify (Good, BAD with exit 1, no public key),
+--delete-keys, armoured keys and signatures, and its progress messages on stderr counted as information, not as an error (new res.info);
+sim release with genuine, tampered, swapped and fakekey; protective headers, cookies, security.txt files and a download page on the
+practice sites; set-user-ID, set-group-ID and sticky bits in ls -l and chmod (s, S, t, T, 4755, u+s); sudo, passwd and su as 4755.
+Smaller tools it needed: sed's a and i commands and \n, \t in replacements; awk's next; grep -e more than once; find -perm -u=s and
+/u=s; cp -p and -a keep times; sha256sum -c --quiet and --status; apt install of a package with a waiting update installs just that
+update; apt install --only-upgrade; crontab -u; userdel -f, --force and --remove, and refusing a user-ID-0 account without -f;
+systemctl is-active saying inactive for a unit that has gone. The judge now records gpg's keyring and /usr/local (still not the rest
+of /usr), and says which updates are still waiting or were installed when they shouldn't have been.
+Checks: t_sec4.js (61 tests, in suite.sh), shcases-sec4.json (121 right and wrong answers, all as expected); t_sh, t_sh2, t_sh3, t_sh4,
+t_net4, shcases-linux4 and shcases-net4 still pass; check-new, check-all, check-spell (nginx's 404 page allowed) and check-choice clean.
+Walked: all 12 new lessons right and wrong (57 wrong answers), console clean.
+Also: systemctl start, restart and reload only check nginx's settings once it has some (lx7l2's nginx has none, and was failing to
+start); /tmp now shows its sticky bit (drwxrwxrwt); the HTTPS practice sites send their protective headers in older lessons too.
+Suite (v57.log): 28 chosen lessons right and wrong (156 wrong answers, including older ones that use nginx, apt, userdel, sed d,
+sha256sum -c, find -perm and is-active), every sixth lesson 153/153, the strict pages' samples 20/20 and 18/18, axe 0, layout
+880/884/879, all checkers and cases clean (shcases-sec4 121, t_sec4 61). Release copy in /home/claude/rel57.
+
+## Version 58 published (8 December, night): PC hardware Level 4
+What went in: PC hardware Level 4 (ext-pc4.js, units pc13 to pc16). Firmware settings (UEFI, EXPO and XMP and why memory runs at 4800
+until its profile is on, memory training and Clear CMOS; the TPM 2.0, Secure Boot and what Windows 11 asks for; SVM and VT-x for virtual
+machines, WSL 2 and Docker; build: first start, with a CPU newer than the board's firmware, its settings, then a quiet desk), power
+(kilowatt-hours and a year of idle at around 30p a kWh, where idle watts go; a UPS sized by watts not VA, shutting down by USB, runtime
+against load; build: a server that stays up, with a mirror, a UPS and a virtual machine), a PC for AI at home (graphics memory first, 4-bit
+quantising at about half a GB per billion parameters, 8B to 70B, spilling into system memory; a 24 GB card and the 12V-2x6 plug of ATX
+3.1; build: an AI box that starts small, grows, and is quietened) and planning for someone else (deleting isn't erasing, secure erase for
+SSDs, encryption and Reset this PC, the order for passing a PC on; turning wishes into numbers; build: a home lab using every unit).
+Two diagrams: pc-ups (pc14l2) and pc-vram (pc15l1). Project stages and real cards for pc13 to pc16. A fourth Playground example for
+PC hardware, with firmware settings.
+Parts checker (sim-pc.js): firmware settings written like parts (expo, xmp, docp; tpm, ftpm, ptt; secureboot or "secure boot";
+virtualisation, svm, vt-x; firmware: updated), on or off, shown in a Firmware settings section only when a list has one, so older lists
+read as before; memory speeds (DDR4 2133 or 3200, DDR5 4800 or 6000) named EXPO on AM5 and XMP elsewhere; Windows 11 ready, installs
+without Secure Boot, or won't install without the TPM; a 16-core AM5 CPU that won't start until the firmware is updated; a UPS slot
+(600, 1000 and 1500 VA) checked against the draw flat out; each card's graphics memory in its name, and a 24 GB card for AI work; a 96 GB
+kit; rules vram, ups, expo, win11 and vm. The editor colours the new setting words.
+Checks: t_pc4.js (33 tests) and pccases-pc4.json (103 right and wrong lists, all as expected), both now in suite.sh; check-new,
+check-all, check-spell and check-choice clean. Walked: all 12 new lessons right and wrong (59 wrong answers), console clean.
+Suite (v58.log): 18 chosen lessons right and wrong (96 wrong answers), every sixth lesson 155/155, the strict pages' samples 20/20 and
+18/18, axe 0, layout 879/882/884, all checkers and cases clean (pccases 103, t_pc4 33). Release copy in /home/claude/rel58.
+That completes Level 4 in every course.
+
+## After Version 58: a Git repository with GitHub Pages
+make-repo.sh writes loop-repo.zip: this folder with vendor/ and icons/ (which save.sh leaves out), .gitignore, and
+.github/workflows/pages.yml, which builds on GitHub with LOOP_OUT=dist and publishes dist/loop-app to GitHub Pages on every push to main
+(checkout v6, configure-pages v5, upload-pages-artifact v4, deploy-pages v4). NOTES.md in the repository has names and private links
+taken out. build.js now falls back to dist/ when /mnt/user-data/outputs isn't there, and makes its output folder. The manifest now
+says seventeen courses. Checked: a fresh copy of the repository builds an installable folder identical to the tested one, and served
+from a sub-folder (as Pages does) it registers its worker, installs, and opens offline. Send loop-repo.zip with each release from now on.

@@ -1,0 +1,13 @@
+# made by the build: node build.js writes here, and GitHub builds its own copy
+dist/
+test.html
+test_csp1.html
+test_csp2.html
+snap*.html
+# made by the test scripts
+node_modules/
+package-lock.json
+__pycache__/
+logs/
+*.log
+/*.png

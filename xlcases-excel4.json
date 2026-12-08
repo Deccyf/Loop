@@ -1,0 +1,967 @@
+[
+ {
+  "lesson": "x13l1",
+  "step": 5,
+  "name": "other order",
+  "code": "=TRIM(PROPER(A2))",
+  "want": "ok"
+ },
+ {
+  "lesson": "x13l1",
+  "step": 5,
+  "name": "small letters",
+  "code": "=proper(trim(a2))",
+  "want": "ok"
+ },
+ {
+  "lesson": "x13l1",
+  "step": 5,
+  "name": "no TRIM",
+  "code": "=PROPER(A2)",
+  "want": "no",
+  "has": "TRIM"
+ },
+ {
+  "lesson": "x13l1",
+  "step": 5,
+  "name": "no PROPER",
+  "code": "=TRIM(A2)",
+  "want": "no",
+  "has": "PROPER"
+ },
+ {
+  "lesson": "x13l1",
+  "step": 8,
+  "name": "other order",
+  "code": "=TRIM(UPPER(A2))",
+  "want": "ok"
+ },
+ {
+  "lesson": "x13l1",
+  "step": 8,
+  "name": "no TRIM",
+  "code": "=UPPER(A2)",
+  "want": "no",
+  "has": "TRIM"
+ },
+ {
+  "lesson": "x13l1",
+  "step": 8,
+  "name": "PROPER",
+  "code": "=PROPER(TRIM(A2))",
+  "want": "no",
+  "has": "UPPER"
+ },
+ {
+  "lesson": "x13l2",
+  "step": 4,
+  "name": "digit class",
+  "code": "=REGEXTEST(A2, \"^ORD[0-9]{5}$\")",
+  "want": "ok"
+ },
+ {
+  "lesson": "x13l2",
+  "step": 4,
+  "name": "five \\d",
+  "code": "=REGEXTEST(A2, \"^ORD\\d\\d\\d\\d\\d$\")",
+  "want": "ok"
+ },
+ {
+  "lesson": "x13l2",
+  "step": 4,
+  "name": "no anchors",
+  "code": "=REGEXTEST(A2, \"ORD\\d{5}\")",
+  "want": "no"
+ },
+ {
+  "lesson": "x13l2",
+  "step": 4,
+  "name": "ignoring capitals",
+  "code": "=REGEXTEST(A2, \"^ORD\\d{5}$\", 1)",
+  "want": "no"
+ },
+ {
+  "lesson": "x13l2",
+  "step": 4,
+  "name": "any number of digits",
+  "code": "=REGEXTEST(A2, \"^ORD\\d+$\")",
+  "want": "no"
+ },
+ {
+  "lesson": "x13l2",
+  "step": 4,
+  "name": "LEFT only",
+  "code": "=LEFT(A2, 3)=\"ORD\"",
+  "want": "no",
+  "has": "REGEXTEST"
+ },
+ {
+  "lesson": "x13l2",
+  "step": 8,
+  "name": "\\D",
+  "code": "=REGEXREPLACE(A2, \"\\D\", \"\")",
+  "want": "ok"
+ },
+ {
+  "lesson": "x13l2",
+  "step": 8,
+  "name": "[^\\d]",
+  "code": "=REGEXREPLACE(A2, \"[^\\d]\", \"\")",
+  "want": "ok"
+ },
+ {
+  "lesson": "x13l2",
+  "step": 8,
+  "name": "spaces only",
+  "code": "=REGEXREPLACE(A2, \" \", \"\")",
+  "want": "no"
+ },
+ {
+  "lesson": "x13l2",
+  "step": 8,
+  "name": "SUBSTITUTE",
+  "code": "=SUBSTITUTE(A2, \" \", \"\")",
+  "want": "no",
+  "has": "REGEXREPLACE"
+ },
+ {
+  "lesson": "x13l2",
+  "step": 9,
+  "name": "times 1",
+  "code": "=REGEXEXTRACT(A2, \"\\d+\")*1",
+  "want": "ok"
+ },
+ {
+  "lesson": "x13l2",
+  "step": 9,
+  "name": "double minus",
+  "code": "=--REGEXEXTRACT(A2, \"[0-9]+\")",
+  "want": "ok"
+ },
+ {
+  "lesson": "x13l2",
+  "step": 9,
+  "name": "left as text",
+  "code": "=REGEXEXTRACT(A2, \"\\d+\")",
+  "want": "no",
+  "has": "B6"
+ },
+ {
+  "lesson": "x13l2",
+  "step": 9,
+  "name": "one digit only",
+  "code": "=VALUE(REGEXEXTRACT(A2, \"\\d\"))",
+  "want": "no"
+ },
+ {
+  "lesson": "x13l3",
+  "step": 2,
+  "name": "right",
+  "code": "=TRIM(PROPER(A2))",
+  "want": "ok"
+ },
+ {
+  "lesson": "x13l3",
+  "step": 2,
+  "name": "no TRIM",
+  "code": "=PROPER(A2)",
+  "want": "no",
+  "has": "TRIM"
+ },
+ {
+  "lesson": "x13l3",
+  "step": 3,
+  "name": "\\D",
+  "code": "=REGEXREPLACE(C2, \"\\D\", \"\")",
+  "want": "ok"
+ },
+ {
+  "lesson": "x13l3",
+  "step": 3,
+  "name": "wrong column",
+  "code": "=REGEXREPLACE(A2, \"[^0-9]\", \"\")",
+  "want": "no"
+ },
+ {
+  "lesson": "x13l3",
+  "step": 3,
+  "name": "made a number, losing the 0",
+  "code": "=VALUE(REGEXREPLACE(C2, \"[^0-9]\", \"\"))",
+  "want": "no"
+ },
+ {
+  "lesson": "x13l3",
+  "step": 4,
+  "name": "both pinned",
+  "code": "=IF(COUNTIF($B$2:B2, B2)>1, \"Repeat\", \"First\")",
+  "want": "ok"
+ },
+ {
+  "lesson": "x13l3",
+  "step": 4,
+  "name": "other way round",
+  "code": "=IF(COUNTIF(B$2:B2, B2)=1, \"First\", \"Repeat\")",
+  "want": "ok"
+ },
+ {
+  "lesson": "x13l3",
+  "step": 4,
+  "name": "whole list",
+  "code": "=IF(COUNTIF(B$2:B$7, B2)>1, \"Repeat\", \"First\")",
+  "want": "no"
+ },
+ {
+  "lesson": "x13l3",
+  "step": 4,
+  "name": "top not pinned",
+  "code": "=IF(COUNTIF(B2:B2, B2)>1, \"Repeat\", \"First\")",
+  "want": "no",
+  "has": "dollar"
+ },
+ {
+  "lesson": "x14l1",
+  "step": 6,
+  "name": "other names",
+  "code": "=LAMBDA(w, IF(w>2, 3.5+(w-2)*1.2, 3.5))",
+  "want": "ok"
+ },
+ {
+  "lesson": "x14l1",
+  "step": 6,
+  "name": "with MAX",
+  "code": "=LAMBDA(kg, 3.5+MAX(0, kg-2)*1.2)",
+  "want": "ok"
+ },
+ {
+  "lesson": "x14l1",
+  "step": 6,
+  "name": "every kg charged",
+  "code": "=LAMBDA(kg, 3.5+kg*1.2)",
+  "want": "no"
+ },
+ {
+  "lesson": "x14l1",
+  "step": 6,
+  "name": "a formula, not a LAMBDA",
+  "code": "=IF(B2<=2, 3.5, 3.5+(B2-2)*1.2)",
+  "want": "no",
+  "has": "LAMBDA"
+ },
+ {
+  "lesson": "x14l1",
+  "step": 6,
+  "name": "a cell inside",
+  "code": "=LAMBDA(kg, IF(B2<=2, 3.5, 3.5+(B2-2)*1.2))",
+  "want": "no",
+  "has": "not a cell"
+ },
+ {
+  "lesson": "x14l1",
+  "step": 6,
+  "name": "called at once",
+  "code": "=LAMBDA(kg, IF(kg<=2, 3.5, 3.5+(kg-2)*1.2))(B2)",
+  "want": "no"
+ },
+ {
+  "lesson": "x14l1",
+  "step": 7,
+  "name": "other names and shape",
+  "code": "=LAMBDA(p, d, ROUND(p-p*d, 2))",
+  "want": "ok"
+ },
+ {
+  "lesson": "x14l1",
+  "step": 7,
+  "name": "not rounded",
+  "code": "=LAMBDA(price, off, price*(1-off))",
+  "want": "no"
+ },
+ {
+  "lesson": "x14l1",
+  "step": 7,
+  "name": "names swapped",
+  "code": "=LAMBDA(off, price, ROUND(price*(1-off), 2))",
+  "want": "no"
+ },
+ {
+  "lesson": "x14l1",
+  "step": 7,
+  "name": "the discount, not the price",
+  "code": "=LAMBDA(price, off, ROUND(price*off, 2))",
+  "want": "no"
+ },
+ {
+  "lesson": "x14l2",
+  "step": 2,
+  "name": "LAMBDA written out",
+  "code": "=MAP(B2:B6, LAMBDA(p, p*1.2))",
+  "want": "ok"
+ },
+ {
+  "lesson": "x14l2",
+  "step": 2,
+  "name": "LAMBDA that uses the name",
+  "code": "=MAP(B2:B6, LAMBDA(p, WITHVAT(p)))",
+  "want": "ok"
+ },
+ {
+  "lesson": "x14l2",
+  "step": 2,
+  "name": "one cell",
+  "code": "=WITHVAT(B2)",
+  "want": "no",
+  "has": "MAP"
+ },
+ {
+  "lesson": "x14l2",
+  "step": 2,
+  "name": "list too short",
+  "code": "=MAP(B2:B5, WITHVAT)",
+  "want": "no",
+  "has": "C6"
+ },
+ {
+  "lesson": "x14l2",
+  "step": 5,
+  "name": "LAMBDA written out",
+  "code": "=BYROW(B2:D5, LAMBDA(row, MAX(row)))",
+  "want": "ok"
+ },
+ {
+  "lesson": "x14l2",
+  "step": 5,
+  "name": "LARGE",
+  "code": "=BYROW(B2:D5, LAMBDA(r, LARGE(r, 1)))",
+  "want": "ok"
+ },
+ {
+  "lesson": "x14l2",
+  "step": 5,
+  "name": "SUM",
+  "code": "=BYROW(B2:D5, SUM)",
+  "want": "no"
+ },
+ {
+  "lesson": "x14l2",
+  "step": 5,
+  "name": "MAX of everything",
+  "code": "=MAX(B2:D5)",
+  "want": "no",
+  "has": "BYROW"
+ },
+ {
+  "lesson": "x14l2",
+  "step": 5,
+  "name": "BYCOL",
+  "code": "=BYCOL(B2:D5, MAX)",
+  "want": "no",
+  "has": "BYROW"
+ },
+ {
+  "lesson": "x14l2",
+  "step": 8,
+  "name": "other names",
+  "code": "=SCAN(B1, B4:B9, LAMBDA(a, b, a+b))",
+  "want": "ok"
+ },
+ {
+  "lesson": "x14l2",
+  "step": 8,
+  "name": "pinned start",
+  "code": "=SCAN(B$1, B4:B9, LAMBDA(t, x, x+t))",
+  "want": "ok"
+ },
+ {
+  "lesson": "x14l2",
+  "step": 8,
+  "name": "from 0",
+  "code": "=SCAN(0, B4:B9, LAMBDA(t, x, t+x))",
+  "want": "no"
+ },
+ {
+  "lesson": "x14l2",
+  "step": 8,
+  "name": "start typed in",
+  "code": "=SCAN(250, B4:B9, LAMBDA(t, x, t+x))",
+  "want": "no"
+ },
+ {
+  "lesson": "x14l2",
+  "step": 8,
+  "name": "REDUCE",
+  "code": "=REDUCE(B1, B4:B9, LAMBDA(t, x, t+x))",
+  "want": "no",
+  "has": "SCAN"
+ },
+ {
+  "lesson": "x14l3",
+  "step": 2,
+  "name": "MIN and MAX",
+  "code": "=LAMBDA(m, MIN(m, 100)*0.45+MAX(m-100, 0)*0.25)",
+  "want": "ok"
+ },
+ {
+  "lesson": "x14l3",
+  "step": 2,
+  "name": "45p for every mile",
+  "code": "=LAMBDA(miles, miles*0.45)",
+  "want": "no"
+ },
+ {
+  "lesson": "x14l3",
+  "step": 2,
+  "name": "25p for every mile over 100",
+  "code": "=LAMBDA(miles, IF(miles<=100, miles*0.45, miles*0.25))",
+  "want": "no"
+ },
+ {
+  "lesson": "x14l3",
+  "step": 3,
+  "name": "LAMBDA that uses the name",
+  "code": "=MAP(B2:B6, LAMBDA(m, MILEAGE(m)))",
+  "want": "ok"
+ },
+ {
+  "lesson": "x14l3",
+  "step": 3,
+  "name": "the rule again, not the name",
+  "code": "=MAP(B2:B6, LAMBDA(m, m*0.45))",
+  "want": "no",
+  "has": "MILEAGE"
+ },
+ {
+  "lesson": "x14l3",
+  "step": 3,
+  "name": "one cell",
+  "code": "=MILEAGE(B2)",
+  "want": "no",
+  "has": "MAP"
+ },
+ {
+  "lesson": "x14l3",
+  "step": 4,
+  "name": "the range",
+  "code": "=SCAN(0, C2:C6, LAMBDA(t, p, t+p))",
+  "want": "ok"
+ },
+ {
+  "lesson": "x14l3",
+  "step": 4,
+  "name": "one cell",
+  "code": "=SCAN(0, C2, LAMBDA(t, p, t+p))",
+  "want": "no"
+ },
+ {
+  "lesson": "x14l3",
+  "step": 4,
+  "name": "the miles",
+  "code": "=SCAN(0, B2:B6, LAMBDA(t, p, t+p))",
+  "want": "no"
+ },
+ {
+  "lesson": "x15l1",
+  "step": 4,
+  "name": "COUNTA of the reps",
+  "code": "=GROUPBY(A2:A8, B2:B8, COUNTA)",
+  "want": "ok"
+ },
+ {
+  "lesson": "x15l1",
+  "step": 4,
+  "name": "a LAMBDA with ROWS",
+  "code": "=GROUPBY(A2:A8, C2:C8, LAMBDA(x, ROWS(x)))",
+  "want": "ok"
+ },
+ {
+  "lesson": "x15l1",
+  "step": 4,
+  "name": "SUM",
+  "code": "=GROUPBY(A2:A8, C2:C8, SUM)",
+  "want": "no"
+ },
+ {
+  "lesson": "x15l1",
+  "step": 4,
+  "name": "no total",
+  "code": "=GROUPBY(A2:A8, C2:C8, COUNT, , 0)",
+  "want": "no"
+ },
+ {
+  "lesson": "x15l1",
+  "step": 4,
+  "name": "COUNTIF",
+  "code": "=COUNTIF(A2:A8, A2)",
+  "want": "no",
+  "has": "GROUPBY"
+ },
+ {
+  "lesson": "x15l1",
+  "step": 7,
+  "name": "no headings said outright",
+  "code": "=GROUPBY(B2:B8, C2:C8, SUM, 0, 0, -2)",
+  "want": "ok"
+ },
+ {
+  "lesson": "x15l1",
+  "step": 7,
+  "name": "smallest first",
+  "code": "=GROUPBY(B2:B8, C2:C8, SUM, , 0, 2)",
+  "want": "no"
+ },
+ {
+  "lesson": "x15l1",
+  "step": 7,
+  "name": "total left in",
+  "code": "=GROUPBY(B2:B8, C2:C8, SUM, , , -2)",
+  "want": "no"
+ },
+ {
+  "lesson": "x15l1",
+  "step": 7,
+  "name": "regions",
+  "code": "=GROUPBY(A2:A8, C2:C8, SUM, , 0, -2)",
+  "want": "no"
+ },
+ {
+  "lesson": "x15l1",
+  "step": 9,
+  "name": "total said outright",
+  "code": "=GROUPBY(B2:B8, C2:C8, PERCENTOF, , 1)",
+  "want": "ok"
+ },
+ {
+  "lesson": "x15l1",
+  "step": 9,
+  "name": "no total",
+  "code": "=GROUPBY(B2:B8, C2:C8, PERCENTOF, , 0)",
+  "want": "no"
+ },
+ {
+  "lesson": "x15l1",
+  "step": 9,
+  "name": "SUM",
+  "code": "=GROUPBY(B2:B8, C2:C8, SUM)",
+  "want": "no",
+  "has": "PERCENTOF"
+ },
+ {
+  "lesson": "x15l2",
+  "step": 3,
+  "name": "every part said",
+  "code": "=PIVOTBY(B2:B9, C2:C9, D2:D9, SUM, , 1, 1, 1, 1)",
+  "want": "ok"
+ },
+ {
+  "lesson": "x15l2",
+  "step": 3,
+  "name": "turned round",
+  "code": "=PIVOTBY(C2:C9, B2:B9, D2:D9, SUM)",
+  "want": "no"
+ },
+ {
+  "lesson": "x15l2",
+  "step": 3,
+  "name": "regions",
+  "code": "=PIVOTBY(A2:A9, C2:C9, D2:D9, SUM)",
+  "want": "no"
+ },
+ {
+  "lesson": "x15l2",
+  "step": 5,
+  "name": "not Q1",
+  "code": "=GROUPBY(A2:A9, D2:D9, SUM, , , , C2:C9<>\"Q1\")",
+  "want": "ok"
+ },
+ {
+  "lesson": "x15l2",
+  "step": 5,
+  "name": "Q1",
+  "code": "=GROUPBY(A2:A9, D2:D9, SUM, , , , C2:C9=\"Q1\")",
+  "want": "no"
+ },
+ {
+  "lesson": "x15l2",
+  "step": 5,
+  "name": "no test",
+  "code": "=GROUPBY(A2:A9, D2:D9, SUM)",
+  "want": "no"
+ },
+ {
+  "lesson": "x15l2",
+  "step": 5,
+  "name": "SUMIFS",
+  "code": "=SUMIFS(D2:D9, C2:C9, \"Q2\")",
+  "want": "no",
+  "has": "GROUPBY"
+ },
+ {
+  "lesson": "x15l2",
+  "step": 7,
+  "name": "COUNTA of the quarters",
+  "code": "=PIVOTBY(B2:B9, C2:C9, C2:C9, COUNTA, , 0, , 0)",
+  "want": "ok"
+ },
+ {
+  "lesson": "x15l2",
+  "step": 7,
+  "name": "totals left in",
+  "code": "=PIVOTBY(B2:B9, C2:C9, D2:D9, COUNT)",
+  "want": "no"
+ },
+ {
+  "lesson": "x15l2",
+  "step": 7,
+  "name": "SUM",
+  "code": "=PIVOTBY(B2:B9, C2:C9, D2:D9, SUM, , 0, , 0)",
+  "want": "no"
+ },
+ {
+  "lesson": "x15l3",
+  "step": 2,
+  "name": "no headings said outright",
+  "code": "=GROUPBY(B2:B10, C2:C10, SUM, 0, 0, -2)",
+  "want": "ok"
+ },
+ {
+  "lesson": "x15l3",
+  "step": 2,
+  "name": "total and A to Z",
+  "code": "=GROUPBY(B2:B10, C2:C10, SUM)",
+  "want": "no"
+ },
+ {
+  "lesson": "x15l3",
+  "step": 2,
+  "name": "weeks",
+  "code": "=GROUPBY(A2:A10, C2:C10, SUM, , 0, -2)",
+  "want": "no"
+ },
+ {
+  "lesson": "x15l3",
+  "step": 3,
+  "name": "a LAMBDA",
+  "code": "=PIVOTBY(B2:B10, A2:A10, C2:C10, LAMBDA(x, SUM(x)))",
+  "want": "ok"
+ },
+ {
+  "lesson": "x15l3",
+  "step": 3,
+  "name": "turned round",
+  "code": "=PIVOTBY(A2:A10, B2:B10, C2:C10, SUM)",
+  "want": "no"
+ },
+ {
+  "lesson": "x15l3",
+  "step": 3,
+  "name": "no row totals",
+  "code": "=PIVOTBY(B2:B10, A2:A10, C2:C10, SUM, , 0)",
+  "want": "no"
+ },
+ {
+  "lesson": "x15l3",
+  "step": 4,
+  "name": "TAKE",
+  "code": "=\"Best seller: \"&TAKE(E2#,1,1)&\" (\"&INDEX(E2#,1,2)&\")\"",
+  "want": "ok"
+ },
+ {
+  "lesson": "x15l3",
+  "step": 4,
+  "name": "CONCAT",
+  "code": "=CONCAT(\"Best seller: \", INDEX(E2#, 1, 1), \" (\", INDEX(E2#, 1, 2), \")\")",
+  "want": "ok"
+ },
+ {
+  "lesson": "x15l3",
+  "step": 4,
+  "name": "typed in",
+  "code": "=\"Best seller: Cake (386)\"",
+  "want": "no",
+  "has": "E2#"
+ },
+ {
+  "lesson": "x15l3",
+  "step": 4,
+  "name": "no takings",
+  "code": "=\"Best seller: \" & INDEX(E2#, 1, 1)",
+  "want": "no"
+ },
+ {
+  "lesson": "x15l3",
+  "step": 4,
+  "name": "single cells",
+  "code": "=\"Best seller: \" & E2 & \" (\" & F2 & \")\"",
+  "want": "no",
+  "has": "E2#"
+ },
+ {
+  "lesson": "x16l1",
+  "step": 4,
+  "name": "the other way round",
+  "code": "=ABS(E5-SUM(B5:D5))<0.005",
+  "want": "ok"
+ },
+ {
+  "lesson": "x16l1",
+  "step": 4,
+  "name": "added by hand",
+  "code": "=ABS(B5+C5+D5-E5)<0.005",
+  "want": "ok"
+ },
+ {
+  "lesson": "x16l1",
+  "step": 4,
+  "name": "plain =",
+  "code": "=SUM(B5:D5)=E5",
+  "want": "no",
+  "has": "ABS"
+ },
+ {
+  "lesson": "x16l1",
+  "step": 4,
+  "name": "the wrong way",
+  "code": "=ABS(SUM(B5:D5)-E5)>0.005",
+  "want": "no"
+ },
+ {
+  "lesson": "x16l1",
+  "step": 4,
+  "name": "TRUE typed in",
+  "code": "=TRUE",
+  "want": "no"
+ },
+ {
+  "lesson": "x16l1",
+  "step": 6,
+  "name": "rows less numbers less blanks",
+  "code": "=ROWS(B2:B7)-COUNT(B2:B7)-COUNTBLANK(B2:B7)",
+  "want": "ok"
+ },
+ {
+  "lesson": "x16l1",
+  "step": 6,
+  "name": "COUNTA alone",
+  "code": "=COUNTA(B2:B7)",
+  "want": "no"
+ },
+ {
+  "lesson": "x16l1",
+  "step": 6,
+  "name": "six less the numbers",
+  "code": "=6-COUNT(B2:B7)",
+  "want": "no"
+ },
+ {
+  "lesson": "x16l1",
+  "step": 6,
+  "name": "typed in",
+  "code": "=2",
+  "want": "no"
+ },
+ {
+  "lesson": "x16l1",
+  "step": 7,
+  "name": "AND the other way",
+  "code": "=IF(AND(B2>=0, B2<=500), \"OK\", \"Check\")",
+  "want": "ok"
+ },
+ {
+  "lesson": "x16l1",
+  "step": 7,
+  "name": "500 flagged",
+  "code": "=IF(OR(B2<0, B2>=500), \"Check\", \"OK\")",
+  "want": "no"
+ },
+ {
+  "lesson": "x16l1",
+  "step": 7,
+  "name": "too big only",
+  "code": "=IF(B2>500, \"Check\", \"OK\")",
+  "want": "no"
+ },
+ {
+  "lesson": "x16l2",
+  "step": 3,
+  "name": "other order",
+  "code": "=AND(LEFT(A2, 2)=\"BK\", LEN(A2)=8)",
+  "want": "ok"
+ },
+ {
+  "lesson": "x16l2",
+  "step": 3,
+  "name": "MID",
+  "code": "=AND(LEN(A2)=8, MID(A2, 1, 2)=\"BK\")",
+  "want": "ok"
+ },
+ {
+  "lesson": "x16l2",
+  "step": 3,
+  "name": "EXACT for capitals",
+  "code": "=AND(LEN(A2)=8, EXACT(LEFT(A2, 2), \"BK\"))",
+  "want": "ok"
+ },
+ {
+  "lesson": "x16l2",
+  "step": 3,
+  "name": "start only",
+  "code": "=LEFT(A2, 2)=\"BK\"",
+  "want": "no"
+ },
+ {
+  "lesson": "x16l2",
+  "step": 3,
+  "name": "length only",
+  "code": "=LEN(A2)=8",
+  "want": "no"
+ },
+ {
+  "lesson": "x16l2",
+  "step": 3,
+  "name": "OR",
+  "code": "=OR(LEN(A2)=8, LEFT(A2, 2)=\"BK\")",
+  "want": "no"
+ },
+ {
+  "lesson": "x16l2",
+  "step": 5,
+  "name": "rows pinned only",
+  "code": "=COUNTIF(A$2:A$7, A2)=1",
+  "want": "ok"
+ },
+ {
+  "lesson": "x16l2",
+  "step": 5,
+  "name": "under 2",
+  "code": "=COUNTIF($A$2:$A$7, A2)<2",
+  "want": "ok"
+ },
+ {
+  "lesson": "x16l2",
+  "step": 5,
+  "name": "list not pinned",
+  "code": "=COUNTIF(A2:A7, A2)=1",
+  "want": "no",
+  "has": "dollar"
+ },
+ {
+  "lesson": "x16l2",
+  "step": 5,
+  "name": "the opposite",
+  "code": "=COUNTIF($A$2:$A$7, A2)>1",
+  "want": "no"
+ },
+ {
+  "lesson": "x16l2",
+  "step": 8,
+  "name": "other order",
+  "code": "=$D2>1.1*$C2",
+  "want": "ok"
+ },
+ {
+  "lesson": "x16l2",
+  "step": 8,
+  "name": "a ratio",
+  "code": "=$D2/$C2>1.1",
+  "want": "ok"
+ },
+ {
+  "lesson": "x16l2",
+  "step": 8,
+  "name": "columns not pinned",
+  "code": "=D2>C2*1.1",
+  "want": "no",
+  "has": "dollar"
+ },
+ {
+  "lesson": "x16l2",
+  "step": 8,
+  "name": "any overspend",
+  "code": "=$D2>$C2",
+  "want": "no"
+ },
+ {
+  "lesson": "x16l2",
+  "step": 8,
+  "name": "rows pinned too",
+  "code": "=$D$2>$C$2*1.1",
+  "want": "no"
+ },
+ {
+  "lesson": "x16l3",
+  "step": 2,
+  "name": "AND the other way",
+  "code": "=IF(AND(ISNUMBER(C2), OR(C2<=25, D2=\"Yes\")), \"OK\", \"Check\")",
+  "want": "ok"
+ },
+ {
+  "lesson": "x16l3",
+  "step": 2,
+  "name": "receipt rule only",
+  "code": "=IF(AND(C2>25, D2<>\"Yes\"), \"Check\", \"OK\")",
+  "want": "no",
+  "has": "ISNUMBER"
+ },
+ {
+  "lesson": "x16l3",
+  "step": 2,
+  "name": "number test only",
+  "code": "=IF(NOT(ISNUMBER(C2)), \"Check\", \"OK\")",
+  "want": "no"
+ },
+ {
+  "lesson": "x16l3",
+  "step": 2,
+  "name": "every big amount",
+  "code": "=IF(OR(NOT(ISNUMBER(C2)), C2>25), \"Check\", \"OK\")",
+  "want": "no"
+ },
+ {
+  "lesson": "x16l3",
+  "step": 3,
+  "name": "SUMIF",
+  "code": "=SUMIF(E2:E7, \"OK\", C2:C7)",
+  "want": "ok"
+ },
+ {
+  "lesson": "x16l3",
+  "step": 3,
+  "name": "everything",
+  "code": "=SUM(C2:C7)",
+  "want": "no"
+ },
+ {
+  "lesson": "x16l3",
+  "step": 3,
+  "name": "the doubtful ones",
+  "code": "=SUMIFS(C2:C7, E2:E7, \"Check\")",
+  "want": "no"
+ },
+ {
+  "lesson": "x16l3",
+  "step": 4,
+  "name": "no LET",
+  "code": "=IF(COUNTIF(E2:E7, \"Check\")=0, \"Ready to send\", \"Lines to check: \" & COUNTIF(E2:E7, \"Check\"))",
+  "want": "ok"
+ },
+ {
+  "lesson": "x16l3",
+  "step": 4,
+  "name": "counting the OKs",
+  "code": "=IF(COUNTIF(E2:E7, \"OK\")=6, \"Ready to send\", \"Lines to check: \"&(6-COUNTIF(E2:E7, \"OK\")))",
+  "want": "ok"
+ },
+ {
+  "lesson": "x16l3",
+  "step": 4,
+  "name": "never ready",
+  "code": "=\"Lines to check: \" & COUNTIF(E2:E7, \"Check\")",
+  "want": "no"
+ },
+ {
+  "lesson": "x16l3",
+  "step": 4,
+  "name": "no space",
+  "code": "=IF(COUNTIF(E2:E7, \"Check\")=0, \"Ready to send\", \"Lines to check:\" & COUNTIF(E2:E7, \"Check\"))",
+  "want": "no"
+ }
+]

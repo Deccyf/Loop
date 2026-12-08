@@ -1,0 +1,426 @@
+[
+ {
+  "lesson": "n13l1",
+  "step": 8,
+  "name": "the page still awaits the comments",
+  "want": "no",
+  "sub": [
+   [
+    "const recipe = await getRecipe();",
+    "const recipe = await getRecipe();\n  await getComments();"
+   ]
+  ],
+  "has": "Stop the page awaiting"
+ },
+ {
+  "lesson": "n13l1",
+  "step": 8,
+  "name": "a fallback without its class",
+  "want": "no",
+  "sub": [
+   [
+    "<p className=\"wait\">Loading comments…</p>",
+    "<p>Loading comments…</p>"
+   ]
+  ],
+  "has": "Loading comments"
+ },
+ {
+  "lesson": "n13l1",
+  "step": 8,
+  "name": "three dots in the fallback",
+  "want": "ok",
+  "sub": [
+   [
+    "Loading comments…",
+    "Loading comments..."
+   ]
+  ]
+ },
+ {
+  "lesson": "n13l2",
+  "step": 8,
+  "name": "awaits inside Promise.all",
+  "want": "no",
+  "sub": [
+   [
+    "  const w = getWeather();\n  const n = getNews();\n  const [weather, news] = await Promise.all([w, n]);",
+    "  const [weather, news] = await Promise.all([\n    await getWeather(), await getNews()]);"
+   ]
+  ],
+  "has": "weather asked, news asked"
+ },
+ {
+  "lesson": "n13l2",
+  "step": 8,
+  "name": "calls inside Promise.all",
+  "want": "ok",
+  "sub": [
+   [
+    "  const w = getWeather();\n  const n = getNews();\n  const [weather, news] = await Promise.all([w, n]);",
+    "  const [weather, news] = await Promise.all([\n    getWeather(), getNews()]);"
+   ]
+  ]
+ },
+ {
+  "lesson": "n13l3",
+  "step": 2,
+  "name": "the page still awaits the orders",
+  "want": "no",
+  "sub": [
+   [
+    "  const user = await getUser();\n  return (\n    <main>",
+    "  const user = await getUser();\n  await getOrders(user.id);\n  return (\n    <main>"
+   ]
+  ],
+  "has": "only await"
+ },
+ {
+  "lesson": "n13l3",
+  "step": 3,
+  "name": "getUser not cached",
+  "want": "no",
+  "sub": [
+   [
+    "export const getUser = cache(async () => {",
+    "export const getUser = (async () => {"
+   ]
+  ],
+  "has": "more than once"
+ },
+ {
+  "lesson": "n13l3",
+  "step": 4,
+  "name": "Promise.all instead",
+  "want": "no",
+  "sub": [
+   [
+    "Promise.allSettled(",
+    "Promise.all("
+   ]
+  ],
+  "has": "allSettled"
+ },
+ {
+  "lesson": "n13l3",
+  "step": 4,
+  "name": "keeps what was not rejected",
+  "want": "ok",
+  "sub": [
+   [
+    "(r) => r.status === \"fulfilled\"",
+    "(r) => r.status !== \"rejected\""
+   ]
+  ]
+ },
+ {
+  "lesson": "n14l1",
+  "step": 7,
+  "name": "the link home loses the language",
+  "want": "no",
+  "sub": [
+   [
+    "href={\"/\" + lang}>{dict.home}",
+    "href=\"/\">{dict.home}"
+   ]
+  ],
+  "has": "keep the language"
+ },
+ {
+  "lesson": "n14l1",
+  "step": 7,
+  "name": "a fixed English heading",
+  "want": "no",
+  "sub": [
+   [
+    "<h1>{dict.menu}</h1>",
+    "<h1>Menu</h1>"
+   ]
+  ],
+  "has": "Carte"
+ },
+ {
+  "lesson": "n14l2",
+  "step": 7,
+  "name": "only the first language",
+  "want": "no",
+  "sub": [
+   [
+    "  const wanted = header.split(\",\")\n    .map((part) => part.trim().slice(0, 2));\n  return wanted.find((l) => LOCALES.includes(l))\n    || \"en\";",
+    "  const first = header.slice(0, 2);\n  return LOCALES.includes(first) ? first : \"en\";"
+   ]
+  ],
+  "has": "German"
+ },
+ {
+  "lesson": "n14l2",
+  "step": 7,
+  "name": "a slash left on the end",
+  "want": "no",
+  "sub": [
+   [
+    "(pathname === \"/\" ? \"\" : pathname)",
+    "pathname"
+   ]
+  ],
+  "has": "lead to /fr"
+ },
+ {
+  "lesson": "n14l2",
+  "step": 7,
+  "name": "never lets anything through",
+  "want": "no",
+  "sub": [
+   [
+    "  if (has) return;\n",
+    ""
+   ]
+  ],
+  "has": "Opening /"
+ },
+ {
+  "lesson": "n14l3",
+  "step": 2,
+  "name": "the menu link loses the language",
+  "want": "no",
+  "sub": [
+   [
+    "href={\"/\" + lang + \"/menu\"}",
+    "href=\"/menu\""
+   ]
+  ],
+  "has": "same language"
+ },
+ {
+  "lesson": "n14l3",
+  "step": 3,
+  "name": "the choice is not saved",
+  "want": "no",
+  "sub": [
+   [
+    "  const jar = await cookies();\n  jar.set(\"lang\", lang, {\n    maxAge: 60 * 60 * 24 * 365,\n  });\n",
+    ""
+   ]
+  ],
+  "has": "save the choice"
+ },
+ {
+  "lesson": "n14l3",
+  "step": 3,
+  "name": "goes home without the language",
+  "want": "no",
+  "sub": [
+   [
+    "redirect(\"/\" + lang);",
+    "redirect(\"/\");"
+   ]
+  ],
+  "has": "lead to /fr"
+ },
+ {
+  "lesson": "n14l3",
+  "step": 4,
+  "name": "the cookie is never read",
+  "want": "no",
+  "sub": [
+   [
+    "  const saved = request.cookies.get(\"lang\");\n  if (saved && LOCALES.includes(saved.value)) {\n    return saved.value;\n  }\n",
+    ""
+   ]
+  ],
+  "has": "Read the cookie first"
+ },
+ {
+  "lesson": "n15l1",
+  "step": 6,
+  "name": "no 404 for a missing page",
+  "want": "no",
+  "sub": [
+   [
+    "  if (!Number.isInteger(page) || page < 1 ||\n    page > pages) notFound();\n",
+    ""
+   ]
+  ],
+  "has": "no page 9"
+ },
+ {
+  "lesson": "n15l1",
+  "step": 6,
+  "name": "Next on every page",
+  "want": "no",
+  "sub": [
+   [
+    "{page < pages && (",
+    "{true && ("
+   ]
+  ],
+  "has": "nothing after page 5"
+ },
+ {
+  "lesson": "n15l1",
+  "step": 6,
+  "name": "parseInt in place of Number",
+  "want": "ok",
+  "sub": [
+   [
+    "Number(sp.page || 1)",
+    "parseInt(sp.page || \"1\", 10)"
+   ]
+  ]
+ },
+ {
+  "lesson": "n15l2",
+  "step": 6,
+  "name": "Next loses the search",
+  "want": "no",
+  "sub": [
+   [
+    "hrefWith(sp, { page: page + 1 })",
+    "\"/?page=\" + (page + 1)"
+   ]
+  ],
+  "has": "same search"
+ },
+ {
+  "lesson": "n15l2",
+  "step": 6,
+  "name": "the box forgets the word",
+  "want": "no",
+  "sub": [
+   [
+    " defaultValue={q}",
+    ""
+   ]
+  ],
+  "has": "defaultValue"
+ },
+ {
+  "lesson": "n15l3",
+  "step": 3,
+  "name": "no hidden sort in the form",
+  "want": "no",
+  "sub": [
+   [
+    "        <input type=\"hidden\" name=\"sort\"\n          value={sort} />\n",
+    ""
+   ]
+  ],
+  "has": "hidden"
+ },
+ {
+  "lesson": "n15l3",
+  "step": 3,
+  "name": "the current order not marked",
+  "want": "no",
+  "sub": [
+   [
+    "\n          aria-current={sort === \"name\"}>",
+    ">"
+   ]
+  ],
+  "has": "marked as current"
+ },
+ {
+  "lesson": "n15l3",
+  "step": 4,
+  "name": "a new order keeps the page",
+  "want": "no",
+  "sub": [
+   [
+    "  if (!(\"page\" in changes)) p.delete(\"page\");\n",
+    ""
+   ]
+  ],
+  "has": "back to page 1"
+ },
+ {
+  "lesson": "n16l1",
+  "step": 6,
+  "name": "the shop header left in the root layout",
+  "want": "no",
+  "sub": [
+   [
+    "      <body>{children}</body>",
+    "      <body>\n        <header className=\"shop\">Shop</header>\n        {children}\n      </body>"
+   ]
+  ],
+  "has": "shouldn’t have the shop"
+ },
+ {
+  "lesson": "n16l1",
+  "step": 6,
+  "name": "the FAQ left out of the group",
+  "want": "no",
+  "sub": [
+   [
+    "// app/(help)/faq/page.js",
+    "// app/faq/page.js"
+   ]
+  ],
+  "has": "help header"
+ },
+ {
+  "lesson": "n16l2",
+  "step": 7,
+  "name": "after given the promise itself",
+  "want": "ok",
+  "sub": [
+   [
+    "after(() => recordView(tea.id));",
+    "after(recordView(tea.id));"
+   ]
+  ]
+ },
+ {
+  "lesson": "n16l2",
+  "step": 7,
+  "name": "after, and the await kept",
+  "want": "no",
+  "sub": [
+   [
+    "  after(() => recordView(tea.id));\n",
+    "  after(() => recordView(tea.id));\n  await recordView(tea.id);\n"
+   ]
+  ],
+  "has": "straight away"
+ },
+ {
+  "lesson": "n16l3",
+  "step": 3,
+  "name": "the page still awaits the reviews",
+  "want": "no",
+  "sub": [
+   [
+    "  if (!tea) notFound();\n",
+    "  if (!tea) notFound();\n  await getReviews(tea.id);\n"
+   ]
+  ],
+  "has": "shouldn’t await"
+ },
+ {
+  "lesson": "n16l3",
+  "step": 4,
+  "name": "awaits the count",
+  "want": "no",
+  "sub": [
+   [
+    "  after(() => recordView(tea.id));\n",
+    "  await recordView(tea.id);\n  after(() => {});\n"
+   ]
+  ],
+  "has": "straight away"
+ },
+ {
+  "lesson": "n15l3",
+  "step": 2,
+  "name": "the box forgets the word",
+  "want": "no",
+  "sub": [
+   [
+    " defaultValue={q}",
+    ""
+   ]
+  ],
+  "has": "defaultValue"
+ }
+]

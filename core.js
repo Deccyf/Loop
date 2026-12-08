@@ -1,0 +1,4495 @@
+
+/* Core logic shared by the app and the course tests: tokenizers, runners, tracers, checker, error explainers.
+   Kept as parts in src/core, which join.js puts together, in name order, as core.js. Make changes in the parts. */
+var CORE = (function () {
+  'use strict';
+
+  var set = function (s) { var o = {}; s.split(' ').forEach(function (k) { o[k] = 1; }); return o; };
+  var LANG = {
+    py: {
+      name: 'Python', ext: 'py', indent: '    ',
+      KW: set('if elif else for while in not and or def return import from as pass break continue class try except finally with lambda is del global nonlocal assert raise yield'),
+      BI: set('print input len range int str float bool list dict set tuple round abs min max sum sorted type'),
+      CONST: set('True False None'),
+      re: /(#[^\n]*)|([fFrRbB]{0,2}(?:"""[\s\S]*?(?:"""|$)|'''[\s\S]*?(?:'''|$)|"(?:\\.|[^"\\\n])*"?|'(?:\\.|[^'\\\n])*'?))|(\b\d+(?:\.\d+)?\b)|([A-Za-z_]\w*)|(\s+)|([^\sA-Za-z_0-9"'#]+)/g
+    },
+    js: {
+      name: 'JavaScript', ext: 'js', indent: '  ',
+      KW: set('let const var if else for while do function return new class typeof in of break continue switch case default try catch finally throw this'),
+      BI: set('console log Math Number String parseInt parseFloat prompt alert'),
+      CONST: set('true false null undefined NaN'),
+      re: /(\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$))|("(?:\\.|[^"\\\n])*"?|'(?:\\.|[^'\\\n])*'?|`(?:\\[\s\S]|[^`\\])*`?)|(\b\d+(?:\.\d+)?\b)|([A-Za-z_$][\w$]*)|(\s+)|([^\sA-Za-z_$0-9"'`\/]+|\/)/g
+    }
+  };
+  LANG.py.cmt = function (t) { return '# ' + t; };
+  LANG.js.cmt = function (t) { return '// ' + t; };
+  // TypeScript is JavaScript with types, so it shares JavaScript's colouring, with the words for types added
+  LANG.ts = { name: 'TypeScript', ext: 'ts', indent: '  ', cmt: LANG.js.cmt, re: LANG.js.re, CONST: LANG.js.CONST,
+    KW: set('let const var if else for while do function return new class typeof in of break continue switch case default try catch finally throw this import export from async await extends type interface implements readonly keyof as satisfies declare abstract private public protected infer is asserts'),
+    BI: set('console log Math Number String Array Object JSON Promise Record Partial Required Readonly Pick Omit ReturnType Map Set string number boolean unknown never any void object bigint symbol') };
+  // Lua: comments start with --, and long strings and comments use [[ ]]
+  LANG.lua = { name: 'Lua', ext: 'lua', indent: '  ', cmt: function (t) { return '-- ' + t; },
+    KW: set('and break do else elseif end for function goto if in local not or repeat return then until while'),
+    BI: Object.assign(set('print type tostring tonumber pairs ipairs table string os io error pcall assert select setmetatable getmetatable require next'), { math: 1 }),
+    CONST: set('true false nil'),
+    re: /(--\[\[[\s\S]*?(?:\]\]|$)|--[^\n]*)|("(?:\\.|[^"\\\n])*"?|'(?:\\.|[^'\\\n])*'?|\[\[[\s\S]*?(?:\]\]|$))|(\b0[xX][0-9a-fA-F]+\b|\b\d+(?:\.\d+)?(?:[eE][+-]?\d+)?\b)|([A-Za-z_]\w*)|(\s+)|([^\sA-Za-z_0-9"'\-\[]+|-|\[)/g };
+  // React is JavaScript with tags in it, so it shares JavaScript's colouring
+  LANG.jsx = { name: 'React', ext: 'jsx', indent: '  ', cmt: LANG.js.cmt, re: LANG.js.re, CONST: LANG.js.CONST,
+    KW: set('let const var if else for while do function return new class typeof in of break continue switch case default try catch finally throw this import export from async await extends'),
+    BI: set('console log Math Number String React useState useEffect useRef useMemo useCallback useReducer useContext useTransition useDeferredValue useSyncExternalStore memo lazy Suspense Component props children') };
+  LANG.sql = {
+    name: 'SQL', ext: 'sql', indent: '  ', ci: true, cmt: function (t) { return '-- ' + t; },
+    KW: set('SELECT FROM WHERE AND OR NOT IN LIKE BETWEEN IS ORDER BY GROUP HAVING LIMIT DISTINCT AS ASC DESC INSERT INTO VALUES UPDATE SET DELETE CREATE TABLE DROP JOIN LEFT INNER OUTER ON PRIMARY KEY INTEGER TEXT REAL TOP CASE WHEN THEN ELSE END WITH UNIQUE CHECK DEFAULT EXISTS UNION ALL OVER PARTITION VIEW INDEX ALTER ADD COLUMN BEGIN COMMIT ROLLBACK TRANSACTION EXPLAIN QUERY PLAN RECURSIVE CAST PRAGMA TRIGGER AFTER BEFORE TEMP TEMPORARY REFERENCES CONFLICT DO NOTHING OLD NEW ROWS PRECEDING FOLLOWING CURRENT ROW OF'),
+    BI: set('COUNT SUM AVG MIN MAX ROUND UPPER LOWER LENGTH COALESCE IFNULL SUBSTR REPLACE TRIM ABS ROW_NUMBER RANK DENSE_RANK LAG LEAD STRFTIME DATE JULIANDAY NTILE FIRST_VALUE LAST_VALUE'),
+    CONST: set('NULL TRUE FALSE'),
+    re: /(--[^\n]*)|('(?:''|[^'])*'?|"[^"\n]*"?)|(\b\d+(?:\.\d+)?\b)|([A-Za-z_]\w*)|(\s+)|([^\sA-Za-z_0-9'"-]+|-)/g
+  };
+  // Next.js is React with file conventions on top, so it shares React's colouring
+  LANG.next = { name: 'Next.js', ext: 'js', indent: '  ', cmt: LANG.js.cmt, re: LANG.js.re, CONST: LANG.js.CONST, KW: LANG.jsx.KW,
+    BI: set('console log Math Number String React useState useEffect useRef props children params Link fetch Response metadata notFound redirect useRouter usePathname') };
+  // Cloudflare Workers are JavaScript, with a few names of their own
+  LANG.cf = { name: 'Cloudflare', ext: 'js', indent: '  ', cmt: LANG.js.cmt, re: LANG.js.re, CONST: LANG.js.CONST,
+    KW: set('let const var if else for while do function return new class typeof in of break continue switch case default try catch finally throw this import export from async await'),
+    BI: set('console log Math Number String JSON Response Request URL fetch env request url') };
+  // SQL Server speaks T-SQL: the same core, with more words
+  LANG.tsql = { name: 'SQL Server', ext: 'sql', indent: '  ', ci: true, cmt: LANG.sql.cmt, re: LANG.sql.re, CONST: LANG.sql.CONST,
+    KW: Object.assign({}, LANG.sql.KW, set('DECLARE SET PRINT IF ELSE BEGIN END WHILE EXEC EXECUTE PROCEDURE PROC GO RETURN TRY CATCH TOP OFFSET FETCH NEXT ROWS ROW ONLY IDENTITY NVARCHAR VARCHAR INT BIT DATETIME DECIMAL MONEY TRAN TRANSACTION COMMIT ROLLBACK NOCOUNT OFF BREAK CONTINUE OUTPUT ALTER EXISTS VIEW INDEX TEMP NULL')),
+    BI: Object.assign({}, LANG.sql.BI, set('GETDATE LEN ISNULL CHARINDEX LEFT RIGHT YEAR MONTH DAY DATEADD DATEDIFF DATEPART DATENAME CONVERT CAST STRING_AGG CONCAT IIF SCOPE_IDENTITY ERROR_MESSAGE NEWID SUBSTRING EOMONTH')) };
+  // Git: commands typed into a pretend terminal
+  LANG.git = { name: 'Git', ext: 'sh', indent: '', CONST: {}, KW: set('git echo touch ls cat rm cd pwd'),
+    BI: set('init status add commit log diff branch switch checkout merge restore remote push pull fetch clone stash tag revert reset show rebase'),
+    cmt: function (t) { return '# ' + t; },
+    re: /(#[^\n]*)|("(?:\\.|[^"\\\n])*"?|'(?:[^'\n])*'?)|(\b\d+(?:\.\d+)?\b)|([A-Za-z_][\w]*)|(\s+)|([^\sA-Za-z_0-9"'#]+)/g };
+  // Linux, Networking and Ethical hacking: commands typed into a practice Linux machine
+  LANG.sh = { name: 'Linux', ext: 'sh', indent: '', CONST: {}, BI: {}, cmt: LANG.git.cmt, re: LANG.git.re,
+    KW: set('ls cd pwd cat echo mkdir touch cp mv rm rmdir head tail wc grep sort uniq cut tr find chmod chown sudo ps kill pkill apt systemctl man ping ip nslookup dig host traceroute curl ss ufw base64 sha256sum tee awk sed history whoami export bash tree top df free which printf less env') };
+  LANG.net = Object.assign({}, LANG.sh, { name: 'Networking' });
+  LANG.sec = Object.assign({}, LANG.sh, { name: 'Ethical hacking' });
+  // PC hardware: a parts list, checked the way a careful builder would
+  LANG.pc = { name: 'PC hardware', ext: 'txt', indent: '', CONST: {}, BI: {}, KW: set('cpu board ram gpu storage psu case cooler ups expo xmp tpm secureboot virtualisation svm firmware bios'), cmt: LANG.git.cmt, re: LANG.git.re };
+  // Excel formulas: function names are coloured as built-ins
+  LANG.xl = { name: 'Excel', ext: 'xlsx', indent: '', CONST: set('TRUE FALSE'), KW: {},
+    BI: set('SUM AVERAGE MIN MAX COUNT COUNTA COUNTBLANK MEDIAN LARGE SMALL ROUND ROUNDUP ROUNDDOWN INT ABS SQRT POWER MOD IF IFS IFERROR AND OR NOT COUNTIF SUMIF AVERAGEIF COUNTIFS SUMIFS SUMPRODUCT LEN LEFT RIGHT MID UPPER LOWER PROPER TRIM CONCAT CONCATENATE TEXTJOIN FIND SEARCH SUBSTITUTE VALUE ISBLANK ISNUMBER ISTEXT ISERROR MATCH INDEX VLOOKUP XLOOKUP'),
+    cmt: function (t) { return "' " + t; },
+    re: /(\u0000)|("(?:[^"]|"")*"?)|(\b\d+(?:\.\d+)?\b)|([A-Za-z_$][\w$.]*)|(\s+)|([^\sA-Za-z_$0-9"]+)/g };
+  LANG.html = { name: 'HTML and CSS', ext: 'html', indent: '  ', KW: {}, BI: {}, CONST: {}, cmt: function (t) { return '<!-- ' + t + ' -->'; }, tok: tokHtml };
+
+  /* HTML and CSS are tokenised by hand: tags, attributes and strings in HTML; selectors, properties and values in CSS. */
+  function tokCss(code) {
+    var out = [], re = /(\/\*[\s\S]*?(?:\*\/|$))|([^{};]+)(?=\{)|([\w-]+)(\s*:\s*)([^;{}]*)|(\s+)|([\s\S])/g, m, lead;
+    while ((m = re.exec(code))) {
+      if (m[1]) out.push({ t: 'c', s: m[1] });
+      else if (m[2]) { lead = m[2].match(/^\s*/)[0]; if (lead) out.push({ t: 'p', s: lead }); out.push({ t: 'k', s: m[2].slice(lead.length) }); }
+      else if (m[3]) { out.push({ t: 'b', s: m[3] }); out.push({ t: 'p', s: m[4] }); if (m[5]) out.push({ t: 'n', s: m[5] }); }
+      else out.push({ t: 'p', s: m[0] });
+    }
+    return out;
+  }
+  function tokTag(str) {
+    var out = [], re = /(^<\/?[a-zA-Z][\w-]*)|("[^"]*"?|'[^']*'?)|([a-zA-Z_:][\w:.-]*)(?=\s*=)|(\/?>$)|([\s\S])/g, m, plain = '';
+    var flush = function () { if (plain) { out.push({ t: 'p', s: plain }); plain = ''; } };
+    while ((m = re.exec(str))) {
+      if (m[1] || m[4]) { flush(); out.push({ t: 'k', s: m[0] }); }
+      else if (m[2]) { flush(); out.push({ t: 's', s: m[2] }); }
+      else if (m[3]) { flush(); out.push({ t: 'b', s: m[3] }); }
+      else plain += m[0];
+    }
+    flush();
+    return out;
+  }
+  function tokHtml(code) {
+    if (code.indexOf('<') < 0) return tokCss(code);
+    var out = [], re = /(<!--[\s\S]*?(?:-->|$))|(<style\b[^>]*>)([\s\S]*?)(<\/style\s*>|$)|(<\/?[a-zA-Z][^<>]*>?)/g, last = 0, m;
+    while ((m = re.exec(code))) {
+      if (m[0] === '') { re.lastIndex++; continue; }
+      if (m.index > last) out.push({ t: 'p', s: code.slice(last, m.index) });
+      if (m[1]) out.push({ t: 'c', s: m[1] });
+      else if (m[2] !== undefined) { out = out.concat(tokTag(m[2]), tokCss(m[3])); if (m[4]) out = out.concat(tokTag(m[4])); }
+      else out = out.concat(tokTag(m[5]));
+      last = re.lastIndex;
+    }
+    if (last < code.length) out.push({ t: 'p', s: code.slice(last) });
+    return out;
+  }
+
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  /* Split source into typed tokens: c comment, s string, n number, k keyword, b builtin, v constant, p plain */
+  function tokenize(code, lang) {
+    var G = LANG[lang || 'py'];
+    if (G.tok) return G.tok(code);
+    var re = new RegExp(G.re.source, 'g'), w;
+    var out = [], last = 0, m;
+    while ((m = re.exec(code))) {
+      if (m[0] === '') { re.lastIndex++; continue; }
+      if (m.index > last) out.push({ t: 'p', s: code.slice(last, m.index) });
+      var t = 'p';
+      if (m[1]) t = 'c';
+      else if (m[2]) t = 's';
+      else if (m[3]) t = 'n';
+      else if (m[4]) { w = G.ci ? m[4].toUpperCase() : m[4]; t = G.KW[w] === 1 ? 'k' : G.CONST[w] === 1 ? 'v' : G.BI[w] === 1 ? 'b' : 'p'; }
+      out.push({ t: t, s: m[0] });
+      last = re.lastIndex;
+    }
+    if (last < code.length) out.push({ t: 'p', s: code.slice(last) });
+    return out;
+  }
+
+  function hl(code, lang) {
+    lang = lang || 'py';
+    return tokenize(code, lang).map(function (k) {
+      if (k.t === 'p') return esc(k.s);
+      if (k.t === 's' && (lang === 'py' ? /^[fF]/.test(k.s) : (lang === 'js' || lang === 'ts') && k.s.charAt(0) === '`')) {
+        var inner = esc(k.s).replace(lang === 'py' ? /\{[^{}\n]*\}/g : /\$\{[^{}\n]*\}/g, function (b) { return '<span class="t-x">' + b + '</span>'; });
+        return '<span class="t-s">' + inner + '</span>';
+      }
+      return '<span class="t-' + k.t + '">' + esc(k.s) + '</span>';
+    }).join('');
+  }
+
+  function stripComments(code, lang) {
+    return tokenize(code, lang).map(function (k) { return k.t === 'c' ? '' : k.s; }).join('');
+  }
+
+  /* Tidy what phone keyboards do to code: curly quotes, odd spaces, long dashes. */
+  function cleanTyped(s) {
+    return s.replace(/[\u201C\u201D\u201E\u2033]/g, '"').replace(/[\u2018\u2019\u201A\u2032]/g, "'")
+      .replace(/\u00A0/g, ' ').replace(/[\u2013\u2014]/g, '-').replace(/\u2026/g, '...');
+  }
+
+  function norm(s) {
+    return String(s == null ? '' : s).replace(/\r/g, '').split('\n')
+      .map(function (l) { return l.replace(/\s+$/, ''); }).join('\n').replace(/\n+$/, '');
+  }
+  function loose(s) { return norm(s).toLowerCase().replace(/[^a-z0-9]+/g, ''); }
+  function clip(s, n) { return s.length > n ? s.slice(0, n - 1) + '…' : s; }
+
+  function replaceVar(lang, code, name, val) {
+    if (lang === 'ts') {   // keeps the keyword and any type: `const size: number = 3;` becomes `const size: number = 5;`
+      var tre = new RegExp('^([ \\t]*(?:let|const|var)[ \\t]+' + name + '\\b(?:[ \\t]*:(?:[^=\\n]|=>)*?)?)[ \\t]*=(?![=>]).*$', 'm'), tm = tre.exec(code);
+      return tm ? code.replace(tre, function () { return tm[1] + ' = ' + val + ';'; }) : null;
+    }
+    if (lang === 'lua') {   // keeps local if it was there: `local size = 3` becomes `local size = 5`
+      var lre = new RegExp('^([ \\t]*(?:local[ \\t]+)?' + name + ')[ \\t]*=(?!=).*$', 'm'), lmm = lre.exec(code);
+      return lmm ? code.replace(lre, function () { return lmm[1] + ' = ' + val; }) : null;
+    }
+    var re = lang === 'js' ? new RegExp('^[ \\t]*(?:let|const|var)[ \\t]+' + name + '[ \\t]*=(?!=).*$', 'm')
+      : new RegExp('^' + name + '[ \\t]*=(?!=).*$', 'm');
+    if (!re.test(code)) return null;
+    return code.replace(re, lang === 'js' ? 'let ' + name + ' = ' + val + ';' : name + ' = ' + val);
+  }
+
+  /* Find the first bracket problem: an opener that is never closed, or a closer with nothing to close. */
+  function brackets(code, lang) {
+    var toks = tokenize(code, lang), stack = [], line = 1, pairs = { ')': '(', ']': '[', '}': '{' }, i, j, ch;
+    for (i = 0; i < toks.length; i++) {
+      if (toks[i].t !== 'p') { line += toks[i].s.split('\n').length - 1; continue; }
+      for (j = 0; j < toks[i].s.length; j++) {
+        ch = toks[i].s.charAt(j);
+        if (ch === '\n') line++;
+        else if (ch === '(' || ch === '[' || ch === '{') stack.push({ ch: ch, line: line });
+        else if (pairs[ch]) {
+          if (!stack.length || stack[stack.length - 1].ch !== pairs[ch]) return { extra: ch, line: line };
+          stack.pop();
+        }
+      }
+    }
+    return stack.length ? { open: stack[stack.length - 1].ch, line: stack[stack.length - 1].line } : null;
+  }
+
+  var TRACE_CAP = 300;
+
+  /* ════════════ Python (Skulpt) ════════════ */
+  function pyRepr(v) {
+    try {
+      if (v === undefined || v === null) return null;
+      var tn = v.tp$name;
+      if (tn === 'function' || tn === 'builtin_function_or_method' || tn === 'method') return 'function';
+      if (tn === 'module' || tn === 'type') return null;
+      return clip(Sk.ffi.remapToJs(Sk.builtin.repr(v)), 48);
+    } catch (e) { return null; }
+  }
+  function pySnap(s, gbl) {
+    var vars = [], seen = {}, k, r, name;
+    var take = function (o, local) {
+      if (!o) return;
+      for (k in o) {
+        if (k.charAt(0) === '$' || k.slice(0, 2) === '__') continue;
+        name = k.replace(/_\$rw\$$/, '');
+        if (seen[name]) continue;
+        r = pyRepr(o[k]);
+        if (r === null) continue;
+        seen[name] = 1; vars.push([name, r, local]);
+      }
+    };
+    if (s && s.$tmps) take(s.$tmps, true);
+    take(gbl, false);
+    return vars;
+  }
+
+  /* Skulpt prints a decimal number to sixteen significant figures, so 0.94 came out as 0.9399999999999999 and round(x, 2) looked broken.
+     Python itself prints the shortest text that reads back as the same number. This puts that right, once, when the engine is first used. */
+  function pyFloats(Skx) {
+    var F = Skx.builtin && Skx.builtin.float_ && Skx.builtin.float_.prototype;
+    if (!F || F.loopStr) return;
+    var old = F.str$;
+    F.loopStr = true;
+    F.str$ = function (base, sign) {
+      var v = this.v;
+      if (typeof v !== 'number' || !isFinite(v) || (base !== undefined && base !== 10)) return old.call(this, base, sign);
+      var b = sign === false ? Math.abs(v) : v, a = Math.abs(b), c;
+      if (a !== 0 && (a >= 1e16 || a < 1e-4)) c = b.toExponential().replace(/e([-+])(\d)$/, 'e$10$2');     // 1e+16 and 1e-05, as Python writes them
+      else { c = String(b); if (c.indexOf('.') < 0) c += '.0'; }
+      if (v === 0 && 1 / v === -Infinity && sign !== false) c = '-' + c;
+      return c;
+    };
+  }
+  /* Skulpt pauses a long run every 100 ms, so that the page can repaint. Its check for a pause sits at the top of each frame's loop, ahead
+     of the code that picks up what a called function gave back, and the pause didn't keep that value. When a pause fell just as a function
+     returned, or while one was itself paused, the value was lost, and loops inside functions quietly stopped early: the same program gave
+     different answers on a slow phone. This carries the value through the pause. */
+  function pyPauses(Skx) {
+    if (!Skx.compile || Skx.compile.loopPauses) return;
+    var old = Skx.compile, from = "var $susp = $saveSuspension({data: {type: 'Sk.yield'}, resume: function() {}},",
+      to = "var $susp = $saveSuspension({data: {type: 'Sk.yield'}, resume: (function ($r0) { return function () { return $r0; }; })(typeof $ret === 'undefined' ? undefined : $ret)},";
+    var compile = function () { var r = old.apply(this, arguments); if (r && typeof r.code === 'string') r.code = r.code.split(from).join(to); return r; };
+    compile.loopPauses = true;
+    Skx.compile = compile;
+  }
+  /* opts: onOut(text), input(prompt)->Promise<string>, inputs[] (preset answers), limit ms, trace bool */
+  function runPy(code, opts) {
+    opts = opts || {};
+    return new Promise(function (resolve) {
+      var Skx = (typeof Sk !== 'undefined') ? Sk : null;
+      if (!Skx || !Skx.misceval) { resolve({ out: '', screen: '', err: 'ENGINE', line: null, steps: [] }); return; }
+      pyFloats(Skx); pyPauses(Skx);
+      var out = '', screen = '', steps = [], gbl = null;
+      var presets = opts.inputs ? opts.inputs.slice() : null;
+      var show = function (t) { screen += t; if (opts.onOut) opts.onOut(t); };
+      var conf = {
+        output: function (t) {
+          if (out.length > 20000) { Skx.execLimit = 1; return; }
+          out += t; show(t);
+        },
+        read: function (f) {
+          if (!Skx.builtinFiles || Skx.builtinFiles.files[f] === undefined) throw "File not found: '" + f + "'";
+          return Skx.builtinFiles.files[f];
+        },
+        __future__: Skx.python3,
+        inputfun: function (p) {
+          if (presets) { var v = presets.length ? String(presets.shift()) : ''; show(p + v + '\n'); return Promise.resolve(v); }
+          if (!opts.input) return Promise.resolve('');
+          return opts.input(p).then(function (v2) { screen += p + v2 + '\n'; Skx.execStart = new Date(); return v2; });
+        },
+        inputfunTakesPrompt: true,
+        execLimit: opts.limit || 4000, killableWhile: true, killableFor: true, yieldLimit: 100,
+        debugging: !!opts.trace,
+        breakpoints: function (f) { return !!opts.trace && f === '<stdin>.py' && steps.length < TRACE_CAP; }
+      };
+      Skx.configure(conf);
+      Skx.execStart = new Date();
+      var handlers = opts.trace ? {
+        'Sk.debug': function (susp) {
+          var s = susp;
+          while (s.child && s.child.$lineno !== undefined) s = s.child;
+          gbl = s.$gbl || gbl;
+          steps.push({ line: s.$lineno, vars: pySnap(s, gbl), out: screen.length });
+          return null;
+        }
+      } : undefined;
+      var done = function (err) {
+        var line = null;
+        if (err) {
+          var m = String(err).match(/on line (\d+)/);
+          line = m ? +m[1] : (err.traceback && err.traceback[0] && err.traceback[0].lineno) || null;
+        }
+        var res = { out: out, screen: screen, err: err ? String(err) : null, line: line, steps: steps };
+        if (opts.trace) {
+          res.more = steps.length >= TRACE_CAP;
+          steps.push({ line: err ? line : null, vars: pySnap(null, gbl), out: screen.length, end: true, err: res.err });
+        }
+        resolve(res);
+      };
+      try {
+        Skx.misceval.asyncToPromise(function () {
+          return Skx.importMainWithBody('<stdin>', false, code, true);
+        }, handlers).then(function () { done(null); }, function (e) { done(e || 'Error'); });
+      } catch (e) { done(e); }
+    });
+  }
+
+  function friendlyPy(err, code) {
+    var m = String(err);
+    var lm = m.match(/ on line (\d+)/);
+    var line = lm ? +lm[1] : null;
+    var name = (m.match(/^(\w+):/) || [])[1] || 'Error';
+    var detail = m.replace(/^\w+:\s*/, '').replace(/ on line \d+$/, '');
+    var lines = String(code || '').split('\n');
+    var src = line ? (lines[line - 1] || '') : '';
+    var prev = line > 1 ? (lines[line - 2] || '') : '';
+    var bare = stripComments(src, 'py'), bprev = stripComments(prev, 'py');
+    var L = line ? 'line ' + line : 'your code', LC = L.charAt(0).toUpperCase() + L.slice(1);
+    var tip = '';
+    var count = function (s, ch) { return s.split(ch).length - 1; };
+    var indent = function (s) { return (s.match(/^[ \t]*/) || [''])[0].length; };
+    var G = LANG.py;
+
+    if (/TimeLimitError/.test(m)) {
+      name = 'Stopped'; detail = 'Your code ran for too long';
+      tip = 'It was stopped after a few seconds. That usually means a loop that never ends. Check that something inside the loop changes each time round.';
+    } else if (/NameError/.test(m)) {
+      var n = (m.match(/name '([^']+)'/) || [])[1] || '';
+      var low = n.toLowerCase(), cap = n.charAt(0).toUpperCase() + n.slice(1).toLowerCase();
+      if (n !== low && (G.BI[low] === 1 || G.KW[low] === 1)) tip = 'Python is fussy about capitals. It’s `' + low + '`, not `' + n + '`.';
+      else if (G.CONST[cap] === 1 && G.CONST[n] !== 1) tip = 'It needs a capital first letter: `' + cap + '`.';
+      else tip = 'Python doesn’t know anything called `' + n + '`. Check the spelling and the capitals. If it’s meant to be text, it needs quotes around it.';
+    } else if (/EOF in multi-line/.test(m)) {
+      name = 'SyntaxError'; detail = 'something was opened and never closed'; line = null;
+      var brp = brackets(String(code || ''), 'py');
+      if (brp && brp.open) { line = brp.line; tip = 'The `' + brp.open + '` on line ' + brp.line + ' is never closed.'; }
+      else tip = 'Python reached the end still waiting for a closing bracket or quote. Count your `(` and `)`.';
+    } else if (/unindent does not match|IndentationError/.test(m)) {
+      tip = 'The indent on ' + L + ' doesn’t line up with the lines above. Use four spaces for each level, which is one tap of the ⇥ key.';
+    } else if (/bad token/.test(m)) {
+      tip = 'There’s a character on ' + L + ' that Python doesn’t recognise. Curly quotes and odd symbols are the usual culprits.';
+    } else if (/SyntaxError/.test(m)) {
+      detail = 'Python couldn’t read this line';
+      var dq = count(bare.replace(/\\"/g, ''), '"'), sq = count(bare.replace(/\\'/g, ''), "'");
+      var open = count(bare, '(') - count(bare, ')') + count(bare, '[') - count(bare, ']') + count(bare, '{') - count(bare, '}');
+      var pOpen = count(bprev, '(') - count(bprev, ')') + count(bprev, '[') - count(bprev, ']') + count(bprev, '{') - count(bprev, '}');
+      if (dq % 2 === 1 || (sq % 2 === 1 && dq === 0)) tip = 'A string on ' + L + ' is missing its closing quote.';
+      else if (pOpen > 0) tip = 'Line ' + (line - 1) + ' opens a bracket that never closes.';
+      else if (open > 0) tip = LC + ' is missing a closing bracket.';
+      else if (open < 0) tip = LC + ' has one closing bracket too many.';
+      else if (/^\s*(if|elif|while)\b[^=!<>]*[^=!<>]=[^=]/.test(bare)) tip = 'To compare two things use `==`. A single `=` stores a value.';
+      else if (/^\s*(if|elif|else|for|while|def)\b/.test(bare) && !/:\s*$/.test(bare)) tip = LC + ' needs a colon at the end.';
+      else if (/:\s*$/.test(bprev) && indent(src) <= indent(prev)) tip = LC + ' needs indenting, because it belongs to the line above. Tap ⇥ at the start of it.';
+      else if (indent(src) > indent(prev) && prev.trim() !== '' && !/:\s*$/.test(bprev)) tip = LC + ' is indented, but nothing above it starts a block. Remove the spaces at the start.';
+      else if (/^\s*print\s+[^(\s]/.test(bare)) tip = '`print` needs round brackets: `print("...")`.';
+      else tip = 'Look for a missing bracket, quote or colon on ' + L + ', or on the line just above it.';
+    } else if (/TypeError/.test(m) && /concatenate|unsupported operand/.test(m)) {
+      tip = /input\s*\(/.test(code || '') ? 'You’re mixing text and a number. Whatever comes from `input()` is text, so wrap it in `int()` before doing sums with it.'
+        : 'You’re mixing text and a number with `+`. Use an f-string like `f"I had {cups} cups"`, or wrap the number in `str()`.';
+    } else if (/TypeError/.test(m) && /takes (exactly|at least|at most|no)|positional argument|argument/.test(m)) {
+      tip = 'A function was called with the wrong number of values. Check how many its `def` line asks for.';
+    } else if (/TypeError/.test(m) && /not callable/.test(m)) {
+      tip = 'You’ve put brackets after something that isn’t a function. Check for a missing `+` or comma before the bracket.';
+    } else if (/ZeroDivisionError/.test(m)) {
+      detail = 'division by zero'; tip = 'Nothing can be divided by zero. Check what the number underneath is at that point.';
+    } else if (/ValueError/.test(m) && /invalid literal/.test(m)) {
+      tip = 'Python tried to turn some text into a number, but the text isn’t a number.';
+    } else if (/IndexError/.test(m)) {
+      tip = 'You asked for an item that’s past the end. Counting starts at 0, so the last index is one less than the length.';
+    } else if (/KeyError/.test(m)) {
+      tip = 'That key isn’t in the dictionary. Keys have to match exactly, including capitals and quotes.';
+    } else if (/AttributeError/.test(m)) {
+      tip = /object has no attribute/.test(m) && /\bclass\b/.test(code || '') ? 'That object doesn’t have what comes after the dot. Check the spelling, and that it was set with `self.` inside `__init__`.' : 'That tool doesn’t exist for this kind of value. Check the spelling after the dot.';
+    } else if (/ImportError|ModuleNotFoundError/.test(m)) {
+      tip = 'That module isn’t available in this app.';
+    } else if (/RecursionError|call stack/.test(m)) {
+      name = 'Stopped'; detail = 'a function kept calling itself';
+      tip = 'A function calls itself and never reaches a stopping point. Check that it has a base case, and that each call moves towards it.';
+    } else if (/UnboundLocalError/.test(m)) {
+      tip = 'A function is trying to change a variable that lives outside it. Pass the value in as an argument and `return` the new one instead.';
+    } else if (/AssertionError/.test(m)) {
+      tip = 'An `assert` found something that wasn’t true. The message says which check failed.';
+    } else if (/\braise\b/.test(code || '') && /^(ValueError|TypeError|KeyError|Exception|RuntimeError)/.test(m)) {
+      tip = 'Your code raised this error itself with `raise`, and nothing caught it. Wrap the call in `try` and `except` to deal with it.';
+    } else {
+      tip = 'Read the message, then look closely at ' + L + '.';
+    }
+    return { name: name, line: line, detail: detail, tip: tip };
+  }
+
+  /* ════════════ JavaScript (Sval interpreter, no eval needed) ════════════ */
+  function jsFmt(v, inner, depth) {
+    depth = depth || 0;
+    if (typeof v === 'string') return inner ? "'" + v + "'" : v;
+    if (typeof v === 'function') return inner || depth ? 'function' : '[Function' + (v.name ? ': ' + v.name : '') + ']';
+    if (v === null || typeof v !== 'object') return String(v);
+    if (depth > 2) return Array.isArray(v) ? '[…]' : '{…}';
+    try {
+      if (Array.isArray(v)) return '[' + v.map(function (x) { return jsFmt(x, true, depth + 1); }).join(', ') + ']';
+      var kind = v.constructor && v.constructor.name;   // Maps and Sets show what they hold, as Node.js does
+      if (kind === 'Map' && typeof v.forEach === 'function' && typeof v.size === 'number') {
+        var mp = []; v.forEach(function (val, key) { mp.push(jsFmt(key, true, depth + 1) + ' => ' + jsFmt(val, true, depth + 1)); });
+        return 'Map(' + v.size + ') {' + mp.join(', ') + '}';
+      }
+      if (kind === 'Set' && typeof v.forEach === 'function' && typeof v.size === 'number') {
+        var sp = []; v.forEach(function (val) { sp.push(jsFmt(val, true, depth + 1)); });
+        return 'Set(' + v.size + ') {' + sp.join(', ') + '}';
+      }
+      if (v instanceof Error) return v.name + ': ' + v.message;
+      var keys = Object.keys(v);
+      var cn = v.constructor && v.constructor.name && v.constructor.name !== 'Object' ? v.constructor.name + ' ' : '';
+      return cn + '{' + keys.map(function (k) { return k + ': ' + jsFmt(v[k], true, depth + 1); }).join(', ') + '}';
+    } catch (e) { return String(v); }
+  }
+
+  var LOOPS = { ForStatement: 1, WhileStatement: 1, DoWhileStatement: 1, ForInStatement: 1, ForOfStatement: 1 };
+  function jsNames(ast) {
+    var names = [], seen = { __L: 1 };
+    var add = function (p) {
+      if (!p) return;
+      if (p.type === 'Identifier') { if (!seen[p.name] && names.length < 16) { seen[p.name] = 1; names.push(p.name); } }
+      else if (p.type === 'ObjectPattern') p.properties.forEach(function (q) { add(q.value || q.argument); });
+      else if (p.type === 'ArrayPattern') p.elements.forEach(add);
+      else if (p.type === 'AssignmentPattern') add(p.left);
+      else if (p.type === 'RestElement') add(p.argument);
+    };
+    (function walk(n) {
+      if (!n || typeof n !== 'object') return;
+      if (Array.isArray(n)) { n.forEach(walk); return; }
+      if (typeof n.type !== 'string') return;
+      if (n.type === 'VariableDeclarator') add(n.id);
+      if (n.type === 'FunctionDeclaration') add(n.id);
+      if (n.params) n.params.forEach(add);
+      if (n.type === 'CatchClause') add(n.param);
+      for (var k in n) walk(n[k]);
+    })(ast);
+    return names;
+  }
+  function jsInstrument(ast, code, probe, tpl) {
+    var starts = [0], i;
+    for (i = 0; i < code.length; i++) if (code.charAt(i) === '\n') starts.push(i + 1);
+    var lineOf = function (pos) { var lo = 0, hi = starts.length - 1; while (lo < hi) { var mid = (lo + hi + 1) >> 1; if (starts[mid] <= pos) lo = mid; else hi = mid - 1; } return lo + 1; };
+    var mk = function (pos) {
+      var args = [{ type: 'Literal', value: lineOf(pos), raw: String(lineOf(pos)) }];
+      if (probe) args.push(JSON.parse(JSON.stringify(probe)));
+      return { type: 'ExpressionStatement', marker: true, expression: { type: 'CallExpression', optional: false, callee: { type: 'Identifier', name: '__L' }, arguments: args } };
+    };
+    var chain = 0;
+    var back = function (c) {
+      return tpl && !chain && c && (c.type === 'CallExpression' || c.type === 'NewExpression') && !c.marker && !c.optional && !(c.callee && c.callee.type === 'Super')
+        ? { type: 'CallExpression', marker: true, optional: false, callee: { type: 'Identifier', name: '__K' }, arguments: [c, { type: 'Literal', value: lineOf(c.start), raw: String(lineOf(c.start)) }] } : c;
+    };
+    (function walk(n) {
+      if (!n || typeof n !== 'object') return;
+      if (Array.isArray(n)) { for (var q = 0; q < n.length; q++) { walk(n[q]); n[q] = back(n[q]); } return; }
+      if (typeof n.type !== 'string' || n.marker) return;
+      var ch = n.type === 'ChainExpression' || n.type === 'TaggedTemplateExpression'; if (ch) chain++;
+      for (var k in n) { var v = n[k]; if (v && typeof v === 'object') { walk(v); if (!Array.isArray(v)) n[k] = back(v); } }
+      if (ch) chain--;
+      var wrap = function (key) {
+        var b = n[key];
+        if (b && b.type !== 'BlockStatement' && !(key === 'alternate' && b.type === 'IfStatement')) n[key] = { type: 'BlockStatement', body: [mk(b.start), b] };
+      };
+      if (tpl && (n.type === 'ClassDeclaration' || n.type === 'ClassExpression') && n.superClass && n.body && n.body.body &&
+        !n.body.body.some(function (mm) { return mm.kind === 'constructor'; })) n.body.body.unshift(JSON.parse(JSON.stringify(tpl.ctor)));
+      if (LOOPS[n.type]) { wrap('body'); if (n.body.type === 'BlockStatement' && !n.body.body.length) n.body.body.push(mk(n.start)); }
+      if (n.type === 'IfStatement') { wrap('consequent'); wrap('alternate'); }
+      var list = n.type === 'Program' || n.type === 'BlockStatement' ? 'body' : n.type === 'SwitchCase' ? 'consequent' : null;
+      if (list) {
+        var o = [];
+        n[list].forEach(function (s) {
+          if (!s.marker && s.type !== 'EmptyStatement' && s.type !== 'FunctionDeclaration' && s.type !== 'ClassDeclaration') o.push(mk(s.start));
+          o.push(s);
+        });
+        n[list] = o;
+      }
+    })(ast);
+    if (probe) ast.body.push({ type: 'ExpressionStatement', marker: true, expression: { type: 'CallExpression', optional: false, callee: { type: 'Identifier', name: '__E' }, arguments: [JSON.parse(JSON.stringify(probe))] } });
+  }
+
+  function runJs(code, opts) {
+    opts = opts || {};
+    return new Promise(function (resolve) {
+      var SvalX = (typeof Sval !== 'undefined') ? Sval : null;
+      if (!SvalX) { resolve({ out: '', screen: '', err: 'ENGINE', line: null, steps: [] }); return; }
+      var out = '', steps = [], cur = null, ticks = 0, t0 = Date.now(), limit = opts.limit || 2500;
+      var presets = opts.inputs ? opts.inputs.slice() : [];
+      var emit = function (t) {
+        if (out.length > 20000) throw { name: 'TimeLimitError', message: 'too much output' };
+        out += t; if (opts.onOut) opts.onOut(t);
+      };
+      var log = function () { emit(Array.prototype.map.call(arguments, function (a) { return jsFmt(a); }).join(' ') + '\n'); };
+      var snap = function (o) {
+        var vars = [], k, v;
+        for (k in o) { v = o[k]; if (v === undefined) continue; vars.push([k, clip(jsFmt(v, true), 48), false]); }
+        return vars;
+      };
+      var last = {}, fin = null, finished = false;
+      // Timers run on a pretend clock: nothing really waits, but callbacks fire in the right order, after the main script and any promise callbacks.
+      var timers = [], clock = 0, tid = 0, alive = {}, realLater = setTimeout, onReject = null;
+      var addTimer = function (id, at, fn, args) { if (timers.length < 500) timers.push({ id: id, at: at, seq: ++tid, fn: fn, args: args }); };
+      var finish = function (e) {
+        if (finished) return; finished = true;
+        if (onReject && typeof removeEventListener === 'function') removeEventListener('unhandledrejection', onReject);
+        var err = null, line = null;
+        if (e) {
+          var nm = (e && e.name) || 'Error', msg = (e && e.message) || String(e);
+          var lm = /\((\d+):(\d+)\)\s*$/.exec(msg);
+          if (nm === 'SyntaxError' && lm) { line = +lm[1]; msg = msg.replace(/\s*\(\d+:\d+\)\s*$/, ''); }
+          else line = cur;
+          err = nm + ': ' + msg + (line ? ' on line ' + line : '');
+        }
+        var res = { out: out, screen: out, err: err, line: line, steps: steps };
+        if (opts.trace) { res.more = steps.length >= TRACE_CAP; steps.push({ line: err ? line : null, vars: snap(err ? last : (fin || last)), out: out.length, end: true, err: err }); }
+        resolve(res);
+      };
+      var it, ast;
+      try {
+        it = new SvalX({ ecmaVer: 'latest', sandBox: true });
+        ast = it.parse(code);
+      } catch (e) { finish(e); return; }
+      try {
+        var probe = null;
+        if (opts.trace) {
+          var names = jsNames(ast);
+          probe = it.parse('(function(){var o={};' + names.map(function (n) { return 'try{o["' + n + '"]=' + n + '}catch(e){}'; }).join('') + 'return o})').body[0].expression;
+        }
+        // A constructor for subclasses that have none: the interpreter forgets to pass arguments up to the parent otherwise.
+        var ctor = it.parse('class A extends B { constructor(...a) { super(...a); } }').body[0].body.body[0];
+        ctor.value.marker = true;
+        var tpl = { ctor: ctor };
+        jsInstrument(ast, code, probe, tpl);
+        it.import({
+          console: { log: log, info: log, warn: log, error: log, debug: log },
+          alert: function (m) { emit(String(m) + '\n'); },
+          prompt: function (m) { var v = presets.length ? String(presets.shift()) : ''; emit((m === undefined ? '' : String(m)) + v + '\n'); return v; },
+          setTimeout: function (fn, ms) { var id = ++tid; addTimer(id, clock + (+ms || 0), fn, Array.prototype.slice.call(arguments, 2)); return id; },
+          clearTimeout: function (id) { timers = timers.filter(function (t) { return t.id !== id; }); },
+          setInterval: function (fn, ms) {
+            var id = ++tid, n = 0, gap = Math.max(1, +ms || 0);
+            var tick = function () { fn(); if (alive[id] && ++n < 100) addTimer(id, clock + gap, tick, []); };
+            alive[id] = true; addTimer(id, clock + gap, tick, []); return id;
+          },
+          clearInterval: function (id) { delete alive[id]; timers = timers.filter(function (t) { return t.id !== id; }); },
+          __E: function (p) { try { fin = p(); } catch (e) { fin = {}; } },
+          __K: function (v, l) { cur = l; return v; },
+          __L: function (line, p) {
+            cur = line;
+            if ((++ticks & 1023) === 0 && Date.now() - t0 > limit) throw { name: 'TimeLimitError', message: 'ran too long' };
+            if (ticks > 4000000) throw { name: 'TimeLimitError', message: 'ran too long' };
+            if (p && steps.length < TRACE_CAP) { try { last = p(); } catch (e) { last = {}; } steps.push({ line: line, vars: snap(last), out: out.length }); }
+          }
+        });
+        it.run(ast);
+        if (!timers.length && !/\b(async|await|Promise|then)\b/.test(code)) { finish(null); return; }
+        if (typeof addEventListener === 'function') {
+          onReject = function (ev) { if (ev && ev.preventDefault) ev.preventDefault(); finish(ev && ev.reason ? ev.reason : { name: 'Error', message: 'a promise was rejected and nothing caught it' }); };
+          addEventListener('unhandledrejection', onReject);
+        }
+        var rounds = 0, idle = 0;
+        var drain = function () {
+          realLater(function () {
+            if (finished) return;
+            if (++rounds > 1500 || Date.now() - t0 > limit + 1500) { finish({ name: 'TimeLimitError', message: 'ran too long' }); return; }
+            if (!timers.length) { if (++idle >= 2) { finish(null); return; } drain(); return; }
+            idle = 0;
+            var best = 0;
+            for (var i = 1; i < timers.length; i++) if (timers[i].at < timers[best].at || (timers[i].at === timers[best].at && timers[i].seq < timers[best].seq)) best = i;
+            var t = timers.splice(best, 1)[0];
+            clock = Math.max(clock, t.at);
+            try { t.fn.apply(null, t.args); } catch (e) { finish(e); return; }
+            drain();
+          }, 0);
+        };
+        drain();
+      } catch (e) { finish(e); }
+    });
+  }
+
+  function friendlyJs(err, code) {
+    var m = String(err);
+    var lm = m.match(/ on line (\d+)$/);
+    var line = lm ? +lm[1] : null;
+    var name = (m.match(/^(\w+):/) || [])[1] || 'Error';
+    var detail = m.replace(/^\w+:\s*/, '').replace(/ on line \d+$/, '');
+    var lines = String(code || '').split('\n');
+    var src = line ? (lines[line - 1] || '') : '';
+    var bare = stripComments(src, 'js'), all = stripComments(String(code || ''), 'js');
+    var L = line ? 'line ' + line : 'your code', LC = L.charAt(0).toUpperCase() + L.slice(1);
+    var count = function (s, ch) { return s.split(ch).length - 1; };
+    var tip = '', n;
+    if (/TimeLimitError/.test(m)) {
+      name = 'Stopped'; detail = 'Your code ran for too long';
+      tip = 'It was stopped after a couple of seconds. That usually means a loop that never ends. Check that something inside the loop changes each time round.';
+    } else if (name === 'SyntaxError') {
+      var br = brackets(String(code || ''), 'js'), i, hit = null;
+      detail = 'JavaScript couldn’t read this';
+      if (/Unterminated string/.test(m)) tip = 'A string on ' + L + ' is missing its closing quote.';
+      else if (/Unterminated template/.test(m)) tip = 'A backtick string is opened but never closed. Add the closing backtick.';
+      else if (/already been declared/.test(m)) { n = (m.match(/'([^']+)'/) || [])[1] || 'that'; tip = 'You’ve already made a variable called `' + n + '`. To change it, leave off the `let`.'; }
+      else if (/Unexpected character/.test(m)) tip = 'There’s a character on ' + L + ' that JavaScript doesn’t recognise.';
+      else if (br && br.open) { line = br.line; tip = 'The `' + br.open + '` on line ' + br.line + ' is never closed.' + (br.open === '{' ? ' Every `{` needs a matching `}`.' : ''); }
+      else if (br && br.extra) { line = br.line; tip = 'There’s a `' + br.extra + '` on line ' + br.line + ' with nothing to close.'; }
+      else {
+        for (i = 0; i < lines.length && !hit; i++) if (/^\s*(if|while|for)\b(?!\s*\()/.test(stripComments(lines[i], 'js'))) hit = i + 1;
+        n = (m.match(/identifier '([^']+)'/) || [])[1];
+        if (hit) { line = hit; tip = 'On line ' + hit + ', the test needs round brackets around it, like `if (score > 10) {`.'; }
+        else if (n) {
+          for (i = 0; i < lines.length && !hit; i++) if (new RegExp('[\\w)\\]"\'`]\\s+' + n.replace(/\$/g, '\\$') + '\\b').test(lines[i])) hit = i + 1;
+          line = hit || line;
+          tip = 'JavaScript didn’t expect `' + n + '` where it is' + (hit ? ' on line ' + hit : '') + '. Something is probably missing just before it, such as a comma, a `+` or a bracket.';
+        }
+        else if (/\b(if|while)\s*\([^=!<>]*[^=!<>]=[^=]/.test(bare)) tip = 'To compare two things use `===`. A single `=` stores a value.';
+        else tip = 'Look for a missing bracket, quote or comma on ' + L + ', or on the line just above it.';
+      }
+    } else if (name === 'ReferenceError') {
+      n = (m.match(/: (\S+) is not defined/) || [])[1] || '';
+      if (/before initialization/.test(m)) tip = 'You’re using a variable above the line that creates it. Move the `let` line higher up.';
+      else if (n === 'print') tip = 'In JavaScript it’s `console.log()`, not `print()`.';
+      else if (n && n !== n.toLowerCase() && LANG.js.BI[n.toLowerCase()] === 1) tip = 'JavaScript is fussy about capitals. It’s `' + n.toLowerCase() + '`, not `' + n + '`.';
+      else if (n === 'True' || n === 'False') tip = 'In JavaScript it’s lower case: `' + n.toLowerCase() + '`.';
+      else tip = 'JavaScript doesn’t know anything called `' + n + '`. Check the spelling and the capitals. If it’s a new variable, create it with `let`. If it’s meant to be text, it needs quotes.';
+    } else if (/Assignment to constant/.test(m)) {
+      tip = 'A `const` can’t be given a new value. If it needs to change, create it with `let` instead.';
+    } else if (/is not a function/.test(m)) {
+      n = (m.match(/: (\S+) is not a function/) || [])[1] || '';
+      tip = /^console\./i.test(n) ? '`' + n + '` isn’t something you can call. Check the spelling and the capitals: it’s `console.log`, all lower case.'
+        : /\./.test(n) ? '`' + n + '` isn’t something you can call. Either the name after the dot is misspelt, or the value before the dot isn’t what you expect. Print it with `console.log` to see what it holds.'
+        : '`' + n + '` isn’t a function, so it can’t be called with brackets. Check the spelling and the capitals.';
+    } else if (/Cannot read propert/.test(m)) {
+      tip = 'You’re using a dot on something that’s empty (undefined or null). Check the name just before the dot.';
+    } else if (/call stack/.test(m)) {
+      name = 'Stopped'; detail = 'a function kept calling itself'; tip = 'A function calls itself and never reaches a stopping point. Check that it has a base case, and that each call moves towards it.';
+    } else if (name === 'Error' && /\bthrow\b/.test(String(code || ''))) {
+      tip = 'Your code threw this error itself, and nothing caught it. Wrap the call in `try` and `catch` to deal with it.';
+    } else {
+      tip = 'Read the message, then look closely at ' + L + '.';
+    }
+    return { name: name, line: line, detail: detail, tip: tip };
+  }
+
+  /* ════════════ SQL (SQLite, via sql.js) ════════════ */
+  var SQLP = null;
+  function sqlReady() {
+    if (!SQLP) {
+      var init = (typeof initSqlJs !== 'undefined') ? initSqlJs : null;
+      if (!init) return Promise.resolve(null);
+      SQLP = init();
+    }
+    return SQLP.then(function (x) { return x; }, function () { SQLP = null; return null; });
+  }
+  function sqlCell(v) { return v === null ? 'NULL' : typeof v === 'number' && v % 1 !== 0 ? String(Math.round(v * 100) / 100) : String(v); }
+  function sqlTable(cols, rows) {
+    var all = [cols].concat(rows.map(function (r) { return r.map(sqlCell); }));
+    var w = cols.map(function (_, i) { return Math.max.apply(null, all.map(function (r) { return r[i].length; })); });
+    var lines = all.map(function (r) { return r.map(function (c, i) { return i === r.length - 1 ? c : c + new Array(w[i] - c.length + 1).join(' '); }).join(' | '); });
+    if (!rows.length) lines.push('(no rows)');
+    return lines.join('\n') + '\n';
+  }
+  /* opts: setup (SQL that builds the starting tables), onOut(text), last (keep only the final result as `out`) */
+  function runSql(code, opts) {
+    opts = opts || {};
+    return sqlReady().then(function (SQL) {
+      if (!SQL) return { out: '', screen: '', err: 'ENGINE', line: null, steps: [] };
+      var db = new SQL.Database(), outs = [], screen = '', err = null, shown = 0;
+      var show = function (t) { screen += t; if (opts.onOut) opts.onOut(t); };
+      try {
+        if (opts.setup) db.run(opts.setup);
+        var it = db.iterateStatements(code), step = it.next();
+        while (!step.done) {
+          var stmt = step.value, cols = stmt.getColumnNames(), rows = [], kind = (stmt.getSQL().replace(/^(\s|--[^\n]*\n?)+/, '').match(/^\w+/) || [''])[0].toUpperCase();
+          // a recursive query with no stopping condition would otherwise run for ever
+          var seen = 0, began = Date.now();
+          while (stmt.step()) {
+            if (rows.length < 60) rows.push(stmt.get());
+            if (++seen > 5000 || (seen % 250 === 0 && Date.now() - began > 2500)) { try { stmt.free(); } catch (e3) { } throw new Error('STOPPED'); }
+          }
+          if (shown++) show('\n');
+          if (cols.length) { var t = sqlTable(cols, rows); outs.push(t); show(t); }
+          else if (kind === 'INSERT' || kind === 'UPDATE' || kind === 'DELETE') { var n = db.getRowsModified(); show(n + (n === 1 ? ' row ' : ' rows ') + (kind === 'INSERT' ? 'added' : kind === 'UPDATE' ? 'changed' : 'removed') + '\n'); }
+          else show('Done\n');
+          step = it.next();
+        }
+      } catch (e) { err = 'SqlError: ' + ((e && e.message) || e); }
+      try { db.close(); } catch (e2) { }
+      return { out: opts.last ? (outs[outs.length - 1] || '') : outs.join('\n'), screen: screen, err: err, line: null, steps: [] };
+    });
+  }
+  function friendlySql(err) {
+    var m = String(err), detail = m.replace(/^\w+:\s*/, ''), tip, x;
+    if (/STOPPED/.test(m)) return { name: 'Stopped', line: null, detail: 'the query kept producing rows', tip: 'It passed 5,000 rows without finishing. That usually means a recursive query with no stopping condition. Check the `WHERE` in its second half.' };
+    if ((x = m.match(/no such table: (\S+)/))) tip = 'There’s no table called `' + x[1] + '`. Check the spelling of the table name.';
+    else if ((x = m.match(/no such column: (\S+)/))) tip = 'There’s no column called `' + x[1] + '`. Check the spelling. If it’s meant to be a piece of text, it needs single quotes around it.';
+    else if (/incomplete input/.test(m)) tip = 'The query stops before it’s finished. Look for a missing bracket, quote or value at the end.';
+    else if (/unrecognized token/.test(m)) tip = 'There’s something SQL can’t read, most often a quote that opens but never closes. Text goes in single quotes.';
+    else if ((x = m.match(/near "([^"]+)": syntax error/))) tip = 'SQL got lost at `' + x[1] + '`. The slip is usually just before it: a misspelt keyword, a missing comma, or the parts of the query in the wrong order.';
+    else if (/misuse of aggregate/.test(m)) tip = 'A function such as COUNT or SUM can’t be used in WHERE. Test it with HAVING instead.';
+    else if (/values for \d+ columns|has \d+ columns but/.test(m)) tip = 'The number of values doesn’t match the number of columns in the table.';
+    else if (/within a transaction/.test(m)) tip = 'A transaction is already open. Finish it with `COMMIT` or `ROLLBACK` before starting another.';
+    else if (/no transaction is active/.test(m)) tip = 'There’s no open transaction to finish. Start one with `BEGIN` first.';
+    else if ((x = m.match(/misuse of window function (\w+)/))) tip = '`' + x[1] + '` is a window function, so it needs `OVER (...)` after it to say which rows to look at.';
+    else if (/do not have the same number of result columns/.test(m)) tip = 'Both halves of a `UNION` need the same number of columns.';
+    else if ((x = m.match(/(view|index) (\S+) already exists/))) tip = 'There’s already ' + (x[1] === 'index' ? 'an index' : 'a view') + ' called `' + x[2] + '`. Check that the code doesn’t create it twice.';
+    else if (/FOREIGN KEY constraint failed/.test(m)) tip = 'That row points at something that isn’t in the other table, or something else still points at the row you’re removing. Check the id it refers to.';
+    else if ((x = m.match(/NOT NULL constraint failed: (\S+)/))) tip = 'The column `' + x[1].split('.').pop() + '` can’t be left empty. Give it a value in the insert.';
+    else if ((x = m.match(/UNIQUE constraint failed: (\S+)/))) tip = 'There’s already a row with that value in `' + x[1].split('.').pop() + '`, and that column only allows each value once.';
+    else if (/CHECK constraint failed/.test(m)) tip = 'That row fails a `CHECK` rule on the table, so the database refused it.';
+    else if (/constraint failed/.test(m)) tip = 'That would break one of the table’s rules, such as two rows sharing the same id.';
+    else if ((x = m.match(/table (\S+) already exists/))) tip = 'There’s already a table called `' + x[1] + '`. Check that the code doesn’t create it twice.';
+    else if ((x = m.match(/table (\S+) has (\d+) columns but (\d+) values/))) tip = 'The table `' + x[1] + '` has ' + x[2] + ' columns, but the insert gives ' + x[3] + ' values. Either give every column a value, or list the columns you’re filling after the table name.';
+    else tip = 'Read the message, then check the query a word at a time.';
+    return { name: 'SQL error', line: null, detail: detail, tip: tip };
+  }
+
+  /* ════════════ generic ════════════ */
+  var SH = LOOP_SH, PC = LOOP_PC, isSh = function (l) { return l === 'sh' || l === 'net' || l === 'sec'; };
+  function run(lang, code, opts) {
+    if (isSh(lang)) { var sh = SH.run(code, { world: lang, setup: opts && opts.setup }); if (opts && opts.onOut && sh.screen) opts.onOut(sh.screen + '\n'); return Promise.resolve({ out: sh.screen + '\n', screen: sh.screen, err: sh.err ? 'Shell: ' + sh.err : null, line: null, steps: [], runs: sh.runs }); }
+    if (lang === 'pc') { var pc = PC.run(code); if (opts && opts.onOut && pc.screen) opts.onOut(pc.screen + '\n'); return Promise.resolve({ out: pc.screen + '\n', screen: pc.screen, err: pc.err ? 'Parts: ' + pc.err : null, line: null, steps: [] }); }
+    if (lang === 'html') return Promise.resolve({ out: '', screen: ' ', err: null, line: null, steps: [], html: true });
+    if (lang === 'tsql') return TSQL.run(code, opts);
+    if (lang === 'cf') return CF.run(code, opts).then(function (r) { if (opts && opts.onOut && r.screen) opts.onOut(r.screen + '\n'); return r; });
+    if (lang === 'git') { var g = GIT.run(code, opts); if (opts && opts.onOut) opts.onOut(g.screen + '\n'); return Promise.resolve({ out: g.screen + '\n', screen: g.screen, err: g.err ? 'Git: ' + g.err : null, line: null, steps: [] }); }
+    return lang === 'js' ? runJs(code, opts) : lang === 'ts' ? runTs(code, opts) : lang === 'lua' ? runLua(code, opts) : lang === 'sql' ? runSql(code, opts) : runPy(code, opts);
+  }
+  function trace(lang, code, opts) { opts = opts || {}; opts.trace = true; return run(lang, code, opts); }
+  function friendly(lang, err, code) {
+    var m = String(err);
+    if (/ENGINE_BLOCKED/.test(m)) return { name: 'Code can’t run here', line: null, detail: '', tip: 'This page isn’t being allowed to run code where it’s open. Let Claude know, and it can switch the app to a different engine.' };
+    if (m === 'ENGINE') return { name: 'The engine didn’t load', line: null, detail: '', tip: 'The part of the app that runs code couldn’t be downloaded. Check your connection, then press Run again.' };
+    if (lang === 'git') return GIT.friendly(m.replace(/^Git: /, ''));
+    if (isSh(lang)) return SH.friendly(m.replace(/^Shell: /, ''));
+    if (lang === 'pc') return PC.friendly(m.replace(/^Parts: /, ''));
+    if (lang === 'cf') return CF.friendly(err, code);
+    if (lang === 'tsql') return TSQL.friendly(err);
+    if (lang === 'ts') return friendlyTs(err, code);
+    if (lang === 'lua') return friendlyLua(err, code);
+    return lang === 'js' || lang === 'jsx' || lang === 'next' ? friendlyJs(err, code) : lang === 'sql' ? friendlySql(err) : friendlyPy(err, code);
+  }
+
+  /* Tidy-up tasks: the answer has to get shorter, as well as still work. Blank lines and comments aren't counted. */
+  function overLimit(lang, step, code) {
+    if (!step.maxLines) return null;
+    var nl = stripComments(String(code || ''), lang).split('\n').filter(function (l) { return l.trim() !== ''; }).length;
+    return nl > step.maxLines ? { ok: false, kind: 'must', msg: 'It still works, which is the first half. It’s ' + nl + ' lines long, and the aim is ' + step.maxLines + ' or fewer, not counting blank lines and comments.' } : null;
+  }
+  /* Check a code step. runFn(code, opts) -> Promise<result>; first = result of the learner's code already run with step.ins. */
+  function checkCode(lang, step, code, first, runFn) {
+    var limited = function (p) { return Promise.resolve(p).then(function (r) { return r && r.ok ? overLimit(lang, step, code) || r : r; }); };
+    if (lang === 'git') return limited(GIT.check(step, code));
+    if (isSh(lang)) return limited(SH.check(step, code, lang));
+    if (lang === 'pc') return Promise.resolve(PC.check(step, code));
+    if (lang === 'cf') return limited(CF.check(step, code));
+    if (lang === 'tsql') return limited(TSQL.check(step, code, runFn || function (c, o) { return run(lang, c, o); }));
+    runFn = runFn || function (c, o) { return run(lang, c, o); };
+    var src = stripComments(code, lang);
+    var withIns = function (ins) { return ins ? { inputs: ins.slice() } : {}; };
+    var sql = lang === 'sql';
+    var canon = function (t) {
+      t = norm(t);
+      if (!sql) return t;
+      var rows = t.toLowerCase().split('\n').map(function (l) { return l.replace(/\s*\|\s*/g, ' | ').replace(/\s+/g, ' ').trim(); });
+      return (step.unordered ? [rows[0]].concat(rows.slice(1).sort()) : rows).join('\n');
+    };
+    var p = step.verify ? runFn(code + '\n;\n' + step.verify, { last: true }) : first ? Promise.resolve(first) : runFn(code, withIns(step.ins));
+    return p.then(function (r) {
+      if (r.err) return { ok: false, kind: 'err', res: r };
+      var got = norm(r.out);
+      if (step.expectRe) {
+        if (!step.expectRe.test(got)) return { ok: false, kind: got ? 'out' : 'empty', res: r, got: got, want: null };
+      } else if (canon(got) !== canon(step.expect)) {
+        return { ok: false, kind: 'out', res: r, got: got, want: norm(step.expect), near: !sql && loose(got) === loose(step.expect) };
+      }
+      var i;
+      for (i = 0; i < (step.must || []).length; i++) if (!step.must[i][0].test(src)) return { ok: false, kind: 'must', msg: step.must[i][1] };
+      for (i = 0; i < (step.mustNot || []).length; i++) if (step.mustNot[i][0].test(src)) return { ok: false, kind: 'must', msg: step.mustNot[i][1] };
+      var over = overLimit(lang, step, code); if (over) return over;
+      var cases = [];
+      if (step.vary) step.vary.cases.forEach(function (c) { cases.push({ name: step.vary.name, val: c[0], want: c[1] }); });
+      (step.tests || []).forEach(function (t) { cases.push({ ins: t.ins, want: t.expect }); });
+      var next = function () {
+        if (!cases.length) return { ok: true };
+        var c = cases.shift(), alt = code;
+        if (c.name) {
+          alt = replaceVar(lang, code, c.name, c.val);
+          if (alt === null) return { ok: false, kind: 'must', msg: 'Keep the line that sets `' + c.name + '` at the top, so other values can be tried.' };
+        }
+        return runFn(alt, withIns(c.ins || step.ins)).then(function (r2) {
+          var g2 = r2.err ? null : norm(r2.out);
+          if (g2 !== norm(c.want)) return { ok: false, kind: c.name ? 'vary' : 'test', name: c.name, val: c.val, ins: c.ins, want: norm(c.want), got: g2, res: r2 };
+          return next();
+        });
+      };
+      return next();
+    });
+  }
+
+  /* ── Excel formulas: a small evaluator, so the spreadsheet lessons run for real ──
+     Values are numbers, text, true/false, null for a blank cell, an Err such as #DIV/0!, or a Range (rows of values). */
+  var XL = (function () {
+    function Err(code) { this.code = code; }
+    function Range(rows) { this.rows = rows; }
+    function Syntax(msg) { this.syntax = msg; }
+    function Fn(params, body, scope, builtin) { this.params = params; this.body = body; this.scope = scope; this.builtin = builtin; }      // a LAMBDA, or a function such as SUM passed by name
+    var isErr = function (v) { return v instanceof Err; };
+    var colNum = function (s) { var n = 0, i; s = s.toUpperCase(); for (i = 0; i < s.length; i++) n = n * 26 + (s.charCodeAt(i) - 64); return n; };
+    var colName = function (n) { var s = ''; while (n > 0) { s = String.fromCharCode(65 + (n - 1) % 26) + s; n = Math.floor((n - 1) / 26); } return s; };
+    var splitRef = function (ref) { var m = /^\$?([A-Za-z]{1,2})\$?(\d{1,4})$/.exec(String(ref).trim()); return m ? { col: colNum(m[1]), row: +m[2] } : null; };
+    var tidy = function (src) { return String(src).replace(/[\u201C\u201D\u201E\u2033]/g, '"').replace(/[\u2018\u2019]/g, "'").replace(/\u00A0/g, ' '); };
+
+    function tokens(src) {
+      var out = [], i = 0, m, rest, t;
+      while (i < src.length) {
+        rest = src.slice(i); t = null;
+        if ((m = /^\s+/.exec(rest))) { i += m[0].length; continue; }
+        if ((m = /^(\d+\.?\d*(?:[eE][+-]?\d+)?|\.\d+)/.exec(rest))) t = { t: 'num', v: parseFloat(m[0]) };
+        else if ((m = /^"((?:[^"]|"")*)"/.exec(rest))) t = { t: 'str', v: m[1].replace(/""/g, '"') };
+        else if ((m = /^(\$?)([A-Za-z]{1,2})(\$?)(\d{1,4})(?![A-Za-z0-9_.(])/.exec(rest))) t = { t: 'ref', ac: !!m[1], col: colNum(m[2]), ar: !!m[3], row: +m[4] };
+        else if ((m = /^[A-Za-z_][A-Za-z0-9_.]*/.exec(rest))) t = { t: 'name', v: m[0].toUpperCase(), raw: m[0] };
+        else if ((m = /^(<=|>=|<>|[-+*\/^&=<>(),:%#])/.exec(rest))) t = { t: 'op', v: m[0] };
+        else if (rest.charAt(0) === '"') throw new Syntax('A piece of text is missing its closing double quote.');
+        else throw new Syntax('Excel can’t read the character ' + rest.charAt(0) + ' in a formula.');
+        t.at = i; t.len = m[0].length; out.push(t); i += m[0].length;
+      }
+      return out;
+    }
+
+    function parse(src) {
+      var ts = tokens(src), p = 0;
+      var take = function (v) { if (ts[p] && ts[p].t === 'op' && ts[p].v === v) { p++; return true; } return false; };
+      var isOp = function (re) { return ts[p] && ts[p].t === 'op' && re.test(ts[p].v); };
+      var word = function (t) { return t.t === 'num' ? String(t.v) : t.t === 'str' ? 'the text "' + t.v + '"' : t.t === 'ref' ? 'the cell ' + colName(t.col) + t.row : t.t === 'name' ? t.raw : t.v; };
+      function cmp() { var a = cat(), o; while (isOp(/^(=|<>|<|>|<=|>=)$/)) { o = ts[p++].v; a = { k: 'bin', op: o, a: a, b: cat() }; } return a; }
+      function cat() { var a = add(); while (take('&')) a = { k: 'bin', op: '&', a: a, b: add() }; return a; }
+      function add() { var a = mul(), o; while (isOp(/^[-+]$/)) { o = ts[p++].v; a = { k: 'bin', op: o, a: a, b: mul() }; } return a; }
+      function mul() { var a = pow(), o; while (isOp(/^[*\/]$/)) { o = ts[p++].v; a = { k: 'bin', op: o, a: a, b: pow() }; } return a; }
+      function pow() { var a = unary(); while (take('^')) a = { k: 'bin', op: '^', a: a, b: unary() }; return a; }
+      function unary() { if (take('-')) return { k: 'neg', a: unary() }; if (take('+')) return unary(); return post(); }
+      function post() { var a = atom(); while (take('%')) a = { k: 'pct', a: a }; return a; }
+      function atom() {
+        var t = ts[p], u, args, e;
+        if (!t) throw new Syntax('The formula stops too soon. Something is missing at the end.');
+        if (t.t === 'num') { p++; return { k: 'num', v: t.v }; }
+        if (t.t === 'str') { p++; return { k: 'str', v: t.v }; }
+        if (t.t === 'ref') {
+          p++;
+          if (take(':')) { u = ts[p]; if (!u || u.t !== 'ref') throw new Syntax('A range needs a cell on both sides of the colon, like A1:A5.'); p++; return { k: 'range', a: t, b: u }; }
+          if (take('#')) return { k: 'spill', r: t };      // E2# : the whole list that the formula in E2 hands back
+          return { k: 'ref', r: t };
+        }
+        if (t.t === 'name') {
+          p++;
+          if (take('(')) {
+            args = [];
+            if (!take(')')) {
+              do { args.push(isOp(/^[,)]$/) ? { k: 'blank' } : cmp()); } while (take(','));
+              if (!take(')')) throw new Syntax(ts[p] ? 'Excel didn’t expect ' + word(ts[p]) + ' there. Is a comma missing between two parts of ' + t.v + '?' : 'A bracket is never closed. Every opening bracket needs a closing one.');
+            }
+            return tail({ k: 'call', name: t.v, args: args });
+          }
+          if (t.v === 'TRUE') return { k: 'bool', v: true };
+          if (t.v === 'FALSE') return { k: 'bool', v: false };
+          return { k: 'name', v: t.raw };
+        }
+        if (take('(')) { e = cmp(); if (!take(')')) throw new Syntax('A bracket is never closed. Every opening bracket needs a closing one.'); return tail(e); }
+        throw new Syntax('Excel didn’t expect ' + word(t) + ' there.');
+      }
+      function tail(f) {                                   // LAMBDA(x, x*2)(5): a function, then the values to give it
+        var args;
+        while (take('(')) {
+          args = [];
+          if (!take(')')) { do { args.push(isOp(/^[,)]$/) ? { k: 'blank' } : cmp()); } while (take(',')); if (!take(')')) throw new Syntax('A bracket is never closed. Every opening bracket needs a closing one.'); }
+          f = { k: 'apply', f: f, args: args };
+        }
+        return f;
+      }
+      var tree = cmp();
+      if (p < ts.length) throw new Syntax(ts[p].t === 'op' && ts[p].v === ')' ? 'There’s a closing bracket with no opening one to match.' : 'Excel didn’t expect ' + word(ts[p]) + ' there. Is a sign or a comma missing before it?');
+      return tree;
+    }
+
+    /* A date is a count of days with a flag on it, so that it shows as a date and still does sums. */
+    function XD(n) { this.n = n; }
+    var isD = function (v) { return v instanceof XD; };
+    var DAY0 = Date.UTC(1899, 11, 30);
+    var serial = function (y, m, d) { return Math.round((Date.UTC(y, m - 1, d) - DAY0) / 86400000); };
+    var ymd = function (n) { var t = new Date(DAY0 + Math.floor(n) * 86400000); return { y: t.getUTCFullYear(), m: t.getUTCMonth() + 1, d: t.getUTCDate(), w: t.getUTCDay() }; };
+    var two = function (n) { return (n < 10 ? '0' : '') + n; };
+    var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    var DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+    var dateText = function (n) { var p = ymd(n); return two(p.d) + '/' + two(p.m) + '/' + p.y; };
+    var asDate = function (s) { var m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(String(s).trim()); return m && +m[2] >= 1 && +m[2] <= 12 && +m[1] >= 1 && +m[1] <= 31 ? new XD(serial(+m[3], +m[2], +m[1])) : null; };
+    var wide = function (v) { return v instanceof Range && (v.rows.length > 1 || v.rows[0].length > 1); };
+    var numText = function (n) { if (!isFinite(n)) return '#NUM!'; var r = Math.round(n * 1e10) / 1e10; return String(r === 0 ? 0 : r); };
+    var show = function (v) { return v === null || v === undefined ? '' : v instanceof Fn ? '#CALC!' : isErr(v) ? v.code : isD(v) ? dateText(v.n) : v === true ? 'TRUE' : v === false ? 'FALSE' : typeof v === 'number' ? numText(v) : v instanceof Range ? show(v.rows[0][0]) : String(v); };
+    var toNum = function (v) {
+      if (isErr(v)) return v;
+      if (v instanceof Range) return v.rows.length === 1 && v.rows[0].length === 1 ? toNum(v.rows[0][0]) : new Err('#VALUE!');
+      if (typeof v === 'number') return v;
+      if (isD(v)) return v.n;
+      if (v === null) return 0;
+      if (typeof v === 'boolean') return v ? 1 : 0;
+      var s = String(v).trim();
+      return s !== '' && /^-?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?%?$/i.test(s) ? (/%$/.test(s) ? parseFloat(s) / 100 : parseFloat(s)) : new Err('#VALUE!');
+    };
+    var toText = function (v) { return v instanceof Range ? toText(v.rows[0][0]) : show(v); };
+    var joinText = function (v) { v = v instanceof Range ? v.rows[0][0] : v; return show(isD(v) ? v.n : v); };      // joined to other text, a date shows its day count, as in Excel
+    var one = function (v) { return v instanceof Range ? (v.rows.length === 1 && v.rows[0].length === 1 ? v.rows[0][0] : new Err('#VALUE!')) : v; };
+    var toBool = function (v) { v = one(v); if (isErr(v)) return v; if (typeof v === 'boolean') return v; if (typeof v === 'number') return v !== 0; if (v === null) return false; if (/^true$/i.test(v)) return true; if (/^false$/i.test(v)) return false; return new Err('#VALUE!'); };
+    var kind = function (v) { return v === null ? 0 : typeof v === 'number' || isD(v) ? 1 : typeof v === 'string' ? 2 : 3; };
+    var compare = function (a, b) {                       // Excel ordering: numbers, then text, then true/false; text ignores case
+      if (isD(a)) a = a.n; if (isD(b)) b = b.n;
+      if (a === null && typeof b === 'string') a = ''; if (b === null && typeof a === 'string') b = '';
+      if (a === null && typeof b === 'number') a = 0; if (b === null && typeof a === 'number') b = 0;
+      if (a === null && typeof b === 'boolean') a = false; if (b === null && typeof a === 'boolean') b = false;
+      var ka = kind(a), kb = kind(b);
+      if (ka !== kb) return ka < kb ? -1 : 1;
+      if (ka === 2) { a = a.toLowerCase(); b = b.toLowerCase(); }
+      return a < b ? -1 : a > b ? 1 : 0;
+    };
+    var list = function (vals) {                          // flattens arguments; items from ranges are marked, since SUM and friends skip text there
+      var out = [];
+      vals.forEach(function (v) {
+        if (v instanceof Range) v.rows.forEach(function (r) { r.forEach(function (x) { out.push({ v: x, cell: true }); }); });
+        else out.push({ v: v, cell: false });
+      });
+      return out;
+    };
+    var nums = function (vals, strict) {                  // the numbers SUM, AVERAGE and so on would use
+      var out = [], bad = null, dates = 0;
+      list(vals).forEach(function (it) {
+        var v = it.v, n;
+        if (isErr(v)) { bad = bad || v; return; }
+        if (isD(v)) { out.push(v.n); dates++; return; }
+        if (typeof v === 'number') out.push(v);
+        else if (!it.cell && v !== null) { n = toNum(v); if (isErr(n)) bad = bad || n; else out.push(n); }
+      });
+      out.dates = out.length > 0 && dates === out.length;
+      return bad || out;
+    };
+    var criterion = function (c) {
+      c = one(c); if (isD(c)) c = c.n;
+      var m, op = '=', rhs = c, n, re;
+      if (typeof c === 'string') { m = /^(<=|>=|<>|<|>|=)?([\s\S]*)$/.exec(c); op = m[1] || '='; rhs = m[2]; n = toNum(rhs); if (!isErr(n) && String(rhs).trim() !== '') rhs = n; }
+      if (typeof rhs === 'string' && /[*?]/.test(rhs)) re = new RegExp('^' + rhs.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.') + '$', 'i');
+      return function (v) {
+        if (isErr(v)) return false;
+        if (isD(v)) v = v.n;
+        if (typeof rhs === 'number') { if (typeof v !== 'number') return op === '<>'; var d = v - rhs; return op === '=' ? d === 0 : op === '<>' ? d !== 0 : op === '<' ? d < 0 : op === '>' ? d > 0 : op === '<=' ? d <= 0 : d >= 0; }
+        if (typeof rhs === 'boolean') return (op === '=') === (v === rhs);
+        var s = v === null ? '' : typeof v === 'string' ? v : null, eq;
+        if (s === null) return op === '<>';
+        eq = re ? re.test(s) : s.toLowerCase() === String(rhs).toLowerCase();
+        if (op === '=') return eq; if (op === '<>') return !eq;
+        var k = compare(s, String(rhs)); return op === '<' ? k < 0 : op === '>' ? k > 0 : op === '<=' ? k <= 0 : k >= 0;
+      };
+    };
+    var cellsOf = function (v) { var out = []; if (v instanceof Range) v.rows.forEach(function (r) { r.forEach(function (x) { out.push(x); }); }); else out.push(v); return out; };
+    var roundTo = function (n, d, mode) { var f = Math.pow(10, d), x = n * f, s = x < 0 ? -1 : 1, a = Math.abs(x); a = mode === 'up' ? Math.ceil(a - 1e-9) : mode === 'down' ? Math.floor(a + 1e-9) : Math.round(a + 1e-9); return s * a / f; };
+    var firstErr = function (vals) { for (var i = 0; i < vals.length; i++) { var c = cellsOf(vals[i]); for (var j = 0; j < c.length; j++) if (isErr(c[j])) return c[j]; } return null; };
+    var numArg = function (v, dflt) { if (v === undefined || v === null) return dflt === undefined ? 0 : dflt; return toNum(one(v)); };
+
+    /* Each function gets its arguments already worked out, except the ones listed in LAZY, which get the unevaluated parts. */
+    var F = {
+      SUM: function (a) { var n = nums(a); return isErr(n) ? n : n.reduce(function (t, x) { return t + x; }, 0); },
+      AVERAGE: function (a) { var n = nums(a); return isErr(n) ? n : n.length ? n.reduce(function (t, x) { return t + x; }, 0) / n.length : new Err('#DIV/0!'); },
+      MIN: function (a) { var n = nums(a), r; if (isErr(n)) return n; r = n.length ? Math.min.apply(null, n) : 0; return n.dates ? new XD(r) : r; },
+      MAX: function (a) { var n = nums(a), r; if (isErr(n)) return n; r = n.length ? Math.max.apply(null, n) : 0; return n.dates ? new XD(r) : r; },
+      MEDIAN: function (a) { var n = nums(a); if (isErr(n)) return n; if (!n.length) return new Err('#NUM!'); n.sort(function (x, y) { return x - y; }); var h = n.length >> 1; return n.length % 2 ? n[h] : (n[h - 1] + n[h]) / 2; },
+      COUNT: function (a) { return list(a).filter(function (it) { return typeof it.v === 'number' || isD(it.v) || (!it.cell && !isErr(toNum(it.v)) && it.v !== null); }).length; },
+      COUNTA: function (a) { return list(a).filter(function (it) { return it.v !== null && it.v !== ''; }).length; },
+      COUNTBLANK: function (a) { return list(a).filter(function (it) { return it.v === null || it.v === ''; }).length; },
+      LARGE: function (a) { var n = nums([a[0]]), k = numArg(a[1], 1); if (isErr(n)) return n; n.sort(function (x, y) { return y - x; }); return k >= 1 && k <= n.length ? n[k - 1] : new Err('#NUM!'); },
+      SMALL: function (a) { var n = nums([a[0]]), k = numArg(a[1], 1); if (isErr(n)) return n; n.sort(function (x, y) { return x - y; }); return k >= 1 && k <= n.length ? n[k - 1] : new Err('#NUM!'); },
+      ROUND: function (a) { var n = numArg(a[0]), d = numArg(a[1], 0); return isErr(n) ? n : isErr(d) ? d : roundTo(n, d); },
+      ROUNDUP: function (a) { var n = numArg(a[0]), d = numArg(a[1], 0); return isErr(n) ? n : isErr(d) ? d : roundTo(n, d, 'up'); },
+      ROUNDDOWN: function (a) { var n = numArg(a[0]), d = numArg(a[1], 0); return isErr(n) ? n : isErr(d) ? d : roundTo(n, d, 'down'); },
+      INT: function (a) { var n = numArg(a[0]); return isErr(n) ? n : Math.floor(n); },
+      ABS: function (a) { var n = numArg(a[0]); return isErr(n) ? n : Math.abs(n); },
+      SQRT: function (a) { var n = numArg(a[0]); return isErr(n) ? n : n < 0 ? new Err('#NUM!') : Math.sqrt(n); },
+      POWER: function (a) { var n = numArg(a[0]), e = numArg(a[1]); return isErr(n) ? n : isErr(e) ? e : Math.pow(n, e); },
+      MOD: function (a) { var n = numArg(a[0]), d = numArg(a[1]); return isErr(n) ? n : isErr(d) ? d : d === 0 ? new Err('#DIV/0!') : n - d * Math.floor(n / d); },
+      AND: function (a) { var c = [], e = null; a.forEach(function (v) { cellsOf(v).forEach(function (x) { if (x === null || typeof x === 'string' && v instanceof Range) return; var b = toBool(x); if (isErr(b)) e = e || b; else c.push(b); }); }); return e || (c.length ? c.every(Boolean) : new Err('#VALUE!')); },
+      OR: function (a) { var c = [], e = null; a.forEach(function (v) { cellsOf(v).forEach(function (x) { if (x === null || typeof x === 'string' && v instanceof Range) return; var b = toBool(x); if (isErr(b)) e = e || b; else c.push(b); }); }); return e || (c.length ? c.some(Boolean) : new Err('#VALUE!')); },
+      NOT: function (a) { var b = toBool(a[0]); return isErr(b) ? b : !b; },
+      COUNTIF: function (a) { if (!(a[0] instanceof Range)) return new Err('#VALUE!'); return cellsOf(a[0]).filter(criterion(a[1])).length; },
+      SUMIF: function (a) {
+        if (!(a[0] instanceof Range)) return new Err('#VALUE!');
+        var test = criterion(a[1]), keys = cellsOf(a[0]), vals = a[2] instanceof Range ? cellsOf(a[2]) : keys, t = 0, i, e = null;
+        for (i = 0; i < keys.length; i++) if (test(keys[i])) { if (isErr(vals[i])) e = e || vals[i]; else if (typeof vals[i] === 'number') t += vals[i]; }
+        return e || t;
+      },
+      AVERAGEIF: function (a) {
+        if (!(a[0] instanceof Range)) return new Err('#VALUE!');
+        var test = criterion(a[1]), keys = cellsOf(a[0]), vals = a[2] instanceof Range ? cellsOf(a[2]) : keys, t = 0, n = 0, i;
+        for (i = 0; i < keys.length; i++) if (test(keys[i]) && typeof vals[i] === 'number') { t += vals[i]; n++; }
+        return n ? t / n : new Err('#DIV/0!');
+      },
+      COUNTIFS: function (a) { var i, k, n = 0, cols = [], tests = []; for (i = 0; i + 1 < a.length; i += 2) { if (!(a[i] instanceof Range)) return new Err('#VALUE!'); cols.push(cellsOf(a[i])); tests.push(criterion(a[i + 1])); } for (k = 0; k < (cols[0] || []).length; k++) if (tests.every(function (t, j) { return t(cols[j][k]); })) n++; return n; },
+      SUMIFS: function (a) { if (!(a[0] instanceof Range)) return new Err('#VALUE!'); var vals = cellsOf(a[0]), i, k, t = 0, cols = [], tests = []; for (i = 1; i + 1 < a.length; i += 2) { if (!(a[i] instanceof Range)) return new Err('#VALUE!'); cols.push(cellsOf(a[i])); tests.push(criterion(a[i + 1])); } for (k = 0; k < vals.length; k++) if (typeof vals[k] === 'number' && tests.every(function (tt, j) { return tt(cols[j][k]); })) t += vals[k]; return t; },
+      SUMPRODUCT: function (a) { var cols = a.map(cellsOf), t = 0, k, len = cols[0].length; if (cols.some(function (c) { return c.length !== len; })) return new Err('#VALUE!'); for (k = 0; k < len; k++) t += cols.reduce(function (m, c) { return m * (typeof c[k] === 'number' ? c[k] : 0); }, 1); return t; },
+      LEN: function (a) { var v = one(a[0]); return isErr(v) ? v : toText(v).length; },
+      LEFT: function (a) { var v = one(a[0]), n = numArg(a[1], 1); return isErr(v) ? v : isErr(n) ? n : toText(v).slice(0, Math.max(0, n)); },
+      RIGHT: function (a) { var v = one(a[0]), n = numArg(a[1], 1), s; if (isErr(v)) return v; if (isErr(n)) return n; s = toText(v); return n <= 0 ? '' : s.slice(-n); },
+      MID: function (a) { var v = one(a[0]), st = numArg(a[1], 1), n = numArg(a[2], 0); return isErr(v) ? v : isErr(st) ? st : isErr(n) ? n : st < 1 ? new Err('#VALUE!') : toText(v).substr(st - 1, Math.max(0, n)); },
+      UPPER: function (a) { var v = one(a[0]); return isErr(v) ? v : toText(v).toUpperCase(); },
+      LOWER: function (a) { var v = one(a[0]); return isErr(v) ? v : toText(v).toLowerCase(); },
+      PROPER: function (a) { var v = one(a[0]); return isErr(v) ? v : toText(v).toLowerCase().replace(/(^|[^a-z])([a-z])/g, function (m, p, c) { return p + c.toUpperCase(); }); },
+      TRIM: function (a) { var v = one(a[0]); return isErr(v) ? v : toText(v).replace(/ +/g, ' ').replace(/^ | $/g, ''); },
+      CONCAT: function (a) { var e = firstErr(a); return e || list(a).map(function (it) { return joinText(it.v); }).join(''); },
+      TEXTJOIN: function (a) { var sep = toText(one(a[0])), skip = toBool(a[1]), e = firstErr(a.slice(2)); return e || list(a.slice(2)).map(function (it) { return toText(it.v); }).filter(function (s) { return !(skip === true && s === ''); }).join(sep); },
+      FIND: function (a) { var n = toText(one(a[0])), h = toText(one(a[1])), i = h.indexOf(n, Math.max(0, numArg(a[2], 1) - 1)); return i < 0 ? new Err('#VALUE!') : i + 1; },
+      SEARCH: function (a) { var n = toText(one(a[0])).toLowerCase(), h = toText(one(a[1])).toLowerCase(), i = h.indexOf(n, Math.max(0, numArg(a[2], 1) - 1)); return i < 0 ? new Err('#VALUE!') : i + 1; },
+      SUBSTITUTE: function (a) {                         // SUBSTITUTE(text, old, new, [which one]): every one, or only the one counted
+        var v = one(a[0]), t, o, nw, k, at = -1, i; if (isErr(v)) return v;
+        t = toText(v); o = toText(one(a[1])); nw = toText(one(a[2]));
+        if (o === '') return t;
+        if (a[3] === undefined || a[3] === null) return t.split(o).join(nw);
+        k = numArg(a[3]); if (isErr(k)) return k; if (k < 1) return new Err('#VALUE!');
+        for (i = 0; i < Math.floor(k); i++) { at = t.indexOf(o, at + 1); if (at < 0) return t; }
+        return t.slice(0, at) + nw + t.slice(at + o.length);
+      },
+      CLEAN: function (a) { var v = one(a[0]); return isErr(v) ? v : toText(v).replace(/[\x00-\x1F]/g, ''); },      // takes out characters that can't be printed, such as line breaks
+      VALUE: function (a) { return toNum(one(a[0])); },
+      ISBLANK: function (a) { return one(a[0]) === null; },
+      ISNUMBER: function (a) { var v = one(a[0]); return typeof v === 'number' || isD(v); },
+      ISTEXT: function (a) { return typeof one(a[0]) === 'string'; },
+      ISERROR: function (a) { return isErr(one(a[0])); },
+      MATCH: function (a) {
+        var want = one(a[0]), cells = cellsOf(a[1]), mode = a[2] === undefined ? 1 : numArg(a[2], 1), i, best = -1;
+        if (isErr(want)) return want;
+        if (mode === 0) { var test = typeof want === 'string' ? criterion('=' + want) : function (v) { return compare(v, want) === 0 && kind(v) === kind(want); }; for (i = 0; i < cells.length; i++) if (test(cells[i])) return i + 1; return new Err('#N/A'); }
+        for (i = 0; i < cells.length; i++) { if (cells[i] === null || kind(cells[i]) !== kind(want)) continue; var k = compare(cells[i], want); if (mode > 0 ? k <= 0 : k >= 0) best = i; else if (mode > 0) break; }
+        return best < 0 ? new Err('#N/A') : best + 1;
+      },
+      INDEX: function (a) {
+        if (!(a[0] instanceof Range)) return new Err('#VALUE!');
+        var rows = a[0].rows, r = numArg(a[1], 1), c = a[2] === undefined || a[2] === null ? null : numArg(a[2], 1);
+        if (isErr(r)) return r; if (isErr(c)) return c;
+        if (c === null) { if (rows.length === 1) { c = r; r = 1; } else c = 1; }
+        return r >= 1 && r <= rows.length && c >= 1 && c <= rows[0].length ? rows[r - 1][c - 1] : new Err('#REF!');
+      },
+      VLOOKUP: function (a) {
+        var want = one(a[0]), col = numArg(a[2], 1), exact = a[3] === undefined || a[3] === null ? false : toBool(a[3]) === false, rows, i, best = -1;
+        if (isErr(want)) return want; if (!(a[1] instanceof Range)) return new Err('#VALUE!'); if (isErr(col)) return col;
+        rows = a[1].rows; if (col < 1 || col > rows[0].length) return new Err('#REF!');
+        for (i = 0; i < rows.length; i++) { var v = rows[i][0]; if (v === null || kind(v) !== kind(want)) continue; var k = compare(v, want); if (k === 0) { best = i; break; } if (!exact && k < 0) best = i; }
+        if (best >= 0 && exact && compare(rows[best][0], want) !== 0) best = -1;
+        return best < 0 ? new Err('#N/A') : rows[best][col - 1];
+      },
+      XLOOKUP: function (a) {
+        var want = one(a[0]), keys, i, k, hit = -1, best = -1, mode = numArg(a[4], 0), dir = numArg(a[5], 1), n, order = [], test, tall, at;
+        if (isErr(want)) return want; if (!(a[1] instanceof Range) || !(a[2] instanceof Range)) return new Err('#VALUE!');
+        if (isErr(mode)) return mode; if (isErr(dir)) return dir;
+        keys = cellsOf(a[1]); n = keys.length; tall = a[1].rows.length >= a[1].rows[0].length;
+        if (tall ? a[2].rows.length !== n : a[2].rows[0].length !== n) return new Err('#VALUE!');
+        at = function (j) {                                  // one value, or a whole row or column when the answers are several cells wide
+          if (tall) return a[2].rows[0].length > 1 ? new Range([a[2].rows[j]]) : a[2].rows[j][0];
+          return a[2].rows.length > 1 ? new Range(a[2].rows.map(function (r) { return [r[j]]; })) : a[2].rows[0][j];
+        };
+        for (i = 0; i < n; i++) order.push(dir < 0 ? n - 1 - i : i);      // search mode -1 starts from the end
+        test = mode === 2 && typeof want === 'string' ? criterion('=' + want) : function (v) { return v !== null && kind(v) === kind(want) && compare(v, want) === 0; };
+        for (i = 0; i < n && hit < 0; i++) if (test(keys[order[i]])) hit = order[i];
+        if (hit < 0 && (mode === -1 || mode === 1)) {        // no exact match: the next one down (-1), or the next one up (1)
+          for (i = 0; i < n; i++) {
+            if (keys[i] === null || kind(keys[i]) !== kind(want)) continue;
+            k = compare(keys[i], want);
+            if (mode === -1 ? k < 0 && (best < 0 || compare(keys[i], keys[best]) > 0) : k > 0 && (best < 0 || compare(keys[i], keys[best]) < 0)) best = i;
+          }
+          hit = best;
+        }
+        if (hit >= 0) return at(hit);
+        return a[3] !== undefined && a[3] !== null ? one(a[3]) : new Err('#N/A');
+      }
+    };
+    var many = function (a, from) {                       // the rows that pass every range-and-test pair, for COUNTIFS and its relatives
+      var cols = [], tests = [], i, k, keep = [];
+      for (i = from; i + 1 < a.length; i += 2) { if (!(a[i] instanceof Range)) return new Err('#VALUE!'); cols.push(cellsOf(a[i])); tests.push(criterion(a[i + 1])); }
+      if (!cols.length) return new Err('#VALUE!');
+      for (k = 0; k < cols[0].length; k++) if (cols.every(function (c, j) { return tests[j](c[k]); })) keep.push(k);
+      return keep;
+    };
+    var pick = function (a) { var vals, keep; if (!(a[0] instanceof Range)) return new Err('#VALUE!'); vals = cellsOf(a[0]); keep = many(a, 1); if (isErr(keep)) return keep; return keep.map(function (k) { return vals[k]; }).filter(function (v) { return typeof v === 'number' || isD(v); }); };
+    var textFmt = function (v, f) {                       // TEXT: a date layout such as "d mmmm yyyy", or a number layout such as "#,##0.00"
+      var n = toNum(v), p, dec, neg, parts, m;
+      if (isErr(n)) return typeof v === 'string' ? v : n;
+      if (/[dmy]/i.test(f) && !/[0#]/.test(f)) {
+        p = ymd(n);
+        return f.replace(/dddd|ddd|dd|d|mmmm|mmm|mm|m|yyyy|yy/gi, function (c) { c = c.toLowerCase(); return c === 'dddd' ? DAYS[p.w] : c === 'ddd' ? DAYS[p.w].slice(0, 3) : c === 'dd' ? two(p.d) : c === 'd' ? String(p.d) : c === 'mmmm' ? MONTHS[p.m - 1] : c === 'mmm' ? MONTHS[p.m - 1].slice(0, 3) : c === 'mm' ? two(p.m) : c === 'm' ? String(p.m) : c === 'yyyy' ? String(p.y) : two(p.y % 100); });
+      }
+      m = /^([^0#]*)([0#,]*)(?:\.(0+))?(%?)(.*)$/.exec(f);
+      if (!m || (!m[2] && !m[3])) return new Err('#VALUE!');
+      if (m[4]) n *= 100;
+      dec = m[3] ? m[3].length : 0; neg = n < 0; parts = roundTo(Math.abs(n), dec).toFixed(dec).split('.');
+      while (parts[0].length < (m[2].match(/0/g) || []).length) parts[0] = '0' + parts[0];
+      if (m[2].indexOf(',') >= 0) parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+      return (neg ? '-' : '') + m[1] + parts.join('.') + m[4] + m[5];
+    };
+    var dayArg = function (v) { var n = numArg(v); return isErr(n) ? n : Math.floor(n); };
+    var offDays = function (v) { var o = {}; if (v !== undefined && v !== null) cellsOf(v).forEach(function (x) { var n = toNum(x); if (!isErr(n) && x !== null) o[Math.floor(n)] = 1; }); return o; };
+    var working = function (n, off) { var w = ymd(n).w; return w !== 0 && w !== 6 && !off[n]; };
+    F.TODAY = function () { var t = new Date(); return new XD(serial(t.getFullYear(), t.getMonth() + 1, t.getDate())); };
+    F.DATE = function (a) { var y = numArg(a[0]), m = numArg(a[1]), d = numArg(a[2]); return isErr(y) ? y : isErr(m) ? m : isErr(d) ? d : new XD(serial(y, m, d)); };
+    F.YEAR = function (a) { var n = dayArg(a[0]); return isErr(n) ? n : ymd(n).y; };
+    F.MONTH = function (a) { var n = dayArg(a[0]); return isErr(n) ? n : ymd(n).m; };
+    F.DAY = function (a) { var n = dayArg(a[0]); return isErr(n) ? n : ymd(n).d; };
+    F.WEEKDAY = function (a) { var n = dayArg(a[0]), t = numArg(a[1], 1), w; if (isErr(n)) return n; if (isErr(t)) return t; w = ymd(n).w; return t === 2 ? (w === 0 ? 7 : w) : t === 3 ? (w + 6) % 7 : w + 1; };
+    F.EDATE = function (a) { var n = dayArg(a[0]), k = numArg(a[1]), p, last; if (isErr(n)) return n; if (isErr(k)) return k; p = ymd(n); last = ymd(serial(p.y, p.m + Math.trunc(k) + 1, 0)).d; return new XD(serial(p.y, p.m + Math.trunc(k), Math.min(p.d, last))); };
+    F.EOMONTH = function (a) { var n = dayArg(a[0]), k = numArg(a[1], 0), p; if (isErr(n)) return n; if (isErr(k)) return k; p = ymd(n); return new XD(serial(p.y, p.m + Math.trunc(k) + 1, 0)); };
+    F.DAYS = function (a) { var e = dayArg(a[0]), b = dayArg(a[1]); return isErr(e) ? e : isErr(b) ? b : e - b; };
+    F.NETWORKDAYS = function (a) { var b = dayArg(a[0]), e = dayArg(a[1]), off = offDays(a[2]), n = 0, i, lo, hi; if (isErr(b)) return b; if (isErr(e)) return e; lo = Math.min(b, e); hi = Math.max(b, e); if (hi - lo > 40000) return new Err('#NUM!'); for (i = lo; i <= hi; i++) if (working(i, off)) n++; return b <= e ? n : -n; };
+    F.WORKDAY = function (a) { var b = dayArg(a[0]), k = numArg(a[1]), off = offDays(a[2]), step, n; if (isErr(b)) return b; if (isErr(k)) return k; k = Math.trunc(k); if (Math.abs(k) > 20000) return new Err('#NUM!'); step = k < 0 ? -1 : 1; n = b; while (k !== 0) { n += step; if (working(n, off)) k -= step; } return new XD(n); };
+    F.DATEDIF = function (a) { var b = dayArg(a[0]), e = dayArg(a[1]), u = toText(one(a[2])).toUpperCase(), p, q, months; if (isErr(b)) return b; if (isErr(e)) return e; if (b > e) return new Err('#NUM!'); if (u === 'D') return e - b; p = ymd(b); q = ymd(e); months = (q.y - p.y) * 12 + (q.m - p.m) - (q.d < p.d ? 1 : 0); return u === 'M' ? months : u === 'Y' ? Math.floor(months / 12) : new Err('#NUM!'); };
+    F.TEXT = function (a) { var v = one(a[0]), f = one(a[1]); return isErr(v) ? v : isErr(f) ? f : textFmt(v, toText(f)); };
+    F.COUNTIFS = function (a) { var k = many(a, 0); return isErr(k) ? k : k.length; };
+    F.MAXIFS = function (a) { var v = pick(a); if (isErr(v)) return v; var d = v.length > 0 && v.every(isD), n = v.map(toNum), r = n.length ? Math.max.apply(null, n) : 0; return d ? new XD(r) : r; };
+    F.MINIFS = function (a) { var v = pick(a); if (isErr(v)) return v; var d = v.length > 0 && v.every(isD), n = v.map(toNum), r = n.length ? Math.min.apply(null, n) : 0; return d ? new XD(r) : r; };
+    F.AVERAGEIFS = function (a) { var v = pick(a); if (isErr(v)) return v; return v.length ? v.map(toNum).reduce(function (t, x) { return t + x; }, 0) / v.length : new Err('#DIV/0!'); };
+    F.UNIQUE = function (a) { var seen = {}, rows = []; if (!(a[0] instanceof Range)) return a[0]; a[0].rows.forEach(function (r) { var k = r.map(function (x) { return show(isD(x) ? x.n : x).toLowerCase(); }).join('\u0001'); if (!seen[k]) { seen[k] = 1; rows.push(r); } }); return new Range(rows); };
+    F.SORT = function (a) { var idx = numArg(a[1], 1), ord = numArg(a[2], 1), rows; if (!(a[0] instanceof Range)) return a[0]; if (isErr(idx)) return idx; if (isErr(ord)) return ord; rows = a[0].rows; if (idx < 1 || idx > rows[0].length) return new Err('#VALUE!'); return new Range(rows.map(function (r, i) { return { r: r, i: i }; }).sort(function (x, y) { return compare(x.r[idx - 1], y.r[idx - 1]) * (ord < 0 ? -1 : 1) || x.i - y.i; }).map(function (x) { return x.r; })); };
+    F.FILTER = function (a) { var inc, rows, out = [], i, b; if (!(a[0] instanceof Range) || !(a[1] instanceof Range)) return new Err('#VALUE!'); inc = cellsOf(a[1]); rows = a[0].rows; if (inc.length !== rows.length) return new Err('#VALUE!'); for (i = 0; i < rows.length; i++) { b = toBool(inc[i]); if (isErr(b)) return b; if (b) out.push(rows[i]); } return out.length ? new Range(out) : a[2] !== undefined && a[2] !== null ? a[2] : new Err('#CALC!'); };
+    F.CONCATENATE = F.CONCAT;
+    /* ── Level 3: lists that do more, text taken apart, ranks, rounding to a step, and money over time ── */
+    var asRange = function (v) { return v instanceof Range ? v : new Range([[v]]); };
+    var intArg = function (v, dflt) { var n = numArg(v, dflt); return isErr(n) ? n : Math.trunc(n); };
+    F.SORTBY = function (a) {                              // SORTBY(list, by1, order1, by2, order2, …): sorted by other columns, which needn't be in the list
+      var rows, bys = [], i, c, o;
+      if (!(a[0] instanceof Range)) return a[0];
+      rows = a[0].rows;
+      for (i = 1; i < a.length; i += 2) { if (!(a[i] instanceof Range)) return new Err('#VALUE!'); c = cellsOf(a[i]); if (c.length !== rows.length) return new Err('#VALUE!'); o = numArg(a[i + 1], 1); if (isErr(o)) return o; bys.push({ c: c, o: o < 0 ? -1 : 1 }); }
+      if (!bys.length) return new Err('#VALUE!');
+      return new Range(rows.map(function (r, k) { return { r: r, k: k }; }).sort(function (x, y) { for (var j = 0; j < bys.length; j++) { var d = compare(bys[j].c[x.k], bys[j].c[y.k]) * bys[j].o; if (d) return d; } return x.k - y.k; }).map(function (x) { return x.r; }));
+    };
+    var slice = function (a, drop) {                       // TAKE and DROP: so many rows (and columns) from the start, or from the end when negative
+      var v = asRange(a[0]), nr = a[1] === undefined || a[1] === null ? null : intArg(a[1]), nc = a[2] === undefined || a[2] === null ? null : intArg(a[2]), rows = v.rows, cut;
+      if (isErr(nr)) return nr; if (isErr(nc)) return nc;
+      cut = function (list, n) { if (n === null) return list; if (!drop && n === 0) return []; return drop ? (n >= 0 ? list.slice(n) : list.slice(0, Math.max(0, list.length + n))) : (n > 0 ? list.slice(0, n) : list.slice(Math.max(0, list.length + n))); };
+      rows = cut(rows, nr).map(function (r) { return cut(r, nc); });
+      return rows.length && rows[0].length ? new Range(rows) : new Err('#CALC!');
+    };
+    F.TAKE = function (a) { return slice(a, false); };
+    F.DROP = function (a) { return slice(a, true); };
+    F.SEQUENCE = function (a) { var r = intArg(a[0], 1), c = intArg(a[1], 1), st = numArg(a[2], 1), step = numArg(a[3], 1), rows = [], i, j, row; if (isErr(r)) return r; if (isErr(c)) return c; if (isErr(st)) return st; if (isErr(step)) return step; if (r < 1 || c < 1 || r * c > 2000) return new Err('#VALUE!'); for (i = 0; i < r; i++) { row = []; for (j = 0; j < c; j++) row.push(st + step * (i * c + j)); rows.push(row); } return new Range(rows); };
+    F.CHOOSECOLS = function (a) { var v = asRange(a[0]), w = v.rows[0].length, idx = [], i, n; for (i = 1; i < a.length; i++) { n = intArg(a[i]); if (isErr(n)) return n; if (n === 0 || Math.abs(n) > w) return new Err('#VALUE!'); idx.push(n > 0 ? n - 1 : w + n); } if (!idx.length) return new Err('#VALUE!'); return new Range(v.rows.map(function (r) { return idx.map(function (k) { return r[k]; }); })); };
+    F.VSTACK = function (a) { var rows = [], w = 0; a.forEach(function (v) { asRange(v).rows.forEach(function (r) { rows.push(r.slice()); w = Math.max(w, r.length); }); }); rows.forEach(function (r) { while (r.length < w) r.push(new Err('#N/A')); }); return new Range(rows); };
+    F.HSTACK = function (a) { var h = 0, parts = a.map(asRange), rows = [], i; parts.forEach(function (v) { h = Math.max(h, v.rows.length); }); for (i = 0; i < h; i++) rows.push([]); parts.forEach(function (v) { for (i = 0; i < h; i++) for (var j = 0; j < v.rows[0].length; j++) rows[i].push(i < v.rows.length ? v.rows[i][j] : new Err('#N/A')); }); return new Range(rows); };
+    F.TRANSPOSE = function (a) { var v = asRange(a[0]); return new Range(v.rows[0].map(function (_, c) { return v.rows.map(function (r) { return r[c]; }); })); };
+    F.ROWS = function (a) { return asRange(a[0]).rows.length; };
+    F.COLUMNS = function (a) { return asRange(a[0]).rows[0].length; };
+    F.XMATCH = function (a) {                              // like MATCH, with an exact match unless told otherwise
+      var want = one(a[0]), cells = cellsOf(a[1]), mode = numArg(a[2], 0), dir = numArg(a[3], 1), i, j, k, best = -1, test;
+      if (isErr(want)) return want; if (isErr(mode)) return mode; if (isErr(dir)) return dir;
+      test = mode === 2 && typeof want === 'string' ? criterion('=' + want) : function (v) { return v !== null && kind(v) === kind(want) && compare(v, want) === 0; };
+      for (i = 0; i < cells.length; i++) { j = dir < 0 ? cells.length - 1 - i : i; if (test(cells[j])) return j + 1; }
+      if (mode === -1 || mode === 1) for (i = 0; i < cells.length; i++) { if (cells[i] === null || kind(cells[i]) !== kind(want)) continue; k = compare(cells[i], want); if (mode === -1 ? k < 0 && (best < 0 || compare(cells[i], cells[best]) > 0) : k > 0 && (best < 0 || compare(cells[i], cells[best]) < 0)) best = i; }
+      return best < 0 ? new Err('#N/A') : best + 1;
+    };
+    F.RANK = F['RANK.EQ'] = function (a) { var n = numArg(a[0]), all = nums([a[1]]), asc = numArg(a[2], 0), r = 1, i; if (isErr(n)) return n; if (isErr(all)) return all; if (isErr(asc)) return asc; if (all.indexOf(n) < 0) return new Err('#N/A'); for (i = 0; i < all.length; i++) if (asc ? all[i] < n : all[i] > n) r++; return r; };
+    F.EXACT = function (a) { var x = one(a[0]), y = one(a[1]); return isErr(x) ? x : isErr(y) ? y : toText(x) === toText(y); };
+    var textCut = function (a, after) {                    // TEXTBEFORE and TEXTAFTER: the text on one side of a marker; a negative count starts from the end
+      var v = one(a[0]), d = one(a[1]), k = intArg(a[2], 1), s, at = -1, i, from;
+      if (isErr(v)) return v; if (isErr(d)) return d; if (isErr(k)) return k;
+      s = toText(v); d = toText(d); if (d === '' || k === 0) return new Err('#VALUE!');
+      if (k > 0) { from = 0; for (i = 0; i < k; i++) { at = s.indexOf(d, from); if (at < 0) break; from = at + d.length; } }
+      else { from = s.length; for (i = 0; i < -k; i++) { at = from - d.length < 0 ? -1 : s.lastIndexOf(d, from - d.length); if (at < 0) break; from = at; } }
+      if (at < 0) return a[3] !== undefined && a[3] !== null ? one(a[3]) : new Err('#N/A');
+      return after ? s.slice(at + d.length) : s.slice(0, at);
+    };
+    F.TEXTBEFORE = function (a) { return textCut([a[0], a[1], a[2], a[5]], false); };
+    F.TEXTAFTER = function (a) { return textCut([a[0], a[1], a[2], a[5]], true); };
+    F.TEXTSPLIT = function (a) {                           // TEXTSPLIT(text, across, down): pieces spread across the row, and down the column when a second marker is given
+      var v = one(a[0]), cd = a[1] === undefined || a[1] === null ? null : toText(one(a[1])), rd = a[2] === undefined || a[2] === null ? null : toText(one(a[2])), rows, w = 0;
+      if (isErr(v)) return v; if ((cd === null || cd === '') && (rd === null || rd === '')) return new Err('#VALUE!');
+      rows = (rd ? toText(v).split(rd) : [toText(v)]).map(function (line) { var r = cd ? line.split(cd) : [line]; w = Math.max(w, r.length); return r; });
+      rows.forEach(function (r) { while (r.length < w) r.push(new Err('#N/A')); });
+      return new Range(rows);
+    };
+    F.MROUND = function (a) { var n = numArg(a[0]), m = numArg(a[1]); return isErr(n) ? n : isErr(m) ? m : m === 0 ? 0 : (n < 0) !== (m < 0) && n !== 0 ? new Err('#NUM!') : roundTo(Math.round(n / m + (n / m >= 0 ? 1e-9 : -1e-9)) * m, 10); };
+    F.CEILING = function (a) { var n = numArg(a[0]), m = numArg(a[1], 1); return isErr(n) ? n : isErr(m) ? m : m === 0 ? 0 : roundTo(Math.ceil(n / m - 1e-9) * m, 10); };
+    F.FLOOR = function (a) { var n = numArg(a[0]), m = numArg(a[1], 1); return isErr(n) ? n : isErr(m) ? m : m === 0 ? new Err('#DIV/0!') : roundTo(Math.floor(n / m + 1e-9) * m, 10); };
+    /* Money over time. As in Excel, money you pay out is negative: a loan you receive is positive, so its repayments come out negative. */
+    var grow = function (r, n) { return Math.pow(1 + r, n); };
+    F.PMT = function (a) { var r = numArg(a[0]), n = numArg(a[1]), pv = numArg(a[2]), fv = numArg(a[3], 0), g; if (isErr(r)) return r; if (isErr(n)) return n; if (isErr(pv)) return pv; if (isErr(fv)) return fv; if (n === 0) return new Err('#NUM!'); if (r === 0) return -(pv + fv) / n; g = grow(r, n); return -(pv * g + fv) * r / (g - 1); };
+    F.FV = function (a) { var r = numArg(a[0]), n = numArg(a[1]), pmt = numArg(a[2], 0), pv = numArg(a[3], 0), g; if (isErr(r)) return r; if (isErr(n)) return n; if (isErr(pmt)) return pmt; if (isErr(pv)) return pv; if (r === 0) return -(pv + pmt * n); g = grow(r, n); return -(pv * g + pmt * (g - 1) / r); };
+    F.PV = function (a) { var r = numArg(a[0]), n = numArg(a[1]), pmt = numArg(a[2], 0), fv = numArg(a[3], 0), g; if (isErr(r)) return r; if (isErr(n)) return n; if (isErr(pmt)) return pmt; if (isErr(fv)) return fv; if (r === 0) return -(fv + pmt * n); g = grow(r, n); return -(fv + pmt * (g - 1) / r) / g; };
+    /* Part of a whole: the first range's total over the second's. */
+    F.PERCENTOF = function (a) { var p = F.SUM([a[0]]), w = F.SUM([a[1]]); if (isErr(p)) return p; if (isErr(w)) return w; return w === 0 ? new Err('#DIV/0!') : p / w; };
+    /* Patterns, as Excel's REGEX functions use them. Excel's patterns are PCRE2; the everyday parts are written the same way in JavaScript. */
+    var rx = function (pat, flags) { try { return new RegExp(pat, flags); } catch (e) { return null; } };
+    var rxArgs = function (a, caseAt) { var t = one(a[0]), p = one(a[1]), cs = numArg(a[caseAt], 0); if (isErr(t)) return t; if (isErr(p)) return p; if (isErr(cs)) return cs; return { text: toText(t), pat: toText(p), flags: cs === 1 ? 'i' : '' }; };
+    var groupsOf = function (args) { var n = args.length - 2; if (typeof args[args.length - 1] === 'object' && args[args.length - 1] !== null) n--; return Array.prototype.slice.call(args, 0, n); };
+    var expand = function (rep, m) { return rep.replace(/\$\$|\$\{(\d+)\}|\$(\d+)/g, function (all, p, q) { if (all === '$$') return '$'; var g = m[+(p || q)]; return g === undefined ? '' : g; }); };
+    F.REGEXTEST = function (a) { var x = rxArgs(a, 2), r; if (isErr(x)) return x; r = rx(x.pat, x.flags); return r ? r.test(x.text) : new Err('#VALUE!'); };
+    F.REGEXEXTRACT = function (a) {                      // REGEXEXTRACT(text, pattern, [0 the first match, 1 every match, 2 the first match's groups], [case])
+      var x = rxArgs(a, 3), mode = numArg(a[2], 0), r, m, all;
+      if (isErr(x)) return x; if (isErr(mode)) return mode;
+      r = rx(x.pat, x.flags + (mode === 1 ? 'g' : '')); if (!r) return new Err('#VALUE!');
+      if (mode === 1) { all = x.text.match(r); return all ? (all.length > 1 ? new Range([all]) : all[0]) : new Err('#N/A'); }
+      m = r.exec(x.text); if (!m) return new Err('#N/A');
+      if (mode === 2) { m = m.slice(1).map(function (g) { return g === undefined ? '' : g; }); return !m.length ? new Err('#N/A') : m.length > 1 ? new Range([m]) : m[0]; }
+      return mode === 0 ? m[0] : new Err('#VALUE!');
+    };
+    F.REGEXREPLACE = function (a) {                      // REGEXREPLACE(text, pattern, replacement, [which match: 0 for all], [case])
+      var x = rxArgs(a, 4), rep = one(a[2]), occ = numArg(a[3], 0), r, n = 0, k = 0, want;
+      if (isErr(x)) return x; if (isErr(rep)) return rep; if (isErr(occ)) return occ;
+      r = rx(x.pat, 'g' + x.flags); if (!r) return new Err('#VALUE!'); rep = toText(rep);
+      x.text.replace(r, function () { n++; return ''; });
+      want = occ > 0 ? occ : occ < 0 ? n + occ + 1 : 0;
+      return x.text.replace(r, function () { k++; var m = groupsOf(arguments); return !want || k === want ? expand(rep, m) : m[0]; });
+    };
+    var LAZY = {
+      IF: function (args, ev) {
+        if (args.length < 2) return new Err('#VALUE!');
+        var t = ev(args[0]), yes, no, at;
+        if (wide(t)) {                                       // a test on a whole list gives a list of answers, one for each cell
+          yes = ev(args[1]); no = args.length > 2 ? ev(args[2]) : false;
+          at = function (v, r, c) { return wide(v) ? (r < v.rows.length && c < v.rows[0].length ? v.rows[r][c] : new Err('#N/A')) : one(v); };
+          return new Range(t.rows.map(function (row, r) { return row.map(function (x, c) { var b = toBool(x); return isErr(b) ? b : at(b ? yes : no, r, c); }); }));
+        }
+        t = toBool(t); if (isErr(t)) return t; return t ? one(ev(args[1])) : args.length > 2 ? one(ev(args[2])) : false;
+      },
+      IFERROR: function (args, ev) { var v = ev(args[0]); if (!wide(v)) v = one(v); return isErr(v) ? (args.length > 1 ? one(ev(args[1])) : '') : v; },
+      IFNA: function (args, ev) { var v = ev(args[0]); if (!wide(v)) v = one(v); return isErr(v) && v.code === '#N/A' ? (args.length > 1 ? one(ev(args[1])) : '') : v; },      // catches a failed lookup, and lets every other error show
+      SWITCH: function (args, ev) {                         // SWITCH(value, match1, result1, match2, result2, …, otherwise)
+        var v = one(ev(args[0])), i, m;
+        if (isErr(v)) return v; if (args.length < 3) return new Err('#VALUE!');
+        for (i = 1; i + 1 < args.length; i += 2) { m = one(ev(args[i])); if (isErr(m)) return m; if (kind(m) === kind(v) && compare(m, v) === 0) return one(ev(args[i + 1])); }
+        return args.length % 2 === 0 ? one(ev(args[args.length - 1])) : new Err('#N/A');
+      },
+      IFS: function (args, ev) { for (var i = 0; i + 1 < args.length; i += 2) { var t = toBool(ev(args[i])); if (isErr(t)) return t; if (t) return one(ev(args[i + 1])); } return new Err('#N/A'); }
+    };
+
+    /* Given a list where one value is expected, these work the answer out for each item and hand back a list: the test says which parts expect one value. */
+    var EACH = function () { return true; }, FIRST = function (i) { return i === 0; }, SECOND = function (i) { return i === 1; }, PAIRED = function (i) { return i >= 2 && i % 2 === 0; };
+    var LIFT = { COUNTIF: SECOND, SUMIF: SECOND, AVERAGEIF: SECOND, COUNTIFS: function (i) { return i % 2 === 1; }, SUMIFS: PAIRED, AVERAGEIFS: PAIRED, MAXIFS: PAIRED, MINIFS: PAIRED, XLOOKUP: FIRST, XMATCH: FIRST, MATCH: FIRST, VLOOKUP: FIRST, RANK: FIRST, 'RANK.EQ': FIRST, INDEX: function (i) { return i >= 1; } };
+    'LEN LEFT RIGHT MID UPPER LOWER PROPER TRIM VALUE ROUND ROUNDUP ROUNDDOWN INT ABS SQRT POWER MOD TEXT TEXTBEFORE TEXTAFTER SUBSTITUTE YEAR MONTH DAY WEEKDAY EDATE EOMONTH ISNUMBER ISTEXT ISBLANK ISERROR FIND SEARCH NOT MROUND CEILING FLOOR EXACT DATE CLEAN REGEXTEST REGEXREPLACE'.split(' ').forEach(function (k) { LIFT[k] = EACH; });
+    var lift = function (name, a) {
+      var which = LIFT[name], shape = null, i;
+      for (i = 0; i < a.length; i++) if (which(i) && wide(a[i])) { shape = a[i]; break; }
+      if (!shape) return null;
+      return new Range(shape.rows.map(function (row, ri) { return row.map(function (_, ci) {
+        var out = F[name](a.map(function (v, k) { return which(k) && wide(v) ? (ri < v.rows.length && ci < v.rows[0].length ? v.rows[ri][ci] : new Err('#N/A')) : v; }));
+        return out instanceof Range ? out.rows[0][0] : out;
+      }); }));
+    };
+
+    /* Functions that take a function: each is handed the values already worked out, and apply, which runs a function on some values. */
+    var cellAt = function (v, r, c) { return v instanceof Range ? (r < v.rows.length && c < v.rows[0].length ? v.rows[r][c] : new Err('#N/A')) : v; };
+    var asRows = function (v) { return v instanceof Range ? v : new Range([[v]]); };
+    var single = function (v) { return v instanceof Fn || wide(v) ? new Err('#CALC!') : one(v); };      // one value for one cell: a list inside a list can't be shown
+    var notFn = function (f) { return !(f instanceof Fn); };
+    var argNum = function (v, dflt) { return v === undefined || v === null ? dflt : toNum(one(v)); };
+    var HOF = {
+      MAP: function (a, apply) {                         // MAP(list, [more lists], LAMBDA): the function on each value in turn
+        var fn = a[a.length - 1], lists = a.slice(0, -1), shape, i;
+        if (notFn(fn) || !lists.length) return new Err('#VALUE!');
+        shape = asRows(lists[0]);
+        for (i = 1; i < lists.length; i++) if (lists[i] instanceof Range && (lists[i].rows.length !== shape.rows.length || lists[i].rows[0].length !== shape.rows[0].length)) return new Err('#VALUE!');
+        return new Range(shape.rows.map(function (row, r) { return row.map(function (_, c) { return single(apply(fn, lists.map(function (v) { return cellAt(v, r, c); }))); }); }));
+      },
+      BYROW: function (a, apply) { var fn = a[1], v = asRows(a[0]); if (notFn(fn)) return new Err('#VALUE!'); return new Range(v.rows.map(function (row) { return [single(apply(fn, [new Range([row])]))]; })); },
+      BYCOL: function (a, apply) { var fn = a[1], v = asRows(a[0]), out = [], c; if (notFn(fn)) return new Err('#VALUE!'); for (c = 0; c < v.rows[0].length; c++) out.push(single(apply(fn, [new Range(v.rows.map(function (row) { return [row[c]]; }))]))); return new Range([out]); },
+      REDUCE: function (a, apply) { var acc = a[0] === undefined ? null : a[0], fn = a[2]; if (notFn(fn)) return new Err('#VALUE!'); cellsOf(a[1]).forEach(function (x) { acc = apply(fn, [acc, x]); }); return acc; },      // REDUCE(start, list, LAMBDA(so_far, value)): one answer
+      SCAN: function (a, apply) { var acc = a[0] === undefined ? null : a[0], fn = a[2], v = asRows(a[1]); if (notFn(fn)) return new Err('#VALUE!'); return new Range(v.rows.map(function (row) { return row.map(function (x) { acc = apply(fn, [acc, x]); return single(acc); }); })); },      // as REDUCE, keeping every step
+      MAKEARRAY: function (a, apply) { var r = argNum(a[0], 0), c = argNum(a[1], 0), fn = a[2], rows = [], i, j; if (isErr(r)) return r; if (isErr(c)) return c; if (notFn(fn) || r < 1 || c < 1 || r * c > 2000) return new Err('#VALUE!'); for (i = 1; i <= r; i++) { rows.push([]); for (j = 1; j <= c; j++) rows[i - 1].push(single(apply(fn, [i, j]))); } return new Range(rows); },
+      GROUPBY: function (a, apply) { return summary(a[0], null, a[1], a[2], a[3], a[4], a[5], null, null, a[6], apply); },
+      PIVOTBY: function (a, apply) { return summary(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9], apply); }
+    };
+    /* GROUPBY and PIVOTBY: one column of groups down the side (and for PIVOTBY one across the top), each summed up by the function.
+       Sorted A to Z unless told otherwise, with a Total row (and column) unless the depth is 0. A negative depth puts the totals first. */
+    function summary(keys, across, vals, fn, heads, depth, sort, cdepth, csort, filt, apply) {
+      var i, j, k, b, ks, cs, groups = [], at = {}, cols = [], cat = {}, kept = [], out, top, nv, hasHead;
+      if (notFn(fn)) return new Err('#VALUE!');
+      keys = asRows(keys); vals = asRows(vals); if (across) across = asRows(across);
+      if (keys.rows[0].length !== 1 || (across && across.rows[0].length !== 1)) return new Err('#VALUE!');      // one column of groups each way, in this practice sheet
+      if (keys.rows.length !== vals.rows.length || (across && across.rows.length !== vals.rows.length)) return new Err('#VALUE!');
+      heads = argNum(heads, null); depth = argNum(depth, 1); sort = argNum(sort, 1); cdepth = argNum(cdepth, 1); csort = argNum(csort, 1);
+      if ([heads, depth, sort, cdepth, csort].some(isErr)) return new Err('#VALUE!');
+      hasHead = heads === null ? (typeof vals.rows[0][0] === 'string' && vals.rows.length > 1 && typeof vals.rows[1][0] === 'number') : heads === 1 || heads === 3;      // left out: there are headings when the first value is text and the next a number
+      var kr = keys.rows.slice(hasHead ? 1 : 0), vr = vals.rows.slice(hasHead ? 1 : 0), cr = across ? across.rows.slice(hasHead ? 1 : 0) : null, fl = filt === undefined || filt === null ? null : cellsOf(filt);
+      if (fl && hasHead && fl.length === kr.length + 1) fl = fl.slice(1);
+      if (fl && fl.length !== kr.length) return new Err('#VALUE!');
+      nv = vr.length ? vr[0].length : vals.rows[0].length; if (across && nv !== 1) return new Err('#VALUE!');
+      var keyOf = function (v) { return show(v).toLowerCase(); };
+      for (i = 0; i < kr.length; i++) {
+        if (fl) { b = toBool(fl[i]); if (isErr(b)) return b; if (!b) continue; }
+        kept.push(i);
+        k = keyOf(kr[i][0]); if (!at[k]) { at[k] = { key: kr[i][0], rows: [] }; groups.push(at[k]); } at[k].rows.push(i);
+        if (across) { k = keyOf(cr[i][0]); if (!cat[k]) { cat[k] = { key: cr[i][0] }; cols.push(cat[k]); } }
+      }
+      if (!kept.length) return new Err('#CALC!');
+      var part = function (idx, j2) { return new Range(idx.map(function (x) { return [vr[x][j2]]; })); };
+      var sum = function (idx, j2) { return fn.builtin === 'PERCENTOF' ? F.PERCENTOF([part(idx, j2), part(kept, j2)]) : single(apply(fn, [part(idx, j2)])); };
+      var order = function (list, n) { if (!isFinite(n) || n === 0) return; list.sort(function (x, y) { return (n < 0 ? -1 : 1) * compare(x.key, y.key); }); };
+      if (!across) {
+        if (Math.abs(sort) > nv + 1 || sort === 0) return new Err('#VALUE!');
+        out = groups.map(function (g) { var row = [g.key]; for (j = 0; j < nv; j++) row.push(sum(g.rows, j)); return row; });
+        ks = Math.abs(sort) - 1; out.sort(function (x, y) { return (sort < 0 ? -1 : 1) * compare(x[ks], y[ks]); });
+        if (depth !== 0) { top = ['Total']; for (j = 0; j < nv; j++) top.push(sum(kept, j)); if (depth < 0) out.unshift(top); else out.push(top); }
+        if (heads === 3) out.unshift([kr.length ? keys.rows[0][0] : ''].concat(vals.rows[0]));
+        return new Range(out);
+      }
+      order(groups, sort); order(cols, csort);
+      var both = function (g, c) { return g.rows.filter(function (x) { return keyOf(cr[x][0]) === keyOf(c.key); }); };
+      top = [null].concat(cols.map(function (c) { return c.key; }));
+      if (cdepth !== 0) { if (cdepth < 0) top.splice(1, 0, 'Total'); else top.push('Total'); }
+      out = groups.map(function (g) {
+        var row = [g.key].concat(cols.map(function (c) { var idx = both(g, c); return idx.length ? sum(idx, 0) : null; }));
+        if (cdepth !== 0) { if (cdepth < 0) row.splice(1, 0, sum(g.rows, 0)); else row.push(sum(g.rows, 0)); }
+        return row;
+      });
+      if (depth !== 0) {
+        cs = ['Total'].concat(cols.map(function (c) { return sum(kept.filter(function (x) { return keyOf(cr[x][0]) === keyOf(c.key); }), 0); }));
+        if (cdepth !== 0) { if (cdepth < 0) cs.splice(1, 0, sum(kept, 0)); else cs.push(sum(kept, 0)); }
+        if (depth < 0) out.unshift(cs); else out.push(cs);
+      }
+      out.unshift(top);
+      return new Range(out);
+    }
+
+    /* A sheet is a map from cell name to what's typed in it: a number, some text, or a formula starting with =. */
+    function Sheet(cells) { this.raw = cells || {}; this.memo = {}; this.busy = {}; this.map = null; this.mapping = false; }
+    Sheet.prototype.spills = function () {                // which empty cells are filled by a formula that hands back a list
+      var self = this, prev = {}, next, pass, same, keys, busy0 = this.busy;
+      if (this.map) return this.map;
+      this.busy = {};                                    // asked for in the middle of working a cell out: start clean, and put things back afterwards
+      keys = Object.keys(this.raw).filter(function (k) { var raw = self.raw[k]; return splitRef(k) && typeof raw === 'string' && raw.charAt(0) === '='; });
+      for (pass = 0; pass < 5; pass++) {                 // a list can be built from another list's cells, so go round until nothing changes
+        this.partial = prev; this.mapping = true; this.memo = {}; next = {};
+        keys.forEach(function (k) {
+          var p = splitRef(k), v = self.whole(k, self.raw[k]), r, c;
+          if (!wide(v) || !self.fits(p, v)) return;
+          for (r = 0; r < v.rows.length; r++) for (c = 0; c < v.rows[r].length; c++) if (r || c) next[colName(p.col + c) + (p.row + r)] = v.rows[r][c];
+        });
+        this.mapping = false;
+        same = Object.keys(next).length === Object.keys(prev).length && Object.keys(next).every(function (k) { return Object.prototype.hasOwnProperty.call(prev, k) && show(prev[k]) === show(next[k]); });
+        prev = next;
+        if (same) break;
+      }
+      this.memo = {}; this.partial = null; this.map = prev; this.busy = busy0;
+      return this.map;
+    };
+    Sheet.prototype.whole = function (key, raw) { var v; if (this.busy[key]) return new Err('#REF!'); this.busy[key] = true; v = this.formula(raw); this.busy[key] = false; return v; };
+    Sheet.prototype.fits = function (p, v) { var r, c, x; for (r = 0; r < v.rows.length; r++) for (c = 0; c < v.rows[r].length; c++) { if (!r && !c) continue; x = this.raw[colName(p.col + c) + (p.row + r)]; if (x !== undefined && x !== null && x !== '') return false; } return true; };
+    Sheet.prototype.cell = function (col, row) {
+      var key = colName(col) + row, raw, v;
+      if (Object.prototype.hasOwnProperty.call(this.memo, key)) return this.memo[key];
+      raw = this.raw[key];
+      if (raw === undefined || raw === null || raw === '') { if (this.mapping) return this.partial && Object.prototype.hasOwnProperty.call(this.partial, key) ? this.partial[key] : null; v = this.spills(); v = Object.prototype.hasOwnProperty.call(v, key) ? v[key] : null; }
+      else if (typeof raw === 'string' && raw.charAt(0) === '=') {
+        if (this.busy[key]) return new Err('#REF!');
+        v = this.whole(key, raw);
+        v = wide(v) ? (this.fits({ col: col, row: row }, v) ? v.rows[0][0] : new Err('#SPILL!')) : one(v);
+      } else v = raw;
+      this.memo[key] = v;
+      return v;
+    };
+    Sheet.prototype.formula = function (src) {
+      var tree, self = this;
+      try { tree = parse(tidy(src).replace(/^\s*=/, '')); } catch (e) { if (e instanceof Syntax) return new Err('#SYNTAX'); throw e; }
+      var scope = [], depth = 0;                           // names made by LET and by a LAMBDA's parameters, innermost last
+      var named = function (nm) {                          // a name in scope, or one made in the Name Manager; undefined when there's neither
+        var x, d, saved, v;
+        for (x = scope.length - 1; x >= 0; x--) if (scope[x].name === nm) return scope[x].v;
+        d = self.raw['@' + nm]; if (typeof d !== 'string') return undefined;
+        saved = scope; scope = [];                         // a name's formula sees only the sheet, not the names of the formula that uses it
+        try { v = ev(parse(tidy(d).replace(/^\s*=/, ''))); } catch (e2) { v = new Err('#NAME?'); }
+        scope = saved; return v;
+      };
+      var apply = function (fn, vals) {                    // gives a function its values: a LAMBDA, or a function passed by name such as SUM
+        var saved, r, nm;
+        if (!(fn instanceof Fn)) return isErr(fn) ? fn : new Err('#VALUE!');
+        nm = fn.builtin;
+        if (nm) return LAZY[nm] ? LAZY[nm](vals.map(function (v) { return { k: 'val', v: v }; }), ev) : HOF[nm] ? HOF[nm](vals, apply) : (LIFT[nm] && lift(nm, vals)) || F[nm](vals);
+        if (vals.length !== fn.params.length) return new Err('#VALUE!');
+        if (++depth > 400) { depth--; return new Err('#NUM!'); }       // a function that calls itself for ever
+        saved = scope; scope = fn.scope.concat(fn.params.map(function (p, i) { var v = vals[i]; return { name: p, v: wide(v) ? v : one(v) }; }));
+        r = ev(fn.body); scope = saved; depth--;
+        return r;
+      };
+      var ev = function (n) {
+        var a, b, x, y, r, c, rows, row;
+        switch (n.k) {
+          case 'num': case 'str': case 'bool': return n.v;
+          case 'val': return n.v;
+          case 'blank': return null;
+          case 'apply': return apply(ev(n.f), n.args.map(ev));
+          case 'spill':                                      // E2#: everything the formula in E2 hands back
+            x = colName(n.r.col) + n.r.row; y = self.raw[x];
+            if (typeof y !== 'string' || y.charAt(0) !== '=') return new Err('#REF!');
+            r = self.whole(x, y); return wide(r) ? r : one(r);
+          case 'name':
+            y = String(n.v).toUpperCase(); x = named(y);
+            if (x !== undefined) return x;
+            if (F[y] || LAZY[y] || HOF[y]) return new Fn(null, null, null, y);      // SUM on its own: the function itself, as GROUPBY and MAP take it
+            return new Err('#NAME?');
+          case 'ref': return self.cell(n.r.col, n.r.row);
+          case 'range':
+            rows = [];
+            for (r = Math.min(n.a.row, n.b.row); r <= Math.max(n.a.row, n.b.row); r++) { row = []; for (c = Math.min(n.a.col, n.b.col); c <= Math.max(n.a.col, n.b.col); c++) row.push(self.cell(c, r)); rows.push(row); }
+            return new Range(rows);
+          case 'neg': a = toNum(ev(n.a)); return isErr(a) ? a : -a;
+          case 'pct': a = toNum(ev(n.a)); return isErr(a) ? a : a / 100;
+          case 'call':
+            if (n.name === 'LAMBDA') {                       // LAMBDA(name, name, …, the sum that uses them): a function, to be given its values later
+              if (!n.args.length) return new Err('#VALUE!');
+              for (x = 0; x + 1 < n.args.length; x++) { y = n.args[x]; if (y.k !== 'name' || F[String(y.v).toUpperCase()]) return new Err('#VALUE!'); }      // Microsoft’s own examples name them r and c, so LAMBDA allows those
+              return new Fn(n.args.slice(0, -1).map(function (q) { return String(q.v).toUpperCase(); }), n.args[n.args.length - 1], scope.slice());
+            }
+            if (n.name === 'LET') {                          // LET(name, value, name, value, …, the sum that uses them)
+              if (n.args.length < 3 || n.args.length % 2 === 0) return new Err('#VALUE!');
+              c = scope.length;
+              for (x = 0; x + 1 < n.args.length; x += 2) {
+                if (n.args[x].k !== 'name' || /^[rc]$/i.test(n.args[x].v)) { scope.length = c; return new Err('#NAME?'); }      // a name can't be a cell, or the letters R and C, which Excel keeps for rows and columns
+                y = ev(n.args[x + 1]); scope.push({ name: String(n.args[x].v).toUpperCase(), v: wide(y) ? y : one(y) });
+              }
+              r = ev(n.args[n.args.length - 1]); scope.length = c; return r;
+            }
+            for (x = scope.length - 1; x >= 0; x--) if (scope[x].name === n.name) return apply(scope[x].v, n.args.map(ev));      // a function named with LET
+            if (LAZY[n.name]) return LAZY[n.name](n.args, ev);
+            if (HOF[n.name]) return HOF[n.name](n.args.map(ev), apply);
+            if (!F[n.name]) { y = named(n.name); return y === undefined ? new Err('#NAME?') : apply(y, n.args.map(ev)); }      // a LAMBDA named in the Name Manager
+            a = n.args.map(ev);
+            if (LIFT[n.name] && (r = lift(n.name, a))) return r;
+            return F[n.name](a);
+          case 'bin':
+            a = ev(n.a); b = ev(n.b);
+            if (wide(a) || wide(b)) {                     // a whole range in a sum: work it out cell by cell, as FILTER's tests need
+              rows = (wide(a) ? a : b).rows;
+              if (wide(a) && wide(b) && (a.rows.length !== b.rows.length || a.rows[0].length !== b.rows[0].length)) return new Err('#VALUE!');
+              return new Range(rows.map(function (rw, ri) { return rw.map(function (_, ci) { return calc(n.op, wide(a) ? a.rows[ri][ci] : one(a), wide(b) ? b.rows[ri][ci] : one(b)); }); }));
+            }
+            return calc(n.op, one(a), one(b));
+        }
+        return new Err('#VALUE!');
+      };
+      var calc = function (op, a, b) {
+        var r, x, y, n = { op: op };
+            if (isErr(a)) return a; if (isErr(b)) return b;
+            if (n.op === '&') return joinText(a) + joinText(b);
+            if (/^(=|<>|<|>|<=|>=)$/.test(n.op)) { r = compare(a, b); return n.op === '=' ? r === 0 : n.op === '<>' ? r !== 0 : n.op === '<' ? r < 0 : n.op === '>' ? r > 0 : n.op === '<=' ? r <= 0 : r >= 0; }
+            x = toNum(a); y = toNum(b); if (isErr(x)) return x; if (isErr(y)) return y;
+            if (n.op === '+' && isD(a) !== isD(b)) return new XD(x + y);          // a date plus some days is a date
+            if (n.op === '-' && isD(a) && !isD(b)) return new XD(x - y);          // and so is a date less some days
+            return n.op === '+' ? x + y : n.op === '-' ? x - y : n.op === '*' ? x * y : n.op === '/' ? (y === 0 ? new Err('#DIV/0!') : x / y) : Math.pow(x, y);
+      };
+      var res = ev(tree);
+      return res instanceof Fn ? new Err('#CALC!') : res;      // a function with no values given to it can't be shown in a cell
+    };
+
+    /* Moves a formula's relative references, the way copying it to another cell does. */
+    function shift(formula, dRow, dCol) {
+      var src = tidy(formula), body = src.replace(/^\s*=/, ''), lead = src.length - body.length, ts, i, t, out = body;
+      try { ts = tokens(body); } catch (e) { return formula; }
+      for (i = ts.length - 1; i >= 0; i--) {
+        t = ts[i]; if (t.t !== 'ref') continue;
+        var col = t.ac ? t.col : t.col + dCol, row = t.ar ? t.row : t.row + dRow;
+        out = out.slice(0, t.at) + (col < 1 || row < 1 ? '#REF!' : (t.ac ? '$' : '') + colName(col) + (t.ar ? '$' : '') + row) + out.slice(t.at + t.len);
+      }
+      return src.slice(0, lead) + out;
+    }
+    /* Turns rows of values (row 1 first, column A first) into a sheet's cells. */
+    function build(rows, extra, names) {
+      var cells = {}, r, c;
+      (rows || []).forEach(function (row, ri) { row.forEach(function (v, ci) { if (v !== null && v !== undefined && v !== '') cells[colName(ci + 1) + (ri + 1)] = typeof v === 'string' ? (asDate(v) || v) : v; }); });
+      Object.keys(extra || {}).forEach(function (k) { cells[k.toUpperCase()] = extra[k]; });
+      if (names) { cells['@@'] = Object.keys(names).map(function (k) { return [k, names[k]]; }); Object.keys(names).forEach(function (k) { cells['@' + k.toUpperCase()] = '=' + names[k]; }); }
+      return cells;
+    }
+    /* Reads lines such as "B5: =SUM(B2:B4)" into cells. */
+    function script(text) {
+      var cells = {}, order = [];
+      tidy(text).split('\n').forEach(function (line) {
+        var m = /^\s*(\$?[A-Za-z]{1,2}\$?\d{1,4})\s*:\s?([\s\S]*)$/.exec(line), v, n;
+        if (!m) return;
+        v = m[2].replace(/\s+$/, ''); n = toNum(v);
+        cells[m[1].replace(/\$/g, '').toUpperCase()] = v.charAt(0) === '=' ? v : (!isErr(n) && v.trim() !== '' && !/%$/.test(v.trim()) ? n : (asDate(v) || v));
+        order.push(m[1].replace(/\$/g, '').toUpperCase());
+      });
+      return { cells: cells, order: order };
+    }
+    function syntaxOf(formula) { try { parse(tidy(formula).replace(/^\s*=/, '')); return ''; } catch (e) { if (e instanceof Syntax) return e.syntax; throw e; } }
+    /* Works out every cell. Returns { vals: shown text by cell, kinds: 'n' | 't' | 'b' | 'e' | '', rows, cols }. */
+    function evaluate(cells) {
+      var sh = new Sheet(cells), vals = {}, kinds = {}, rows = 0, cols = 0;
+      sh.spills();                                       // lists first, so that every cell sees them
+      Object.keys(cells).forEach(function (k) {
+        var p = splitRef(k); if (!p) return;
+        var v = sh.cell(p.col, p.row);
+        vals[k] = show(v); kinds[k] = isErr(v) ? 'e' : typeof v === 'number' || isD(v) ? 'n' : typeof v === 'boolean' ? 'b' : v === null ? '' : 't';
+        rows = Math.max(rows, p.row); cols = Math.max(cols, p.col);
+      });
+      var spilled = Object.keys(sh.spills());             // cells filled by a list from the formula above or beside them
+      spilled.forEach(function (k) {
+        var p = splitRef(k), v = sh.cell(p.col, p.row);
+        vals[k] = show(v); kinds[k] = isErr(v) ? 'e' : typeof v === 'number' || isD(v) ? 'n' : typeof v === 'boolean' ? 'b' : v === null ? '' : 't';
+        rows = Math.max(rows, p.row); cols = Math.max(cols, p.col);
+      });
+      return { vals: vals, kinds: kinds, rows: rows, cols: cols, spilled: spilled, names: cells['@@'] || [] };
+    }
+    var TIPS = {
+      '#NAME?': 'Excel doesn’t recognise a name in the formula. Check the spelling of the function, and put any text inside double quotes.',
+      '#DIV/0!': 'The formula divides by zero, or by an empty cell.',
+      '#VALUE!': 'The formula is doing sums with something that isn’t a number, such as a piece of text.',
+      '#N/A': 'The lookup didn’t find what it was looking for. Check that the value really is in the list, spelt the same way.',
+      '#REF!': 'The formula points at a cell that doesn’t exist, or refers back to itself.',
+      '#NUM!': 'A number in the formula is outside what the function can work with.',
+      '#SPILL!': 'The list has nowhere to go: something is already in one of the cells it needs. Clear them, and it spreads out.',
+      '#CALC!': 'FILTER found nothing that matches. Give it a third part to say what to show when that happens.',
+      '#SYNTAX': 'Excel couldn’t read the formula. Look for a missing bracket, comma or quote.'
+    };
+    /* The cells a task asks for: the formula goes in the first, and is copied to the rest. */
+    function place(s, formula, rows) {
+      var targets = s.fill || [s.cell], first = splitRef(targets[0]), names = s.names, src = formula, cells, k;
+      if (s.asName) {                                    // the formula is a LAMBDA, saved under a name in the Name Manager; the cells use the name
+        names = {}; for (k in s.names || {}) names[k] = s.names[k];
+        names[s.asName] = tidy(formula).replace(/^\s*=\s*/, ''); src = s.use;
+      }
+      cells = build(rows || s.sheet, null, names);
+      targets.forEach(function (t) { var p = splitRef(t); cells[t] = shift(src, p.row - first.row, p.col - first.col); });
+      return cells;
+    }
+    /* A changed copy of the data, to catch answers that only work for the numbers on show. */
+    function varied(rows) { var k = 0; return (rows || []).map(function (row) { return row.map(function (v) { var d = typeof v === 'string' ? asDate(v) : null; k++; return typeof v === 'number' ? v * 2 + (k % 3) + 1 : d ? dateText(d.n + 20 + (k % 7) * 9) : v; }); }); }
+    function check(s, code) {
+      var formula = tidy(code).split('\n').filter(function (l) { return l.trim(); })[0] || '', i, msg;
+      formula = formula.trim();
+      if (formula.charAt(0) !== '=') return { ok: false, kind: 'dom', msg: 'A formula always starts with an equals sign.' };
+      if ((msg = syntaxOf(formula))) return { ok: false, kind: 'dom', msg: msg };
+      for (i = 0; i < (s.must || []).length; i++) if (!s.must[i][0].test(formula)) return { ok: false, kind: 'dom', msg: s.must[i][1] };
+      for (i = 0; i < (s.mustNot || []).length; i++) if (s.mustNot[i][0].test(formula)) return { ok: false, kind: 'dom', msg: s.mustNot[i][1] };
+      var targets = (s.fill || [s.cell]).concat(s.also || []);
+      var diff = function (rows) {
+        var got = evaluate(place(s, formula, rows)), want = evaluate(place(s, s.sol, rows));
+        for (var j = 0; j < targets.length; j++) if (got.vals[targets[j]] !== want.vals[targets[j]]) return { cell: targets[j], got: got.vals[targets[j]], want: want.vals[targets[j]], kind: got.kinds[targets[j]] };
+        return null;
+      };
+      /* Would dollar signs put a copied formula right? Tries the answer again with its ranges pinned, whole or at one end, and with the cells the model answer pins. */
+      var pinFix = function (f) {
+        var abs = {}, m, re = /(\$?)([A-Za-z]{1,2})(\$?)(\d+)/g, one = function (r) { return '$' + r.replace(/\$/g, '').replace(/(\d+)$/, '$$$1'); }, tries, i;
+        var RANGE = /(\$?[A-Za-z]{1,2}\$?\d+):(\$?[A-Za-z]{1,2}\$?\d+)/g, lone = String(s.sol).replace(RANGE, ' ');
+        while ((m = re.exec(lone))) if (m[1] || m[3]) abs[(m[2] + m[4]).toUpperCase()] = m[0].toUpperCase();      // the single cells that the model answer pins, as it pins them: $B$1, or only the column as in $D2
+        var singles = function (x) { return x.replace(/(^|[^$A-Za-z0-9:])([A-Za-z]{1,2}\d+)(?![\d:(#A-Za-z])/g, function (all, pre, r) { return abs[r.toUpperCase()] ? pre + abs[r.toUpperCase()] : all; }); };
+        tries = [singles(f.replace(RANGE, function (all, p, q) { return one(p) + ':' + one(q); })), singles(f.replace(RANGE, function (all, p, q) { return one(p) + ':' + q; })), singles(f.replace(RANGE, function (all, p, q) { return p + ':' + one(q); })), singles(f)];
+        for (i = 0; i < tries.length; i++) if (tries[i] !== f && !syntaxOf(tries[i]) && !diffOf(tries[i], s.sheet)) return true;
+        return false;
+      };
+      var diffOf = function (f, rows) {
+        var got = evaluate(place(s, f, rows)), want = evaluate(place(s, s.sol, rows));
+        for (var j = 0; j < targets.length; j++) if (got.vals[targets[j]] !== want.vals[targets[j]]) return true;
+        return false;
+      };
+      var d = diff(s.sheet);
+      if (d) {
+        var copied = !s.long && targets.length > 1 && d.cell !== targets[0] && pinFix(formula) ? ' The formula is right in ' + targets[0] + ', but goes wrong when it’s copied. Check which references need dollar signs.' : '';
+        return { ok: false, kind: 'dom', msg: d.kind === 'e' ? d.cell + ' shows ' + d.got + '.' + (copied || ' ' + (TIPS[d.got] || '')) : d.cell + ' shows ' + (d.got === '' ? 'nothing' : d.got) + ', and it should show ' + d.want + '.' + copied };
+      }
+      var alts = s.vary === false ? [] : (s.vary || [varied(s.sheet)]);
+      for (i = 0; i < alts.length; i++) if (diff(alts[i])) return { ok: false, kind: 'dom', msg: 'That gives the right answer for these numbers, but it wouldn’t if they changed. Build the formula from cell references rather than typing the values in.' };
+      return { ok: true };
+    }
+    return { evaluate: evaluate, build: build, script: script, shift: shift, check: check, place: place, syntaxOf: syntaxOf, colName: colName, splitRef: splitRef, TIPS: TIPS, names: Object.keys(F).concat(Object.keys(LAZY), Object.keys(HOF), ['LAMBDA', 'LET']) };
+  })();
+
+  /* ── Git: a small simulator, so version-control lessons run for real ──
+     One terminal, a project folder, and a pretend GitHub. Commit ids are worked out from the content, so the same steps always give the same ids. */
+  var GIT = (function () {
+    function hash(s) { var a = 5381, b = 52711, i, c; for (i = 0; i < s.length; i++) { c = s.charCodeAt(i); a = ((a << 5) + a + c) >>> 0; b = ((b << 5) + b ^ c) >>> 0; } return (('0000000' + a.toString(16)).slice(-4) + ('0000000' + b.toString(16)).slice(-3)); }
+    function words(line) {                               // splits a command line, keeping quoted text together
+      var out = [], cur = '', q = '', had = false, i, c;
+      for (i = 0; i < line.length; i++) {
+        c = line.charAt(i);
+        if (q) { if (c === q) q = ''; else cur += c; }
+        else if (c === '"' || c === "'") { q = c; had = true; }
+        else if (c === ' ' || c === '\t') { if (cur !== '' || had) { out.push(cur); cur = ''; had = false; } }
+        else if (c === '>') { if (cur !== '' || had) { out.push(cur); cur = ''; had = false; } if (line.charAt(i + 1) === '>') { out.push('>>'); i++; } else out.push('>'); }
+        else cur += c;
+      }
+      if (cur !== '' || had) out.push(cur);
+      return out;
+    }
+    var keys = function (o) { return Object.keys(o).sort(); };
+    var same = function (a, b) { var ka = keys(a), kb = keys(b); return ka.length === kb.length && ka.every(function (k) { return a[k] === b[k]; }); };
+    var copy = function (o) { var r = {}; Object.keys(o).forEach(function (k) { r[k] = o[k]; }); return r; };
+    var treeText = function (t) { return keys(t).map(function (k) { return k + '\u0001' + t[k]; }).join('\u0002'); };
+    var plural = function (n, w) { return n + ' ' + w + (n === 1 ? '' : 's'); };
+
+    function Sim() {
+      this.root = { name: 'project', files: {}, repo: null, sub: {} };
+      this.cur = this.root; this.hub = {}; this.err = null; this.config = {}; this.outs = [];
+    }
+    Sim.prototype.fail = function (msg) { if (!this.err) this.err = msg; return msg; };
+    var newRepo = function () { return { index: {}, commits: {}, branches: {}, head: 'main', remotes: {}, upstream: {}, seen: {}, merging: null, conflicts: {}, seq: 0, tags: {}, stash: [], detached: null, reflog: [], bisect: null }; };
+    /* Where HEAD is: the tip of the branch you are on, or, when you are looking at an old commit, that commit (a detached HEAD). */
+    var tipOf = function (r) { return r.detached || r.branches[r.head] || null; };
+    /* Settings: the repository's own, then the ones for every repository (--global). Keys don't care about capitals, as in Git. */
+    var setting = function (sim, r, k) { k = k.toLowerCase(); return r && r.config && k in r.config ? r.config[k] : k in sim.config ? sim.config[k] : null; };
+    var whoOf = function (sim, r) { return (setting(sim, r, 'user.name') || 'You') + ' <' + (setting(sim, r, 'user.email') || 'you@example.com') + '>'; };
+    var authorOf = function (c) { return c.author || 'You <you@example.com>'; };
+    var treeAt = function (r, id) { return id ? r.commits[id].tree : {}; };
+    function ancestors(r, id) { var seen = {}, todo = id ? [id] : [], c; while (todo.length) { c = todo.pop(); if (seen[c] || !r.commits[c]) continue; seen[c] = true; r.commits[c].parents.forEach(function (p) { todo.push(p); }); } return seen; }
+    function addCommit(r, msg, tree, parents) {
+      var id = hash(parents.join(',') + '\u0003' + msg + '\u0003' + treeText(tree));
+      if (!r.commits[id]) r.commits[id] = { id: id, msg: msg, tree: copy(tree), parents: parents.slice(), n: ++r.seq };
+      return id;
+    }
+    function changes(from, to) {                         // what turning tree `from` into tree `to` involves
+      var out = []; keys(to).forEach(function (k) { if (!(k in from)) out.push(['new file', k]); else if (from[k] !== to[k]) out.push(['modified', k]); });
+      keys(from).forEach(function (k) { if (!(k in to)) out.push(['deleted', k]); });
+      return out;
+    }
+    function lineDiff(a, b) {
+      var x = a === undefined || a === '' ? [] : a.replace(/\n$/, '').split('\n'), y = b === undefined || b === '' ? [] : b.replace(/\n$/, '').split('\n'), n = x.length, m = y.length, t = [], i, j, out = [];
+      for (i = 0; i <= n; i++) { t.push([]); for (j = 0; j <= m; j++) t[i].push(0); }
+      for (i = n - 1; i >= 0; i--) for (j = m - 1; j >= 0; j--) t[i][j] = x[i] === y[j] ? t[i + 1][j + 1] + 1 : Math.max(t[i + 1][j], t[i][j + 1]);
+      i = 0; j = 0;
+      while (i < n && j < m) { if (x[i] === y[j]) { out.push(' ' + x[i]); i++; j++; } else if (t[i + 1][j] >= t[i][j + 1]) out.push('-' + x[i++]); else out.push('+' + y[j++]); }
+      while (i < n) out.push('-' + x[i++]); while (j < m) out.push('+' + y[j++]);
+      return out;
+    }
+    function checkoutTree(f, tree) { var r = f.repo; keys(r.index).forEach(function (k) { if (!(k in tree)) delete f.files[k]; }); keys(tree).forEach(function (k) { f.files[k] = tree[k]; }); r.index = copy(tree); }
+    function decorate(r, id) {
+      var d = [], h = tipOf(r);
+      if (r.detached === id) d.push('HEAD');
+      keys(r.branches).forEach(function (b) { if (r.branches[b] === id) d.push(b === r.head && !r.detached ? 'HEAD -> ' + b : b); });
+      d.sort(function (a, b) { return (/^HEAD/.test(b) ? 1 : 0) - (/^HEAD/.test(a) ? 1 : 0); });
+      keys(r.seen).forEach(function (k) { if (r.seen[k] === id) d.push(k); });
+      keys(r.tags || {}).forEach(function (k) { if (r.tags[k] === id) d.push('tag: ' + k); });
+      return d.length ? ' (' + d.join(', ') + ')' : '';
+    }
+    /* git log --format: %h and %H the commit, %s its message, %an and %ae who made it, %d its branches and tags, %n a new line */
+    function fmtLine(r, c, fmt) {
+      var who = /^(.*) <(.*)>$/.exec(authorOf(c)) || ['', authorOf(c), ''];
+      return fmt.replace(/%(an|ae|h|H|s|d|n|%)/g, function (m, k) { return k === 'h' || k === 'H' ? c.id : k === 's' ? c.msg : k === 'an' ? who[1] : k === 'ae' ? who[2] : k === 'd' ? decorate(r, c.id) : k === 'n' ? '\n' : '%'; });
+    }
+    function mergeInto(sim, f, otherId, label) {         // merges commit otherId into the current branch
+      var r = f.repo, mine = tipOf(r), anc, base = null, bt, ot, tt, merged = {}, clash = [], n;
+      if (ancestors(r, mine)[otherId]) return 'Already up to date.';
+      if (!mine || ancestors(r, otherId)[mine]) {
+        n = changes(treeAt(r, mine), treeAt(r, otherId)).length;
+        r.branches[r.head] = otherId; checkoutTree(f, treeAt(r, otherId));
+        return 'Updating ' + (mine || '0000000') + '..' + otherId + '\nFast-forward\n ' + plural(n, 'file') + ' changed';
+      }
+      anc = ancestors(r, mine); Object.keys(ancestors(r, otherId)).forEach(function (id) { if (anc[id] && (!base || r.commits[id].n > r.commits[base].n)) base = id; });
+      bt = treeAt(r, base); ot = treeAt(r, mine); tt = treeAt(r, otherId);
+      keys(Object.assign({}, bt, ot, tt)).forEach(function (k) {
+        var b = bt[k], o = ot[k], t = tt[k];
+        if (o === t) { if (o !== undefined) merged[k] = o; }
+        else if (o === b) { if (t !== undefined) merged[k] = t; }
+        else if (t === b) { if (o !== undefined) merged[k] = o; }
+        else { clash.push(k); merged[k] = '<<<<<<< HEAD\n' + (o || '') + '=======\n' + (t || '') + '>>>>>>> ' + label + '\n'; }
+      });
+      if (clash.length) {
+        r.merging = { id: otherId, name: label }; r.conflicts = {};
+        keys(r.index).forEach(function (k) { if (!(k in merged)) delete f.files[k]; });
+        keys(merged).forEach(function (k) { f.files[k] = merged[k]; if (clash.indexOf(k) < 0) r.index[k] = merged[k]; else r.conflicts[k] = true; });
+        return clash.map(function (k) { return 'Auto-merging ' + k + '\nCONFLICT (content): Merge conflict in ' + k; }).join('\n') + '\nAutomatic merge failed; fix conflicts and then commit the result.';
+      }
+      n = changes(ot, merged).length;
+      r.branches[r.head] = addCommit(r, "Merge branch '" + label + "'", merged, [mine, otherId]); checkoutTree(f, merged);
+      return "Merge made by the 'ort' strategy.\n " + plural(n, 'file') + ' changed';
+    }
+    function hubOf(sim, url) { return sim.hub[url] || (sim.hub[url] = { commits: {}, branches: {} }); }
+    /* A name for a commit: HEAD, HEAD~2, HEAD^, a branch, a tag, origin/main, or the start of a commit's id. */
+    function resolve(r, ref) {
+      var m = /^(.*?)(?:~(\d+)|(\^+))?$/.exec(String(ref)), base = m[1], n = m[2] ? +m[2] : m[3] ? m[3].length : 0, id, k;
+      if ((k = /^HEAD@\{(\d+)\}$/.exec(String(ref)))) return r.reflog[+k[1]] ? r.reflog[+k[1]].id : null;      // where HEAD was, that many moves ago
+      id = base === 'HEAD' || base === '@' ? tipOf(r) : r.branches[base] || (r.tags || {})[base] || r.seen[base] || (r.commits[base] ? base : null);
+      if (!id && base.length >= 4) { k = Object.keys(r.commits).filter(function (c) { return c.indexOf(base) === 0; }); if (k.length === 1) id = k[0]; }
+      while (id && n-- > 0) id = r.commits[id].parents[0] || null;
+      return id || null;
+    }
+    /* Files that .gitignore says to leave alone: exact names, and patterns with a star such as *.log */
+    function ignored(f, name) {
+      var text = f.files['.gitignore'];
+      if (!text || name === '.gitignore') return false;
+      return text.split('\n').some(function (l) { l = l.trim().replace(/\/$/, ''); if (!l || l.charAt(0) === '#') return false; return new RegExp('^' + l.split('*').map(function (x) { return x.replace(/[.+?^${}()|[\]\\]/g, '\\$&'); }).join('.*') + '$').test(name); });
+    }
+    /* Applies the change from tree `bt` to tree `tt` on top of tree `ot`. Files changed on both sides differently are clashes. */
+    function threeWay(bt, ot, tt) {
+      var merged = {}, clash = [];
+      keys(Object.assign({}, bt, ot, tt)).forEach(function (k) {
+        var b = bt[k], o = ot[k], t = tt[k];
+        if (o === t) { if (o !== undefined) merged[k] = o; }
+        else if (o === b) { if (t !== undefined) merged[k] = t; }
+        else if (t === b) { if (o !== undefined) merged[k] = o; }
+        else { clash.push(k); if (o !== undefined) merged[k] = o; }
+      });
+      return { merged: merged, clash: clash };
+    }
+    function carry(from, to, id) { Object.keys(ancestors({ commits: from }, id)).forEach(function (c) { if (!to[c]) to[c] = from[c]; }); }
+
+    /* Every move of HEAD is written down, which is what lets a commit that no branch points at be found again. */
+    Sim.prototype.git = function (a) {
+      var al = a[0] && !/^-/.test(a[0]) && ' init clone config status add rm commit log diff branch switch checkout merge restore remote push pull fetch stash tag revert reset show rebase cherry-pick blame reflog bisect shortlog describe grep '.indexOf(' ' + a[0] + ' ') < 0 ? setting(this, this.cur.repo, 'alias.' + a[0]) : null;
+      if (al !== null) {                                  // an alias stands for the start of a git command: git st is git status
+        if (al.charAt(0) === '!') return this.fail('This practice terminal runs aliases that stand for git commands, not ones that start with !');
+        a = words(al).concat(a.slice(1));
+      }
+      var f = this.cur, r0 = f.repo, before = r0 ? tipOf(r0) : null, at = r0 ? (r0.detached || r0.head) : null, out = this.git0(a), r = f.repo, after, now, what, c = a[0];
+      if (!r || this.cur !== f) return out;
+      after = tipOf(r); now = r.detached || r.head;
+      if (after === before && now === at) return out;
+      if (!after) return out;
+      what = c === 'commit' ? (a.indexOf('--amend') >= 0 ? 'commit (amend): ' : !before ? 'commit (initial): ' : r.commits[after].parents.length > 1 ? 'commit (merge): ' : 'commit: ') + r.commits[after].msg
+        : c === 'reset' ? 'reset: moving to ' + (a.filter(function (x, k) { return k > 0 && x.charAt(0) !== '-'; })[0] || 'HEAD')
+        : c === 'switch' || c === 'checkout' || c === 'bisect' ? 'checkout: moving from ' + at + ' to ' + now
+        : c === 'merge' || c === 'pull' ? c + ': ' + (r.commits[after].parents.length > 1 ? 'Merge made by the \'ort\' strategy.' : 'Fast-forward')
+        : c === 'rebase' ? 'rebase (finish): returning to refs/heads/' + r.head
+        : c + ': ' + r.commits[after].msg;
+      r.reflog.unshift({ id: after, what: what });
+      return out;
+    };
+    Sim.prototype.git0 = function (a) {
+      var sim = this, f = this.cur, r = f.repo, cmd = a[0], rest = a.slice(1), out = [], tip, head, st, un, ut, i, name, msg, id, list, flags, plain, url, h, b, rt;
+      if (!cmd) return 'usage: git <command>';
+      if (cmd === '--version') return 'git version 2.44.0';
+      if (cmd === 'init') {
+        if (r) return 'Reinitialized existing Git repository in /home/you/' + f.name + '/.git/';
+        f.repo = newRepo(); return 'Initialized empty Git repository in /home/you/' + f.name + '/.git/';
+      }
+      if (cmd === 'clone') {
+        url = rest.filter(function (x) { return x.charAt(0) !== '-'; })[0];
+        if (!url) return sim.fail('fatal: You must specify a repository to clone.');
+        h = sim.hub[url];
+        if (!h) return sim.fail("fatal: repository '" + url + "' not found");
+        name = rest.filter(function (x) { return x.charAt(0) !== '-'; })[1] || url.replace(/\/+$/, '').split('/').pop().replace(/\.git$/, '');
+        if (sim.root.sub[name]) return sim.fail("fatal: destination path '" + name + "' already exists and is not an empty directory.");
+        b = { name: name, files: {}, repo: newRepo(), sub: {} };
+        b.repo.remotes.origin = url; b.repo.commits = copy(h.commits); b.repo.seq = Object.keys(h.commits).length; b.repo.tags = copy(h.tags || {}); b.repo.tagMsg = copy(h.tagMsg || {});
+        if (h.branches.main) { b.repo.branches.main = h.branches.main; b.repo.seen['origin/main'] = h.branches.main; b.repo.upstream.main = 'origin/main'; checkoutTree(b, h.commits[h.branches.main].tree); }
+        sim.root.sub[name] = b;
+        return "Cloning into '" + name + "'...\ndone.";
+      }
+      if (cmd === 'config') {                            // git config [--global] key [value], --list, --unset
+        var glob = rest.indexOf('--global') >= 0, args2 = rest.filter(function (x) { return x !== '--global' && x !== '--local'; }), store, kk;
+        if (!glob && !r && args2[0] !== '--list' && args2[0] !== '-l') return sim.fail('fatal: not in a git directory');
+        if (args2[0] === '--list' || args2[0] === '-l') { kk = []; [sim.config].concat(r && !glob ? [r.config || {}] : []).forEach(function (o) { keys(o).forEach(function (k) { kk.push(k + '=' + o[k]); }); }); return kk.join('\n'); }
+        store = glob ? sim.config : (r.config = r.config || {});
+        if (args2[0] === '--unset') { kk = String(args2[1] || '').toLowerCase(); if (!(kk in store)) return sim.fail(''); delete store[kk]; return ''; }
+        if (!args2[0] || args2[0].indexOf('.') < 0) return sim.fail('error: key does not contain a section: ' + (args2[0] || ''));
+        kk = args2[0].toLowerCase();
+        if (args2.length === 1) { st = glob ? (kk in sim.config ? sim.config[kk] : null) : setting(sim, r, kk); return st === null ? sim.fail('') : st; }
+        store[kk] = args2.slice(1).join(' '); return '';
+      }
+      if (' status add rm commit log diff branch switch checkout merge restore remote push pull fetch stash tag revert reset show rebase cherry-pick blame reflog bisect shortlog describe grep '.indexOf(' ' + cmd + ' ') < 0) return sim.fail("git: '" + cmd + "' is not a git command. See 'git --help'.");
+      if (!r) return sim.fail('fatal: not a git repository (or any of the parent directories): .git');
+      tip = tipOf(r); head = treeAt(r, tip);
+      flags = rest.filter(function (x) { return x.charAt(0) === '-' && x.length > 1; }); plain = rest.filter(function (x) { return !(x.charAt(0) === '-' && x.length > 1); });
+      if (r.detached && ' revert cherry-pick merge rebase reset pull stash push '.indexOf(' ' + cmd + ' ') >= 0) return sim.fail('You are looking at an old commit, with no branch (a detached HEAD), so there is nothing for git ' + cmd + ' to add to.\nGo back to a branch first: git switch ' + r.head + (r.bisect ? '\nOr, to end the search you are in the middle of: git bisect reset' : ''));
+      switch (cmd) {
+        case 'status':
+          st = changes(head, r.index).filter(function (c) { return !r.conflicts[c[1]]; }); un = changes(r.index, f.files).filter(function (c) { return c[0] !== 'new file' && !r.conflicts[c[1]]; });
+          ut = keys(f.files).filter(function (k) { return !(k in r.index) && !r.conflicts[k] && !ignored(f, k); });
+          out.push(r.detached ? 'HEAD detached at ' + r.detached : 'On branch ' + r.head);
+          if (!r.detached && r.upstream[r.head] && r.seen[r.upstream[r.head]] && tip) {      // how this branch stands against the one it follows on the remote
+            id = r.seen[r.upstream[r.head]]; b = ancestors(r, tip); rt = ancestors(r, id);
+            i = Object.keys(b).filter(function (c) { return !rt[c]; }).length; name = Object.keys(rt).filter(function (c) { return !b[c]; }).length;
+            out.push(!i && !name ? "Your branch is up to date with '" + r.upstream[r.head] + "'."
+              : i && !name ? "Your branch is ahead of '" + r.upstream[r.head] + "' by " + plural(i, 'commit') + '.\n  (use "git push" to publish your local commits)'
+              : !i ? "Your branch is behind '" + r.upstream[r.head] + "' by " + plural(name, 'commit') + ', and can be fast-forwarded.\n  (use "git pull" to update your local branch)'
+              : "Your branch and '" + r.upstream[r.head] + "' have diverged,\nand have " + i + ' and ' + name + ' different commits each, respectively.');
+          }
+          if (r.bisect) out.push('You are currently bisecting, started from branch \'' + r.bisect.orig + '\'.\n  (use "git bisect reset" to get back to the original branch)');
+          if (!tip) out.push('', 'No commits yet');
+          if (r.merging) out.push(keys(r.conflicts).length ? 'You have unmerged paths.\n  (fix conflicts and run "git commit")' : 'All conflicts fixed but you are still merging.\n  (use "git commit" to conclude merge)');
+          if (st.length) out.push('', 'Changes to be committed:', st.map(function (c) { return '\t' + (c[0] + ':   ').slice(0, 12) + c[1]; }).join('\n'));
+          if (keys(r.conflicts).length) out.push('', 'Unmerged paths:', keys(r.conflicts).map(function (k) { return '\tboth modified:   ' + k; }).join('\n'));
+          if (un.length) out.push('', 'Changes not staged for commit:', un.map(function (c) { return '\t' + (c[0] + ':   ').slice(0, 12) + c[1]; }).join('\n'));
+          if (ut.length) out.push('', 'Untracked files:', ut.map(function (k) { return '\t' + k; }).join('\n'));
+          if (!st.length && !un.length && !keys(r.conflicts).length && !r.merging) out.push.apply(out, (out.length > 1 ? [''] : []).concat([ut.length ? 'nothing added to commit but untracked files present (use "git add" to track)' : tip ? 'nothing to commit, working tree clean' : 'nothing to commit (create/copy files and use "git add" to track)']));
+          return out.join('\n');
+        case 'add':
+          if (!rest.length) return sim.fail('Nothing specified, nothing added.\nhint: Maybe you wanted to say \'git add .\'?');
+          if (rest.indexOf('.') >= 0 || rest.indexOf('-A') >= 0 || rest.indexOf('--all') >= 0) { st = {}; keys(f.files).forEach(function (k) { if (k in r.index || !ignored(f, k)) st[k] = f.files[k]; }); r.index = st; r.conflicts = {}; return ''; }
+          for (i = 0; i < plain.length; i++) if (!(plain[i] in r.index) && plain[i] in f.files && ignored(f, plain[i])) return sim.fail('The following paths are ignored by one of your .gitignore files:\n' + plain[i] + '\nhint: Use -f if you really want to add them.');
+          for (i = 0; i < plain.length; i++) if (!(plain[i] in f.files) && !(plain[i] in r.index)) return sim.fail("fatal: pathspec '" + plain[i] + "' did not match any files");
+          plain.forEach(function (k) { if (k in f.files) r.index[k] = f.files[k]; else delete r.index[k]; delete r.conflicts[k]; });
+          return '';
+        case 'rm':
+          for (i = 0; i < plain.length; i++) if (!(plain[i] in r.index)) return sim.fail("fatal: pathspec '" + plain[i] + "' did not match any files");
+          plain.forEach(function (k) { delete r.index[k]; if (flags.indexOf('--cached') < 0) delete f.files[k]; out.push("rm '" + k + "'"); });
+          return out.join('\n');
+        case 'commit':
+          if (r.detached) return sim.fail('You are looking at an old commit, with no branch to add to (a detached HEAD).\nTo build on it, make a branch here first: git switch -c some-name\nTo go back to where you were: git switch ' + r.head);
+          msg = null;
+          for (i = 0; i < rest.length; i++) if (/^-[a-z]*m$/.test(rest[i])) { msg = rest[i + 1]; if (/a/.test(rest[i])) flags.push('-a'); }
+          if (flags.indexOf('-a') >= 0 || flags.indexOf('--all') >= 0) { keys(r.index).concat(keys(r.conflicts)).forEach(function (k) { if (k in f.files) r.index[k] = f.files[k]; else delete r.index[k]; }); r.conflicts = {}; }
+          if (keys(r.conflicts).length) return sim.fail('error: Committing is not possible because you have unmerged files.\nhint: Fix them up in the work tree, and then use \'git add <file>\'');
+          if (r.merging && (msg === null || msg === undefined)) msg = "Merge branch '" + r.merging.name + "'";
+          if (flags.indexOf('--amend') >= 0) {            // replaces the last commit with a new one
+            if (!tip) return sim.fail('fatal: You have nothing to amend.');
+            if (msg === null || msg === undefined || msg === '') msg = r.commits[tip].msg;
+            if (flags.indexOf('--allow-empty') < 0 && same(treeAt(r, r.commits[tip].parents[0]), r.index) && r.commits[tip].parents.length) return sim.fail('You asked to amend the most recent commit, but doing so would make\nit empty. You can repeat your command with --allow-empty, or you can\nremove the commit entirely with "git reset HEAD^".');
+            id = addCommit(r, msg, r.index, r.commits[tip].parents); if (!r.commits[id].author) r.commits[id].author = whoOf(sim, r); r.branches[r.head] = id;
+            return '[' + r.head + ' ' + id + '] ' + msg + '\n ' + plural(changes(treeAt(r, r.commits[tip].parents[0]), r.index).length, 'file') + ' changed';
+          }
+          if (msg === null || msg === undefined || msg === '') return sim.fail('error: no message given. Add one with -m "your message"');
+          if (!r.merging && same(head, r.index)) return sim.fail('On branch ' + r.head + '\n' + (keys(f.files).some(function (k) { return !(k in r.index); }) ? 'nothing added to commit but untracked files present (use "git add" to track)' : changes(r.index, f.files).length ? 'no changes added to commit (use "git add" and/or "git commit -a")' : 'nothing to commit, working tree clean'));
+          i = changes(head, r.index).length;
+          id = addCommit(r, msg, r.index, r.merging ? [tip, r.merging.id] : tip ? [tip] : []);
+          if (!r.commits[id].author) r.commits[id].author = whoOf(sim, r);
+          r.branches[r.head] = id; r.merging = null;
+          return '[' + r.head + (tip ? ' ' : ' (root-commit) ') + id + '] ' + msg + '\n ' + plural(i, 'file') + ' changed';
+        case 'log':
+          if (!tip) return sim.fail("fatal: your current branch '" + r.head + "' does not have any commits yet");
+          un = 0; st = { grep: null, pick: null, path: null, one: false, stat: false, patch: false, nocase: false, rev: null, fmt: null, who: null };
+          for (i = 0; i < rest.length; i++) {
+            b = rest[i];
+            if (/^-\d+$/.test(b)) un = +b.slice(1);
+            else if (b === '-n') un = +rest[++i] || 0;
+            else if (b === '--oneline') st.one = true; else if (b === '--stat') st.stat = true; else if (b === '-p' || b === '--patch') st.patch = true; else if (b === '-i') st.nocase = true;
+            else if (b === '--grep') st.grep = rest[++i]; else if (/^--grep=/.test(b)) st.grep = b.slice(7);
+            else if (b === '-S') st.pick = rest[++i]; else if (/^-S./.test(b)) st.pick = b.slice(2);
+            else if (b === '--') { st.path = rest[++i]; if (!st.path) return sim.fail('fatal: after -- comes the name of a file'); }
+            else if (b === '--all' || b === '--graph' || b === '--decorate') continue;
+            else if (/^--(format|pretty)=/.test(b)) { st.fmt = b.replace(/^--(format|pretty)=/, '').replace(/^(format|tformat):/, ''); if (st.fmt === 'oneline') { st.fmt = null; st.one = true; } }
+            else if (b === '--format' || b === '--pretty') st.fmt = String(rest[++i] || '').replace(/^(format|tformat):/, '');
+            else if (/^--author=/.test(b)) st.who = b.slice(9); else if (b === '--author') st.who = rest[++i];
+            else if (b.charAt(0) === '-') return sim.fail("fatal: unrecognized argument: " + b + "\nThis practice repository knows git log with --oneline, -n, --grep, -S, --author, --format, --stat, -p and -- file");
+            else if (st.rev === null) st.rev = b; else return sim.fail("fatal: ambiguous argument '" + b + "': unknown revision or path not in the working tree.\nUse '--' to separate paths from revisions, like this:\n'git log -- " + b + "'");
+          }
+          name = null;
+          if (st.rev && st.rev.indexOf('..') >= 0 && st.rev.indexOf('...') < 0) {      // A..B: what B has that A hasn't
+            b = st.rev.split('..'); name = resolve(r, b[0] || 'HEAD'); id = resolve(r, b[1] || 'HEAD');
+            if (!name || !id) return sim.fail("fatal: ambiguous argument '" + st.rev + "': unknown revision or path not in the working tree.");
+            tip = id; name = ancestors(r, name);
+          } else if (st.rev) { id = resolve(r, st.rev); if (!id) return sim.fail("fatal: ambiguous argument '" + st.rev + "': unknown revision or path not in the working tree." + (st.rev in f.files ? "\nUse '--' to separate paths from revisions, like this:\n'git log -- " + st.rev + "'" : '')); tip = id; }
+          list = Object.keys(ancestors(r, tip)).filter(function (c) { return !name || !name[c]; }).map(function (c) { return r.commits[c]; }).sort(function (x, y) { return y.n - x.n; });
+          rt = function (c) { return treeAt(r, c.parents[0]); };                                     // the tree a commit started from
+          ut = function (t, word) { var n = 0; keys(t).forEach(function (k) { n += t[k].split(word).length - 1; }); return n; };
+          if (st.grep !== null && st.grep !== undefined) list = list.filter(function (c) { return st.nocase ? c.msg.toLowerCase().indexOf(String(st.grep).toLowerCase()) >= 0 : c.msg.indexOf(st.grep) >= 0; });
+          if (st.who) list = list.filter(function (c) { return authorOf(c).indexOf(st.who) >= 0; });
+          if (st.pick) list = list.filter(function (c) { return ut(c.tree, st.pick) !== ut(rt(c), st.pick); });      // -S: the commits that added or removed that text
+          if (st.path) list = list.filter(function (c) { return c.tree[st.path] !== rt(c)[st.path]; });
+          if (un) list = list.slice(0, un);
+          return list.map(function (c) {
+            var head1 = st.fmt !== null ? fmtLine(r, c, st.fmt) : st.one ? c.id + decorate(r, c.id) + ' ' + c.msg : 'commit ' + c.id + decorate(r, c.id) + '\nAuthor: ' + authorOf(c) + '\n\n    ' + c.msg, ch = changes(rt(c), c.tree), extra = [];
+            if (st.stat) extra.push(ch.map(function (x) { return ' ' + x[1] + ' | ' + x[0]; }).concat(' ' + plural(ch.length, 'file') + ' changed').join('\n'));
+            if (st.patch) ch.forEach(function (x) { extra.push('diff --git a/' + x[1] + ' b/' + x[1] + '\n--- a/' + x[1] + '\n+++ b/' + x[1] + '\n' + lineDiff(rt(c)[x[1]], c.tree[x[1]]).join('\n')); });
+            return head1 + (extra.length ? '\n' + (st.one ? '' : '\n') + extra.join('\n') : '');
+          }).join((st.one || st.fmt !== null) && !st.stat && !st.patch ? '\n' : '\n\n');
+        case 'blame':
+          name = plain[0];
+          if (!name) return sim.fail('usage: git blame <file>');
+          if (!tip || !(name in head)) return sim.fail("fatal: no such path '" + name + "' in HEAD");
+          list = []; id = tip; while (id) { list.unshift(r.commits[id]); id = r.commits[id].parents[0]; }      // oldest first, following the first parent
+          st = []; un = undefined;
+          list.forEach(function (c) {
+            var next = [], k = 0;
+            lineDiff(un, c.tree[name]).forEach(function (l) { if (l.charAt(0) === ' ') next.push(st[k++]); else if (l.charAt(0) === '-') k++; else next.push(c); });
+            st = next; un = c.tree[name];
+          });
+          i = String(st.length).length;
+          return head[name].replace(/\n$/, '').split('\n').map(function (l, k) { return (st[k] ? st[k].id : '0000000') + ' (You ' + (new Array(i + 1).join(' ') + (k + 1)).slice(-i) + ') ' + l; }).join('\n');
+        case 'reflog':
+          un = 0; rest.forEach(function (x, k) { if (/^-\d+$/.test(x)) un = +x.slice(1); else if (x === '-n') un = +rest[k + 1] || 0; });
+          return r.reflog.slice(0, un || r.reflog.length).map(function (e, k) { return e.id + ' HEAD@{' + k + '}: ' + e.what; }).join('\n');
+        case 'bisect':
+          b = r.bisect; name = plain[0];
+          if (name === 'start') {
+            if (!tip) return sim.fail('fatal: there are no commits to search through yet');
+            if (!same(head, r.index) || changes(r.index, f.files).some(function (c) { return c[0] !== 'new file'; })) return sim.fail('error: commit or stash your changes before a bisect: it has to move between commits');
+            r.bisect = { orig: r.head, good: [], bad: null }; return 'status: waiting for both good and bad commits';
+          }
+          if (!b) return sim.fail('You need to start by "git bisect start"');
+          if (name === 'reset') { checkoutTree(f, treeAt(r, r.branches[b.orig])); r.detached = null; r.head = b.orig; r.bisect = null; return "Switched to branch '" + r.head + "'"; }
+          if (name !== 'good' && name !== 'bad') return sim.fail('usage: git bisect start | good [commit] | bad [commit] | reset');
+          id = plain[1] ? resolve(r, plain[1]) : tip;
+          if (!id) return sim.fail("fatal: bad revision '" + plain[1] + "'");
+          if (name === 'bad') b.bad = id; else b.good.push(id);
+          if (!b.bad) return 'status: waiting for bad commit, ' + b.good.length + ' good commit known';
+          if (!b.good.length) return 'status: waiting for good commit(s), bad commit known';
+          st = {}; b.good.forEach(function (g) { Object.keys(ancestors(r, g)).forEach(function (c) { st[c] = true; }); });
+          if (st[b.bad]) return sim.fail('error: that makes no sense: the bad commit is one that a good commit was built on.\nA bisect needs the fault to have come in after the good commit.');
+          list = Object.keys(ancestors(r, b.bad)).filter(function (c) { return !st[c] && c !== b.bad; }).map(function (c) { return r.commits[c]; }).sort(function (x, y) { return x.n - y.n; });      // the suspects still untested, oldest first
+          if (!list.length) return b.bad + ' is the first bad commit\ncommit ' + b.bad + '\nAuthor: You <you@example.com>\n\n    ' + r.commits[b.bad].msg;
+          i = list[Math.floor((list.length - 1) / 2)]; un = Math.floor(list.length / 2);
+          checkoutTree(f, i.tree); r.detached = i.id;
+          return 'Bisecting: ' + plural(un, 'revision') + ' left to test after this (roughly ' + plural(Math.ceil(Math.log(un + 1) / Math.LN2), 'step') + ')\n[' + i.id + '] ' + i.msg;
+        case 'diff':
+          list = flags.indexOf('--staged') >= 0 || flags.indexOf('--cached') >= 0 ? [head, r.index] : [r.index, f.files];
+          if (plain.length) {                                // git diff A B, git diff A..B, or git diff A (against the files as they are now)
+            name = plain.length === 1 && plain[0].indexOf('..') > 0 ? plain[0].split(/\.{2,3}/) : plain.slice(0, 2);
+            id = resolve(r, name[0]); st = name[1] ? resolve(r, name[1]) : null;
+            if (!id || (name[1] && !st)) return sim.fail("fatal: ambiguous argument '" + (id ? name[1] : name[0]) + "': unknown revision or path not in the working tree.");
+            list = [treeAt(r, id), name[1] ? treeAt(r, st) : f.files];
+            if (flags.indexOf('--stat') >= 0 || flags.indexOf('--name-only') >= 0) return changes(list[0], list[1]).map(function (c) { return flags.indexOf('--name-only') >= 0 ? c[1] : ' ' + c[1] + ' | ' + c[0]; }).join('\n');
+            changes(list[0], list[1]).forEach(function (c) { out.push('diff --git a/' + c[1] + ' b/' + c[1], '--- a/' + c[1], '+++ b/' + c[1], lineDiff(list[0][c[1]], list[1][c[1]]).join('\n')); });
+            return out.join('\n');
+          }
+          changes(list[0], list[1]).forEach(function (c) { if (c[0] === 'new file' && list[1] === f.files) return; out.push('diff --git a/' + c[1] + ' b/' + c[1], '--- a/' + c[1], '+++ b/' + c[1], lineDiff(list[0][c[1]], list[1][c[1]]).join('\n')); });
+          return out.join('\n');
+        case 'branch':
+          if (flags.indexOf('-m') >= 0 || flags.indexOf('-M') >= 0) {
+            name = plain[plain.length - 1]; i = plain.length > 1 ? plain[0] : r.head;
+            if (!name) return sim.fail('fatal: branch name required');
+            if (name in r.branches) return sim.fail("fatal: a branch named '" + name + "' already exists");
+            if (i in r.branches) { r.branches[name] = r.branches[i]; delete r.branches[i]; } if (r.head === i) r.head = name; return '';
+          }
+          if (flags.indexOf('-d') >= 0 || flags.indexOf('-D') >= 0 || flags.indexOf('--delete') >= 0) {
+            name = plain[0];
+            if (!(name in r.branches)) return sim.fail("error: branch '" + name + "' not found.");
+            if (name === r.head) return sim.fail("error: Cannot delete branch '" + name + "' checked out at '/home/you/" + f.name + "'");
+            if (flags.indexOf('-D') < 0 && !ancestors(r, tip)[r.branches[name]]) return sim.fail("error: The branch '" + name + "' is not fully merged.\nIf you are sure you want to delete it, run 'git branch -D " + name + "'.");
+            id = r.branches[name]; delete r.branches[name]; delete r.upstream[name];
+            return 'Deleted branch ' + name + ' (was ' + id + ').';
+          }
+          if (!plain.length && (flags.indexOf('-r') >= 0 || flags.indexOf('--remotes') >= 0)) return keys(r.seen).sort().map(function (x) { return '  ' + x; }).join('\n');
+          if (!plain.length && (flags.indexOf('-a') >= 0 || flags.indexOf('--all') >= 0)) { list = keys(r.branches); if (list.indexOf(r.head) < 0 && tip) list.push(r.head); return list.sort().map(function (x) { return (x === r.head && !r.detached ? '* ' : '  ') + x; }).concat(keys(r.seen).sort().map(function (x) { return '  remotes/' + x; })).join('\n'); }
+          if (!plain.length) { list = keys(r.branches); if (list.indexOf(r.head) < 0 && tip) list.push(r.head); return list.sort().map(function (x) { return (x === r.head ? '* ' : '  ') + x; }).join('\n'); }
+          name = plain[0];
+          if (!tip) return sim.fail("fatal: not a valid object name: '" + r.head + "'");
+          if (name in r.branches) return sim.fail("fatal: a branch named '" + name + "' already exists");
+          id = plain[1] ? resolve(r, plain[1]) : tip;        // git branch rescue 3f2a9c1: a branch that starts at that commit
+          if (!id) return sim.fail("fatal: not a valid object name: '" + plain[1] + "'");
+          r.branches[name] = id; return '';
+        case 'switch': case 'checkout':
+          i = flags.indexOf('-c') >= 0 || flags.indexOf('-b') >= 0 || flags.indexOf('--create') >= 0; name = plain[0];
+          if (!name) return sim.fail('fatal: missing branch or commit argument');
+          if (i) {
+            if (name in r.branches) return sim.fail("fatal: a branch named '" + name + "' already exists");
+            id = plain[1] ? resolve(r, plain[1]) : tip;
+            if (plain[1] && !id) return sim.fail("fatal: not a valid object name: '" + plain[1] + "'");
+            if (id) r.branches[name] = id;
+            if (plain[1] && !same(head, treeAt(r, id))) checkoutTree(f, treeAt(r, id));
+            r.prev = r.detached ? r.prev : r.head; r.head = name; r.detached = null; return "Switched to a new branch '" + name + "'";
+          }
+          if (cmd === 'checkout' && rest.indexOf('--') > 0 && rest[rest.indexOf('--') + 1]) {      // git checkout REV -- file: the older way to bring back an old version of a file, staged
+            id = resolve(r, rest[0]); name = rest[rest.indexOf('--') + 1];
+            if (!id) return sim.fail("fatal: invalid reference: " + rest[0]);
+            if (!(name in r.commits[id].tree)) return sim.fail("error: pathspec '" + name + "' did not match any file(s) known to git");
+            f.files[name] = r.commits[id].tree[name]; r.index[name] = r.commits[id].tree[name]; return 'Updated 1 path from ' + id;
+          }
+          if (name === '-') name = r.prev || r.head;
+          if (r.detached && name in r.branches) {            // back from an old commit to a branch
+            rt = treeAt(r, r.branches[name]); checkoutTree(f, rt); r.detached = null; r.head = name;
+            return "Switched to branch '" + name + "'";
+          }
+          if (!(name in r.branches) && !(cmd === 'checkout' && name in r.index) && (id = resolve(r, name))) {      // an old commit: look, don't touch
+            if (cmd === 'switch' && flags.indexOf('--detach') < 0) return sim.fail("fatal: a branch is expected, got commit '" + name + "'\nhint: If you want to detach HEAD at the commit, try again with the --detach option.");
+            if (!same(head, r.index) || changes(r.index, f.files).some(function (c) { return c[0] !== 'new file'; })) return sim.fail('error: Your local changes would be overwritten by checkout.\nPlease commit your changes or stash them before you switch.\nAborting');
+            checkoutTree(f, treeAt(r, id)); r.detached = id;
+            return "Note: switching to '" + name + "'.\n\nYou are in 'detached HEAD' state: looking at an old commit, with no branch.\nTo return, run: git switch -\n\nHEAD is now at " + id + ' ' + r.commits[id].msg;
+          }
+          if (cmd === 'checkout' && !(name in r.branches) && (name in r.index)) { f.files[name] = r.index[name]; return 'Updated 1 path from the index'; }
+          if (!(name in r.branches)) return sim.fail(cmd === 'switch' ? 'fatal: invalid reference: ' + name : "error: pathspec '" + name + "' did not match any file(s) known to git");
+          if (name === r.head) return "Already on '" + name + "'";
+          rt = treeAt(r, r.branches[name]);
+          if (!same(head, rt) && (!same(head, r.index) || changes(r.index, f.files).some(function (c) { return c[0] !== 'new file'; })))
+            return sim.fail('error: Your local changes to the following files would be overwritten by checkout:\n' + changes(head, f.files).filter(function (c) { return c[1] in head; }).map(function (c) { return '\t' + c[1]; }).join('\n') + '\nPlease commit your changes or stash them before you switch branches.\nAborting');
+          if (!same(head, rt)) checkoutTree(f, rt);
+          r.prev = r.head; r.head = name; return "Switched to branch '" + name + "'";
+        case 'merge':
+          if (flags.indexOf('--abort') >= 0) {
+            if (!r.merging) return sim.fail('fatal: There is no merge to abort (MERGE_HEAD missing).');
+            keys(Object.assign({}, r.index, r.conflicts)).forEach(function (k) { if (!(k in head)) delete f.files[k]; }); keys(head).forEach(function (k) { f.files[k] = head[k]; });
+            r.index = copy(head); r.conflicts = {}; r.merging = null; return '';
+          }
+          name = plain[0];
+          if (!name) return sim.fail('fatal: No commit specified.');
+          if (r.merging) return sim.fail('fatal: You have not concluded your merge (MERGE_HEAD exists).\nPlease, commit your changes before you merge.');
+          id = r.branches[name] || r.seen[name] || resolve(r, name);      // a branch, a remote's branch, or any commit by its ID
+          if (!id) return sim.fail('merge: ' + name + ' - not something we can merge');
+          if (!same(head, r.index)) return sim.fail('error: Your local changes would be overwritten by merge.\nPlease commit your changes before you merge.');
+          if (flags.indexOf('--squash') >= 0) {              // bring the branch's changes in as one set of staged changes, with no commit and no link back to the branch
+            if (ancestors(r, tip)[id]) return 'Already up to date.';
+            st = Object.keys(ancestors(r, tip)); b = null; Object.keys(ancestors(r, id)).forEach(function (c) { if (st.indexOf(c) >= 0 && (!b || r.commits[c].n > r.commits[b].n)) b = c; });
+            list = threeWay(treeAt(r, b), head, treeAt(r, id));
+            if (list.clash.length) return sim.fail('error: this practice repository can only squash a branch that merges cleanly.\nConflict in ' + list.clash.join(', '));
+            keys(r.index).forEach(function (k) { if (!(k in list.merged)) delete f.files[k]; }); keys(list.merged).forEach(function (k) { f.files[k] = list.merged[k]; }); r.index = copy(list.merged);
+            return 'Squash commit -- not updating HEAD\nAutomatic merge went well; stopped before committing as requested';
+          }
+          return mergeInto(sim, f, id, name);
+        case 'restore':
+          st = null; for (i = 0; i < rest.length; i++) { if (rest[i] === '--source' || rest[i] === '-s') { st = rest[i + 1]; plain = plain.filter(function (x) { return x !== st; }); } else if (/^--source=/.test(rest[i])) st = rest[i].slice(9); }
+          if (st !== null) {                                 // an old version of a file, brought back as a change that isn't staged yet
+            id = resolve(r, st || '');
+            if (!id) return sim.fail("fatal: could not resolve '" + st + "'");
+            if (!plain.length) return sim.fail('fatal: you must specify path(s) to restore');
+            for (i = 0; i < plain.length; i++) if (!(plain[i] in r.commits[id].tree)) return sim.fail("error: pathspec '" + plain[i] + "' did not match any file(s) known to git");
+            plain.forEach(function (k) { f.files[k] = r.commits[id].tree[k]; if (flags.indexOf('--staged') >= 0) r.index[k] = r.commits[id].tree[k]; });
+            return '';
+          }
+          if (!plain.length) return sim.fail('fatal: you must specify path(s) to restore');
+          list = plain[0] === '.' ? keys(flags.indexOf('--staged') >= 0 ? Object.assign({}, head, r.index) : r.index) : plain;
+          for (i = 0; i < list.length; i++) if (!(list[i] in r.index) && !(list[i] in head)) return sim.fail("error: pathspec '" + list[i] + "' did not match any file(s) known to git");
+          list.forEach(function (k) { if (flags.indexOf('--staged') >= 0) { if (k in head) r.index[k] = head[k]; else delete r.index[k]; } else if (k in r.index) f.files[k] = r.index[k]; });
+          return '';
+        case 'shortlog':                                   // who made how many commits
+          list = Object.keys(ancestors(r, tip)).map(function (c) { return r.commits[c]; }).sort(function (x, y) { return x.n - y.n; });
+          st = {}; list.forEach(function (c) { var w = /e/.test(flags.join('')) ? authorOf(c) : authorOf(c).replace(/ <.*>$/, ''); (st[w] = st[w] || []).push(c.msg); });
+          un = keys(st);
+          if (/n/.test(flags.join(''))) un.sort(function (x, y) { return st[y].length - st[x].length || (x < y ? -1 : 1); });
+          if (/s/.test(flags.join(''))) return un.map(function (w) { return ('      ' + st[w].length).slice(-6) + '\t' + w; }).join('\n');
+          return un.map(function (w) { return w + ' (' + st[w].length + '):\n' + st[w].map(function (m) { return '      ' + m; }).join('\n') + '\n'; }).join('\n').replace(/\n$/, '');
+        case 'describe':                                   // the nearest tag, and how far HEAD has moved on from it
+          id = plain[0] ? resolve(r, plain[0]) : tip;
+          if (!id) return sim.fail("fatal: Not a valid object name " + plain[0]);
+          b = ancestors(r, id); name = null; un = Infinity;
+          keys(r.tags).forEach(function (t) {
+            if (flags.indexOf('--tags') < 0 && !(r.tagMsg && r.tagMsg[t])) return;
+            if (!b[r.tags[t]]) return;
+            var gap = Object.keys(b).filter(function (c) { return !ancestors(r, r.tags[t])[c]; }).length;
+            if (gap < un || (gap === un && t > name)) { un = gap; name = t; }
+          });
+          if (name === null) return sim.fail(keys(r.tags).length ? "fatal: No annotated tags can describe '" + id + "'.\nHowever, there were unannotated tags: try --tags." : "fatal: No names found, cannot describe anything.");
+          return un === 0 ? name : name + '-' + un + '-g' + id;
+        case 'grep':                                       // search the files Git is tracking
+          name = plain[0]; if (name === undefined) return sim.fail('usage: git grep [-n] [-i] [-l] <pattern>');
+          un = flags.indexOf('-i') >= 0; list = [];
+          keys(r.index).forEach(function (k) {
+            if (!(k in f.files)) return;
+            var hits = f.files[k].replace(/\n$/, '').split('\n').map(function (l, n) { return [l, n + 1]; }).filter(function (x) { return un ? x[0].toLowerCase().indexOf(name.toLowerCase()) >= 0 : x[0].indexOf(name) >= 0; });
+            if (!hits.length) return;
+            if (flags.indexOf('-l') >= 0) { list.push(k); return; }
+            hits.forEach(function (x) { list.push(k + ':' + (flags.indexOf('-n') >= 0 ? x[1] + ':' : '') + x[0]); });
+          });
+          if (!list.length) return sim.fail('');
+          return list.join('\n');
+        case 'tag':
+          if (flags.indexOf('-n') >= 0) return keys(r.tags).map(function (t) { return (t + '                ').slice(0, Math.max(16, t.length + 1)) + (r.tagMsg && r.tagMsg[t] ? r.tagMsg[t].msg : r.commits[r.tags[t]].msg); }).join('\n');
+          if (flags.indexOf('-a') >= 0 || rest.indexOf('-m') >= 0) {      // an annotated tag: a message, and who made it
+            i = rest.indexOf('-m'); msg = i >= 0 ? rest[i + 1] : null;
+            if (msg === null || msg === undefined) return sim.fail('fatal: an annotated tag needs a message: -m "…"');
+            list = rest.filter(function (x, k) { return x.charAt(0) !== '-' && k !== i + 1; });
+            if (!list.length) return sim.fail('usage: git tag -a <name> -m <message> [<commit>]');
+            if (!tip) return sim.fail("fatal: Failed to resolve 'HEAD' as a valid ref.");
+            if (list[0] in r.tags) return sim.fail("fatal: tag '" + list[0] + "' already exists");
+            id = list[1] ? resolve(r, list[1]) : tip; if (!id) return sim.fail("fatal: Failed to resolve '" + list[1] + "' as a valid ref.");
+            r.tags[list[0]] = id; r.tagMsg = r.tagMsg || {}; r.tagMsg[list[0]] = { msg: msg, who: whoOf(sim, r) }; return '';
+          }
+          if (flags.indexOf('-d') >= 0) { if (!(plain[0] in r.tags)) return sim.fail("error: tag '" + plain[0] + "' not found."); id = r.tags[plain[0]]; delete r.tags[plain[0]]; if (r.tagMsg) delete r.tagMsg[plain[0]]; return "Deleted tag '" + plain[0] + "' (was " + id + ')'; }
+          if (!plain.length) return keys(r.tags).join('\n');
+          if (!tip) return sim.fail("fatal: Failed to resolve 'HEAD' as a valid ref.");
+          if (plain[0] in r.tags) return sim.fail("fatal: tag '" + plain[0] + "' already exists");
+          id = plain[1] ? resolve(r, plain[1]) : tip; if (!id) return sim.fail("fatal: Failed to resolve '" + plain[1] + "' as a valid ref.");
+          r.tags[plain[0]] = id; return '';
+        case 'show':
+          if (plain[0] && plain[0].indexOf(':') > 0) {       // git show REV:file prints that file as it was then
+            id = resolve(r, plain[0].split(':')[0]); name = plain[0].split(':').slice(1).join(':');
+            if (!id) return sim.fail("fatal: invalid object name '" + plain[0].split(':')[0] + "'.");
+            if (!(name in r.commits[id].tree)) return sim.fail("fatal: path '" + name + "' does not exist in '" + plain[0].split(':')[0] + "'");
+            return r.commits[id].tree[name].replace(/\n$/, '');
+          }
+          id = plain[0] ? resolve(r, plain[0]) : tip;
+          if (!id) return sim.fail(plain[0] ? "fatal: ambiguous argument '" + plain[0] + "': unknown revision or path not in the working tree." : "fatal: your current branch '" + r.head + "' does not have any commits yet");
+          st = treeAt(r, r.commits[id].parents[0]); out.push((r.tagMsg && r.tagMsg[plain[0]] ? 'tag ' + plain[0] + '\nTagger: ' + r.tagMsg[plain[0]].who + '\n\n' + r.tagMsg[plain[0]].msg + '\n\n' : '') + 'commit ' + id + decorate(r, id) + '\nAuthor: ' + authorOf(r.commits[id]) + '\n\n    ' + r.commits[id].msg + '\n');
+          changes(st, r.commits[id].tree).forEach(function (c) { out.push('diff --git a/' + c[1] + ' b/' + c[1], '--- a/' + c[1], '+++ b/' + c[1], lineDiff(st[c[1]], r.commits[id].tree[c[1]]).join('\n')); });
+          return out.join('\n');
+        case 'stash':
+          name = plain[0] || 'push';
+          if (name === 'list') return r.stash.map(function (x, k) { return 'stash@{' + k + '}: WIP on ' + x.on; }).join('\n');
+          if (name === 'push' || name === 'save') {
+            if (!tip) return sim.fail('You do not have the initial commit yet');
+            if (same(head, r.index) && !changes(r.index, f.files).some(function (c) { return c[0] !== 'new file'; })) return 'No local changes to save';
+            st = { on: r.head + ': ' + tip + ' ' + r.commits[tip].msg, index: copy(r.index), files: {} };
+            keys(Object.assign({}, head, r.index)).forEach(function (k) { if (k in f.files) st.files[k] = f.files[k]; else st.files[k] = null; });
+            r.stash.unshift(st); keys(r.index).forEach(function (k) { if (!(k in head)) delete f.files[k]; }); keys(head).forEach(function (k) { f.files[k] = head[k]; }); r.index = copy(head);
+            return 'Saved working directory and index state WIP on ' + st.on;
+          }
+          if (name === 'pop' || name === 'apply' || name === 'drop') {
+            if (!r.stash.length) return sim.fail('No stash entries found.');
+            st = r.stash[0];
+            if (name !== 'drop') {
+              if (!same(head, r.index) || changes(r.index, f.files).some(function (c) { return c[0] !== 'new file'; })) return sim.fail('error: Your local changes would be overwritten by the stash.\nPlease commit your changes first.');
+              keys(st.files).forEach(function (k) { if (st.files[k] === null) delete f.files[k]; else f.files[k] = st.files[k]; });
+              keys(st.index).forEach(function (k) { if (!(k in head)) r.index[k] = st.index[k]; });
+            }
+            if (name !== 'apply') r.stash.shift();
+            return name === 'drop' ? 'Dropped stash@{0}' : sim.git(['status']) + (name === 'pop' ? '\nDropped stash@{0}' : '');
+          }
+          return sim.fail("fatal: this practice terminal knows git stash, git stash list, git stash pop, git stash apply and git stash drop");
+        case 'reset':
+          i = flags.indexOf('--hard') >= 0 ? 'hard' : flags.indexOf('--soft') >= 0 ? 'soft' : 'mixed';
+          if (plain.length && !resolve(r, plain[0]) && plain[0] in Object.assign({}, head, r.index)) plain.unshift('HEAD');
+          if (plain.length > 1) { plain.slice(1).forEach(function (k) { if (k in head) r.index[k] = head[k]; else delete r.index[k]; }); return ''; }
+          id = resolve(r, plain[0] || 'HEAD');
+          if (!id) return sim.fail("fatal: ambiguous argument '" + (plain[0] || 'HEAD') + "': unknown revision or path not in the working tree.");
+          if (r.merging) { r.merging = null; r.conflicts = {}; }
+          r.branches[r.head] = id; rt = treeAt(r, id);
+          if (i === 'soft') return '';
+          if (i === 'hard') { checkoutTree(f, rt); return 'HEAD is now at ' + id + ' ' + r.commits[id].msg; }
+          r.index = copy(rt); un = changes(rt, f.files).filter(function (c) { return c[0] !== 'new file'; });
+          return un.length ? 'Unstaged changes after reset:\n' + un.map(function (c) { return (c[0] === 'deleted' ? 'D' : 'M') + '\t' + c[1]; }).join('\n') : '';
+        case 'revert': case 'cherry-pick':
+          if (!plain[0]) return sim.fail('usage: git ' + cmd + ' <commit>');
+          id = resolve(r, plain[0]);
+          if (!id) return sim.fail("fatal: bad revision '" + plain[0] + "'");
+          if (!same(head, r.index) || changes(r.index, f.files).some(function (c) { return c[0] !== 'new file'; })) return sim.fail('error: your local changes would be overwritten by ' + cmd + '.\nhint: commit your changes or stash them to proceed.');
+          st = cmd === 'revert' ? threeWay(r.commits[id].tree, head, treeAt(r, r.commits[id].parents[0])) : threeWay(treeAt(r, r.commits[id].parents[0]), head, r.commits[id].tree);
+          if (st.clash.length) return sim.fail('error: could not ' + (cmd === 'revert' ? 'revert' : 'apply') + ' ' + id + '... ' + r.commits[id].msg + '\nThe change touches lines that have changed since, in ' + st.clash.join(', ') + '. This practice terminal can’t do that step by hand: make the change in the file and commit it.');
+          if (same(st.merged, head)) return sim.fail('On branch ' + r.head + '\nnothing to commit, working tree clean');
+          msg = cmd === 'revert' ? 'Revert "' + r.commits[id].msg + '"' : r.commits[id].msg;
+          i = changes(head, st.merged).length; id = addCommit(r, msg, st.merged, [tip]); r.branches[r.head] = id; checkoutTree(f, st.merged);
+          return '[' + r.head + ' ' + id + '] ' + msg + '\n ' + plural(i, 'file') + ' changed';
+        case 'rebase':
+          if (!plain[0]) return sim.fail('usage: git rebase <branch>');
+          id = resolve(r, plain[0]);
+          if (!id) return sim.fail("fatal: invalid upstream '" + plain[0] + "'");
+          if (r.merging) return sim.fail('fatal: You have not concluded your merge (MERGE_HEAD exists).');
+          if (!same(head, r.index) || changes(r.index, f.files).some(function (c) { return c[0] !== 'new file'; })) return sim.fail('error: cannot rebase: You have unstaged changes.\nerror: Please commit or stash them.');
+          if (ancestors(r, tip)[id]) return 'Current branch ' + r.head + ' is up to date.';
+          un = ancestors(r, id); list = Object.keys(ancestors(r, tip)).filter(function (c) { return !un[c] && r.commits[c].parents.length < 2; }).map(function (c) { return r.commits[c]; }).sort(function (x, y) { return x.n - y.n; });
+          rt = id;
+          for (i = 0; i < list.length; i++) {
+            st = threeWay(treeAt(r, list[i].parents[0]), treeAt(r, rt), list[i].tree);
+            if (st.clash.length) return sim.fail('error: could not apply ' + list[i].id + '... ' + list[i].msg + '\nBoth branches changed the same lines of ' + st.clash.join(', ') + '. This practice terminal can’t rebase through a conflict, so nothing has been changed. Use `git merge ' + plain[0] + '` here instead, and fix the conflict there.');
+            rt = addCommit(r, list[i].msg, st.merged, [rt]);
+          }
+          r.branches[r.head] = rt; checkoutTree(f, treeAt(r, rt));
+          return 'Successfully rebased and updated refs/heads/' + r.head + '.';
+        case 'remote':
+          if (plain[0] === 'add') {
+            if (!plain[1] || !plain[2]) return sim.fail('usage: git remote add <name> <url>');
+            if (r.remotes[plain[1]]) return sim.fail('error: remote ' + plain[1] + ' already exists.');
+            r.remotes[plain[1]] = plain[2]; hubOf(sim, plain[2]); return '';
+          }
+          if (plain[0] === 'rename') {
+            if (!plain[1] || !plain[2]) return sim.fail('usage: git remote rename <old> <new>');
+            if (!r.remotes[plain[1]]) return sim.fail("error: No such remote: '" + plain[1] + "'");
+            if (r.remotes[plain[2]]) return sim.fail('error: remote ' + plain[2] + ' already exists.');
+            r.remotes[plain[2]] = r.remotes[plain[1]]; delete r.remotes[plain[1]];
+            keys(r.seen).forEach(function (k) { if (k.indexOf(plain[1] + '/') === 0) { r.seen[plain[2] + k.slice(plain[1].length)] = r.seen[k]; delete r.seen[k]; } });
+            keys(r.upstream).forEach(function (k) { if (r.upstream[k].indexOf(plain[1] + '/') === 0) r.upstream[k] = plain[2] + r.upstream[k].slice(plain[1].length); });
+            return '';
+          }
+          if (plain[0] === 'remove' || plain[0] === 'rm') { if (!r.remotes[plain[1]]) return sim.fail("error: No such remote: '" + plain[1] + "'"); delete r.remotes[plain[1]]; return ''; }
+          return keys(r.remotes).map(function (n) { return flags.indexOf('-v') >= 0 ? n + '\t' + r.remotes[n] + ' (fetch)\n' + n + '\t' + r.remotes[n] + ' (push)' : n; }).join('\n');
+        case 'push':
+          name = plain[1] || r.head;
+          if (!plain.length && !r.upstream[r.head] && flags.indexOf('-u') < 0 && flags.indexOf('--set-upstream') < 0) {
+            if (!r.remotes.origin) return sim.fail('fatal: No configured push destination.\nEither specify the URL from the command-line or configure a remote repository using\n\n    git remote add <name> <url>');
+            return sim.fail('fatal: The current branch ' + r.head + ' has no upstream branch.\nTo push the current branch and set the remote as upstream, use\n\n    git push --set-upstream origin ' + r.head);
+          }
+          un = plain[0] || (r.upstream[r.head] || 'origin/').split('/')[0];          // which remote: the one named, or the one this branch follows
+          url = r.remotes[un];
+          if (!url) return sim.fail("fatal: '" + un + "' does not appear to be a git repository\nfatal: Could not read from remote repository.");
+          h = hubOf(sim, url);
+          if (flags.indexOf('--delete') >= 0 || flags.indexOf('-d') >= 0) {      // git push origin --delete NAME: take a branch off the remote
+            name = plain[1];
+            if (!name) return sim.fail('fatal: --delete doesn\'t make sense without any refs');
+            if (h.locked) return sim.fail('remote: Permission to ' + url.replace(/^https?:\/\/[^\/]+\//, '') + ' denied to you.\nfatal: unable to access \'' + url + "/': The requested URL returned error: 403");
+            if (!h.branches[name]) return sim.fail("error: unable to delete '" + name + "': remote ref does not exist\nerror: failed to push some refs to '" + url + "'");
+            delete h.branches[name]; delete r.seen[un + '/' + name]; if (r.upstream[name] === un + '/' + name) delete r.upstream[name];
+            return 'To ' + url + '\n - [deleted]         ' + name;
+          }
+          if (flags.indexOf('--tags') >= 0 || (plain[1] && !(plain[1] in r.branches) && plain[1] in r.tags)) {      // pushing tags: git push origin v1.0, or --tags for all of them
+            if (h.locked) return sim.fail('remote: Permission to ' + url.replace(/^https?:\/\/[^\/]+\//, '') + ' denied to you.\nfatal: unable to access \'' + url + "/': The requested URL returned error: 403");
+            list = flags.indexOf('--tags') >= 0 ? keys(r.tags) : [plain[1]]; h.tags = h.tags || {}; h.tagMsg = h.tagMsg || {};
+            list.forEach(function (t) { if (h.tags[t] === r.tags[t]) return; carry(r.commits, h.commits, r.tags[t]); out.push(' * [new tag]         ' + t + ' -> ' + t); h.tags[t] = r.tags[t]; if (r.tagMsg && r.tagMsg[t]) h.tagMsg[t] = r.tagMsg[t]; });
+            return out.length ? 'To ' + url + '\n' + out.join('\n') : 'Everything up-to-date';
+          }
+          id = r.branches[name];
+          if (!id) return sim.fail('error: src refspec ' + name + ' does not match any\nerror: failed to push some refs to \'' + url + "'");
+          rt = h.branches[name];
+          if (h.locked) return sim.fail('remote: Permission to ' + url.replace(/^https?:\/\/[^\/]+\//, '') + ' denied to you.\nfatal: unable to access \'' + url + "/': The requested URL returned error: 403");      // somebody else's project: you can read it, and not write to it
+          st = flags.indexOf('-u') >= 0 || flags.indexOf('--set-upstream') >= 0;
+          if (st) r.upstream[name] = un + '/' + name;
+          if (rt === id) { r.seen[un + '/' + name] = id; return 'Everything up-to-date' + (st ? "\nbranch '" + name + "' set up to track '" + un + '/' + name + "'." : ''); }
+          if (rt && !ancestors(r, id)[rt] && flags.indexOf('--force-with-lease') >= 0 && r.seen[un + '/' + name] !== rt) return sim.fail('To ' + url + '\n ! [rejected]        ' + name + ' -> ' + name + ' (stale info)\nerror: failed to push some refs to \'' + url + "'\nhint: somebody else has pushed since you last fetched, so the push was stopped. Fetch, look, and decide again.");
+          if (rt && !ancestors(r, id)[rt] && (flags.indexOf('-f') >= 0 || flags.indexOf('--force') >= 0 || flags.indexOf('--force-with-lease') >= 0)) {      // replace what the remote has with what you have
+            carry(r.commits, h.commits, id); h.branches[name] = id; r.seen[un + '/' + name] = id;
+            return 'To ' + url + '\n + ' + rt + '...' + id + ' ' + name + ' -> ' + name + ' (forced update)';
+          }
+          if (rt && !ancestors(r, id)[rt]) {
+            if (r.commits[rt]) return sim.fail('To ' + url + '\n ! [rejected]        ' + name + ' -> ' + name + ' (non-fast-forward)\nerror: failed to push some refs to \'' + url + "'\nhint: Updates were rejected because the tip of your current branch is behind\nhint: its remote counterpart.");      // you have its commit and have left it behind: the branch was rewritten here
+            return sim.fail('To ' + url + '\n ! [rejected]        ' + name + ' -> ' + name + ' (fetch first)\nerror: failed to push some refs to \'' + url + "'\nhint: Updates were rejected because the remote contains work that you do not have locally.");
+          }
+          carry(r.commits, h.commits, id); h.branches[name] = id; r.seen[un + '/' + name] = id;
+          runWorkflows(sim, h, r.commits[id].tree, name, r.commits[id].msg);
+          return 'To ' + url + '\n' + (rt ? '   ' + rt + '..' + id + '  ' + name + ' -> ' + name : ' * [new branch]      ' + name + ' -> ' + name) + (st ? "\nbranch '" + name + "' set up to track '" + un + '/' + name + "'." : '');
+        case 'pull': case 'fetch':
+          if (cmd === 'fetch' && flags.indexOf('--all') >= 0) return keys(r.remotes).map(function (n) { return sim.git0(['fetch', n]); }).filter(Boolean).join('\n');
+          url = r.remotes[plain[0] || 'origin'];
+          if (!url) return sim.fail("fatal: '" + (plain[0] || 'origin') + "' does not appear to be a git repository\nfatal: Could not read from remote repository.");
+          un = plain[0] || 'origin';
+          name = plain[1] || (r.upstream[r.head] ? r.upstream[r.head].replace(/^[^\/]+\//, '') : r.head);
+          h = hubOf(sim, url);
+          if (cmd === 'fetch' && !plain[1]) {                // a fetch with no branch named brings news of every branch the remote has
+            list = [];
+            keys(h.branches).forEach(function (bn) {
+              var was = r.seen[un + '/' + bn], now = h.branches[bn];
+              carry(h.commits, r.commits, now); r.seen[un + '/' + bn] = now;
+              if (was !== now) list.push((was ? '   ' + was + '..' + now + '  ' : ' * [new branch]      ') + bn + ' -> ' + un + '/' + bn);
+            });
+            Object.keys(r.commits).forEach(function (c) { r.seq = Math.max(r.seq, r.commits[c].n); });
+            return list.length ? 'From ' + url + '\n' + list.join('\n') : '';
+          }
+          rt = h.branches[name];
+          if (!rt) return sim.fail("fatal: couldn't find remote ref " + name);
+          carry(h.commits, r.commits, rt); Object.keys(r.commits).forEach(function (c) { r.seq = Math.max(r.seq, r.commits[c].n); });
+          i = r.seen[un + '/' + name]; r.seen[un + '/' + name] = rt;
+          if (cmd === 'fetch') return i === rt ? '' : 'From ' + url + '\n   ' + (i || '0000000') + '..' + rt + '  ' + name + ' -> ' + un + '/' + name;
+          if (!same(head, r.index)) return sim.fail('error: Your local changes would be overwritten by merge.\nPlease commit your changes before you merge.');
+          if (flags.indexOf('--rebase') >= 0 || flags.indexOf('-r') >= 0) return (i === rt ? '' : 'From ' + url + '\n   ' + (i || '0000000') + '..' + rt + '  ' + name + ' -> ' + un + '/' + name + '\n') + sim.git0(['rebase', un + '/' + name]);      // replay your commits on top of theirs, in place of a merge
+          return (i === rt ? '' : 'From ' + url + '\n   ' + (i || '0000000') + '..' + rt + '  ' + name + ' -> ' + un + '/' + name + '\n') + mergeInto(sim, f, rt, un + '/' + name);
+      }
+      return sim.fail("git: '" + cmd + "' is not a git command. See 'git --help'.");
+    };
+    /* ── GitHub Actions, in practice. A push to the pretend GitHub runs the workflows in .github/workflows on the practice Linux
+       machine: each job starts from an empty folder, actions/checkout puts the project's files in it, and each run: step goes
+       through bash -e, so the first command that fails ends the step, and a failed step ends the job. ── */
+    function yaml(text) {                                // the part of YAML a workflow needs: maps, lists, | blocks, [a, b] and quotes
+      var lines = String(text).replace(/\t/g, '  ').split('\n').map(function (l) { return { ind: l.search(/\S/), t: l.replace(/\s+#.*$/, '').trim(), raw: l }; }), i = 0;
+      var scalar = function (v) { v = v.trim(); if (/^!\s/.test(v)) v = v.replace(/^!\s+/, ''); if (/^\[.*\]$/.test(v)) return v.slice(1, -1).split(',').map(function (x) { return scalar(x); }).filter(function (x) { return x !== ''; }); if (/^(['"]).*\1$/.test(v)) return v.slice(1, -1); return v; };
+      var skip = function () { while (i < lines.length && (lines[i].ind < 0 || lines[i].t === '' || lines[i].t.charAt(0) === '#')) i++; };
+      var block = function (ind) {                       // a | block: the lines indented further than its key, as they are
+        var out = [], base = null;
+        while (i < lines.length && (lines[i].ind < 0 || lines[i].ind > ind)) { if (lines[i].ind >= 0 && base === null) base = lines[i].ind; out.push(lines[i].ind < 0 ? '' : lines[i].raw.slice(base)); i++; }
+        return out.join('\n').replace(/\n+$/, '');
+      };
+      var node = function (ind) {
+        skip(); if (i >= lines.length || lines[i].ind < ind) return null;
+        var me = lines[i].ind, out, m, rest;
+        if (lines[i].t.charAt(0) === '-') {
+          out = [];
+          while (i < lines.length && lines[i].ind === me && lines[i].t.charAt(0) === '-') {
+            rest = lines[i].t.slice(1).trim();
+            if (!rest) { i++; out.push(node(me + 1)); }
+            else if ((m = /^([\w.-]+):\s*(.*)$/.exec(rest))) { lines[i] = { ind: me + 2, t: rest, raw: new Array(me + 3).join(' ') + rest }; out.push(node(me + 2)); }
+            else { out.push(scalar(rest)); i++; }
+            skip();
+          }
+          return out;
+        }
+        out = {};
+        while (i < lines.length && lines[i].ind === me && lines[i].t.charAt(0) !== '-') {
+          m = /^([\w.-]+):\s*(.*)$/.exec(lines[i].t);
+          if (!m) throw new Error('line ' + (i + 1) + ': expected a name and a colon, such as runs-on: ubuntu-latest');
+          i++;
+          if (m[2] === '|' || m[2] === '>') out[m[1]] = block(me);
+          else if (m[2] !== '') out[m[1]] = scalar(m[2]);
+          else { skip(); out[m[1]] = i < lines.length && lines[i].ind > me ? node(lines[i].ind) : (i < lines.length && lines[i].ind === me && lines[i].t.charAt(0) === '-' ? node(me) : null); }
+          skip();
+        }
+        return out;
+      };
+      return node(0) || {};
+    }
+    var shq = function (p) { return "'" + String(p).replace(/'/g, "'\\''") + "'"; };
+    function runWorkflows(sim, h, tree, branch, title) {
+      var flows = keys(tree).filter(function (k) { return /^\.github\/workflows\/[^\/]+\.ya?ml$/.test(k); });
+      flows.forEach(function (path) {
+        var wf, run = { id: 100 + (sim.runSeq = (sim.runSeq || 0) + 1), file: path, title: title, branch: branch, workflow: path.split('/').pop(), jobs: [], ok: true, bad: null }, on, jobs;
+        h.runs = h.runs || [];
+        try { wf = yaml(tree[path]); } catch (e) { run.ok = false; run.bad = 'Invalid workflow file: ' + path + '\n' + e.message; h.runs.unshift(run); return; }
+        run.workflow = wf.name || run.workflow;
+        on = wf.on || wf['true'];
+        var events = typeof on === 'string' ? [on] : Array.isArray(on) ? on : on && typeof on === 'object' ? Object.keys(on) : [];
+        if (events.indexOf('push') < 0) return;
+        if (on && !Array.isArray(on) && typeof on === 'object' && on.push && on.push.branches) { var br = [].concat(on.push.branches); if (br.indexOf(branch) < 0 && br.indexOf('*') < 0) return; }
+        jobs = wf.jobs && typeof wf.jobs === 'object' ? wf.jobs : null;
+        if (!jobs) { run.ok = false; run.bad = 'Invalid workflow file: ' + path + '\nIt needs jobs:, with at least one job under it'; h.runs.unshift(run); return; }
+        Object.keys(jobs).forEach(function (jn) {
+          var job = jobs[jn] || {}, steps = Array.isArray(job.steps) ? job.steps : [], code = ['cd ~/work'], setup = ['mkdir -p /home/sam/work /home/sam/.steps'], res = { name: job.name || jn, steps: [], ok: true }, k, r, outs, failed = false;
+          if (!job['runs-on']) { res.ok = false; res.steps.push({ name: 'Set up job', ok: false, log: 'The job ' + jn + ' needs runs-on: ubuntu-latest' }); run.jobs.push(res); run.ok = false; return; }
+          if (!/^ubuntu-/.test(job['runs-on'])) { res.ok = false; res.steps.push({ name: 'Set up job', ok: false, log: 'This practice runner has ubuntu-latest only, not ' + job['runs-on'] }); run.jobs.push(res); run.ok = false; return; }
+          steps.forEach(function (st, n) {
+            var body;
+            st = st || {};
+            if (st.uses) {
+              if (/^actions\/checkout@/.test(st.uses)) body = keys(tree).map(function (f) { var dir = f.indexOf('/') >= 0 ? f.replace(/\/[^\/]*$/, '') : ''; return (dir ? 'mkdir -p ' + shq(dir) + '\n' : '') + 'cat > ' + shq(f) + " << 'LOOPEOF'\n" + tree[f].replace(/\n$/, '') + '\nLOOPEOF'; }).join('\n') + '\necho "Checked out ' + keys(tree).length + ' files"';
+              else if (/^actions\/setup-[\w-]+@/.test(st.uses)) body = 'echo "Set up: the practice runner already has what it needs"';
+              else body = 'echo "This practice runner knows actions/checkout and the actions/setup- ones, not ' + st.uses.replace(/"/g, '') + '" >&2\nexit 1';
+            } else if (st.run !== undefined) body = String(st.run);
+            else body = 'echo "A step needs run: or uses:" >&2\nexit 1';
+            setup.push('cat > /home/sam/.steps/' + n + ".sh << 'LOOPSTEP'\n" + body + '\nLOOPSTEP');
+            code.push('bash -e /home/sam/.steps/' + n + '.sh', 'echo "@@step $?"');
+            res.steps.push({ name: st.name || (st.uses ? 'Run ' + st.uses : 'Run ' + String(st.run).split('\n')[0]), ok: null, log: '' });
+          });
+          if (typeof LOOP_SH === 'undefined') return;
+          r = LOOP_SH.run(code.join('\n'), { world: 'sh', setup: setup.join('\n') });
+          outs = r.runs.map(function (x) { return x.out; });
+          for (k = 0; k < res.steps.length; k++) {
+            var log = outs[1 + k * 2] || '', mark = /@@step (\d+)/.exec(outs[2 + k * 2] || '') || ['', '1'];
+            if (failed) { res.steps[k].ok = null; continue; }
+            res.steps[k].log = log.replace(/\n$/, ''); res.steps[k].ok = mark[1] === '0'; res.steps[k].code = +mark[1];
+            if (!res.steps[k].ok) failed = true;
+          }
+          res.ok = !failed; if (failed) run.ok = false;
+          run.jobs.push(res);
+        });
+        h.runs.unshift(run);
+      });
+    }
+    /* gh: GitHub's own command, for the runs of the project's workflows */
+    function gh(sim, a) {
+      var f = sim.cur, r = f.repo, url = r && r.remotes.origin, h = url && sim.hub[url], runs, run, id;
+      if (a[0] !== 'run') return sim.fail('This practice terminal knows gh run list and gh run view.');
+      if (!r) return sim.fail('failed to run git: fatal: not a git repository (or any of the parent directories): .git');
+      if (!url) return sim.fail('no git remotes found');
+      runs = (h && h.runs) || [];
+      if (a[1] === 'list') {
+        if (!runs.length) return 'no runs found';
+        var rows = [['STATUS', 'TITLE', 'WORKFLOW', 'BRANCH', 'EVENT', 'ID']].concat(runs.map(function (x) { return [x.ok ? '✓' : 'X', x.title, x.workflow, x.branch, 'push', String(x.id)]; })), w = [0, 1, 2, 3, 4].map(function (k) { return Math.max.apply(null, rows.map(function (rw) { return rw[k].length; })) + 2; });
+        return rows.map(function (rw) { return rw.map(function (c, k) { return k < 5 ? (c + new Array(w[k] + 1).join(' ')).slice(0, w[k]) : c; }).join(''); }).join('\n');
+      }
+      if (a[1] !== 'view') return sim.fail('This practice terminal knows gh run list and gh run view.');
+      id = a.slice(2).filter(function (x) { return x.charAt(0) !== '-'; })[0];
+      run = id ? runs.filter(function (x) { return String(x.id) === id; })[0] : runs[0];
+      if (!run) return sim.fail(id ? 'could not find any workflow run with ID ' + id : 'no runs found');
+      if (run.bad) return 'X ' + run.workflow + ' · ' + run.id + '\n\n' + run.bad;
+      if (a.indexOf('--log-failed') >= 0) {
+        var lines = [];
+        run.jobs.forEach(function (j) { j.steps.forEach(function (st) { if (st.ok === false) { (st.log ? st.log.split('\n') : []).forEach(function (l) { lines.push(j.name + '\t' + st.name + '\t' + l); }); lines.push(j.name + '\t' + st.name + '\tProcess completed with exit code ' + (st.code || 1) + '.'); } }); });
+        return lines.length ? lines.join('\n') : 'There are no failed steps in this run.';
+      }
+      return (run.ok ? '✓ ' : 'X ') + run.workflow + ' · ' + run.id + '\nTriggered by a push to ' + run.branch + ': ' + run.title + '\n\nJOBS\n' +
+        run.jobs.map(function (j) { return (j.ok ? '✓ ' : 'X ') + j.name + '\n' + j.steps.map(function (st) { return '  ' + (st.ok === true ? '✓ ' : st.ok === false ? 'X ' : '- ') + st.name + (st.ok === null ? ' (skipped)' : ''); }).join('\n'); }).join('\n') +
+        (run.ok ? '' : '\n\nTo see what failed, try: gh run view ' + run.id + ' --log-failed');
+    }
+    Sim.prototype.exec = function (line) {
+      var a = words(line), f = this.cur, cmd = a[0], i, r, text, to;
+      if (!cmd) return '';
+      if ((cmd === 'git' || cmd === 'gh') && (a.indexOf('>') > 0 || a.indexOf('>>') > 0)) {      // git log … > notes.txt: what it prints goes into a file
+        i = a.indexOf('>') > 0 ? a.indexOf('>') : a.indexOf('>>'); to = a[i + 1];
+        if (!to) return this.fail('syntax error: a file name is needed after ' + a[i]);
+        text = this.exec(a.slice(0, i).map(function (x) { return /\s/.test(x) ? '"' + x + '"' : x; }).join(' '));
+        if (this.err) return text;
+        f.files[to] = (a[i] === '>>' ? (f.files[to] || '') : '') + (text ? text + '\n' : ''); return '';
+      }
+      if (cmd === 'git') return this.git(a.slice(1));
+      if (cmd === 'gh') return gh(this, a.slice(1));
+      if (cmd === 'echo') {
+        i = a.indexOf('>') >= 0 ? a.indexOf('>') : a.indexOf('>>');
+        text = a.slice(1, i >= 0 ? i : a.length).join(' ');
+        if (i < 0) return text;
+        to = a[i + 1]; if (!to) return this.fail('syntax error: a file name is needed after ' + a[i]);
+        f.files[to] = (a[i] === '>>' ? (f.files[to] || '') : '') + text + '\n'; return '';
+      }
+      if (cmd === 'touch') { a.slice(1).forEach(function (k) { if (!(k in f.files)) f.files[k] = ''; }); return a.length > 1 ? '' : this.fail('touch: missing file operand'); }
+      if (cmd === 'mkdir') return a.length > 1 ? '' : this.fail('mkdir: missing operand');      // folders are kept as part of each file's name
+      if (cmd === 'ls') {
+        var under = (a.filter(function (x, k) { return k > 0 && x.charAt(0) !== '-'; })[0] || '').replace(/\/+$/, ''), seen = {};
+        keys(f.files).forEach(function (k) { var rest2 = under ? (k.indexOf(under + '/') === 0 ? k.slice(under.length + 1) : null) : k; if (rest2 === null || rest2 === '') return; seen[rest2.indexOf('/') >= 0 ? rest2.split('/')[0] + '/' : rest2] = true; });
+        if (!under) keys(f.sub).forEach(function (k) { seen[k + '/'] = true; });
+        if (under && !keys(seen).length) return this.fail("ls: cannot access '" + under + "': No such file or directory");
+        return keys(seen).join('  ');
+      }
+      if (cmd === 'cat') { if (!(a[1] in f.files)) return this.fail('cat: ' + (a[1] || '') + ': No such file or directory'); return f.files[a[1]].replace(/\n$/, ''); }
+      if (cmd === 'rm') { for (i = 1; i < a.length; i++) { if (!(a[i] in f.files)) return this.fail("rm: cannot remove '" + a[i] + "': No such file or directory"); delete f.files[a[i]]; } return a.length > 1 ? '' : this.fail('rm: missing operand'); }
+      if (cmd === 'pwd') return '/home/you/' + (f === this.root ? f.name : this.root.name + '/' + f.name);
+      if (cmd === 'cd') {
+        if (!a[1] || a[1] === '..' || a[1] === '~') { this.cur = this.root; return ''; }
+        r = this.root.sub[a[1].replace(/\/$/, '')]; if (!r) return this.fail('cd: no such file or directory: ' + a[1]);
+        this.cur = r; return '';
+      }
+      if (cmd === 'clear') return '';
+      return this.fail(cmd + ': command not found');
+    };
+    /* cat > path << 'EOF' … EOF writes a whole file, lines and indents as typed. Hands back the next line to read, or -1 when the line isn't one. */
+    function heredoc(sim, lines, i) {
+      var m = /^\$?\s*cat\s*>\s*(\S+)\s*<<\s*['"]?(\w+)['"]?\s*$/.exec(lines[i].trim()), body = [], j;
+      if (!m) return -1;
+      for (j = i + 1; j < lines.length && lines[j].trim() !== m[2]; j++) body.push(lines[j]);
+      if (j >= lines.length) { sim.fail('bash: the here-document is never closed: a line saying just ' + m[2] + ' is missing'); return lines.length; }
+      sim.cur.files[m[1]] = body.join('\n') + '\n';
+      sim.lastDoc = body;
+      return j + 1;
+    }
+    /* Setup lines run silently first. `!hub URL` … `!end` builds a repository on the pretend GitHub; `!teammate URL "message" file "text"` adds a commit to it;
+       `!readonly URL` makes it somebody else's project, which can be fetched from and not pushed to;
+       `!merged FROM-URL BRANCH TO-URL` is that project's owners accepting a pull request: TO's main moves on to FROM's branch. */
+    Sim.prototype.prepare = function (setup) {
+      var sim = this, lines = String(setup || '').split('\n'), i, line, m, sub, a, h, tip, tree;
+      for (i = 0; i < lines.length; i++) {
+        line = lines[i].trim(); if (!line || line.charAt(0) === '#') continue;
+        if ((m = /^!hub\s+(\S+)/.exec(line))) {
+          sub = new Sim(); sub.exec('git init');
+          for (i++; i < lines.length && lines[i].trim() !== '!end'; i++) { a = heredoc(sub, lines, i); if (a >= 0) { i = a - 1; continue; } sub.exec(lines[i].trim()); }
+          sim.hub[m[1]] = { commits: sub.root.repo.commits, branches: copy(sub.root.repo.branches), tags: copy(sub.root.repo.tags), tagMsg: copy(sub.root.repo.tagMsg || {}) };
+        } else if ((m = /^!readonly\s+(\S+)/.exec(line))) { hubOf(sim, m[1]).locked = true;
+        } else if ((m = /^!merged\s+(\S+)\s+(\S+)\s+(\S+)/.exec(line))) {
+          h = hubOf(sim, m[1]); a = hubOf(sim, m[3]); tip = h.branches[m[2]];
+          if (tip) { carry(h.commits, a.commits, tip); a.branches.main = tip; }
+        } else if (/^!teammate\s/.test(line)) {
+          a = words(line); h = hubOf(sim, a[1]); tip = h.branches.main; tree = copy(tip ? h.commits[tip].tree : {}); tree[a[3]] = a[4] + '\n';
+          h.branches.main = addCommit({ commits: h.commits, seq: Object.keys(h.commits).length }, a[2], tree, tip ? [tip] : []);
+        } else { a = heredoc(sim, lines, i); if (a >= 0) { i = a - 1; continue; } sim.exec(line); }
+      }
+      sim.err = null;
+    };
+    function run(code, opts) {
+      var sim = new Sim(), screen = [], outs = [], lines = String(code || '').split('\n'), i, line, out, nx;
+      sim.prepare(opts && opts.setup);
+      for (i = 0; i < lines.length; i++) {
+        line = lines[i].trim(); if (!line || line.charAt(0) === '#') continue;
+        if ((nx = heredoc(sim, lines, i)) >= 0) { screen.push('$ ' + line.replace(/^\$\s*/, '') + (sim.lastDoc ? '\n' + sim.lastDoc.map(function (l) { return '> ' + l; }).join('\n') : '')); outs.push(''); sim.lastDoc = null; i = nx - 1; continue; }
+        out = sim.exec(line.replace(/^\$\s*/, ''));
+        outs.push(out || '');
+        screen.push('$ ' + line.replace(/^\$\s*/, '') + (out ? '\n' + out : ''));
+      }
+      return { screen: screen.join('\n'), err: sim.err, sim: sim, outs: outs };
+    }
+    /* A description of where things have ended up, for comparing an answer with the model answer. */
+    /* A workflow is judged on what it says, not how it's laid out: quotes, indents and spacing inside a run: line don't matter. */
+    var wfText = function (k, text) {
+      if (!/^\.github\/workflows\/[^\/]+\.ya?ml$/.test(k)) return text;
+      try {
+        var w = yaml(text), on = w.on, jobs = {};
+        Object.keys(w.jobs || {}).forEach(function (j) { var jb = w.jobs[j] || {}; jobs[j] = { on: jb['runs-on'] || '', steps: (Array.isArray(jb.steps) ? jb.steps : []).map(function (st) { st = st || {}; return [st.name || '', st.uses || '', String(st.run === undefined ? '' : st.run).split('\n').map(function (l) { return l.trim().replace(/\s+/g, ' ').replace(/"/g, "'"); }).filter(Boolean).join('\n')]; }) }; });
+        return '\u0004workflow ' + JSON.stringify({ name: w.name || '', on: typeof on === 'string' ? [on] : Array.isArray(on) ? on.slice().sort() : on || null, jobs: jobs });
+      } catch (e) { return text; }
+    };
+    var wfTree = function (t) { var o = {}; Object.keys(t).forEach(function (k) { o[k] = wfText(k, t[k]); }); return o; };
+    var tidyMsg = function (m) { return String(m).toLowerCase().replace(/\s+/g, ' ').replace(/[.!]+$/, '').trim(); };
+    function shape(sim) {
+      var f = sim.cur, r = f.repo, memo = {}, s = { where: f.name, repo: !!r, files: {}, staged: {}, head: '', branches: {}, chains: {}, remote: '', pushed: {}, merging: false };
+      keys(f.files).forEach(function (k) { s.files[k] = wfText(k, f.files[k]).replace(/\s+$/, ''); });
+      if (!r) return s;
+      var canon = function (id) { if (!id) return ''; if (memo[id]) return memo[id]; var c = r.commits[id] || { msg: '?', tree: {}, parents: [] }; return (memo[id] = hash(tidyMsg(c.msg) + '\u0003' + treeText(wfTree(c.tree)).replace(/\s+\u0002/g, '\u0002').replace(/\s+$/, '') + '\u0003' + c.parents.map(canon).sort().join(','))); };
+      var chain = function (id) { var out = [], c; while (id && (c = r.commits[id])) { out.unshift(c.msg); id = c.parents[0]; } return out; };
+      s.head = r.head; s.merging = !!r.merging; s.tags = {}; s.stash = (r.stash || []).length; s.away = r.bisect ? 'bisect' : r.detached ? 'old' : '';
+      keys(r.tags || {}).forEach(function (t) { s.tags[t] = canon(r.tags[t]); });
+      s.tagMsgs = {}; keys(r.tagMsg || {}).forEach(function (t) { if (t in r.tags) s.tagMsgs[t] = tidyMsg(r.tagMsg[t].msg); });
+      s.config = {}; [sim.config, r.config || {}].forEach(function (o) { keys(o).forEach(function (k) { s.config[k] = o[k]; }); });
+      s.authors = {}; keys(r.branches).forEach(function (b) { var out = [], id = r.branches[b], c; while (id && (c = r.commits[id])) { out.unshift(authorOf(c)); id = c.parents[0]; } s.authors[b] = out; });
+      keys(r.branches).forEach(function (b) { s.branches[b] = canon(r.branches[b]); s.chains[b] = chain(r.branches[b]); });
+      changes(treeAt(r, tipOf(r)), r.index).forEach(function (c) { s.staged[c[1]] = c[0]; });
+      s.remote = r.remotes.origin || ''; s.others = {};
+      keys(r.remotes).forEach(function (n) { if (n !== 'origin') s.others[n] = r.remotes[n]; });
+      if (s.remote && sim.hub[s.remote]) { var h = sim.hub[s.remote]; keys(h.branches).forEach(function (b) { var rr = { commits: h.commits }; memo = {}; r = rr; s.pushed[b] = canon(h.branches[b]); }); s.ptags = {}; keys(h.tags || {}).forEach(function (t) { memo = {}; r = { commits: h.commits }; s.ptags[t] = canon(h.tags[t]); }); s.lastRun = h.runs && h.runs.length ? (h.runs[0].ok ? 'passed' : 'failed') : ''; r = f.repo; }
+      return s;
+    }
+    function differ(got, want) {                         // the first way an answer falls short, in plain words
+      var k, b, i;
+      if (got.where !== want.where) return want.where === 'project' ? 'You should finish back in the project folder. Use `cd ..`.' : 'You should finish inside the ' + want.where + ' folder. Use `cd ' + want.where + '`.';
+      if (want.repo && !got.repo) return 'This folder isn’t a repository yet. Start with `git init`.';
+      if ((got.away || '') !== (want.away || '')) return got.away === 'bisect' ? 'The search isn’t finished. End it with `git bisect reset`, which puts you back on your branch.' : got.away ? 'You’re still looking at an old commit. Go back to your branch with `git switch -`.' : 'You should finish while still looking at the old commit.';
+      for (b in want.chains) if (!(b in got.chains)) return 'There should be a branch called ' + b + '.';
+      for (b in want.chains) {
+        var w = want.chains[b], g = got.chains[b];
+        for (i = 0; i < Math.min(w.length, g.length); i++) if (tidyMsg(g[i]) !== tidyMsg(w[i]) && w[i + 1] && tidyMsg(g[i]) === tidyMsg(w[i + 1])) return 'On ' + b + ', the commit “' + w[i] + '” should come before “' + g[i] + '”, and it isn’t there.';
+        for (i = 0; i < Math.min(w.length, g.length); i++) if (tidyMsg(g[i]) !== tidyMsg(w[i])) return 'Commit ' + (i + 1) + ' on ' + b + ' has the message “' + g[i] + '”, and it should be “' + w[i] + '”.';
+        if (g.length !== w.length) return w.length > g.length ? (g.length ? 'The branch ' + b + ' should have ' + plural(w.length, 'commit') + ', and it has ' + g.length + '.' : 'Nothing has been committed on ' + b + ' yet.') + ' The next one needed has the message “' + w[g.length] + '”.' : 'The branch ' + b + ' has more commits than it should: ' + g.length + ', where ' + w.length + ' were asked for.';
+        if (got.branches[b] !== want.branches[b] && keys(want.files).some(function (k) { return /^\u0004workflow/.test(want.files[k]) && got.files[k] !== want.files[k]; })) return 'The workflow ' + keys(want.files).filter(function (k) { return /^\u0004workflow/.test(want.files[k]) && got.files[k] !== want.files[k]; })[0] + ' doesn’t say quite what was asked for yet. Check its name, when it runs, the job, and each step’s name and command.';
+        if (got.branches[b] !== want.branches[b]) return 'The commits on ' + b + ' have the right messages, but not the right files in them. Check what each file contained, and what was staged, before each commit.';
+      }
+      for (b in got.chains) if (!(b in want.chains)) return 'The branch ' + b + ' shouldn’t be there at the end. Delete it with `git branch -d ' + b + '`, or with `-D` if Git says it isn’t merged.';
+      for (k in (want.tags || {})) { if (!(k in (got.tags || {}))) return 'There should be a tag called ' + k + '. Add it with `git tag ' + k + '`' + (want.tags[k] === want.branches[want.head] ? '' : ' and the commit it belongs on') + '.'; if (got.tags[k] !== want.tags[k]) return 'The tag ' + k + ' is on the wrong commit.'; }
+      for (k in (got.tags || {})) if (!(k in (want.tags || {}))) return 'There’s a tag called ' + k + ' that shouldn’t be there. Remove it with `git tag -d ' + k + '`.';
+      for (k in (want.tagMsgs || {})) { if (!(got.tagMsgs || {})[k]) return 'The tag ' + k + ' should be an annotated one, with a message: `git tag -a ' + k + ' -m "…"`.'; if (got.tagMsgs[k] !== want.tagMsgs[k]) return 'The tag ' + k + ' has a different message from the one asked for.'; }
+      for (k in (want.config || {})) { if (!(k in (got.config || {}))) return 'The setting ' + k + ' isn’t set yet. Use `git config ' + k + ' …`.'; if (got.config[k] !== want.config[k]) return 'The setting ' + k + ' is “' + got.config[k] + '”, and it should be “' + want.config[k] + '”.'; }
+      for (b in (want.authors || {})) { if (!got.authors || !got.authors[b]) continue; for (i = 0; i < Math.min(want.authors[b].length, got.authors[b].length); i++) if (got.authors[b][i] !== want.authors[b][i]) return 'Commit ' + (i + 1) + ' on ' + b + ' was made by ' + got.authors[b][i] + ', and should be by ' + want.authors[b][i] + '. Set your name and email before committing.'; }
+      if (want.lastRun && got.lastRun !== want.lastRun) return want.lastRun === 'passed' ? (got.lastRun ? 'The latest run of the checks on GitHub failed. Read why with `gh run view`, fix it, and push again.' : 'No checks have run on GitHub yet. They run when you push.') : 'The latest run of the checks should have failed.';
+      for (k in (want.ptags || {})) if (!(got.ptags || {})[k]) return 'The tag ' + k + ' hasn’t been pushed to GitHub yet. Tags travel separately: `git push origin ' + k + '`.';
+      if ((got.stash || 0) !== (want.stash || 0)) return want.stash ? 'Your unfinished changes should be put away with `git stash`.' : 'There’s still work put away in the stash. Bring it back with `git stash pop`.';
+      if (got.head !== want.head) return 'You’ve finished on the branch ' + got.head + ', and should finish on ' + want.head + '. Use `git switch ' + want.head + '`.';
+      if (want.merging !== got.merging) return want.merging ? 'The merge should be left unfinished here.' : 'The merge isn’t finished. Once the conflict is fixed and staged, run `git commit`.';
+      for (k in want.staged) if (got.staged[k] !== want.staged[k]) return k + ' should be staged, ready to commit. Use `git add ' + k + '`.';
+      for (k in got.staged) if (!(k in want.staged)) return k + ' is staged, and it shouldn’t be at the end.';
+      for (k in want.files) { if (!(k in got.files)) return 'The file ' + k + ' is missing.'; if (got.files[k] !== want.files[k] && /^\u0004workflow/.test(want.files[k])) return 'The workflow ' + k + ' doesn’t say quite what was asked for yet. Check its name, when it runs, the job, and each step’s name and command.'; if (got.files[k] !== want.files[k]) return 'The file ' + k + ' doesn’t have the right contents. It should say: ' + (want.files[k].split('\n').join(' / ') || 'nothing'); }
+      for (k in got.files) if (!(k in want.files)) return 'There’s a file called ' + k + ' that shouldn’t be there.';
+      if (want.remote !== got.remote) return want.remote ? (got.remote ? 'The remote called origin has the wrong address. It should be ' + want.remote + '.' : 'No remote is set up. Add it with `git remote add origin ' + want.remote + '`.') : 'There shouldn’t be a remote here.';
+      for (k in (want.others || {})) { if (!(got.others || {})[k]) return 'There should be a remote called ' + k + '. Add it with `git remote add ' + k + ' ' + want.others[k] + '`.'; if (got.others[k] !== want.others[k]) return 'The remote called ' + k + ' has the wrong address. It should be ' + want.others[k] + '.'; }
+      for (b in want.pushed) { if (!(b in got.pushed)) return 'The branch ' + b + ' hasn’t been pushed to GitHub yet.'; if (got.pushed[b] !== want.pushed[b]) return 'GitHub doesn’t have your latest commits on ' + b + ' yet. Push them.'; }
+      for (b in got.pushed) if (!(b in want.pushed)) return 'The branch ' + b + ' is on GitHub, and it shouldn’t be at the end. Take it off with `git push origin --delete ' + b + '`.';
+      return '';
+    }
+    function check(s, code) {
+      var i, src = String(code || '');
+      for (i = 0; i < (s.must || []).length; i++) if (!s.must[i][0].test(src)) return { ok: false, kind: 'dom', msg: s.must[i][1] };
+      for (i = 0; i < (s.mustNot || []).length; i++) if (s.mustNot[i][0].test(src)) return { ok: false, kind: 'dom', msg: s.mustNot[i][1] };
+      var wantRun = run(s.sol, { setup: s.setup }), want = shape(wantRun.sim), mine = run(src, { setup: s.setup }), msg = differ(shape(mine.sim), want), last;
+      if (msg) return { ok: false, kind: 'dom', msg: msg };
+      if (s.show) {                                      // a task about what a command shows: one of yours must show what the model answer's last command does
+        last = tidyOut(wantRun.outs[wantRun.outs.length - 1]);
+        if (!mine.outs.some(function (o) { return tidyOut(o) === last; })) return { ok: false, kind: 'dom', msg: 'Your commands ran, but none of them showed what was asked for. Compare yours with what it should show.' };
+      }
+      return { ok: true };
+    }
+    var tidyOut = function (t) { return String(t || '').split('\n').map(function (l) { return l.replace(/\s+$/, ''); }).join('\n').replace(/^\n+|\n+$/g, ''); };
+    function goal(s) { if (!s.show || !s.sol) return ''; var w = run(s.sol, { setup: s.setup }); return tidyOut(w.outs[w.outs.length - 1]); }
+    var TIPS = [
+      [/not a git repository/, 'This folder isn’t a repository yet. Run `git init` first.'],
+      [/nothing added to commit|nothing to commit|no changes added/, 'Nothing is staged, so there’s nothing to save. Stage your changes with `git add` first.'],
+      [/pathspec .* did not match/, 'Git can’t find a file or branch with that name. Check the spelling with `ls` or `git branch`.'],
+      [/no message given/, 'A commit needs a message. Add one with `-m "your message"`.'],
+      [/is not a git command/, 'Git doesn’t know that command. Check its spelling.'],
+      [/command not found/, 'This terminal doesn’t know that command. Most of what you need here starts with `git`.'],
+      [/Permission to .* denied/, 'That project isn’t yours, so GitHub won’t let you push to it. Push to your fork, which is `origin`, and offer the change from there.'],
+      [/non-fast-forward/, 'GitHub’s copy of this branch has a commit that yours has left behind. If the branch is yours alone and you rewrote it on purpose, push with `--force-with-lease`.'],
+      [/no upstream branch/, 'The first push of a branch has to say where it’s going: `git push -u origin` and then the branch name.'],
+      [/does not appear to be a git repository|No configured push destination/, 'No remote is set up yet. Add one with `git remote add origin` and the address.'],
+      [/would be overwritten/, 'You have changes that aren’t committed. Commit them before switching or merging.'],
+      [/invalid reference|not something we can merge|not found\.$/, 'There’s no branch with that name. List them with `git branch`.'],
+      [/already exists/, 'Something with that name already exists.'],
+      [/unmerged files/, 'A conflict is still unresolved. Fix the file, then stage it with `git add`.'],
+      [/rejected|failed to push/, 'GitHub has commits that you don’t have yet. Run `git pull` first, and then push again.'],
+      [/not fully merged/, 'That branch has work that hasn’t been merged, so Git won’t delete it without being forced.'],
+      [/Cannot delete branch/, 'You can’t delete the branch you’re on. Switch to another one first.'],
+      [/repository .* not found/, 'There’s no repository at that address. Check the spelling.'],
+      [/does not have any commits yet|not a valid object name/, 'Nothing has been committed yet. Make a first commit, and then try again.'],
+      [/No such file|no such file/, 'There’s no file or folder with that name here. Check with `ls`.'],
+      [/src refspec/, 'That branch has no commits to push yet.']
+    ];
+    function friendly(err) {
+      var m = String(err), i, lines = m.split('\n'), d = lines.filter(function (l) { return /^(fatal|error|merge)\b|rejected|not a git command|command not found/.test(l); })[0] || lines[0];
+      for (i = 0; i < TIPS.length; i++) if (TIPS[i][0].test(m)) return { name: 'Git stopped', line: null, detail: d.trim(), tip: TIPS[i][1] };
+      return { name: 'Git stopped', line: null, detail: d.trim(), tip: 'Read the message above. Git usually says what it expected.' };
+    }
+    return { run: run, check: check, shape: shape, differ: differ, friendly: friendly, goal: goal };
+  })();
+
+  /* ── Cloudflare Workers: an imitation of the runtime, so a Worker really answers requests ──
+     The Worker runs in the same interpreter as the JavaScript course. env can hold plain settings, KV namespaces and D1 databases (real SQL, on the SQL engine). */
+  var CF = (function () {
+    var ORIGIN = 'https://my-worker.example.workers.dev';
+    var TEXTS = { 200: 'OK', 201: 'Created', 202: 'Accepted', 204: 'No Content', 301: 'Moved Permanently', 302: 'Found', 304: 'Not Modified', 400: 'Bad Request', 401: 'Unauthorized', 403: 'Forbidden', 404: 'Not Found', 405: 'Method Not Allowed', 409: 'Conflict', 422: 'Unprocessable Content', 429: 'Too Many Requests', 500: 'Internal Server Error', 502: 'Bad Gateway', 503: 'Service Unavailable' };
+    var lower = function (h) { var o = {}; Object.keys(h || {}).forEach(function (k) { o[k.toLowerCase()] = String(h[k]); }); return o; };
+    var fromHeaders = function (h) { var o = {}; if (!h) return o; if (typeof h.forEach === 'function' && typeof h.get === 'function') h.forEach(function (v, k) { o[String(k).toLowerCase()] = String(v); }); else return lower(h); return o; };
+    function Res(body, init) {
+      if (!(this instanceof Res)) throw new TypeError("Response has to be created with new: new Response(…)");
+      init = init || {};
+      var waiting = !!body && typeof body.then === 'function';
+      this._b = body === undefined || body === null ? '' : typeof body === 'string' ? body : waiting ? '[object Promise]' : typeof body === 'object' ? '[object Object]' : String(body);
+      this._obj = waiting ? 'promise' : body !== null && typeof body === 'object';
+      this.status = init.status === undefined ? 200 : +init.status; this.ok = this.status >= 200 && this.status < 300;
+      this._h = fromHeaders(init.headers);
+      this.headers = { get: (function (k) { var v = this._h[String(k).toLowerCase()]; return v === undefined ? null : v; }).bind(this), set: (function (k, v) { this._h[String(k).toLowerCase()] = String(v); }).bind(this), has: (function (k) { return String(k).toLowerCase() in this._h; }).bind(this),
+        delete: (function (k) { delete this._h[String(k).toLowerCase()]; }).bind(this), forEach: (function (fn) { var h = this._h; Object.keys(h).forEach(function (k) { fn(h[k], k); }); }).bind(this) };
+      this.body = this._b;                                // so that new Response(res.body, res) makes a copy whose headers can be changed
+    }
+    Res.json = function (data, init) { init = init || {}; var h = fromHeaders(init.headers); if (!h['content-type']) h['content-type'] = 'application/json'; return new Res(JSON.stringify(data === undefined ? null : data), { status: init.status, headers: h }); };
+    Res.redirect = function (url, status) { return new Res(null, { status: status || 302, headers: { location: String(url) } }); };
+    Res.prototype.json = function () { var b = this._b; return Promise.resolve().then(function () { return JSON.parse(b); }); };
+    Res.prototype.text = function () { return Promise.resolve(this._b); };
+    function Req(url, init) {
+      init = init || {};
+      this.url = String(url); this.method = String(init.method || 'GET').toUpperCase();
+      var h = lower(init.headers), b = init.body === undefined || init.body === null ? '' : String(init.body);
+      this.headers = { get: function (k) { var v = h[String(k).toLowerCase()]; return v === undefined ? null : v; }, has: function (k) { return String(k).toLowerCase() in h; } };
+      this.json = function () { return Promise.resolve().then(function () { if (b === '') throw new SyntaxError('Unexpected end of JSON input'); return JSON.parse(b); }); };
+      this.text = function () { return Promise.resolve(b); };
+      this.body = b === '' ? null : b;                     // a stream in a real Worker; here the text itself, which put() and new Response() accept
+    }
+    function Hdrs(init) {                                  // new Headers(): enough of it for building a response
+      if (!(this instanceof Hdrs)) throw new TypeError("Headers has to be created with new: new Headers()");
+      this._h = fromHeaders(init && init._h ? init._h : init);
+    }
+    Hdrs.prototype.get = function (k) { var v = this._h[String(k).toLowerCase()]; return v === undefined ? null : v; };
+    Hdrs.prototype.set = function (k, v) { this._h[String(k).toLowerCase()] = String(v); };
+    Hdrs.prototype.append = function (k, v) { k = String(k).toLowerCase(); this._h[k] = k in this._h ? this._h[k] + ', ' + v : String(v); };
+    Hdrs.prototype.has = function (k) { return String(k).toLowerCase() in this._h; };
+    Hdrs.prototype.delete = function (k) { delete this._h[String(k).toLowerCase()]; };
+    Hdrs.prototype.forEach = function (fn) { var h = this._h; Object.keys(h).forEach(function (k) { fn(h[k], k); }); };
+    function kv(store, now) {                             // a KV namespace: text values by key. `now` gives the pretend clock, in seconds
+      var data = {}, meta = {}, dies = {}; Object.keys(store || {}).forEach(function (k) { data[k] = String(store[k]); });
+      now = now || function () { return 0; };
+      var has = function (k) { if (Object.prototype.hasOwnProperty.call(dies, k) && dies[k] <= now()) { delete data[k]; delete meta[k]; delete dies[k]; } return Object.prototype.hasOwnProperty.call(data, k); };
+      var kind = function (t) { return t && typeof t === 'object' ? t.type : t; };
+      var read = function (key, type) { var v = has(key) ? data[key] : null; return v !== null && kind(type) === 'json' ? JSON.parse(v) : v; };
+      return {
+        get: function (key, type) { return Promise.resolve().then(function () { return read(key, type); }); },
+        getWithMetadata: function (key, type) { return Promise.resolve().then(function () { var v = read(key, type); return { value: v, metadata: v !== null && meta[key] !== undefined ? meta[key] : null }; }); },
+        put: function (key, value, o) {
+          if (typeof key !== 'string' || key === '') return Promise.reject(new TypeError('KV needs a key, as text'));
+          o = o || {};
+          if (o.expirationTtl !== undefined && !(+o.expirationTtl >= 60)) return Promise.reject(new Error('KV PUT failed: 400 Invalid expiration_ttl of ' + o.expirationTtl + '. Expiration TTL must be at least 60.'));
+          if (o.expiration !== undefined && !(+o.expiration >= now() + 60)) return Promise.reject(new Error('KV PUT failed: 400 Invalid expiration of ' + o.expiration + '. Expiration times must be at least 60 seconds in the future.'));
+          data[key] = typeof value === 'string' ? value : value !== null && typeof value === 'object' ? '[object Object]' : String(value);
+          delete dies[key]; delete meta[key];
+          if (o.expirationTtl !== undefined) dies[key] = now() + (+o.expirationTtl); else if (o.expiration !== undefined) dies[key] = +o.expiration;
+          if (o.metadata !== undefined) meta[key] = JSON.parse(JSON.stringify(o.metadata));
+          return Promise.resolve();
+        },
+        delete: function (key) { delete data[key]; delete meta[key]; delete dies[key]; return Promise.resolve(); },
+        _dump: function () { var o = {}; Object.keys(data).sort().forEach(function (k) { if (has(k)) o[k] = data[k]; }); return o; },
+        _left: function () { var o = {}; Object.keys(data).forEach(function (k) { if (has(k) && Object.prototype.hasOwnProperty.call(dies, k)) o[k] = dies[k] - now(); }); return o; },      // seconds each key has left, for the keys that expire
+        list: function (o) {
+          o = o || {};
+          var p = o.prefix || '', lim = Math.max(1, Math.min(1000, +o.limit || 1000)), from = o.cursor ? +o.cursor || 0 : 0;
+          var all = Object.keys(data).filter(function (k) { return has(k) && k.indexOf(p) === 0; }).sort(), page = all.slice(from, from + lim), more = from + lim < all.length;
+          var out = { keys: page.map(function (k) { var e = { name: k }; if (k in dies) e.expiration = dies[k]; if (meta[k] !== undefined) e.metadata = meta[k]; return e; }), list_complete: !more };
+          if (more) out.cursor = String(from + lim);
+          return Promise.resolve(out);
+        }
+      };
+    }
+    function r2(store) {                                  // an R2 bucket: whole objects by key
+      var data = {}, size = function (t) { try { return unescape(encodeURIComponent(t)).length; } catch (e) { return t.length; } };
+      Object.keys(store || {}).forEach(function (k) { var v = store[k]; data[k] = v && typeof v === 'object' ? { body: String(v.body), http: v.type ? { contentType: v.type } : {}, custom: {} } : { body: String(v), http: {}, custom: {} }; });
+      var info = function (k) { var d = data[k], n = 0, i; for (i = 0; i < d.body.length; i++) n = (n * 31 + d.body.charCodeAt(i)) >>> 0; return { key: k, size: size(d.body), etag: ('0000000' + n.toString(16)).slice(-8), httpMetadata: d.http, customMetadata: d.custom, uploaded: new Date(1796630400000) }; };
+      var own = function (k) { return Object.prototype.hasOwnProperty.call(data, k); };
+      return {
+        head: function (key) { return Promise.resolve(own(key) ? info(key) : null); },
+        get: function (key) {
+          if (!own(key)) return Promise.resolve(null);
+          var o = info(key), body = data[key].body;
+          o.body = body; o.text = function () { return Promise.resolve(body); }; o.json = function () { return Promise.resolve().then(function () { return JSON.parse(body); }); };
+          return Promise.resolve(o);
+        },
+        put: function (key, value, o) {
+          if (typeof key !== 'string' || key === '') return Promise.reject(new TypeError('R2 needs a key, as text'));
+          if (value && typeof value.then === 'function') return Promise.reject(new TypeError('R2 was given a promise to store. Put `await` in front of the value, or pass `request.body` itself.'));
+          o = o || {};
+          data[key] = { body: value === null || value === undefined ? '' : typeof value === 'string' ? value : typeof value === 'object' ? '[object Object]' : String(value), http: Object.assign({}, o.httpMetadata || {}), custom: Object.assign({}, o.customMetadata || {}) };
+          return Promise.resolve(info(key));
+        },
+        delete: function (key) { (Array.isArray(key) ? key : [key]).forEach(function (k) { delete data[k]; }); return Promise.resolve(); },
+        list: function (o) {
+          o = o || {};
+          var p = o.prefix || '', lim = Math.max(1, Math.min(1000, +o.limit || 1000)), from = o.cursor ? +o.cursor || 0 : 0;
+          var all = Object.keys(data).filter(function (k) { return k.indexOf(p) === 0; }).sort(), page = all.slice(from, from + lim), more = from + lim < all.length;
+          var out = { objects: page.map(info), truncated: more, delimitedPrefixes: [] };
+          if (more) out.cursor = String(from + lim);
+          return Promise.resolve(out);
+        }
+      };
+    }
+    function d1(SQL, setup, opened) {                     // a D1 database: SQLite, behind D1's prepare / bind / all / first / run
+      var db = new SQL.Database(); if (opened) opened.push(db); if (setup) db.run(setup);
+      var rows = function (sql, args) {
+        var st, out = [];
+        if (/^\s*(BEGIN|COMMIT|ROLLBACK|SAVEPOINT|END)\b/i.test(sql)) throw new Error('D1_ERROR: D1 doesn’t take ' + sql.trim().split(/\s+/)[0].toUpperCase() + '. To run several statements as one transaction, hand them to batch()');
+        try { st = db.prepare(sql); st.bind((args || []).map(function (a) { return a === undefined ? null : typeof a === 'boolean' ? (a ? 1 : 0) : a; })); while (st.step()) out.push(st.getAsObject()); st.free(); }
+        catch (e) { throw new Error('D1_ERROR: ' + ((e && e.message) || e)); }
+        return out;
+      };
+      var done = function (sql, args) { var r = rows(sql, args), id = db.exec('SELECT last_insert_rowid()'); return { results: r, success: true, meta: { changes: db.getRowsModified(), last_row_id: id[0] ? id[0].values[0][0] : 0 } }; };
+      var stmt = function (sql, args) {
+        return {
+          bind: function () { return stmt(sql, Array.prototype.slice.call(arguments)); },
+          all: function () { return Promise.resolve().then(function () { return { results: rows(sql, args), success: true, meta: {} }; }); },
+          first: function (col) { return Promise.resolve().then(function () { var r = rows(sql, args)[0]; return r === undefined ? null : col ? r[col] : r; }); },
+          run: function () { return Promise.resolve().then(function () { return done(sql, args); }); },
+          _now: function () { return done(sql, args); },
+          raw: function () { return Promise.resolve().then(function () { return rows(sql, args).map(function (r) { return Object.keys(r).map(function (k) { return r[k]; }); }); }); }
+        };
+      };
+      return { prepare: function (sql) { if (typeof sql !== 'string') throw new TypeError('prepare needs the SQL as text'); return stmt(sql, []); }, exec: function (sql) { return Promise.resolve().then(function () { try { db.run(sql); } catch (e) { throw new Error('D1_ERROR: ' + ((e && e.message) || e)); } return { count: 1 }; }); },
+        batch: function (list) {
+          return Promise.resolve().then(function () {
+            if (!Array.isArray(list) || list.some(function (x) { return !x || typeof x._now !== 'function'; })) throw new TypeError('batch needs a list of prepared statements: env.DB.batch([first, second])');
+            var out = [], i;
+            db.run('BEGIN');
+            try { for (i = 0; i < list.length; i++) out.push(list[i]._now()); db.run('COMMIT'); }
+            catch (e) { try { db.run('ROLLBACK'); } catch (e2) { } throw e; }
+            return out;
+          });
+        } };
+    }
+    /* ── Durable Objects: one instance of a class for each name, with storage of its own ──
+       env.ROOMS.getByName("kitchen") (or get(idFromName(…))) hands back a stub. Calling a method on the stub runs it on that one instance,
+       which is made the first time it's needed and then kept for the rest of the run. Arguments and answers are copied, as they are when
+       they really travel between a Worker and an object. ctx.storage has the async and the synchronous key-value APIs, SQL (one SQLite
+       database per object) and alarms, which go off when the practice clock reaches them. */
+    var copyVal = function (v) { if (v === undefined || v === null || typeof v !== 'object' || v instanceof Res || v instanceof Req) return v; try { return JSON.parse(JSON.stringify(v)); } catch (e) { return v; } };
+    function doState(id, SQL, opened) {
+      var data = {}, alarmAt = null, db = null;
+      var keys = function (o) { o = o || {}; var p = o.prefix || '', ks = Object.keys(data).filter(function (k) { return k.indexOf(p) === 0 && (o.start === undefined || k >= o.start) && (o.end === undefined || k < o.end); }).sort(); if (o.reverse) ks.reverse(); return o.limit ? ks.slice(0, o.limit) : ks; };
+      var kvApi = {
+        get: function (k) { if (Array.isArray(k)) { var m = new Map(); k.forEach(function (x) { if (Object.prototype.hasOwnProperty.call(data, x)) m.set(x, copyVal(data[x])); }); return m; } return Object.prototype.hasOwnProperty.call(data, k) ? copyVal(data[k]) : undefined; },
+        put: function (k, v) { if (k && typeof k === 'object') { Object.keys(k).forEach(function (x) { data[x] = copyVal(k[x]); }); return; } if (v === undefined) throw new TypeError('A value has to be given: storage.put(key, value)'); data[String(k)] = copyVal(v); },
+        delete: function (k) { if (Array.isArray(k)) { var n = 0; k.forEach(function (x) { if (Object.prototype.hasOwnProperty.call(data, x)) { n++; delete data[x]; } }); return n; } var had = Object.prototype.hasOwnProperty.call(data, k); delete data[k]; return had; },
+        list: function (o) { var m = new Map(); keys(o).forEach(function (k) { m.set(k, copyVal(data[k])); }); return m; }
+      };
+      var later = function (fn) { return new Promise(function (resolve, reject) { try { resolve(fn()); } catch (e) { reject(e); } }); };
+      var sql = {
+        exec: function (query) {
+          var args = Array.prototype.slice.call(arguments, 1), rows = [], cols = [], st, written;
+          if (!SQL) throw new Error('SQL storage isn’t available in this lesson');
+          if (!db) { db = new SQL.Database(); if (opened) opened.push(db); }
+          try {
+            var many = String(query).trim().replace(/;\s*$/, '').indexOf(';') >= 0;
+            if (many && !args.length) db.run(query);
+            else { st = db.prepare(query); st.bind(args.map(function (a) { return a === undefined ? null : typeof a === 'boolean' ? (a ? 1 : 0) : a; })); while (st.step()) rows.push(st.getAsObject()); cols = st.getColumnNames(); st.free(); }
+          } catch (e) { throw new Error('SQLITE_ERROR: ' + ((e && e.message) || e)); }
+          written = db.getRowsModified();
+          var i = 0, cur = {
+            toArray: function () { var r = rows.slice(i); i = rows.length; return r; },
+            one: function () { if (rows.length !== 1) throw new Error('Expected exactly one result from SQL query, but got ' + (rows.length ? rows.length + ' results' : 'no results') + '.'); return rows[0]; },
+            raw: function () { var r = rows.map(function (x) { return cols.map(function (c) { return x[c]; }); }); r.toArray = function () { return r.slice(); }; return r; },
+            next: function () { return i < rows.length ? { done: false, value: rows[i++] } : { done: true, value: undefined }; },
+            columnNames: cols, rowsRead: rows.length, rowsWritten: written
+          };
+          if (typeof Symbol !== 'undefined') cur[Symbol.iterator] = function () { return cur; };
+          return cur;
+        }
+      };
+      var storage = {
+        get: function (k) { return later(function () { return kvApi.get(k); }); }, put: function (k, v) { return later(function () { kvApi.put(k, v); }); },
+        delete: function (k) { return later(function () { return kvApi.delete(k); }); }, list: function (o) { return later(function () { return kvApi.list(o); }); },
+        deleteAll: function () { return later(function () { data = {}; alarmAt = null; }); },
+        kv: kvApi, sql: sql,
+        setAlarm: function (t) { return later(function () { alarmAt = +(t instanceof Date ? t.getTime() : t); }); },
+        getAlarm: function () { return later(function () { return alarmAt; }); },
+        deleteAlarm: function () { return later(function () { alarmAt = null; }); },
+        transactionSync: function (fn) { if (!db && SQL) { db = new SQL.Database(); if (opened) opened.push(db); } if (db) db.run('SAVEPOINT tx'); try { var r = fn(); if (db) db.run('RELEASE tx'); return r; } catch (e) { if (db) { db.run('ROLLBACK TO tx'); db.run('RELEASE tx'); } throw e; } }
+      };
+      var gate = Promise.resolve();
+      return { id: id, storage: storage, waitUntil: function () { },
+        blockConcurrencyWhile: function (fn) { var p = later(fn); gate = gate.then(function () { return p; }); return p; },      // calls wait until it's done
+        _ready: function () { return gate; }, _alarm: function () { return alarmAt; }, _ring: function () { alarmAt = null; } };
+    }
+    function doSpace(cls, getClass, env, SQL, opened) {
+      var objs = {}, made = 0;
+      var idOf = function (key) { var h = sha256(bytesOf('do:' + cls + ':' + key)), x = '', i; for (i = 0; i < 32; i++) x += (h[i] + 256).toString(16).slice(1); return { name: key, toString: function () { return x; }, equals: function (o) { return !!o && String(o) === x; } }; };
+      var obj = function (id) {
+        var k = String(id);
+        if (!objs[k]) objs[k] = { state: doState(id, SQL, opened), inst: null };
+        if (!objs[k].inst) {
+          var C = getClass(cls);
+          if (typeof C !== 'function') throw new TypeError('NODOCLASS:' + cls);
+          objs[k].inst = new C(objs[k].state, env);
+          if (!objs[k].inst.ctx) objs[k].inst.ctx = objs[k].state;      // a class with no constructor of its own: the interpreter's default one doesn't pass these on
+          if (!objs[k].inst.env) objs[k].inst.env = env;
+        }
+        return objs[k];
+      };
+      var stub = function (id) {
+        if (!id || typeof id.toString !== 'function' || id.name === undefined && !/^[0-9a-f]{64}$/.test(String(id))) throw new TypeError('get() needs an id: env.' + cls + '.get(env.' + cls + '.idFromName("…")), or use getByName("…")');
+        var t = { id: id, name: id.name };
+        return new Proxy(t, { get: function (tt, p) {
+          if (Object.prototype.hasOwnProperty.call(tt, p)) return tt[p];
+          if (p === 'then' || typeof p === 'symbol') return undefined;
+          return function () {
+            var args = Array.prototype.map.call(arguments, copyVal);
+            return Promise.resolve().then(function () { var o = obj(id); return o.state._ready().then(function () { var f = o.inst[p]; if (typeof f !== 'function') throw new TypeError('NODOMETHOD:' + String(p)); return f.apply(o.inst, args); }); }).then(copyVal);
+          };
+        } });
+      };
+      return {
+        idFromName: function (n) { return idOf(String(n)); }, newUniqueId: function () { return idOf('unique:' + (++made)); },
+        idFromString: function (x) { var k; for (k in objs) if (k === String(x)) return objs[k].state.id; return { name: undefined, toString: function () { return String(x); }, equals: function (o) { return String(o) === String(x); } }; },
+        get: function (id) { return stub(id); }, getByName: function (n) { return stub(idOf(String(n))); },
+        _ring: function (ms) {                            // the alarms that are due by now, each run once, in turn
+          var due = Object.keys(objs).filter(function (k) { var a = objs[k].state._alarm(); return a !== null && a <= ms; });
+          return due.reduce(function (p, k) { return p.then(function () { var o = obj(objs[k].state.id); o.state._ring(); return o.state._ready().then(function () { if (typeof o.inst.alarm === 'function') return o.inst.alarm({ retryCount: 0, isRetry: false }); }); }); }, Promise.resolve());
+        },
+        _sleep: function () { Object.keys(objs).forEach(function (k) { objs[k].inst = null; }); }      // idle objects are put away: what's in memory goes, and storage stays
+      };
+    }
+    var spec = function (r) {                             // "GET /path", "/path" or { method, path, body, headers }
+      if (r && r.cron) return { cron: String(r.cron) };
+      if (r && r.wait) return { wait: +r.wait };
+      if (r && r.queue) return { queue: String(r.queue) };
+      var q0 = typeof r === 'string' && /^\s*queue\s+(\S+)\s*$/i.exec(r); if (q0) return { queue: q0[1] };
+      var c = typeof r === 'string' && /^\s*cron\s+(\S.*?)\s*$/i.exec(r), w = typeof r === 'string' && /^\s*wait\s+(\d+)\s*$/i.exec(r);
+      if (c) return { cron: c[1] };
+      if (w) return { wait: +w[1] };
+      if (typeof r === 'string') {                        // "POST /path {json} | Header: value | Header: value": the body and the headers are optional
+        var m = /^\s*(?:([A-Za-z]+)\s+)?(\/\S*)\s*(.*)$/.exec(r), o, bits;
+        if (!m) return { method: 'GET', path: '/', headers: {} };
+        o = { method: (m[1] || 'GET').toUpperCase(), path: m[2], headers: {} };
+        bits = (' ' + m[3]).split(/\s\|\s*/);
+        if (bits[0].trim()) o.body = bits[0].trim();
+        bits.slice(1).forEach(function (h) { var at = h.indexOf(':'); if (at > 0) o.headers[h.slice(0, at).trim()] = h.slice(at + 1).trim(); });
+        return o;
+      }
+      return { method: String(r.method || 'GET').toUpperCase(), path: r.path || '/', body: r.body, headers: r.headers || {} };
+    };
+    /* Loads a Worker. Resolves to { err, line } or { send(request) → { status, headers, body, shown, err, line }, logs }. */
+    /* SHA-256 and HMAC, for crypto.subtle: enough of Web Crypto to hash, and to sign and check a message with a shared secret. */
+    var SHA_K = [0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2];
+    var bytesOf = function (d) {                           // text, an ArrayBuffer or a typed array, as plain bytes
+      var i, out;
+      if (typeof d === 'string') { d = unescape(encodeURIComponent(d)); out = new Uint8Array(d.length); for (i = 0; i < d.length; i++) out[i] = d.charCodeAt(i); return out; }
+      if (d && d.buffer && typeof d.byteLength === 'number') return new Uint8Array(d.buffer, d.byteOffset || 0, d.byteLength);
+      if (d && typeof d.byteLength === 'number') return new Uint8Array(d);
+      throw new TypeError('The data has to be bytes: use new TextEncoder().encode(text)');
+    };
+    function sha256(msg) {
+      var h = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19], l = msg.length, n = ((l + 9 + 63) >> 6) << 6, m = new Uint8Array(n), w = new Array(64), i, j, a, b, c, d, e, f, g, hh, t1, t2, s0, s1, out;
+      m.set(msg); m[l] = 0x80;
+      var bits = l * 8; m[n - 4] = (bits >>> 24) & 255; m[n - 3] = (bits >>> 16) & 255; m[n - 2] = (bits >>> 8) & 255; m[n - 1] = bits & 255; m[n - 5] = Math.floor(l / 536870912) & 255;
+      for (i = 0; i < n; i += 64) {
+        for (j = 0; j < 16; j++) w[j] = (m[i + j * 4] << 24) | (m[i + j * 4 + 1] << 16) | (m[i + j * 4 + 2] << 8) | m[i + j * 4 + 3];
+        for (j = 16; j < 64; j++) { s0 = ((w[j - 15] >>> 7) | (w[j - 15] << 25)) ^ ((w[j - 15] >>> 18) | (w[j - 15] << 14)) ^ (w[j - 15] >>> 3); s1 = ((w[j - 2] >>> 17) | (w[j - 2] << 15)) ^ ((w[j - 2] >>> 19) | (w[j - 2] << 13)) ^ (w[j - 2] >>> 10); w[j] = (w[j - 16] + s0 + w[j - 7] + s1) | 0; }
+        a = h[0]; b = h[1]; c = h[2]; d = h[3]; e = h[4]; f = h[5]; g = h[6]; hh = h[7];
+        for (j = 0; j < 64; j++) {
+          s1 = ((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7)); t1 = (hh + s1 + ((e & f) ^ (~e & g)) + SHA_K[j] + w[j]) | 0;
+          s0 = ((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10)); t2 = (s0 + ((a & b) ^ (a & c) ^ (b & c))) | 0;
+          hh = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;
+        }
+        h[0] = (h[0] + a) | 0; h[1] = (h[1] + b) | 0; h[2] = (h[2] + c) | 0; h[3] = (h[3] + d) | 0; h[4] = (h[4] + e) | 0; h[5] = (h[5] + f) | 0; h[6] = (h[6] + g) | 0; h[7] = (h[7] + hh) | 0;
+      }
+      out = new Uint8Array(32);
+      for (i = 0; i < 8; i++) { out[i * 4] = (h[i] >>> 24) & 255; out[i * 4 + 1] = (h[i] >>> 16) & 255; out[i * 4 + 2] = (h[i] >>> 8) & 255; out[i * 4 + 3] = h[i] & 255; }
+      return out;
+    }
+    function hmac256(key, msg) {
+      var k = key.length > 64 ? sha256(key) : key, ip = new Uint8Array(64 + msg.length), op = new Uint8Array(96), i;
+      for (i = 0; i < 64; i++) { ip[i] = (k[i] || 0) ^ 0x36; op[i] = (k[i] || 0) ^ 0x5c; }
+      ip.set(msg, 64); op.set(sha256(ip), 64);
+      return sha256(op);
+    }
+    var sameBytes = function (a, b) { var d = 0, i; for (i = 0; i < a.length; i++) d |= a[i] ^ b[i]; return d === 0; };      // looks at every byte, however early they differ
+    function makeCrypto() {
+      var made = 0, hmacOnly = function (alg) { var n = String(alg && alg.name ? alg.name : alg).toUpperCase(); if (n !== 'HMAC') throw new TypeError('This practice runtime signs with HMAC only.'); };
+      var later = function (fn) { return new Promise(function (resolve, reject) { try { resolve(fn()); } catch (e) { reject(e); } }); };
+      return {
+        randomUUID: function () {                          // not random here: the same run always gives the same ids, so that answers can be compared
+          var h = sha256(bytesOf('loop-uuid-' + (++made))), x = '', i;
+          for (i = 0; i < 16; i++) x += (h[i] + 256).toString(16).slice(1);
+          return x.slice(0, 8) + '-' + x.slice(8, 12) + '-4' + x.slice(13, 16) + '-' + '89ab'.charAt(h[16] & 3) + x.slice(17, 20) + '-' + x.slice(20, 32);
+        },
+        subtle: {
+          digest: function (alg, data) { return later(function () { var n = String(alg && alg.name ? alg.name : alg).toUpperCase(); if (n !== 'SHA-256') throw new TypeError('This practice runtime hashes with SHA-256 only.'); return sha256(bytesOf(data)).buffer; }); },
+          importKey: function (format, data, alg, extractable, usages) { return later(function () { if (format !== 'raw') throw new TypeError('This practice runtime imports keys in the "raw" format only.'); hmacOnly(alg); var h = String((alg && alg.hash && alg.hash.name) || (alg && alg.hash) || '').toUpperCase(); if (h !== 'SHA-256') throw new TypeError('Give the key a hash: { name: "HMAC", hash: "SHA-256" }'); return { type: 'secret', extractable: !!extractable, algorithm: { name: 'HMAC', hash: { name: 'SHA-256' } }, usages: usages || [], _k: bytesOf(data) }; }); },
+          sign: function (alg, key, data) { return later(function () { hmacOnly(alg); if (!key || !key._k) throw new TypeError('The second part has to be a key made by crypto.subtle.importKey.'); if (key.usages.indexOf('sign') < 0) throw new TypeError('This key wasn’t imported for signing: add "sign" to its list of uses.'); return hmac256(key._k, bytesOf(data)).buffer; }); },
+          verify: function (alg, key, sig, data) { return later(function () { hmacOnly(alg); if (!key || !key._k) throw new TypeError('The second part has to be a key made by crypto.subtle.importKey.'); if (key.usages.indexOf('verify') < 0) throw new TypeError('This key wasn’t imported for checking: add "verify" to its list of uses.'); var want = hmac256(key._k, bytesOf(data)), got = bytesOf(sig); return got.length === want.length && sameBytes(got, want); }); },
+          timingSafeEqual: function (a, b) { a = bytesOf(a); b = bytesOf(b); if (a.length !== b.length) throw new TypeError('Input buffers must have the same byte length'); return sameBytes(a, b); }
+        }
+      };
+    }
+    function start(code, o) {
+      o = o || {};
+      var SvalX = (typeof Sval !== 'undefined') ? Sval : null, logs = [], cur = null, t0 = 0, ticks = 0, clock = 1796630400, calls = 0;
+      var now = function () { return clock; };
+      if (!SvalX || typeof URL === 'undefined') return Promise.resolve({ err: 'ENGINE' });
+      var need = (o.d1 && Object.keys(o.d1).length) || (o.dos && Object.keys(o.dos).length) ? sqlReady() : Promise.resolve(true);
+      return need.then(function (SQL) {
+        if (!SQL) return { err: 'ENGINE' };
+        var env = {}, it, ast, handler, k;
+        for (k in (o.vars || {})) env[k] = o.vars[k];
+        var stores = {};
+        for (k in (o.kv || {})) env[k] = stores[k] = kv(o.kv[k], now);
+        for (k in (o.r2 || {})) env[k] = r2(o.r2[k]);
+        var opened = [], shut = function () { opened.splice(0).forEach(function (db) { try { db.close(); } catch (e) { } }); };      // each run's databases are closed when it ends: left open, they would use the engine's memory up
+        try { for (k in (o.d1 || {})) env[k] = d1(SQL, o.d1[k], opened); } catch (e) { shut(); return { err: 'Error: the practice database couldn’t be set up' }; }
+        var spaces = [], classOf = function (n) { return it && it.exports ? it.exports[n] : undefined; };
+        /* Queues: a producer binding puts messages on a named queue, and a "queue NAME" step delivers what's due (up to 10) to the Worker's
+           queue() handler. A message that isn't retried is acknowledged when queue() returns; if queue() throws, every message that wasn't
+           acknowledged goes back. After maxRetries retries (3 unless the lesson says otherwise) a message is given up on, or moved to the
+           dead letter queue if one is named. */
+        var queues = {}, qconf = {}, qmade = 0;
+        var qOf = function (n) { return queues[n] || (queues[n] = []); };
+        for (k in (o.queues || {})) (function (bind, conf) {
+          conf = typeof conf === 'string' ? { name: conf } : conf; qconf[conf.name] = conf; qOf(conf.name);
+          var put = function (body, opt) { qOf(conf.name).push({ id: 'msg-' + (++qmade), body: copyVal(body), attempts: 0, due: clock + ((opt && +opt.delaySeconds) || 0), sent: clock }); };
+          env[bind] = {
+            send: function (body, opt) { return Promise.resolve().then(function () { if (body === undefined) throw new TypeError('send() needs a message'); put(body, opt); }); },
+            sendBatch: function (list, opt) { return Promise.resolve().then(function () { (list || []).forEach(function (m) { put(m && m.body !== undefined ? m.body : m, m && m.delaySeconds !== undefined ? m : opt); }); }); }
+          };
+        })(k, o.queues[k]);
+        /* Static assets: files served before the Worker runs, unless the path is one the Worker goes first for. env.ASSETS.fetch serves one. */
+        var files = o.assets || null, TYPES = { html: 'text/html; charset=utf-8', css: 'text/css; charset=utf-8', js: 'text/javascript; charset=utf-8', json: 'application/json', txt: 'text/plain; charset=utf-8', svg: 'image/svg+xml', png: 'image/png' };
+        var assetAt = function (path) {
+          if (!files) return null;
+          var tries = [path], f = null, i; if (/\/$/.test(path)) tries.push(path + 'index.html'); else tries.push(path + '.html', path + '/index.html');
+          for (i = 0; i < tries.length && !f; i++) if (Object.prototype.hasOwnProperty.call(files, tries[i])) f = tries[i];
+          if (!f) return null;
+          var v = files[f], ext = (/\.(\w+)$/.exec(f) || [])[1];
+          return new Res(typeof v === 'string' ? v : String(v.body), { status: 200, headers: { 'content-type': (v && v.type) || TYPES[ext] || 'application/octet-stream' } });
+        };
+        var firstFor = function (path) { var wf = o.workerFirst; if (wf === true) return true; if (!Array.isArray(wf)) return false; var hit = function (pat) { return new RegExp('^' + pat.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*') + '$').test(path); }; return wf.some(function (p) { return p.charAt(0) !== '!' && hit(p); }) && !wf.some(function (p) { return p.charAt(0) === '!' && hit(p.slice(1)); }); };
+        if (files) env.ASSETS = { fetch: function (x) { return Promise.resolve().then(function () { var u = new URL(String(x && x.url ? x.url : x), ORIGIN); return assetAt(u.pathname) || new Res('Not Found', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' } }); }); } };
+        for (k in (o.dos || {})) { env[k] = doSpace(o.dos[k], classOf, env, SQL === true ? null : SQL, opened); spaces.push(env[k]); }
+        var fail = function (e) {
+          var nm = (e && e.name) || 'Error', msg = (e && e.message !== undefined) ? e.message : String(e), lm = /\((\d+):(\d+)\)\s*$/.exec(msg), line = cur;
+          if (nm === 'SyntaxError' && lm) { line = +lm[1]; msg = msg.replace(/\s*\(\d+:\d+\)\s*$/, ''); }
+          return { err: nm + ': ' + msg + (line ? ' on line ' + line : ''), line: line };
+        };
+        var say = function () { logs.push(Array.prototype.map.call(arguments, function (a) { return jsFmt(a); }).join(' ')); };
+        try {
+          // module mode runs out of step with the rest, so the one export a Worker needs is rewritten in place (line numbers are unchanged)
+          var src = code.replace(/^([ \t]*)export\s+default\s+/m, '$1exports.default = ');
+          // a Durable Object class is exported by name: "export class Room" becomes "class Room", and Room is exported at the end.
+          // The import of DurableObject from "cloudflare:workers" is blanked out (its lines kept), and DurableObject is provided instead.
+          var named = [];
+          src = src.replace(/^([ \t]*)export\s+class\s+(\w+)/gm, function (m0, sp, n) { named.push(n); return sp + 'class ' + n; });
+          src = src.replace(/^[ \t]*import\s*\{[^}]*\}\s*from\s*["']cloudflare:workers["'];?[ \t]*$/m, function (m0) { return m0.replace(/[^\n]/g, ''); });
+          if (named.length) src += '\n;' + named.map(function (n) { return 'exports.' + n + ' = ' + n + ';'; }).join(' ');
+          it = new SvalX({ ecmaVer: 'latest', sandBox: true });
+          ast = it.parse(src); jsInstrument(ast, src, null, null);
+          var RealDate = Date, Clock = function (a, b, c, d, e, f, g) {      // the Worker's clock is the practice clock, so that "an hour later" can be played out
+            if (!(this instanceof Clock)) return new RealDate(clock * 1000).toString();
+            var n = arguments.length; return n === 0 ? new RealDate(clock * 1000) : n === 1 ? new RealDate(a) : new RealDate(a, b, c === undefined ? 1 : c, d || 0, e || 0, f || 0, g || 0);
+          };
+          Clock.now = function () { return clock * 1000; }; Clock.parse = RealDate.parse; Clock.UTC = RealDate.UTC; Clock.prototype = RealDate.prototype;
+          var extra = { crypto: makeCrypto() };
+          if (typeof TextEncoder !== 'undefined') extra.TextEncoder = TextEncoder; if (typeof TextDecoder !== 'undefined') extra.TextDecoder = TextDecoder;
+          if (typeof btoa !== 'undefined') { extra.btoa = function (x) { return btoa(String(x)); }; extra.atob = function (x) { return atob(String(x)); }; }
+          extra.DurableObject = function DurableObject(ctx, env) { this.ctx = ctx; this.env = env; };
+          extra.WorkerEntrypoint = function WorkerEntrypoint(ctx, env) { this.ctx = ctx; this.env = env; };
+          it.import(extra);
+          it.import({ Response: Res, Request: Req, Headers: Hdrs, URL: URL, URLSearchParams: URLSearchParams, JSON: JSON, Math: Math, Date: Clock, Promise: Promise, console: { log: say, error: say, warn: say, info: say },
+            fetch: function (u) {
+              u = String(u && u.url ? u.url : u); calls++;
+              var v = o.net && Object.prototype.hasOwnProperty.call(o.net, u) ? o.net[u] : undefined;
+              if (v && typeof v === 'object' && v.$status) return Promise.resolve(v.$body === undefined ? new Res(v.$text || '', { status: v.$status }) : Res.json(v.$body, { status: v.$status }));
+              if (v !== undefined) return Promise.resolve(Res.json(v));
+              if (/^https:\/\/api\.loop\.dev\//.test(u)) return Promise.resolve(Res.json({ error: 'Not found' }, { status: 404 }));
+              return Promise.reject(new TypeError('fetch failed'));
+            },
+            __L: function (line) { cur = line; if ((++ticks & 1023) === 0 && Date.now() - t0 > 2500) throw { name: 'TimeLimitError', message: 'ran too long' }; if (ticks > 3000000) throw { name: 'TimeLimitError', message: 'ran too long' }; } });
+          t0 = Date.now(); it.run(ast);
+          handler = it.exports.default;
+        } catch (e) { shut(); return fail(e); }
+        if (!handler || (typeof handler.fetch !== 'function' && typeof handler.scheduled !== 'function' && typeof handler.queue !== 'function')) { shut(); return { err: 'NOFETCH' }; }
+        var send = function (r) {
+          r = spec(r); cur = null; t0 = Date.now(); ticks = 0; calls = 0;
+          if (r.wait) {
+            clock += r.wait;
+            if (r.wait >= 120) spaces.forEach(function (sp) { sp._sleep(); });      // a Durable Object left idle for a couple of minutes is shut down
+            return spaces.reduce(function (p, sp) { return p.then(function () { return sp._ring(clock * 1000); }); }, Promise.resolve())
+              .then(function () { return { status: 0, headers: {}, body: '', wait: r.wait }; }, function (e) { return fail(e); });
+          }
+          var later = [], ctx = { waitUntil: function (p) { later.push(Promise.resolve(p).then(null, function (e) { logs.push('waitUntil: ' + fail(e).err); })); }, passThroughOnException: function () { } };
+          var after = function () { var n = later.length; return Promise.all(later).then(function () { return later.length > n ? after() : null; }); };
+          if (r.cron) {
+            if (typeof handler.scheduled !== 'function') return Promise.resolve({ err: 'NOSCHEDULED' });
+            return new Promise(function (resolve) {
+              var over = false, t = setTimeout(function () { if (!over) { over = true; resolve({ err: 'TimeLimitError: the scheduled run never finished' }); } }, 3000);
+              Promise.resolve().then(function () { return handler.scheduled({ cron: r.cron, type: 'scheduled', scheduledTime: clock * 1000, noRetry: function () { } }, env, ctx); }).then(after).then(function () {
+                if (over) return; over = true; clearTimeout(t); resolve({ status: 0, headers: {}, body: '', cron: r.cron, calls: calls });
+              }, function (e) { if (over) return; over = true; clearTimeout(t); resolve(fail(e)); });
+            });
+          }
+          if (r.queue) {
+            if (typeof handler.queue !== 'function') return Promise.resolve({ err: 'NOQUEUE' });
+            var list = qOf(r.queue), due = list.filter(function (m) { return m.due <= clock; }).slice(0, (qconf[r.queue] && qconf[r.queue].batch) || 10);
+            if (!due.length) return Promise.resolve({ status: 0, headers: {}, body: 'nothing to deliver', queue: r.queue });
+            due.forEach(function (m) { list.splice(list.indexOf(m), 1); m.attempts++; m.how = null; m.delay = 0; });
+            var batch = { queue: r.queue, messages: due.map(function (m) {
+              return { id: m.id, timestamp: new Date(m.sent * 1000), body: copyVal(m.body), attempts: m.attempts,
+                ack: function () { if (!m.how) m.how = 'ack'; }, retry: function (opt) { if (!m.how) { m.how = 'retry'; m.delay = (opt && +opt.delaySeconds) || 0; } } };
+            }), ackAll: function () { due.forEach(function (m) { if (!m.how) m.how = 'ackAll'; }); }, retryAll: function (opt) { due.forEach(function (m) { if (!m.how) { m.how = 'retryAll'; m.delay = (opt && +opt.delaySeconds) || 0; } }); } };
+            var qlater = [], qctx = { waitUntil: function (p) { qlater.push(Promise.resolve(p)); }, passThroughOnException: function () { } };
+            var settle = function (threw) {
+              var acked = 0, back = 0, gone = 0, conf = qconf[r.queue] || {}, max = conf.maxRetries === undefined ? 3 : conf.maxRetries;
+              due.forEach(function (m) {
+                var again = m.how === 'retry' || m.how === 'retryAll' || (threw && m.how !== 'ack' && m.how !== 'ackAll');
+                if (!again) { acked++; return; }
+                if (m.attempts > max) { gone++; if (conf.dlq) qOf(conf.dlq).push({ id: m.id, body: m.body, attempts: 0, due: clock, sent: m.sent }); else logs.push('gave up on ' + m.id + ' after ' + m.attempts + ' attempts'); return; }
+                back++; m.due = clock + (m.delay || 0); list.push(m);
+              });
+              return 'batch of ' + due.length + ': ' + acked + ' acknowledged' + (back ? ', ' + back + ' to retry' : '') + (gone ? ', ' + gone + (conf.dlq ? ' moved to ' + conf.dlq : ' given up') : '') + (threw ? ' (queue() threw)' : '');
+            };
+            return Promise.resolve().then(function () { return handler.queue(batch, env, qctx); }).then(function () { return Promise.all(qlater); })
+              .then(function () { return { status: 0, headers: {}, body: settle(false), queue: r.queue, calls: calls }; },
+                function (e) { logs.push('queue() threw: ' + fail(e).err); return { status: 0, headers: {}, body: settle(true), queue: r.queue, calls: calls }; });
+          }
+          if (files && !firstFor(r.path.split('?')[0]) && (r.method === 'GET' || r.method === 'HEAD')) {
+            var hitA = assetAt(r.path.split('?')[0]);
+            if (hitA) return Promise.resolve({ status: hitA.status, headers: hitA._h, body: hitA._b, calls: 0 });
+          }
+          if (typeof handler.fetch !== 'function') return Promise.resolve({ err: 'NOFETCH' });
+          var body = r.body === undefined ? undefined : typeof r.body === 'string' ? r.body : JSON.stringify(r.body);
+          var req = new Req(ORIGIN + r.path, { method: r.method, body: body, headers: r.headers });
+          return new Promise(function (resolve) {
+            var done = false, timer = setTimeout(function () { if (!done) { done = true; resolve({ err: 'TimeLimitError: the Worker never answered' }); } }, 3000);
+            Promise.resolve().then(function () { return handler.fetch(req, env, ctx); }).then(function (res) { return after().then(function () { return res; }); }).then(function (res) {
+              if (done) return; done = true; clearTimeout(timer);
+              if (!(res instanceof Res)) { resolve({ err: 'NORESPONSE' }); return; }
+              resolve({ status: res.status, headers: res._h, body: res._b, obj: res._obj, calls: calls });
+            }, function (e) { if (done) return; done = true; clearTimeout(timer); resolve(fail(e)); });
+          });
+        };
+        return { send: send, logs: logs, close: shut, dump: function () { var out = {}, n; for (n in stores) out[n] = stores[n]._dump(); return out; }, left: function () { var out = {}, n; for (n in stores) out[n] = stores[n]._left(); return out; } };
+      });
+    }
+    var reqLine = function (r) { r = spec(r); if (r.queue) return 'Queue ' + r.queue + ' delivers a batch'; if (r.cron) return 'Cron Trigger  ' + r.cron; if (r.wait) return '(' + (r.wait % 3600 === 0 ? r.wait / 3600 + (r.wait === 3600 ? ' hour passes' : ' hours pass') : r.wait % 60 === 0 ? r.wait / 60 + (r.wait === 60 ? ' minute passes' : ' minutes pass') : r.wait + ' seconds pass') + ')'; var h = Object.keys(r.headers || {}).map(function (k) { return '\n' + k + ': ' + r.headers[k]; }).join(''); return r.method + ' ' + r.path + (r.body !== undefined ? '  ' + (typeof r.body === 'string' ? r.body : JSON.stringify(r.body)) : '') + h; };
+    var resText = function (x) { if (x.cron) return 'the scheduled function ran'; if (x.queue) return x.body; return x.status + ' ' + (TEXTS[x.status] || '') + Object.keys(x.headers || {}).sort().map(function (k) { return '\n' + k + ': ' + x.headers[k]; }).join('') + (x.body !== '' ? '\n' + x.body : ''); };
+    var tryLines = function (code) { var out = [], re = /^\s*\/\/\s*try:\s*(.+)$/gim, m; while ((m = re.exec(code))) out.push(m[1].trim()); return out.length ? out : ['GET /']; };
+    /* Runs a Worker against some requests. opts: reqs, vars, kv, d1, net. Resolves to { screen, err, line, exchanges }. */
+    function run(code, opts) {
+      opts = opts || {};
+      var reqs = opts.reqs && opts.reqs.length ? opts.reqs : tryLines(code);
+      return start(code, opts).then(function (w) {
+        if (w.err) return { out: '', screen: '', err: w.err, line: w.line || null, steps: [], exchanges: [] };
+        var screen = [], ex = [], err = null, line = null, i = 0;
+        var next = function () {
+          if (i >= reqs.length || err) { var logs = w.logs.length ? '\n\nconsole:\n' + w.logs.join('\n') : '', kept = w.dump(), left = w.left(); w.close(); return { out: screen.join('\n\n') + '\n', screen: screen.join('\n\n') + logs, err: err, line: line, steps: [], exchanges: ex, kvs: kept, ttls: left }; }
+          var r = reqs[i++];
+          return w.send(r).then(function (x) {
+            ex.push(x);
+            if (x.err) { err = x.err; line = x.line || null; screen.push(reqLine(r)); }
+            else screen.push(x.wait ? reqLine(r) : reqLine(r) + '\n' + resText(x));
+            return next();
+          });
+        };
+        return next();
+      });
+    }
+    var canon = function (v) { return JSON.stringify(v, function (k, x) { if (x && typeof x === 'object' && !Array.isArray(x)) { var o = {}; Object.keys(x).sort().forEach(function (kk) { o[kk] = x[kk]; }); return o; } return x; }); };
+    var bodyKey = function (b) { try { return 'json:' + canon(JSON.parse(b)); } catch (e) { return 'text:' + String(b).replace(/\s+/g, ' ').trim(); } };
+    var NOTE = { NOQUEUE: 'A batch of messages arrived, and this Worker has no `queue` function to take it. Add `async queue(batch, env) { … }` beside `fetch` in the exported object.', NOFETCH: 'A Worker has to export an object with a `fetch` function: `export default { async fetch(request, env) { … } };`.', NOSCHEDULED: 'A Cron Trigger fired, and this Worker has no `scheduled` function for it to run. Add `async scheduled(controller, env, ctx) { … }` beside `fetch`.', NORESPONSE: 'The `fetch` function has to return a `Response`. Check that every route through it ends in `return new Response(…)` or `return Response.json(…)`.', ENGINE: 'ENGINE' };
+    function check(s, code) {
+      var i, src = String(code || '');
+      for (i = 0; i < (s.must || []).length; i++) if (!s.must[i][0].test(src)) return Promise.resolve({ ok: false, kind: 'dom', msg: s.must[i][1] });
+      for (i = 0; i < (s.mustNot || []).length; i++) if (s.mustNot[i][0].test(src)) return Promise.resolve({ ok: false, kind: 'dom', msg: s.mustNot[i][1] });
+      var worlds = [{ vars: s.vars, kv: s.kv, d1: s.d1, net: s.net, r2: s.r2, dos: s.dos, queues: s.queues, assets: s.assets, workerFirst: s.workerFirst }].concat(s.alt ? [Object.assign({ vars: s.vars, kv: s.kv, d1: s.d1, net: s.net, r2: s.r2, dos: s.dos, queues: s.queues, assets: s.assets, workerFirst: s.workerFirst }, s.alt)] : []);
+      var one = function (w, second) {
+        var o = Object.assign({ reqs: s.reqs }, w);
+        return Promise.all([run(s.sol, o), run(src, o)]).then(function (pair) {
+          var want = pair[0], got = pair[1], j, a, b, r, k;
+          if (got.err === 'ENGINE' || want.err === 'ENGINE') return { ok: false, kind: 'err', res: { err: 'ENGINE' } };
+          for (j = 0; j < want.exchanges.length; j++) {
+            a = want.exchanges[j]; b = got.exchanges[j]; r = reqLine(s.reqs[j]).split('\n')[0];
+            if (second && (!b || b.err) && s.alt && s.alt.msg) return { ok: false, kind: 'dom', msg: s.alt.msg };
+            if (!b || b.err) { var e = (b && b.err) || got.err; return { ok: false, kind: 'dom', msg: NOTE[e] || ('For the request `' + r + '` the Worker stopped with an error. ' + friendly(e, src).tip), err: e }; }
+            if (second && (b.status !== a.status || bodyKey(b.body) !== bodyKey(a.body))) return { ok: false, kind: 'dom', msg: (s.alt && s.alt.msg) || 'That gives the right answer for the data shown, but not when the stored data is different. Read the value rather than typing it in.' };
+            if (b.status !== a.status) return { ok: false, kind: 'dom', msg: 'For the request `' + r + '` the status should be ' + a.status + ', and yours is ' + b.status + '.' };
+            if (s.calls && (b.calls || 0) > (a.calls || 0)) return { ok: false, kind: 'dom', msg: 'For the request `' + r + '` the Worker called the other service ' + (b.calls === 1 ? 'once' : b.calls + ' times') + ', and it should ' + (a.calls ? 'only need ' + (a.calls === 1 ? 'one call' : a.calls + ' calls') : 'answer from what it stored, with no call at all') + '.' };
+            if (bodyKey(b.body) !== bodyKey(a.body)) return { ok: false, kind: 'dom', msg: 'For the request `' + r + '` the answer should be `' + (a.body === '' ? '(nothing)' : a.body.length > 90 ? a.body.slice(0, 90) + '…' : a.body) + '`, and yours is `' + (b.obj === 'promise' ? 'a promise that was never waited for' : b.obj ? 'an object that was never turned into JSON' : b.body === '' ? '(nothing)' : b.body.length > 90 ? b.body.slice(0, 90) + '…' : b.body) + '`.' + (b.obj === 'promise' ? ' Put `await` in front of the call that fetches the value.' : b.obj ? ' Use `Response.json(…)`.' : '') };
+            for (k in a.headers) if (k === 'set-cookie' || k === 'cache-control') {      // a list of parts, where the order doesn't matter and every part does
+              var parts = function (v) { return String(v || '').toLowerCase().split(k === 'set-cookie' ? ';' : ',').map(function (x) { return x.replace(/\s+/g, ''); }).filter(Boolean).sort().join('|'); };
+              if (parts(b.headers[k]) !== parts(a.headers[k])) return { ok: false, kind: 'dom', msg: 'For the request `' + r + '` the `' + (k === 'set-cookie' ? 'Set-Cookie' : 'Cache-Control') + '` header should be `' + a.headers[k] + '`' + (b.headers[k] ? ', and yours is `' + b.headers[k] + '`.' : ', and yours is missing.') };
+            }
+            for (k in a.headers) if (k !== 'set-cookie' && k !== 'cache-control') if (k !== 'content-type' || s.types || /json/.test(a.headers[k])) { if ((b.headers[k] || '').replace(/\s+/g, '').toLowerCase().indexOf(a.headers[k].replace(/\s+/g, '').toLowerCase().split(';')[0]) !== 0) return { ok: false, kind: 'dom', msg: 'For the request `' + r + '` the `' + k + '` header should be `' + a.headers[k] + '`' + (b.headers[k] ? ', and yours is `' + b.headers[k] + '`.' : ', and yours is missing.') + (k === 'content-type' && /json/.test(a.headers[k]) ? ' `Response.json(…)` sets it for you.' : k === 'content-type' ? ' Set it in the second argument: `{ headers: { "Content-Type": … } }`.' : '') }; }
+          }
+          if (got.err && !want.err) return { ok: false, kind: 'dom', msg: NOTE[got.err] || friendly(got.err, src).tip };
+          if (s.stored && want.kvs && got.kvs) {
+            var ns, key, short = function (t) { t = String(t); return t.length > 60 ? t.slice(0, 60) + '…' : t; };
+            for (ns in want.kvs) {
+              for (key in want.kvs[ns]) {
+                if (!(key in (got.kvs[ns] || {}))) return { ok: false, kind: 'dom', msg: 'After those requests, `' + ns + '` should hold the key `' + key + '`, and it isn’t there. Save it with `env.' + ns + '.put(…)`, and `await` the call.' };
+                if (got.kvs[ns][key] !== want.kvs[ns][key]) return { ok: false, kind: 'dom', msg: 'After those requests, the key `' + key + '` in `' + ns + '` should hold `' + short(want.kvs[ns][key]) + '`, and yours holds `' + short(got.kvs[ns][key]) + '`.' };
+                var wl = ((want.ttls || {})[ns] || {})[key], gl = ((got.ttls || {})[ns] || {})[key];      // a key that should run out must be saved so that it does, and for the same length of time
+                if (wl !== undefined && gl === undefined) return { ok: false, kind: 'dom', msg: 'The key `' + key + '` in `' + ns + '` should run out by itself, and yours would stay for ever. Save it with an `expirationTtl`.' };
+                if (wl !== undefined && gl !== wl) return { ok: false, kind: 'dom', msg: 'The key `' + key + '` in `' + ns + '` is saved for the wrong length of time. Check the number after `expirationTtl`.' };
+              }
+              for (key in (got.kvs[ns] || {})) if (!(key in want.kvs[ns])) return { ok: false, kind: 'dom', msg: 'After those requests, `' + ns + '` holds a key it shouldn’t: `' + key + '`.' };
+            }
+          }
+          return { ok: true };
+        });
+      };
+      return one(worlds[0], false).then(function (r) { return !r.ok || worlds.length < 2 ? r : one(worlds[1], true); });
+    }
+    function friendly(err, code) {
+      var m = String(err);
+      if (m === 'NOFETCH') return { name: 'No fetch handler', line: null, detail: '', tip: NOTE.NOFETCH };
+      if (m === 'NOQUEUE') return { name: 'No queue handler', line: null, detail: '', tip: 'A batch of messages arrived, and this Worker has no `queue` function to take it. Add `async queue(batch, env) { … }` beside `fetch` in the exported object.' };
+      var dx;
+      if ((dx = /NODOCLASS:(\w+)/.exec(m))) return { name: 'No Durable Object class', line: null, detail: 'There’s no class called ' + dx[1], tip: 'The binding expects a class called `' + dx[1] + '`. Write `export class ' + dx[1] + ' extends DurableObject { … }`, with `DurableObject` imported from `cloudflare:workers`.' };
+      if ((dx = /NODOMETHOD:(\w+)/.exec(m))) return { name: 'No such method', line: null, detail: 'The Durable Object has no method called ' + dx[1], tip: 'The stub passes `' + dx[1] + '()` on to the object, and its class has no method of that name. Check the spelling, or add `async ' + dx[1] + '(…) { … }` to the class.' };
+      if (/SQLITE_ERROR/.test(m)) { var fs2 = friendlySql(m.replace(/^.*SQLITE_ERROR:\s*/, '').replace(/ on line \d+$/, '')); return { name: 'SQL error', line: (/ on line (\d+)$/.exec(m) || [])[1] ? +(/ on line (\d+)$/.exec(m))[1] : null, detail: m.replace(/^.*SQLITE_ERROR:\s*/, '').replace(/ on line \d+$/, ''), tip: fs2.tip }; }
+      if (/Expected exactly one result from SQL query/.test(m)) return { name: 'Error', line: (/ on line (\d+)$/.exec(m) || [])[1] ? +(/ on line (\d+)$/.exec(m))[1] : null, detail: 'one() found no row, or more than one', tip: '`one()` only works when the query finds exactly one row. Use `toArray()` when there may be none or several.' };
+      if (m === 'NORESPONSE') return { name: 'No response', line: null, detail: '', tip: NOTE.NORESPONSE };
+      if (m === 'NOSCHEDULED') return { name: 'No scheduled handler', line: null, detail: '', tip: NOTE.NOSCHEDULED };
+      if (/Expiration TTL must be at least 60/.test(m)) return { name: 'KV error', line: (/ on line (\d+)$/.exec(m) || [])[1] ? +(/ on line (\d+)$/.exec(m))[1] : null, detail: 'expirationTtl is too short', tip: 'KV won’t keep a value for less than 60 seconds. Make `expirationTtl` 60 or more.' };
+      if (/D1 doesn’t take/.test(m)) return { name: 'D1 error', line: (/ on line (\d+)$/.exec(m) || [])[1] ? +(/ on line (\d+)$/.exec(m))[1] : null, detail: 'D1 runs transactions through batch', tip: 'Prepare each statement, and pass them together: `await env.DB.batch([first, second]);`. Either all of them happen, or none do.' };
+      if (/batch needs a list/.test(m)) return { name: 'TypeError', line: (/ on line (\d+)$/.exec(m) || [])[1] ? +(/ on line (\d+)$/.exec(m))[1] : null, detail: '', tip: '`batch` takes prepared statements that haven’t been run: `env.DB.batch([env.DB.prepare("…").bind(1), env.DB.prepare("…").bind(2)])`. Don’t call `.run()` or `.all()` on them first.' };
+      if (/Headers has to be created with new/.test(m)) return { name: 'TypeError', line: null, detail: '', tip: 'Headers are made with `new`: `new Headers()`.' };
+      if (/D1_ERROR/.test(m)) { var f = friendlySql(m.replace(/^.*D1_ERROR:\s*/, '').replace(/ on line \d+$/, '')); return { name: 'D1 error', line: (/ on line (\d+)$/.exec(m) || [])[1] ? +(/ on line (\d+)$/.exec(m))[1] : null, detail: m.replace(/^.*D1_ERROR:\s*/, '').replace(/ on line \d+$/, ''), tip: f.tip }; }
+      if (/never answered/.test(m)) return { name: 'No answer', line: null, detail: '', tip: 'The Worker never returned a response. Check for an `await` on something that never finishes.' };
+      if (/has to be created with new/.test(m)) return { name: 'TypeError', line: (/ on line (\d+)$/.exec(m) || [])[1] ? +(/ on line (\d+)$/.exec(m))[1] : null, detail: '', tip: 'A response is made with `new`: `new Response("text")`. Or use `Response.json(…)` for data.' };
+      if (/Cannot read propert/.test(m) && / on line (\d+)$/.test(m)) {
+        var ln = +(/ on line (\d+)$/.exec(m))[1], near = String(code || '').split('\n').slice(Math.max(0, ln - 4), ln).join('\n');
+        if (/=\s*(?!await\b)[\w.]*env\.\w+\s*\.\s*(get|getWithMetadata|list|head|prepare|put|batch)\b/.test(near.replace(/\n\s*/g, ' '))) return { name: 'TypeError', line: ln, detail: 'A value was used before it had arrived', tip: 'Reading from storage takes a moment, and gives a promise. Put `await` in front of the call, or the value isn’t there yet when the next line uses it.' };
+      }
+      if (/Unexpected end of JSON input/.test(m)) return { name: 'SyntaxError', line: null, detail: 'The request had no body', tip: 'The Worker tried to read a JSON body, and the request didn’t have one. Check the method before calling `request.json()`.' };
+      return friendlyJs(err, code);
+    }
+    return { run: run, check: check, friendly: friendly, start: start };
+  })();
+
+  /* ── SQL Server: T-SQL, run on top of the SQL engine ──
+     The script is split into statements here. Variables, IF, WHILE, procedures and TRY/CATCH are carried out here too.
+     Each plain query is translated from T-SQL into the SQLite dialect and handed to the engine, with the variables bound in. */
+  var TSQL = (function () {
+    function Oops(msg) { this.tsql = msg; }
+    var E = function (msg) { return new Oops(msg); };
+    var isOp = function (t, v) { return !!t && t.t === 'op' && t.v === v; };
+    var isDbo = function (t) { return !!t && t.t === 'id' && String(t.v).toLowerCase() === 'dbo'; };   // the default schema, written dbo or [dbo]
+
+    /* 1. Tokens. `u` is the upper-case word, set only for plain names, so [bracketed] names are never taken for keywords. */
+    function toks(src) {
+      var out = [], i = 0, n = src.length, c, m, rest, nl = true;
+      var push = function (t, v, raw, len) { var o = { t: t, v: v, raw: raw === undefined ? v : raw, nl: nl }; out.push(o); nl = false; i += len; return o; };
+      while (i < n) {
+        c = src.charAt(i);
+        if (c === '\n') { nl = true; i++; continue; }
+        if (/\s/.test(c)) { i++; continue; }
+        rest = src.slice(i);
+        if (rest.slice(0, 2) === '--') { m = rest.indexOf('\n'); i += m < 0 ? rest.length : m; continue; }
+        if (rest.slice(0, 2) === '/*') { m = rest.indexOf('*/'); i += m < 0 ? rest.length : m + 2; continue; }
+        if ((m = /^N?'((?:[^']|'')*)'/.exec(rest))) { push('str', m[1].replace(/''/g, "'"), "'" + m[1] + "'", m[0].length); continue; }
+        if (c === "'") throw E('Unclosed quotation mark after the character string.');
+        if ((m = /^\[([^\]]*)\]/.exec(rest))) { push('id', m[1], m[0], m[0].length); continue; }
+        if ((m = /^"([^"]*)"/.exec(rest))) { push('id', m[1], m[0], m[0].length); continue; }
+        if ((m = /^@@?[A-Za-z_]\w*/.exec(rest))) { push('var', m[0].toLowerCase(), m[0], m[0].length); continue; }
+        if ((m = /^##?[A-Za-z_]\w*/.exec(rest))) { push('id', m[0], '"' + m[0] + '"', m[0].length).temp = true; continue; }
+        if ((m = /^(\d+\.?\d*(?:[eE][+-]?\d+)?|\.\d+)/.exec(rest))) { push('num', m[0], m[0], m[0].length); continue; }
+        if ((m = /^[A-Za-z_]\w*/.exec(rest))) { push('id', m[0], m[0], m[0].length).u = m[0].toUpperCase(); continue; }
+        if ((m = /^(<>|!=|<=|>=|\+=|-=|\*=|\/=|\|\||[-+*\/%=<>(),;.:])/.exec(rest))) { push('op', m[0], m[0], m[0].length); continue; }
+        throw E("Incorrect syntax near '" + c + "'.");
+      }
+      return out;
+    }
+    var words = function (list) { var o = {}; list.split(' ').forEach(function (w) { o[w] = true; }); return o; };
+    var BODY = words('BEGIN SELECT INSERT UPDATE DELETE SET PRINT EXEC EXECUTE RETURN DECLARE IF WHILE BREAK CONTINUE THROW RAISERROR DROP CREATE TRUNCATE ALTER COMMIT ROLLBACK WITH');
+    var ALWAYS = words('DECLARE PRINT WHILE EXEC EXECUTE RETURN GO TRUNCATE BEGIN END ELSE COMMIT ROLLBACK BREAK CONTINUE THROW RAISERROR USE');
+    var SHORT = words('DECLARE SET PRINT EXEC EXECUTE RETURN');
+    var QUERY = words('SELECT INSERT UPDATE DELETE');
+    function boundary(kind, u, prev) {                    // does the word u start a new statement, given the one in hand?
+      var pu = prev && prev.u;
+      if (ALWAYS[u]) return true;
+      if (u === 'IF') return !(pu === 'TABLE' || pu === 'VIEW' || pu === 'PROCEDURE' || pu === 'PROC' || pu === 'INDEX');
+      if (u === 'CREATE' || u === 'DROP') return true;
+      if (u === 'ALTER') return pu !== 'OR';
+      if (u === 'SELECT') return (SHORT[kind] || kind === 'SELECT' || kind === 'UPDATE' || kind === 'DELETE') && !(pu === 'UNION' || pu === 'ALL' || pu === 'EXCEPT' || pu === 'INTERSECT');
+      if (u === 'INSERT' || u === 'UPDATE' || u === 'DELETE' || u === 'MERGE') return (SHORT[kind] || QUERY[kind]) && pu !== 'ON';
+      if (u === 'SET') return SHORT[kind] || kind === 'SELECT' || kind === 'INSERT' || kind === 'DELETE';
+      return false;
+    }
+
+    /* 2. Statements: { k: 'sql' | 'if' | 'while' | 'block' | 'try' | 'proc', … } */
+    function parse(ts) {
+      var p = 0;
+      var up = function (k) { return ts[k] ? ts[k].u : undefined; };
+      var semis = function () { while (isOp(ts[p], ';')) p++; };
+      function cond() {
+        var start = p, depth = 0, t;
+        while (p < ts.length) { t = ts[p]; if (isOp(t, '(')) depth++; else if (isOp(t, ')')) depth--; else if (depth === 0 && p > start && ((t.u && BODY[t.u]) || isOp(t, ';'))) break; p++; }
+        if (p === start) throw E('An IF or WHILE needs a condition after it.');
+        return ts.slice(start, p);
+      }
+      function simple() {
+        var start = p, depth = 0, cas = 0, kind = ts[p].u || '', t, out;
+        if (kind === 'GO' || kind === 'USE') { p = Math.min(ts.length, p + (kind === 'USE' ? 2 : 1)); out = ts.slice(start, p); semis(); return { k: 'sql', toks: out, kind: kind }; }   // a batch separator, and a change of database: one line each
+        while (p < ts.length) {
+          t = ts[p];
+          if (isOp(t, '(')) depth++; else if (isOp(t, ')')) depth--;
+          else if (isOp(t, ';') && depth === 0) break;
+          else if (t.u === 'CASE') cas++;
+          else if (t.u === 'END' && cas > 0) cas--;
+          else if (p > start && depth === 0 && cas === 0 && t.u && boundary(kind, t.u, ts[p - 1])) break;
+          p++;
+        }
+        out = ts.slice(start, p); semis();
+        return { k: 'sql', toks: out, kind: kind };
+      }
+      function block() { var list = [], s; semis(); while (p < ts.length && up(p) !== 'END') { s = stmt(); if (s) list.push(s); semis(); } return list; }
+      function proc(q, fn) {
+        var name, params = [], body, t, par, depth, wrapped = false, what = fn ? 'function' : 'procedure', ret, j2;
+        p = q;
+        if (isDbo(ts[p]) && isOp(ts[p + 1], '.')) p += 2;
+        if (!ts[p] || ts[p].t !== 'id') throw E('A ' + what + ' needs a name after CREATE ' + what.toUpperCase() + '.');
+        name = ts[p].v.toLowerCase(); p++;
+        if (isOp(ts[p], '(')) { wrapped = true; p++; }
+        while (ts[p] && ts[p].t === 'var') {
+          par = { name: ts[p].v, type: '', def: null }; p++;
+          if (up(p) === 'AS') p++;
+          depth = 0;
+          while (p < ts.length) { t = ts[p]; if (isOp(t, '(')) depth++; else if (isOp(t, ')')) { if (depth === 0) break; depth--; } else if (depth === 0 && (isOp(t, ',') || isOp(t, '=') || t.u === 'AS' || t.u === 'OUTPUT' || t.u === 'OUT')) break; if (!par.type && t.u) par.type = t.u; p++; }
+          if (isOp(ts[p], '=')) { p++; par.def = []; depth = 0; while (p < ts.length) { t = ts[p]; if (isOp(t, '(')) depth++; else if (isOp(t, ')')) { if (depth === 0) break; depth--; } else if (depth === 0 && (isOp(t, ',') || t.u === 'AS' || t.u === 'OUTPUT' || t.u === 'OUT')) break; par.def.push(t); p++; } }
+          if (up(p) === 'OUTPUT' || up(p) === 'OUT') { par.out = true; p++; }
+          params.push(par);
+          if (isOp(ts[p], ',')) p++; else break;
+        }
+        if (wrapped) { if (!isOp(ts[p], ')')) throw E('The list of parameters is missing its closing bracket.'); p++; }
+        else if (fn) throw E('A function’s parameters go in brackets after its name, even when there are none: CREATE FUNCTION dbo.' + name + '(…).');
+        if (fn) {                                         // RETURNS type, or RETURNS TABLE AS RETURN (SELECT …)
+          if (up(p) !== 'RETURNS') throw E("Incorrect syntax in the function '" + name + "'. After its parameters comes RETURNS and a type.");
+          p++; ret = ts[p] && ts[p].u; if (!ret) throw E('RETURNS needs a type, such as INT, or TABLE.');
+          p++; if (isOp(ts[p], '(')) { j2 = close(ts, p); p = j2 + 1; }
+          if (up(p) !== 'AS') throw E("Incorrect syntax in the function '" + name + "'. The word AS has to come before its body.");
+          p++;
+          if (ret === 'TABLE') {
+            if (up(p) !== 'RETURN') throw E('A function that RETURNS TABLE has a body of RETURN and a SELECT in brackets.');
+            p++; var st0 = p, d0 = 0;
+            while (p < ts.length) { if (isOp(ts[p], '(')) d0++; else if (isOp(ts[p], ')')) d0--; else if (d0 === 0 && (isOp(ts[p], ';') || ts[p].u === 'GO')) break; p++; }
+            var q2 = ts.slice(st0, p); if (isOp(q2[0], '(') && close(q2, 0) === q2.length - 1) q2 = q2.slice(1, -1);
+            var dq = 0, ord = false, topped = false;      // as in SQL Server, a stored query can't be sorted unless TOP or OFFSET says how many rows
+            q2.forEach(function (t, k) { if (isOp(t, '(')) dq++; else if (isOp(t, ')')) dq--; else if (dq === 0 && t.u === 'ORDER' && q2[k + 1] && q2[k + 1].u === 'BY') ord = true; else if (dq === 0 && (t.u === 'TOP' || t.u === 'OFFSET')) topped = true; });
+            if (ord && !topped) throw E('The ORDER BY clause is invalid in views, inline functions, derived tables, subqueries, and common table expressions, unless TOP, OFFSET or FOR XML is also specified.');
+            semis();
+            return { k: 'func', name: name, params: params, table: true, query: q2 };
+          }
+          return { k: 'func', name: name, params: params, ret: ret, body: bodyOf('function') };
+        }
+        if (up(p) !== 'AS') throw E("Incorrect syntax in the procedure '" + name + "'. The word AS has to come before its body.");
+        p++;
+        if (up(p) === 'BEGIN' && up(p + 1) !== 'TRAN' && up(p + 1) !== 'TRANSACTION' && up(p + 1) !== 'TRY') { body = stmt(); goNext('procedure'); }
+        else { body = { k: 'block', body: [] }; semis(); while (p < ts.length && up(p) !== 'GO') { body.body.push(stmt()); semis(); } }
+        return { k: 'proc', name: name, params: params, body: body };
+      }
+      function bodyOf(what) {                              // what follows AS in a procedure or a trigger: one BEGIN … END, or everything up to GO
+        if (up(p) === 'BEGIN' && up(p + 1) !== 'TRAN' && up(p + 1) !== 'TRANSACTION' && up(p + 1) !== 'TRY') { var b0 = stmt(); goNext(what); return b0; }
+        var b = { k: 'block', body: [] }; semis(); while (p < ts.length && up(p) !== 'GO') { b.body.push(stmt()); semis(); } return b;
+      }
+      /* In SQL Server everything up to GO belongs to the procedure, trigger or function, even after its END. Rather than quietly
+         swallowing the statements that follow, say so: they were almost always meant to run after it. */
+      function goNext(what) {
+        semis();
+        if (p < ts.length && up(p) !== 'GO') throw E('Everything after CREATE ' + what.toUpperCase() + ', up to the next GO, belongs to it, so the lines after its END would become part of the ' + what + '. Put GO on a line of its own after its END.');
+      }
+      /* CREATE TRIGGER name ON table AFTER INSERT, UPDATE, DELETE AS … */
+      function trigger(q) {
+        var name, table, events = {}, how = "It reads CREATE TRIGGER name ON table AFTER INSERT AS, and then its body.";
+        p = q;
+        if (isDbo(ts[p]) && isOp(ts[p + 1], '.')) p += 2;
+        if (!ts[p] || ts[p].t !== 'id') throw E('A trigger needs a name after CREATE TRIGGER.');
+        name = ts[p].v.toLowerCase(); p++;
+        if (up(p) !== 'ON') throw E("Incorrect syntax in the trigger '" + name + "'. " + how);
+        p++;
+        if (isDbo(ts[p]) && isOp(ts[p + 1], '.')) p += 2;
+        if (!ts[p] || ts[p].t !== 'id') throw E('The trigger needs the name of its table after ON.');
+        table = ts[p].v; p++;
+        if (up(p) === 'INSTEAD') throw E('INSTEAD OF triggers aren’t available on this practice server. Use AFTER.');
+        if (up(p) !== 'AFTER' && up(p) !== 'FOR') throw E("Incorrect syntax in the trigger '" + name + "'. " + how);
+        p++;
+        while (up(p) === 'INSERT' || up(p) === 'UPDATE' || up(p) === 'DELETE') { events[up(p)] = true; p++; if (isOp(ts[p], ',')) p++; }
+        if (!Object.keys(events).length) throw E("The trigger '" + name + "' has to say what it follows: AFTER INSERT, AFTER UPDATE, AFTER DELETE, or a list of them.");
+        if (up(p) !== 'AS') throw E("Incorrect syntax in the trigger '" + name + "'. The word AS has to come before its body.");
+        p++;
+        return { k: 'trigger', name: name, table: table, events: events, body: bodyOf('trigger') };
+      }
+      function stmt() {
+        semis();
+        if (p >= ts.length) return null;
+        var u = up(p), c, node, tb, cb, q;
+        if (u === 'IF') { p++; c = cond(); node = { k: 'if', cond: c, then: stmt(), els: null }; if (!node.then) throw E('The IF has nothing to do after its condition.'); semis(); if (up(p) === 'ELSE') { p++; node.els = stmt(); } return node; }
+        if (u === 'WHILE') { p++; c = cond(); node = { k: 'while', cond: c, body: stmt() }; if (!node.body) throw E('The WHILE has nothing to repeat.'); return node; }
+        if (u === 'ELSE') throw E("Incorrect syntax near the keyword 'ELSE'. It has to follow an IF.");
+        if (u === 'END') throw E("Incorrect syntax near the keyword 'END'. There’s no BEGIN for it to close.");
+        if (u === 'BEGIN') {
+          if (up(p + 1) === 'TRAN' || up(p + 1) === 'TRANSACTION') return simple();
+          if (up(p + 1) === 'TRY') {
+            p += 2; tb = block();
+            if (up(p) !== 'END' || up(p + 1) !== 'TRY') throw E('BEGIN TRY needs a matching END TRY.');
+            p += 2; semis();
+            if (up(p) !== 'BEGIN' || up(p + 1) !== 'CATCH') throw E('A TRY block has to be followed by BEGIN CATCH.');
+            p += 2; cb = block();
+            if (up(p) !== 'END' || up(p + 1) !== 'CATCH') throw E('BEGIN CATCH needs a matching END CATCH.');
+            p += 2;
+            return { k: 'try', body: tb, handler: cb };
+          }
+          p++; tb = block();
+          if (up(p) !== 'END') throw E('A BEGIN is never closed. Every BEGIN needs an END.');
+          p++;
+          return { k: 'block', body: tb };
+        }
+        if (u === 'CREATE' || u === 'ALTER') { q = p + 1; if (up(q) === 'OR' && up(q + 1) === 'ALTER') q += 2; if (up(q) === 'PROC' || up(q) === 'PROCEDURE') return proc(q + 1); if (up(q) === 'TRIGGER') return trigger(q + 1); if (up(q) === 'FUNCTION') return proc(q + 1, true); }
+        return simple();
+      }
+      var list = [], s;
+      while (p < ts.length) { s = stmt(); if (s) list.push(s); }
+      return list;
+    }
+
+    /* 3. Translation from T-SQL to the engine's dialect */
+    var text = function (ts) { return ts.map(function (t) { return t.raw; }).join(' '); };
+    function close(ts, i) { var d = 0, k; for (k = i; k < ts.length; k++) { if (isOp(ts[k], '(')) d++; else if (isOp(ts[k], ')')) { d--; if (d === 0) return k; } } throw E("Incorrect syntax: a bracket is never closed."); }
+    function split(ts) { var parts = [[]], d = 0; ts.forEach(function (t) { if (isOp(t, '(')) d++; else if (isOp(t, ')')) d--; if (isOp(t, ',') && d === 0) parts.push([]); else parts[parts.length - 1].push(t); }); return parts; }
+    var NOW = "DATETIME('now', 'localtime')";
+    var yr = function (d) { return "CAST(STRFTIME('%Y', " + d + ") AS INTEGER)"; }, mo = function (d) { return "CAST(STRFTIME('%m', " + d + ") AS INTEGER)"; }, dy = function (d) { return "CAST(STRFTIME('%d', " + d + ") AS INTEGER)"; };
+    var PART = { year: 'year', yy: 'year', yyyy: 'year', quarter: 'quarter', qq: 'quarter', q: 'quarter', month: 'month', mm: 'month', m: 'month', week: 'week', wk: 'week', ww: 'week', day: 'day', dd: 'day', d: 'day', weekday: 'weekday', dw: 'weekday', hour: 'hour', hh: 'hour', minute: 'minute', mi: 'minute', n: 'minute', second: 'second', ss: 'second', s: 'second' };
+    var part = function (a) { var p = PART[String(a).trim().toLowerCase()]; if (!p) throw E("'" + String(a).trim() + "' is not a recognized datepart option."); return p; };
+    var need = function (name, a, n) { if (a.length < n) throw E('The ' + name + ' function requires ' + n + ' argument' + (n === 1 ? '' : 's') + '.'); };
+    var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'], DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+    var typed = function (type, x) {                      // CAST and CONVERT
+      var t = String(type).trim().toUpperCase().replace(/\s*\(.*$/, ''), sc = /^\s*(?:DECIMAL|NUMERIC)\s*\(\s*\d+\s*,\s*(\d+)\s*\)/i.exec(String(type));
+      if (sc) return 'ROUND(CAST(' + x + ' AS REAL), ' + sc[1] + ')';
+      if (t === 'DATE') return 'DATE(' + x + ')';
+      if (t === 'DATETIME' || t === 'DATETIME2' || t === 'SMALLDATETIME') return 'DATETIME(' + x + ')';
+      if (/^(INT|BIGINT|SMALLINT|TINYINT|BIT|INTEGER)$/.test(t)) return 'CAST(' + x + ' AS INTEGER)';
+      if (/^(DECIMAL|NUMERIC|FLOAT|REAL|MONEY|SMALLMONEY)$/.test(t)) return 'CAST(' + x + ' AS REAL)';
+      if (/^(VARCHAR|NVARCHAR|CHAR|NCHAR|TEXT|NTEXT)$/.test(t)) return 'CAST(' + x + ' AS TEXT)';
+      throw E("Type " + String(type).trim() + " is not a defined system type.");
+    };
+    var FN = {
+      /* JSON: SQL Server's functions, on the engine's own. A path may start with lax or strict; lax is what's done here. */
+      JSON_VALUE: function (a) { need('JSON_VALUE', a, 2); var p = jpath(a[1]); return "(CASE WHEN JSON_TYPE(" + a[0] + ', ' + p + ") IN ('object', 'array') THEN NULL ELSE JSON_EXTRACT(" + a[0] + ', ' + p + ') END)'; },
+      JSON_QUERY: function (a) { need('JSON_QUERY', a, 1); var p = a[1] ? jpath(a[1]) : "'$'"; return "(CASE WHEN JSON_TYPE(" + a[0] + ', ' + p + ") IN ('object', 'array') THEN JSON_EXTRACT(" + a[0] + ', ' + p + ') ELSE NULL END)'; },
+      ISJSON: function (a) { need('ISJSON', a, 1); return 'JSON_VALID(' + a[0] + ')'; },
+      JSON_MODIFY: function (a) { need('JSON_MODIFY', a, 3); var p = jpath(a[1]); return '(CASE WHEN (' + a[2] + ') IS NULL THEN JSON_REMOVE(' + a[0] + ', ' + p + ') ELSE JSON_SET(' + a[0] + ', ' + p + ', ' + a[2] + ') END)'; },
+      QUOTENAME: function (a) { need('QUOTENAME', a, 1); return "('[' || REPLACE(" + a[0] + ", ']', ']]') || ']')"; },
+      JSON_ARRAY: function (a) { return 'JSON_ARRAY(' + a.join(', ') + ')'; },
+      JSON_ARRAYAGG: function (a) { need('JSON_ARRAYAGG', a, 1); return 'JSON_GROUP_ARRAY(' + a[0] + ')'; },
+      JSON_OBJECT: function (a, inner) { return 'JSON_OBJECT(' + pairs(inner, 'JSON_OBJECT').join(', ') + ')'; },
+      JSON_OBJECTAGG: function (a, inner) { var pr = pairs(inner, 'JSON_OBJECTAGG'); if (pr.length !== 2) throw E('JSON_OBJECTAGG takes one key and one value: JSON_OBJECTAGG(name: value).'); return 'JSON_GROUP_OBJECT(' + pr.join(', ') + ')'; },
+      GETDATE: function () { return '(' + NOW + ')'; }, SYSDATETIME: function () { return '(' + NOW + ')'; }, GETUTCDATE: function () { return "(DATETIME('now'))"; },
+      LEN: function (a) { need('LEN', a, 1); return 'LENGTH(RTRIM(' + a[0] + '))'; },
+      ISNULL: function (a) { need('ISNULL', a, 2); return 'IFNULL(' + a[0] + ', ' + a[1] + ')'; },
+      CHARINDEX: function (a) { need('CHARINDEX', a, 2); return 'INSTR(' + a[1] + ', ' + a[0] + ')'; },
+      LEFT: function (a) { need('LEFT', a, 2); return 'SUBSTR(' + a[0] + ', 1, ' + a[1] + ')'; },
+      RIGHT: function (a) { need('RIGHT', a, 2); return 'SUBSTR(' + a[0] + ', -(' + a[1] + '))'; },
+      YEAR: function (a) { need('YEAR', a, 1); return yr(a[0]); }, MONTH: function (a) { need('MONTH', a, 1); return mo(a[0]); }, DAY: function (a) { need('DAY', a, 1); return dy(a[0]); },
+      DATEADD: function (a) {
+        need('DATEADD', a, 3);
+        var p = part(a[0]), n = '(' + a[1] + ')', d = a[2], unit = { year: 'years', quarter: 'months', month: 'months', week: 'days', day: 'days', weekday: 'days', hour: 'hours', minute: 'minutes', second: 'seconds' }[p];
+        var mod = (p === 'week' ? '(' + n + ' * 7)' : p === 'quarter' ? '(' + n + ' * 3)' : n) + " || ' " + unit + "'";
+        return p === 'hour' || p === 'minute' || p === 'second' ? 'DATETIME(' + d + ', ' + mod + ')' : '(CASE WHEN LENGTH(' + d + ') > 10 THEN DATETIME(' + d + ', ' + mod + ') ELSE DATE(' + d + ', ' + mod + ') END)';
+      },
+      DATEDIFF: function (a) {
+        need('DATEDIFF', a, 3);
+        var p = part(a[0]), s = a[1], e = a[2], days = 'CAST(JULIANDAY(DATE(' + e + ')) - JULIANDAY(DATE(' + s + ')) AS INTEGER)';
+        return p === 'day' || p === 'weekday' ? days : p === 'week' ? '(' + days + ' / 7)' : p === 'month' ? '((' + yr(e) + ' - ' + yr(s) + ') * 12 + ' + mo(e) + ' - ' + mo(s) + ')' : p === 'quarter' ? '(((' + yr(e) + ' - ' + yr(s) + ') * 12 + ' + mo(e) + ' - ' + mo(s) + ') / 3)'
+          : p === 'year' ? '(' + yr(e) + ' - ' + yr(s) + ')' : 'CAST(ROUND((JULIANDAY(' + e + ') - JULIANDAY(' + s + ')) * ' + (p === 'hour' ? 24 : p === 'minute' ? 1440 : 86400) + ') AS INTEGER)';
+      },
+      DATEPART: function (a) {
+        need('DATEPART', a, 2);
+        var p = part(a[0]), d = a[1], f = function (c) { return "CAST(STRFTIME('" + c + "', " + d + ") AS INTEGER)"; };
+        return p === 'year' ? yr(d) : p === 'month' ? mo(d) : p === 'day' ? dy(d) : p === 'quarter' ? '((' + mo(d) + ' + 2) / 3)' : p === 'weekday' ? '(' + f('%w') + ' + 1)' : p === 'week' ? '(' + f('%W') + ' + 1)' : f(p === 'hour' ? '%H' : p === 'minute' ? '%M' : '%S');
+      },
+      DATENAME: function (a) {
+        need('DATENAME', a, 2);
+        var p = part(a[0]), d = a[1];
+        if (p === 'month') return '(CASE ' + mo(d) + MONTHS.map(function (m, i) { return ' WHEN ' + (i + 1) + " THEN '" + m + "'"; }).join('') + ' END)';
+        if (p === 'weekday') return "(CASE CAST(STRFTIME('%w', " + d + ') AS INTEGER)' + DAYS.map(function (m, i) { return ' WHEN ' + i + " THEN '" + m + "'"; }).join('') + ' END)';
+        return 'CAST(' + FN.DATEPART(a) + ' AS TEXT)';
+      },
+      DATEFROMPARTS: function (a) { need('DATEFROMPARTS', a, 3); return "PRINTF('%04d-%02d-%02d', " + a[0] + ', ' + a[1] + ', ' + a[2] + ')'; },
+      EOMONTH: function (a) { need('EOMONTH', a, 1); return 'DATE(' + a[0] + ", 'start of month', '+1 month', '-1 day')"; },
+      CONVERT: function (a) { need('CONVERT', a, 2); return typed(a[0], a[1]); },
+      CAST: function (a, inner) {
+        var d = 0, k, at = -1;
+        for (k = 0; k < inner.length; k++) { if (isOp(inner[k], '(')) d++; else if (isOp(inner[k], ')')) d--; else if (d === 0 && inner[k].u === 'AS') at = k; }
+        if (at < 0) throw E("Incorrect syntax near 'CAST'. It’s written CAST(value AS type).");
+        return typed(text(inner.slice(at + 1)), text(fx(inner.slice(0, at))));
+      },
+      STRING_AGG: function (a) { need('STRING_AGG', a, 2); return 'GROUP_CONCAT(' + a[0] + ', ' + a[1] + ')'; },
+      CONCAT: function (a) { need('CONCAT', a, 2); return '(' + a.map(function (x) { return 'IFNULL(' + x + ", '')"; }).join(' || ') + ')'; },
+      SCOPE_IDENTITY: function () { return 'LAST_INSERT_ROWID()'; },
+      NEWID: function () { return 'LOWER(HEX(RANDOMBLOB(16)))'; },
+      ERROR_MESSAGE: function () { return '@__error'; },
+      ERROR_NUMBER: function () { return '@__errnum'; },
+      CEILING: function (a) { need('CEILING', a, 1); return 'CEIL(' + a[0] + ')'; },
+      FORMAT: function () { throw E('FORMAT isn’t available on this practice server. Use CONVERT, or the date parts, instead.'); }
+    };
+    var jpath = function (p) { return String(p).replace(/^'\s*(?:lax|strict)\s+/i, "'"); };
+    var pairs = function (inner, name) {                  // 'key': value, … as key, value, …
+      var out = [];
+      split(inner).forEach(function (one) {
+        var k = -1, d = 0, i;
+        for (i = 0; i < one.length; i++) { if (isOp(one[i], '(')) d++; else if (isOp(one[i], ')')) d--; else if (d === 0 && isOp(one[i], ':')) { k = i; break; } }
+        if (k < 1) throw E('In ' + name + ', each item is a key, a colon and a value, such as \'name\': name.');
+        out.push(text(plus(fx(one.slice(0, k)))), text(plus(fx(one.slice(k + 1)))));
+      });
+      return out;
+    };
+    /* OPENJSON(json [, path]) [WITH (column type ['path'] [AS JSON], …)] in a FROM: rows from a JSON array, made with the engine's json_each */
+    var CASTS = { INT: 'INTEGER', INTEGER: 'INTEGER', BIGINT: 'INTEGER', SMALLINT: 'INTEGER', TINYINT: 'INTEGER', BIT: 'INTEGER', DECIMAL: 'REAL', NUMERIC: 'REAL', FLOAT: 'REAL', REAL: 'REAL', MONEY: 'REAL' };
+    function tvf(a, ctx) {                              // dbo.f(1, 2) in a FROM: its query, with the arguments put where its parameters were
+      var out = [], i = 0, j, f, args, body;
+      if (!ctx || !ctx.funcs) return a;
+      while (i < a.length) {
+        f = a[i].t === 'id' && ctx.funcs[String(a[i].v).toLowerCase()];
+        if (f && f.table && isOp(a[i + 1], '(') && !isOp(a[i - 1], '.')) {
+          j = close(a, i + 1); args = j > i + 2 ? split(a.slice(i + 2, j)) : [];
+          if (args.length > f.params.length) throw E('Procedure or function ' + f.name + ' has too many arguments specified.');
+          body = [];
+          f.query.forEach(function (t, q) {
+            if ((isDbo(t) && isOp(f.query[q + 1], '.')) || (isOp(t, '.') && isDbo(f.query[q - 1]))) return;     // dbo. goes, as it does everywhere else
+            var n = t.t === 'var' ? f.params.map(function (pp) { return pp.name; }).indexOf(t.v) : -1;
+            if (n < 0) { body.push(t); return; }
+            var arg = args[n] || f.params[n].def;
+            if (!arg) throw E("An insufficient number of arguments were supplied for the procedure or function " + f.name + '.');
+            body = body.concat([{ t: 'op', v: '(', raw: '(' }], arg, [{ t: 'op', v: ')', raw: ')' }]);
+          });
+          out.push({ t: 'op', v: '(', raw: '(' }); out = out.concat(tvf(body, ctx)); out.push({ t: 'op', v: ')', raw: ')' });
+          if (!(a[j + 1] && (a[j + 1].u === 'AS' || (a[j + 1].t === 'id' && !a[j + 1].u) || (a[j + 1].t === 'id' && !/^(WHERE|JOIN|INNER|LEFT|RIGHT|ORDER|GROUP|ON|CROSS|UNION)$/.test(a[j + 1].u))))) out.push({ t: 'raw', raw: 'AS ' + f.name });
+          i = j + 1; continue;
+        }
+        out.push(a[i]); i++;
+      }
+      return out;
+    }
+        function openjson(a) {
+      var out = [], i = 0, j, args, w, defs, cols;
+      while (i < a.length) {
+        if (a[i].u === 'OPENJSON' && isOp(a[i + 1], '(')) {
+          j = close(a, i + 1); if (j < 0) throw E("The bracket after OPENJSON is never closed.");
+          args = split(a.slice(i + 2, j)).map(function (x) { return text(plus(fx(x))); });
+          if (!args.length) throw E('OPENJSON needs some JSON to read: OPENJSON(@json).');
+          var src = 'JSON_EACH(' + args[0] + (args[1] ? ', ' + jpath(args[1]) : '') + ')';
+          i = j + 1;
+          if (a[i] && a[i].u === 'WITH' && isOp(a[i + 1], '(')) {
+            w = close(a, i + 1); defs = split(a.slice(i + 2, w)); i = w + 1;
+            cols = defs.map(function (d) {
+              var name = d[0], type = d[1] && d[1].u, path = null, asJson = false, k;
+              if (!name || name.t !== 'id' || !type) throw E('Each column after WITH needs a name and a type, such as name NVARCHAR(50).');
+              for (k = 2; k < d.length; k++) { if (d[k].t === 'str') path = "'" + d[k].v.replace(/'/g, "''") + "'"; if (d[k].u === 'JSON' && d[k - 1] && d[k - 1].u === 'AS') asJson = true; }
+              path = jpath(path || "'$." + name.v + "'");
+              var v = 'JSON_EXTRACT(value, ' + path + ')';
+              if (asJson) v = "(CASE WHEN JSON_TYPE(value, " + path + ") IN ('object', 'array') THEN " + v + ' ELSE NULL END)';
+              else if (CASTS[type]) v = 'CAST(' + v + ' AS ' + CASTS[type] + ')';
+              return v + ' AS ' + name.raw;
+            });
+            out.push({ t: 'raw', raw: '(SELECT ' + cols.join(', ') + ' FROM ' + src + ')' });
+          } else out.push({ t: 'raw', raw: "(SELECT key, value, CASE type WHEN 'null' THEN 0 WHEN 'text' THEN 1 WHEN 'integer' THEN 2 WHEN 'real' THEN 2 WHEN 'true' THEN 3 WHEN 'false' THEN 3 WHEN 'array' THEN 4 ELSE 5 END AS type FROM " + src + ')' });
+          continue;
+        }
+        out.push(a[i]); i++;
+      }
+      return out;
+    }
+    function fx(ts, ctx) {                                // rewrites the functions that differ
+      var out = [], i = 0, t, j, inner, args;
+      while (i < ts.length) {
+        t = ts[i];
+        if (t.u && FN[t.u] && isOp(ts[i + 1], '(') && !isOp(ts[i - 1], '.')) {
+          j = close(ts, i + 1); inner = ts.slice(i + 2, j);
+          args = inner.length ? split(inner).map(function (a) { return text(plus(fx(a, ctx))); }) : [];
+          out.push({ t: 'raw', raw: FN[t.u](args, inner) }); i = j + 1; continue;
+        }
+        if (t.t === 'var' && t.v === '@@trancount') { out.push({ t: 'raw', raw: String(ctx ? ctx.tran : 0) }); i++; continue; }
+        if (t.t === 'var' && t.v === '@@rowcount') { out.push({ t: 'raw', raw: String(ctx ? ctx.rowcount : 0) }); i++; continue; }
+        if (t.t === 'var' && t.v === '@@identity') { out.push({ t: 'raw', raw: 'LAST_INSERT_ROWID()' }); i++; continue; }
+        if (t.t === 'var' && t.v === '@@version') { out.push({ t: 'raw', raw: "'Loop practice server (T-SQL)'" }); i++; continue; }
+        out.push(t); i++;
+      }
+      return out;
+    }
+    var NOT_TSQL = { IFNULL: 'ISNULL', LENGTH: 'LEN', SUBSTR: 'SUBSTRING', STRFTIME: 'YEAR, MONTH or DATEPART', GROUP_CONCAT: 'STRING_AGG', JULIANDAY: 'DATEDIFF' };
+    var STOP = words('SELECT FROM WHERE AND OR AS THEN ELSE WHEN END ON BY HAVING SET VALUES IN LIKE BETWEEN IS NOT INTO TOP ORDER GROUP JOIN UNION CASE');
+    function plus(ts) {                                   // T-SQL joins text with +, and the engine with ||
+      var stack = [{ plus: [], str: false }], done = function (seg) { if (seg.str) seg.plus.forEach(function (k) { ts[k] = { t: 'op', v: '||', raw: '||' }; }); return seg.str; };
+      ts.forEach(function (t, i) {
+        var seg = stack[stack.length - 1], was;
+        if (isOp(t, '(')) stack.push({ plus: [], str: false });
+        else if (isOp(t, ')')) { if (stack.length > 1) { was = done(stack.pop()); if (was) stack[stack.length - 1].str = true; } }
+        else if (t.t === 'str') seg.str = true;
+        else if (isOp(t, '+')) seg.plus.push(i);
+        else if ((t.t === 'op' && /^(,|;|=|<>|!=|<|>|<=|>=)$/.test(t.v)) || (t.u && STOP[t.u])) { done(seg); stack[stack.length - 1] = { plus: [], str: false }; }
+      });
+      while (stack.length) done(stack.pop());
+      return ts;
+    }
+    function top(ts) {                                    // SELECT TOP (n) … becomes … LIMIT n, wherever it sits
+      var i, j, k, lim, d, e, q;
+      for (i = 0; i < ts.length; i++) {
+        if (ts[i].u !== 'SELECT') continue;
+        j = i + 1; if (ts[j] && (ts[j].u === 'DISTINCT' || ts[j].u === 'ALL')) j++;
+        if (!ts[j] || ts[j].u !== 'TOP') continue;
+        if (!ts[j + 1]) throw E("Incorrect syntax near 'TOP'. It needs a number after it.");
+        if (isOp(ts[j + 1], '(')) { k = close(ts, j + 1); lim = ts.slice(j + 1, k + 1); } else { k = j + 1; lim = [ts[k]]; }
+        if (ts[k + 1] && (ts[k + 1].u === 'PERCENT' || (ts[k + 1].u === 'WITH' && ts[k + 2] && ts[k + 2].u === 'TIES'))) throw E('TOP … PERCENT and WITH TIES aren’t available on this practice server.');
+        ts.splice(j, k - j + 1);
+        d = 0; e = ts.length;
+        for (q = i; q < ts.length; q++) { if (isOp(ts[q], '(')) d++; else if (isOp(ts[q], ')')) { d--; if (d < 0) { e = q; break; } } }
+        Array.prototype.splice.apply(ts, [e, 0, { t: 'raw', raw: 'LIMIT' }].concat(lim));
+      }
+      return ts;
+    }
+    function paging(ts) {                                 // OFFSET n ROWS FETCH NEXT m ROWS ONLY becomes LIMIT m OFFSET n
+      var i, a, b, c, off, take;
+      for (i = 0; i < ts.length; i++) {
+        if (ts[i].u !== 'OFFSET') continue;
+        for (a = i + 1; a < ts.length && ts[a].u !== 'ROWS' && ts[a].u !== 'ROW'; a++);
+        if (a >= ts.length) continue;
+        off = ts.slice(i + 1, a); take = [{ t: 'raw', raw: '-1' }]; c = a + 1;
+        if (ts[c] && ts[c].u === 'FETCH' && ts[c + 1] && (ts[c + 1].u === 'NEXT' || ts[c + 1].u === 'FIRST')) {
+          for (b = c + 2; b < ts.length && ts[b].u !== 'ROWS' && ts[b].u !== 'ROW'; b++);
+          take = ts.slice(c + 2, b); c = b + 1; if (ts[c] && ts[c].u === 'ONLY') c++;
+        }
+        Array.prototype.splice.apply(ts, [i, c - i, { t: 'raw', raw: 'LIMIT' }].concat(take, [{ t: 'raw', raw: 'OFFSET' }], off));
+      }
+      return ts;
+    }
+    function table(ts) {                                  // CREATE TABLE: IDENTITY, (MAX) and friends
+      var open = -1, i, end, cols, out;
+      for (i = 0; i < ts.length; i++) if (isOp(ts[i], '(')) { open = i; break; }
+      if (open < 0) return ts;
+      end = close(ts, open);
+      cols = split(ts.slice(open + 1, end)).map(function (col) {
+        var idx = -1, k, pk = -1;
+        col = col.filter(function (t) { return t.u !== 'CLUSTERED' && t.u !== 'NONCLUSTERED'; });
+        for (k = 0; k < col.length; k++) if (col[k].u === 'MAX' && isOp(col[k - 1], '(') && isOp(col[k + 1], ')')) { col.splice(k - 1, 3); k -= 2; }
+        for (k = 0; k < col.length; k++) if (col[k].u === 'IDENTITY') idx = k;
+        if (idx < 0) return col;
+        col.splice(idx, isOp(col[idx + 1], '(') ? close(col, idx + 1) - idx + 1 : 1);
+        if (col[1]) col[1] = { t: 'raw', raw: 'INTEGER' };
+        for (k = 0; k < col.length; k++) if (col[k].u === 'PRIMARY' && col[k + 1] && col[k + 1].u === 'KEY') pk = k + 1;
+        if (pk >= 0) col.splice(pk + 1, 0, { t: 'raw', raw: 'AUTOINCREMENT' }); else col.push({ t: 'raw', raw: 'PRIMARY KEY AUTOINCREMENT' });
+        return col.filter(function (t, n) { return !(t.u === 'NULL' && col[n - 1] && col[n - 1].u === 'NOT') && !(t.u === 'NOT' && col[n + 1] && col[n + 1].u === 'NULL'); });
+      });
+      out = ts.slice(0, open + 1);
+      cols.forEach(function (c, n) { if (n) out.push({ t: 'op', v: ',', raw: ',' }); out = out.concat(c); });
+      return out.concat(ts.slice(end));
+    }
+    var RAW = function (r) { return { t: 'id', v: r, raw: r, u: r }; };      // a keyword put in by the translator: it carries its upper-case word, so that later passes see it as one
+    var RAWS = function (words2) { return words2.split(' ').map(function (w) { return w === '(' || w === ')' ? { t: 'op', v: w, raw: w } : /^\d+$/.test(w) ? { t: 'num', v: w, raw: w } : RAW(w); }); };
+    var topLevel = function (a, word, from) { var d = 0, i; for (i = from || 0; i < a.length; i++) { if (isOp(a[i], '(')) d++; else if (isOp(a[i], ')')) d--; else if (d === 0 && a[i].u === word) return i; } return -1; };
+    var same = function (x, y) { return !!x && !!y && String(x.v).toLowerCase() === String(y.v).toLowerCase(); };
+    var compound = function (sets) {                    // SET n += 1 : written out in full, as n = n + (1)
+      var out = [];
+      split(sets).forEach(function (one, k) {
+        var at = -1, i, d = 0;
+        for (i = 0; i < one.length; i++) { if (isOp(one[i], '(')) d++; else if (isOp(one[i], ')')) d--; else if (d === 0 && one[i].t === 'op' && /^(\+=|-=|\*=|\/=)$/.test(one[i].v)) { at = i; break; } }
+        if (k) out.push({ t: 'op', v: ',', raw: ',' });
+        if (at < 1) { out = out.concat(one); return; }
+        out = out.concat(one.slice(0, at), [{ t: 'op', v: '=', raw: '=' }], one.slice(0, at), [{ t: 'op', v: one[at].v.charAt(0), raw: one[at].v.charAt(0) }, { t: 'op', v: '(', raw: '(' }], one.slice(at + 1), [{ t: 'op', v: ')', raw: ')' }]);
+      });
+      return out;
+    };
+    var setList = function (a) {                         // the SET part of an UPDATE, with its short forms written out
+      var set = topLevel(a, 'SET'), end, d = 0;
+      if (set < 0) return a;
+      for (end = set + 1; end < a.length; end++) { if (isOp(a[end], '(')) d++; else if (isOp(a[end], ')')) d--; else if (d === 0 && (a[end].u === 'FROM' || a[end].u === 'WHERE' || a[end].u === 'OUTPUT')) break; }
+      return a.slice(0, set + 1).concat(compound(a.slice(set + 1, end)), a.slice(end));
+    };
+    var unprefix = function (sets, alias) {             // SET g.price = … : the engine wants the column alone on the left
+      var out = [];
+      split(sets).forEach(function (one, n) { if (n) out.push({ t: 'op', v: ',', raw: ',' }); if (one.length > 2 && one[0].t === 'id' && isOp(one[1], '.') && alias.some(function (x) { return same(one[0], x); })) one = one.slice(2); out = out.concat(one); });
+      return out;
+    };
+    /* UPDATE g SET … FROM games g JOIN studios s ON … WHERE … : T-SQL's way of changing rows by looking at another table.
+       The engine wants: UPDATE games AS g SET … FROM studios s WHERE (the join's test) AND (the rest). */
+    function fromList(a, i, j, what) {                  // reads "games g JOIN studios s ON …" into its tables and its joining tests
+      var refs = [], conds = [], ref;
+      while (i < j) {
+        if (a[i].u === 'LEFT' || a[i].u === 'RIGHT' || a[i].u === 'FULL' || a[i].u === 'CROSS' || a[i].u === 'OUTER') throw E('Only inner joins work in ' + what + ' on this practice server.');
+        if (a[i].u === 'INNER' || a[i].u === 'JOIN' || isOp(a[i], ',')) { i++; continue; }
+        if (a[i].u === 'ON') { ref = []; i++; while (i < j && a[i].u !== 'JOIN' && a[i].u !== 'INNER' && a[i].u !== 'LEFT' && a[i].u !== 'RIGHT' && a[i].u !== 'FULL' && a[i].u !== 'CROSS') ref.push(a[i++]); conds.push(ref); continue; }
+        ref = { table: [], alias: null };
+        if (isOp(a[i], '(')) { ref.table = a.slice(i, close(a, i) + 1); i = close(a, i) + 1; } else { ref.table = [a[i]]; i++; }
+        if (i < j && a[i].u === 'AS') i++;
+        if (i < j && a[i].t === 'id' && !/^(JOIN|INNER|ON|LEFT|RIGHT|FULL|CROSS|WHERE)$/.test(a[i].u || '')) { ref.alias = a[i]; i++; }
+        refs.push(ref);
+      }
+      return { refs: refs, conds: conds };
+    }
+    var COMMA = { t: 'op', v: ',', raw: ',' }, OPEN = { t: 'op', v: '(', raw: '(' }, SHUT = { t: 'op', v: ')', raw: ')' };
+    var allOf = function (list) { var out = []; list.forEach(function (c, n) { if (n) out.push(RAW('AND')); out = out.concat([OPEN], c, [SHUT]); }); return out; };
+    function updateFrom(a) {
+      var set = topLevel(a, 'SET'), from = topLevel(a, 'FROM', set), where, target = a[1], f, refs, mine = -1, out, rest;
+      if (set < 0 || from < 0) return a;
+      where = topLevel(a, 'WHERE', from); rest = where < 0 ? [] : a.slice(where + 1);
+      f = fromList(a, from + 1, where < 0 ? a.length : where, 'UPDATE … FROM'); refs = f.refs;
+      refs.forEach(function (r, n) { if (mine < 0 && r.table.length === 1 && (same(r.alias || r.table[0], target))) mine = n; });
+      if (mine < 0) throw E("The table '" + target.raw + "' in the UPDATE doesn’t appear in its FROM. Name the table, or its alias, in both places.");
+      out = [a[0]].concat(refs[mine].table, refs[mine].alias ? [RAW('AS'), refs[mine].alias] : [], [a[set]], unprefix(a.slice(set + 1, from), [target, refs[mine].table[0]]));
+      refs.splice(mine, 1);
+      if (refs.length) { out.push(RAW('FROM')); refs.forEach(function (r, n) { if (n) out.push(COMMA); out = out.concat(r.table, r.alias ? [r.alias] : []); }); }
+      if (f.conds.length || rest.length) out = out.concat([RAW('WHERE')], allOf(f.conds.concat(rest.length ? [rest] : [])));
+      return out;
+    }
+    /* DELETE s FROM sales s JOIN games g ON … WHERE … : the rows of one table, chosen by looking at another.
+       The engine wants: DELETE FROM sales AS s WHERE EXISTS (SELECT 1 FROM games g WHERE (the join's test) AND (the rest)). */
+    function deleteFrom(a) {
+      var from2 = topLevel(a, 'FROM', 2), where, target = a[2], f, refs, mine = -1, out, rest, tests;
+      if (!a[1] || a[1].raw !== 'FROM' || from2 < 0 || !target || target.t !== 'id') return a;
+      where = topLevel(a, 'WHERE', from2); rest = where < 0 ? [] : a.slice(where + 1);
+      f = fromList(a, from2 + 1, where < 0 ? a.length : where, 'DELETE … FROM'); refs = f.refs;
+      refs.forEach(function (r, n) { if (mine < 0 && r.table.length === 1 && (same(r.alias || r.table[0], target))) mine = n; });
+      if (mine < 0) throw E("The table '" + target.raw + "' after DELETE doesn’t appear in the FROM that follows. Name the table, or its alias, in both places.");
+      out = [a[0], a[1]].concat(refs[mine].table, refs[mine].alias ? [RAW('AS'), refs[mine].alias] : []);
+      refs.splice(mine, 1); tests = f.conds.concat(rest.length ? [rest] : []);
+      if (!refs.length) return tests.length ? out.concat([RAW('WHERE')], allOf(tests)) : out;
+      out = out.concat(RAWS('WHERE EXISTS ( SELECT 1 FROM'));
+      refs.forEach(function (r, n) { if (n) out.push(COMMA); out = out.concat(r.table, r.alias ? [r.alias] : []); });
+      if (tests.length) out = out.concat([RAW('WHERE')], allOf(tests));
+      return out.concat([SHUT]);
+    }
+    /* OUTPUT inserted.id, deleted.title … : the rows a statement changed, handed back. The engine calls it RETURNING, and puts it last. */
+    function output(a, u) {
+      var at = topLevel(a, 'OUTPUT'), end, cols, i;
+      if (at < 0) return a;
+      for (end = at + 1, i = 0; end < a.length; end++) { if (isOp(a[end], '(')) i++; else if (isOp(a[end], ')')) i--; else if (i === 0 && (a[end].u === 'VALUES' || a[end].u === 'SELECT' || a[end].u === 'WHERE' || a[end].u === 'FROM' || a[end].u === 'INTO')) break; }
+      if (a[end] && a[end].u === 'INTO') throw E('OUTPUT … INTO isn’t available on this practice server. Use OUTPUT alone, and read the rows it shows.');
+      cols = a.slice(at + 1, end);
+      if (!cols.length) throw E("Incorrect syntax near 'OUTPUT'. It needs columns after it, such as inserted.id.");
+      cols.forEach(function (t, k) {
+        if (!(t.u === 'INSERTED' || t.u === 'DELETED') || !isOp(cols[k + 1], '.')) return;
+        if (u === 'INSERT' && t.u === 'DELETED') throw E("An INSERT has no deleted rows. Use inserted.");
+        if (u === 'DELETE' && t.u === 'INSERTED') throw E("A DELETE has no inserted rows. Use deleted.");
+        if (u === 'UPDATE' && t.u === 'DELETED') throw E('In an UPDATE, only the new values (inserted.) can be shown on this practice server.');
+      });
+      cols = cols.filter(function (t, k) { return !((t.u === 'INSERTED' || t.u === 'DELETED') && isOp(cols[k + 1], '.')) && !(isOp(t, '.') && cols[k - 1] && (cols[k - 1].u === 'INSERTED' || cols[k - 1].u === 'DELETED')); });
+      a.ret = [RAW('RETURNING')].concat(cols);              // kept aside: it goes on the very end, once the statement has its final shape
+      return Object.assign(a.slice(0, at).concat(a.slice(end)), { ret: a.ret });
+    }
+    function xlate(ts, ctx) {
+      var a = [], i, t, u = ts[0] && ts[0].u, d, into = -1, from = -1, name;
+      ts.forEach(function (x, k) {                        // words from other dialects are turned away, as SQL Server would
+        if (x.u === 'LIMIT') throw E("Incorrect syntax near 'LIMIT'. SQL Server uses TOP, or OFFSET with FETCH.");
+        if (x.u && NOT_TSQL[x.u] && isOp(ts[k + 1], '(') && !isOp(ts[k - 1], '.')) throw E("'" + x.raw + "' is not a recognized built-in function name. In T-SQL it’s " + NOT_TSQL[x.u] + '.');
+        var uf = x.t === 'id' && ctx && ctx.funcs && ctx.funcs[String(x.v).toLowerCase()];    // your own scalar function is called with its schema: dbo.name(…)
+        if (uf && !uf.table && isOp(ts[k + 1], '(') && !isOp(ts[k - 1], '.')) throw E("'" + x.raw + "' is not a recognized built-in function name. A function of your own is called with its schema in front: dbo." + x.raw + '(…).');
+      });
+      for (i = 0; i < ts.length; i++) {                   // dbo. goes, and WITH (NOLOCK) with it
+        t = ts[i];
+        if (isDbo(t) && isOp(ts[i + 1], '.')) { i++; continue; }
+        if (t.u === 'WITH' && isOp(ts[i + 1], '(') && ts[i + 2] && ts[i + 2].u === 'NOLOCK' && isOp(ts[i + 3], ')')) { i += 3; continue; }
+        a.push(t);
+      }
+      if (u === 'TRUNCATE' && a[1] && a[1].u === 'TABLE') a.splice(0, 2, { t: 'raw', raw: 'DELETE FROM' });
+      if (u === 'BEGIN' && a[1] && (a[1].u === 'TRAN' || a[1].u === 'TRANSACTION')) return 'BEGIN';
+      if ((u === 'COMMIT' || u === 'ROLLBACK') && (!a[1] || a[1].u === 'TRAN' || a[1].u === 'TRANSACTION')) return u;
+      if (u === 'INSERT' && a[1] && a[1].u !== 'INTO') a.splice(1, 0, { t: 'raw', raw: 'INTO' });
+      if (u === 'DELETE' && a[1] && a[1].u !== 'FROM' && a[1].u !== 'TOP') a.splice(1, 0, { t: 'raw', raw: 'FROM' });
+      if ((u === 'UPDATE' || u === 'DELETE') && a.some(function (x) { return x.u === 'TOP'; })) throw E('TOP in an UPDATE or DELETE isn’t available on this practice server.');
+      var ret = [];
+      if (u === 'UPDATE' && !ts[0].done) a = setList(a);
+      if (u === 'INSERT' || u === 'UPDATE' || u === 'DELETE') { a = output(a, u); ret = a.ret || []; }
+      if (u === 'UPDATE' && !ts[0].done) a = updateFrom(a);
+      if (u === 'DELETE') a = deleteFrom(a);
+      a = a.concat(ret);
+      if (u === 'CREATE' && a.some(function (x, k) { return x.u === 'INDEX' && k < 4; })) {       // NONCLUSTERED goes; INCLUDE (…) joins the key, which is the nearest thing the engine has
+        a = a.filter(function (x, k) { return !(k < 4 && (x.u === 'NONCLUSTERED' || x.u === 'CLUSTERED')); });
+        for (i = 0; i < a.length; i++) if (a[i].u === 'INCLUDE' && isOp(a[i + 1], '(') && isOp(a[i - 1], ')')) { a.splice(i - 1, 3, { t: 'op', v: ',', raw: ',' }); break; }
+      }
+      if (u === 'CREATE' && a[1] && a[1].u === 'TABLE') { if (a[2] && a[2].temp) a.splice(1, 0, { t: 'raw', raw: 'TEMP' }); a = table(a); }
+      if (u === 'SELECT') {                               // SELECT … INTO name FROM … makes a table
+        for (i = 0, d = 0; i < a.length; i++) { if (isOp(a[i], '(')) d++; else if (isOp(a[i], ')')) d--; else if (d === 0 && a[i].u === 'INTO' && into < 0) into = i; else if (d === 0 && a[i].u === 'FROM' && from < 0) from = i; }
+        if (into > 0 && (from < 0 || into < from) && a[into + 1] && a[into + 1].t === 'id') { name = a[into + 1]; a.splice(into, 2); a.unshift({ t: 'raw', raw: 'CREATE ' + (name.temp ? 'TEMP ' : '') + 'TABLE ' + name.raw + ' AS' }); }
+      }
+      return text(plus(paging(top(fx(openjson(tvf(a, ctx)), ctx)))));
+    }
+
+    /* 4. Running a script */
+    var show = function (v) { return v === null || v === undefined ? '' : typeof v === 'number' ? String(Math.round(v * 1e10) / 1e10) : String(v); };
+    function coerce(type, v) {
+      if (v === null || v === undefined) return null;
+      var t = String(type || '').toUpperCase(), n;
+      if (/^(INT|BIGINT|SMALLINT|TINYINT|INTEGER)$/.test(t)) { n = Number(v); if (isNaN(n)) throw E("Conversion failed when converting the varchar value '" + v + "' to data type int."); return n < 0 ? Math.ceil(n) : Math.floor(n); }
+      if (/^(DECIMAL|NUMERIC|FLOAT|REAL|MONEY|SMALLMONEY)$/.test(t)) { n = Number(v); if (isNaN(n)) throw E("Error converting data type varchar to numeric."); return n; }
+      if (t === 'BIT') return v ? 1 : 0;
+      if (/^(VARCHAR|NVARCHAR|CHAR|NCHAR|TEXT|NTEXT)$/.test(t)) return show(v);
+      if (t === 'DATE') return String(v).slice(0, 10);
+      return v;
+    }
+    function Machine(SQL, opts) {
+      this.db = new SQL.Database(); if (opts.setup) this.db.run(opts.setup);
+      this.db.run('PRAGMA foreign_keys = ON');            // a REFERENCES is a rule here, as it is on SQL Server
+      this.scope = { vars: {}, types: {} }; this.procs = {}; this.parts = []; this.nocount = false; this.rowcount = 0; this.tran = 0; this.showplan = false; this.error = null; this.depth = 0; this.began = Date.now(); this.ticks = 0;
+    }
+    Machine.prototype.tick = function () { if (++this.ticks > 20000 || (this.ticks % 50 === 0 && Date.now() - this.began > 4000)) throw E('STOPPED'); };
+    Machine.prototype.binds = function (ts) {
+      var b = {}, self = this, any = false;
+      ts.forEach(function (t) {
+        if (t.t !== 'var' || t.v.slice(0, 2) === '@@') return;
+        if (!Object.prototype.hasOwnProperty.call(self.scope.vars, t.v)) throw E('Must declare the scalar variable "' + t.raw + '".');
+        b[t.raw] = self.scope.vars[t.v]; any = true;
+      });
+      return { b: b, any: any };
+    };
+    /* FOR JSON PATH or AUTO at the end of a SELECT: the rows become one piece of JSON text. With PATH, a column named "a.b" is put in a
+       nested object. NULLs are left out unless INCLUDE_NULL_VALUES is given, and ROOT('name') and WITHOUT_ARRAY_WRAPPER work as in SQL Server. */
+    var JSON_COL = 'JSON_F52E2B61-18A1-11d1-B105-00805F49916B';
+    function forJson(ts) {
+      var d = 0, k, o, i;
+      for (k = 0; k < ts.length; k++) { if (isOp(ts[k], '(')) d++; else if (isOp(ts[k], ')')) d--; else if (d === 0 && ts[k].u === 'FOR' && ts[k + 1] && ts[k + 1].u === 'JSON') break; }
+      if (k >= ts.length) return null;
+      o = { ts: ts.slice(0, k), path: !(ts[k + 2] && ts[k + 2].u === 'AUTO'), root: null, bare: false, nulls: false };
+      if (!ts[k + 2] || (ts[k + 2].u !== 'PATH' && ts[k + 2].u !== 'AUTO')) throw E("Incorrect syntax near 'JSON'. It reads FOR JSON PATH, or FOR JSON AUTO.");
+      for (i = k + 3; i < ts.length; i++) {
+        if (ts[i].u === 'ROOT') { o.root = ts[i + 2] && ts[i + 2].t === 'str' ? ts[i + 2].v : 'root'; }
+        if (ts[i].u === 'WITHOUT_ARRAY_WRAPPER') o.bare = true;
+        if (ts[i].u === 'INCLUDE_NULL_VALUES') o.nulls = true;
+      }
+      return o;
+    }
+    function jsonOf(r, o) {
+      var list = r.rows.map(function (row) {
+        var obj = {};
+        r.cols.forEach(function (c, n) {
+          var v = row[n], keys = o.path ? String(c).split('.') : [String(c)], at = obj, k;
+          if (v === null && !o.nulls) return;
+          for (k = 0; k < keys.length - 1; k++) { if (!at[keys[k]] || typeof at[keys[k]] !== 'object') at[keys[k]] = {}; at = at[keys[k]]; }
+          at[keys[keys.length - 1]] = v;
+        });
+        return obj;
+      });
+      var out = o.bare ? (list.length ? JSON.stringify(list[0]) : '') : JSON.stringify(list);
+      if (o.root) out = '{' + JSON.stringify(o.root) + ':' + (out || '[]') + '}';
+      return out;
+    }
+    Machine.prototype.query = function (ts) {             // runs one translated statement; gives back { cols, rows }
+      var fj = forJson(ts);
+      if (fj) { var inner = this.query(fj.ts); return { cols: [JSON_COL], rows: [[inner.rows.length || fj.root ? jsonOf(inner, fj) : null]], seen: 1 }; }
+      var sql = xlate(ts, this), bound = this.binds(ts), st, cols, rows = [], seen = 0;
+      if (/@__error\b/.test(sql)) { bound.b['@__error'] = this.error; bound.any = true; }
+      if (/@__errnum\b/.test(sql)) { bound.b['@__errnum'] = this.errnum === undefined ? null : this.errnum; bound.any = true; }
+      this.tick();
+      st = this.db.prepare(sql);
+      try {
+        if (bound.any) st.bind(bound.b);
+        cols = st.getColumnNames();
+        while (st.step()) { if (rows.length < 200) rows.push(st.get()); if (++seen > 5000) throw E('STOPPED'); }
+      } finally { st.free(); }
+      return { cols: cols, rows: rows, seen: seen };
+    };
+    Machine.prototype.value = function (ts) {             // works out one expression
+      if (!ts.length) throw E('Incorrect syntax: a value is missing.');
+      if (isOp(ts[0], '(') && close(ts, 0) === ts.length - 1 && ts[1] && ts[1].u === 'SELECT' && forJson(ts.slice(1, -1))) { var rj = this.query(ts.slice(1, -1)); return rj.rows.length ? rj.rows[0][0] : null; }
+      var r = this.query([{ t: 'raw', raw: 'SELECT' }].concat(ts));
+      return r.rows.length ? r.rows[0][0] : null;
+    };
+    Machine.prototype.assign = function (tok, v) {
+      if (!Object.prototype.hasOwnProperty.call(this.scope.vars, tok.v)) throw E('Must declare the scalar variable "' + tok.raw + '".');
+      this.scope.vars[tok.v] = coerce(this.scope.types[tok.v], v);
+    };
+    Machine.prototype.sql = function (node) {
+      var ts = node.toks, u = node.kind, self = this, r, i, d, t, list, from, name, args, proc, scope, named, n, k;
+      if (!ts.length) return;
+      if (u === 'GO' || u === 'USE') return;
+      if (u === 'DECLARE') {
+        split(ts.slice(1)).forEach(function (one) {
+          var v = one[0], eq = -1, type;
+          if (!v || v.t !== 'var') throw E("Incorrect syntax near 'DECLARE'. A variable’s name starts with @.");
+          for (i = 1, d = 0; i < one.length; i++) { if (isOp(one[i], '(')) d++; else if (isOp(one[i], ')')) d--; else if (d === 0 && isOp(one[i], '=')) { eq = i; break; } }
+          type = one.slice(1, eq < 0 ? one.length : eq).filter(function (x) { return x.u && x.u !== 'AS'; })[0];
+          if (!type) throw E('The variable ' + v.raw + ' needs a type, such as INT or NVARCHAR(50).');
+          if (type.u === 'TABLE') throw E('Table variables aren’t available on this practice server. Use a temporary table instead.');
+          self.scope.types[v.v] = type.u; self.scope.vars[v.v] = null;
+          if (eq >= 0) self.assign(v, self.value(one.slice(eq + 1)));
+        });
+        return;
+      }
+      if (u === 'SET') {
+        if (ts[1] && ts[1].t === 'var') {
+          t = ts[2];
+          if (!t || t.t !== 'op' || !/^(=|\+=|-=|\*=|\/=)$/.test(t.v)) throw E("Incorrect syntax near '" + ts[1].raw + "'. SET needs an equals sign.");
+          this.assign(ts[1], this.value(t.v === '=' ? ts.slice(3) : [ts[1], { t: 'op', v: t.v.charAt(0), raw: t.v.charAt(0) }, { t: 'op', v: '(', raw: '(' }].concat(ts.slice(3), [{ t: 'op', v: ')', raw: ')' }])));
+          return;
+        }
+        if (ts[1] && ts[1].u === 'NOCOUNT') this.nocount = !!(ts[2] && ts[2].u === 'ON');
+        if (ts[1] && (ts[1].u === 'SHOWPLAN_TEXT' || ts[1].u === 'SHOWPLAN_ALL')) this.showplan = !!(ts[2] && ts[2].u === 'ON');
+        return;
+      }
+      if (u === 'BEGIN' && ts[1] && (ts[1].u === 'TRAN' || ts[1].u === 'TRANSACTION')) { if (this.tran++ === 0) this.db.run('BEGIN'); return; }
+      if (u === 'COMMIT') { if (!this.tran) throw E('The COMMIT TRANSACTION request has no corresponding BEGIN TRANSACTION.'); if (--this.tran === 0) this.db.run('COMMIT'); return; }
+      if (u === 'ROLLBACK' && this.inTrigger) throw { signal: 'trigrollback', trigRollback: true };
+      if (u === 'ROLLBACK') { if (!this.tran) throw E('The ROLLBACK TRANSACTION request has no corresponding BEGIN TRANSACTION.'); this.tran = 0; this.db.run('ROLLBACK'); return; }
+      if (u === 'PRINT') { this.parts.push({ text: show(this.value(ts.slice(1))) + '\n' }); return; }
+      if (u === 'RETURN') throw { signal: 'return', value: ts.length > 1 && !isOp(ts[1], ';') ? this.value(ts.slice(1)) : null, has: ts.length > 1 };
+      if (u === 'BREAK') throw { signal: 'break' };
+      if (u === 'CONTINUE') throw { signal: 'continue' };
+      if (u === 'THROW') { list = split(ts.slice(1)); var ex = E(list[1] ? show(this.value(list[1])) : (this.error || 'An error was raised.')); ex.num = list[0] ? Number(this.value(list[0])) : this.errnum; throw ex; }
+      if (u === 'RAISERROR') { list = split(ts.slice(2, ts.length - 1)); throw E(show(this.value(list[0]))); }
+      if (u === 'DROP' && ts[1] && ts[1].u === 'TRIGGER') {
+        i = 2; r = false; if (ts[i] && ts[i].u === 'IF') { r = true; i += 2; }
+        if (isDbo(ts[i])) i += 2;
+        name = ts[i] ? ts[i].v.toLowerCase() : '';
+        if (!(this.triggers && this.triggers[name]) && !r) throw E("Cannot drop the trigger '" + name + "', because it does not exist or you do not have permission.");
+        if (this.triggers) delete this.triggers[name];
+        return;
+      }
+      if (u === 'DROP' && ts[1] && (ts[1].u === 'PROC' || ts[1].u === 'PROCEDURE')) {
+        i = 2; r = false; if (ts[i] && ts[i].u === 'IF') { r = true; i += 2; }
+        if (isDbo(ts[i])) i += 2;
+        name = ts[i] ? ts[i].v.toLowerCase() : '';
+        if (!this.procs[name] && !r) throw E("Cannot drop the procedure '" + name + "', because it does not exist.");
+        delete this.procs[name];
+        return;
+      }
+      if (u === 'EXEC' || u === 'EXECUTE') {
+        if (isOp(ts[1], '(')) { this.dynamic(this.value(ts.slice(1)), [], {}); return; }      // EXEC (@sql): the text is run as a batch of its own
+        if (ts[1] && ts[1].v && String(ts[1].v).toLowerCase() === 'sp_executesql') {
+          list = split(ts.slice(2));
+          if (!list.length) throw E("Procedure or function 'sp_executesql' expects parameter '@stmt', which was not supplied.");
+          var stmtText = this.value(list[0]), defs = [], vals = {}, pos = [];
+          if (list[1]) {
+            var dt = toks(String(this.value(list[1]) || ''));
+            split(dt).forEach(function (one) { if (one[0] && one[0].t === 'var') defs.push({ name: one[0].v, type: (one.filter(function (x) { return x.u; })[0] || {}).u || 'NVARCHAR' }); });
+          }
+          list.slice(2).forEach(function (a2, n2) {
+            if (a2[0] && a2[0].t === 'var' && isOp(a2[1], '=')) vals[a2[0].v] = self.value(a2.slice(2)); else pos.push(self.value(a2));
+          });
+          defs.forEach(function (d2, n2) { if (!Object.prototype.hasOwnProperty.call(vals, d2.name) && n2 < pos.length) vals[d2.name] = pos[n2]; });
+          this.dynamic(stmtText, defs, vals);
+          return;
+        }
+        i = 1; if (isDbo(ts[i]) && isOp(ts[i + 1], '.')) i += 2;
+        if (!ts[i] || ts[i].t !== 'id') throw E("Incorrect syntax near 'EXEC'. It needs the name of a procedure.");
+        name = ts[i].v; proc = this.procs[name.toLowerCase()];
+        if (!proc) throw E("Could not find stored procedure '" + name + "'.");
+        args = ts.length > i + 1 ? split(ts.slice(i + 1)) : []; named = {}; n = 0;
+        scope = { vars: {}, types: {} };
+        var outs = [];
+        args.forEach(function (a) {
+          var target, last = a[a.length - 1], back = null;
+          if (last && (last.u === 'OUTPUT' || last.u === 'OUT')) { a = a.slice(0, -1); back = a[a.length - 1]; if (!back || back.t !== 'var' || (a.length !== 1 && !(a.length === 3 && isOp(a[1], '=')))) throw E('OUTPUT needs a variable in front of it, to receive the value.'); }
+          if (back) outs.push({ tok: back, a: a });
+          if (a[0] && a[0].t === 'var' && isOp(a[1], '=')) { target = proc.params.filter(function (p) { return p.name === a[0].v; })[0]; if (!target) throw E(a[0].raw + " is not a parameter for procedure " + name + "."); named[target.name] = self.value(a.slice(2)); }
+          else { target = proc.params[n++]; if (!target) throw E('Procedure or function ' + name + ' has too many arguments specified.'); named[target.name] = self.value(a); }
+        });
+        if (++this.depth > 32) throw E('Maximum stored procedure nesting level exceeded (limit 32).');
+        k = this.scope; this.scope = scope;
+        try {
+          proc.params.forEach(function (p) {
+            scope.types[p.name] = p.type; scope.vars[p.name] = null;
+            if (Object.prototype.hasOwnProperty.call(named, p.name)) scope.vars[p.name] = coerce(p.type, named[p.name]);
+            else if (p.def) scope.vars[p.name] = coerce(p.type, self.value(p.def));
+            else throw E("Procedure or function '" + name + "' expects parameter '" + p.name + "', which was not supplied.");
+          });
+          try { this.run(proc.body); } catch (e) { if (!(e && e.signal === 'return')) throw e; }
+        } finally { this.scope = k; this.depth--; }
+        outs.forEach(function (o) {                       // hand each OUTPUT value back to the caller's variable
+          var par = o.a.length === 3 ? proc.params.filter(function (x) { return x.name === o.a[0].v; })[0] : proc.params[args.indexOf(args.filter(function (x) { return x[0] === o.a[0] || x[x.length - 2] === o.tok; })[0])];
+          if (!par) return;
+          if (!par.out) throw E('The formal parameter "' + par.name + '" was not declared as an OUTPUT parameter, but the actual parameter passed in requested output.');
+          self.assign(o.tok, scope.vars[par.name]);
+        });
+        return;
+      }
+      if (u === 'SELECT' && ts[1] && ts[1].t === 'var' && isOp(ts[2], '=')) {   // SELECT @a = …, @b = … FROM …
+        for (i = 1, d = 0, from = ts.length; i < ts.length; i++) { if (isOp(ts[i], '(')) d++; else if (isOp(ts[i], ')')) d--; else if (d === 0 && ts[i].u === 'FROM') { from = i; break; } }
+        list = split(ts.slice(1, from));
+        list.forEach(function (one) { if (!one[0] || one[0].t !== 'var' || !isOp(one[1], '=')) throw E('A SELECT that assigns a value to a variable must not be combined with data-retrieval operations.'); });
+        t = [{ t: 'raw', raw: 'SELECT' }];
+        list.forEach(function (one, n2) { if (n2) t.push({ t: 'op', v: ',', raw: ',' }); t = t.concat(one.slice(2)); });
+        r = this.query(t.concat(ts.slice(from)));
+        if (r.rows.length) list.forEach(function (one, n2) { self.assign(one[0], r.rows[r.rows.length - 1][n2]); });
+        this.rowcount = r.seen;
+        return;
+      }
+      if ((u === 'CREATE' || u === 'ALTER') && ts.slice(1, 4).some(function (x) { return x.u === 'VIEW'; })) {   // CREATE OR ALTER VIEW, and ALTER VIEW: the old one goes first
+        i = ts.map(function (x) { return x.u; }).indexOf('VIEW');
+        if (u === 'ALTER' || (ts[1].u === 'OR' && ts[2] && ts[2].u === 'ALTER')) {
+          name = ts[isDbo(ts[i + 1]) && isOp(ts[i + 2], '.') ? i + 3 : i + 1];
+          if (!name || name.t !== 'id') throw E('A view needs a name after CREATE VIEW.');
+          this.db.run('DROP VIEW IF EXISTS ' + name.raw);
+          ts = [{ t: 'id', v: 'CREATE', raw: 'CREATE', u: 'CREATE' }].concat(ts.slice(i));
+        }
+        this.query(ts);
+        return;
+      }
+      if (this.showplan && (u === 'SELECT' || u === 'UPDATE' || u === 'DELETE' || u === 'WITH')) { this.parts.push({ text: this.plan(ts) }); return; }
+      this.doing = u;
+      if (u === 'MERGE') { this.guarded(function () { self.merge(ts); }); return; }
+      if (/^(INSERT|UPDATE|DELETE|TRUNCATE)$/.test(u) && this.caps && Object.keys(this.caps).length) {
+        r = this.guarded(function () { var r2 = self.query(ts), n2 = self.db.getRowsModified(); self.fire(); r2.changed = n2; return r2; });
+      } else r = this.query(ts);
+      if (u === 'SELECT' && !r.cols.length) {
+        for (i = 0, d = 0, name = null; i < ts.length; i++) { if (isOp(ts[i], '(')) d++; else if (isOp(ts[i], ')')) d--; else if (d === 0 && ts[i].u === 'INTO' && ts[i + 1]) { name = ts[i + 1]; break; } }
+        n = name ? this.query([{ t: 'raw', raw: 'SELECT COUNT(*) FROM ' + name.raw }]).rows[0][0] : 0;
+        this.rowcount = n; if (!this.nocount) this.parts.push({ text: '(' + n + (n === 1 ? ' row' : ' rows') + ' affected)\n' });
+        return;
+      }
+      if (r.cols.length) { this.parts.push({ table: sqlTable(r.cols, r.rows.slice(0, 60)) }); this.rowcount = r.seen; }
+      else if (u === 'INSERT' || u === 'UPDATE' || u === 'DELETE' || u === 'TRUNCATE') { n = r.changed !== undefined ? r.changed : this.db.getRowsModified(); this.rowcount = n; if (!this.nocount) this.parts.push({ text: '(' + n + (n === 1 ? ' row' : ' rows') + ' affected)\n' }); }
+    };
+    /* MERGE target AS t USING source AS s ON … WHEN MATCHED THEN UPDATE SET … WHEN NOT MATCHED THEN INSERT (…) VALUES (…) [WHEN NOT MATCHED BY SOURCE THEN DELETE];
+       Carried out as its parts: the update of the rows that match, the insert of the ones that don't, and the delete of rows the source no longer has. */
+    Machine.prototype.merge = function (ts) {
+      var i = 1, target, talias, source, salias, on, whens = [], w, j, n = 0, self = this, P = function (v) { return { t: 'op', v: v, raw: v }; }, name = function (t) { return t && t.t === 'id' && !/^(USING|ON|WHEN|AS)$/.test(t.u || ''); };
+      var bad = function (near) { return E("Incorrect syntax near '" + near + "'. A MERGE reads: MERGE target AS t USING source AS s ON t.id = s.id WHEN MATCHED THEN UPDATE SET … WHEN NOT MATCHED THEN INSERT (…) VALUES (…);"); };
+      if (ts[i] && ts[i].u === 'INTO') i++;
+      if (isDbo(ts[i]) && isOp(ts[i + 1], '.')) i += 2;
+      if (!name(ts[i])) throw bad('MERGE'); target = ts[i++];
+      if (ts[i] && ts[i].u === 'AS') i++;
+      if (name(ts[i])) talias = ts[i++]; else talias = target;
+      if (!ts[i] || ts[i].u !== 'USING') throw bad(ts[i] ? ts[i].raw : 'MERGE'); i++;
+      if (isOp(ts[i], '(')) { j = close(ts, i); source = ts.slice(i, j + 1); i = j + 1; } else { if (isDbo(ts[i]) && isOp(ts[i + 1], '.')) i += 2; if (!name(ts[i])) throw bad('USING'); source = [ts[i++]]; }
+      if (ts[i] && ts[i].u === 'AS') i++;
+      if (name(ts[i])) salias = ts[i++]; else if (source.length === 1) salias = source[0]; else throw E('The query after USING needs a name: put AS and an alias after its closing bracket.');
+      if (!ts[i] || ts[i].u !== 'ON') throw bad(ts[i] ? ts[i].raw : 'USING'); i++;
+      j = topLevel(ts, 'WHEN', i); if (j < 0) throw E('A MERGE needs at least one WHEN clause to say what to do.');
+      on = ts.slice(i, j); i = j;
+      while (i < ts.length) {
+        if (ts[i].u !== 'WHEN') throw bad(ts[i].raw);
+        w = { kind: '', and: [], body: [] }; i++;
+        if (ts[i] && ts[i].u === 'MATCHED') { w.kind = 'matched'; i++; }
+        else if (ts[i] && ts[i].u === 'NOT' && ts[i + 1] && ts[i + 1].u === 'MATCHED') { i += 2; w.kind = 'new'; if (ts[i] && ts[i].u === 'BY') { if (ts[i + 1] && ts[i + 1].u === 'SOURCE') w.kind = 'gone'; else if (!(ts[i + 1] && ts[i + 1].u === 'TARGET')) throw bad('BY'); i += 2; } }
+        else throw bad('WHEN');
+        j = topLevel(ts, 'THEN', i); if (j < 0) throw bad('WHEN');
+        if (ts[i] && ts[i].u === 'AND') w.and = ts.slice(i + 1, j); else if (i !== j) throw bad(ts[i].raw);
+        i = j + 1; j = topLevel(ts, 'WHEN', i); if (j < 0) j = ts.length;
+        w.body = ts.slice(i, j); i = j; whens.push(w);
+      }
+      var src = source.concat([RAW('AS'), salias]), tgt = [target].concat(same(talias, target) ? [] : [RAW('AS'), talias]), also = function (x) { return x.and.length ? [RAW('AND'), P('(')].concat(x.and, [P(')')]) : []; };
+      var run = function (toks2) { self.query(toks2); n += self.db.getRowsModified(); self.fire(); };
+      var order = { matched: 0, 'new': 1, gone: 2 };
+      whens.sort(function (x, y) { return order[x.kind] - order[y.kind]; }).forEach(function (x) {
+        var b = x.body, k, cols, vals;
+        if (x.kind === 'matched' && b[0] && b[0].u === 'UPDATE' && b[1] && b[1].u === 'SET') run([Object.assign(RAW('UPDATE'), { done: true })].concat(tgt, [RAW('SET')], unprefix(compound(b.slice(2)), [talias, target]), [RAW('FROM')], src, [RAW('WHERE'), P('(')], on, [P(')')], also(x)));
+        else if (x.kind === 'matched' && b.length === 1 && b[0].u === 'DELETE') run(RAWS('DELETE FROM').concat(tgt, RAWS('WHERE EXISTS ( SELECT 1 FROM'), src, [RAW('WHERE'), P('(')], on, [P(')')], also(x), [P(')')]));
+        else if (x.kind === 'new' && b[0] && b[0].u === 'INSERT') {
+          k = 1; cols = [];
+          if (isOp(b[k], '(')) { j = close(b, k); cols = b.slice(k, j + 1); k = j + 1; }
+          if (!b[k] || b[k].u !== 'VALUES' || !isOp(b[k + 1], '(')) throw E("Incorrect syntax near 'INSERT'. In a MERGE it reads INSERT (columns) VALUES (values).");
+          j = close(b, k + 1); vals = b.slice(k + 2, j);
+          run(RAWS('INSERT INTO').concat([target], cols, [RAW('SELECT')], vals, [RAW('FROM')], src, RAWS('WHERE NOT EXISTS ( SELECT 1 FROM'), tgt, [RAW('WHERE'), P('(')], on, [P(')'), P(')')], also(x)));
+        }
+        else if (x.kind === 'gone' && b.length === 1 && b[0].u === 'DELETE') run(RAWS('DELETE FROM').concat(tgt, RAWS('WHERE NOT EXISTS ( SELECT 1 FROM'), src, [RAW('WHERE'), P('(')], on, [P(')'), P(')')], also(x)));
+        else throw E('That WHEN clause isn’t available on this practice server. Use UPDATE SET for rows that match, INSERT for new ones, and DELETE for rows the source no longer has.');
+      });
+      this.rowcount = n; if (!this.nocount) this.parts.push({ text: '(' + n + (n === 1 ? ' row' : ' rows') + ' affected)\n' });
+    };
+    Machine.prototype.plan = function (ts) {              // SET SHOWPLAN_TEXT ON: how the query would be run, in SQL Server's words
+      var sql = xlate(ts, this), bound = this.binds(ts), st = this.db.prepare('EXPLAIN QUERY PLAN ' + sql), out = [], m, d;
+      try {
+        if (bound.any) st.bind(bound.b);
+        while (st.step()) {
+          d = String(st.get()[3]);
+          if ((m = /^SEARCH (\S+) USING INTEGER PRIMARY KEY/.exec(d))) out.push('Clustered Index Seek (' + m[1] + ', by its primary key)');
+          else if ((m = /^SEARCH (\S+) USING COVERING INDEX (\S+)/.exec(d))) out.push('Index Seek (' + m[2] + ' on ' + m[1] + ')');
+          else if ((m = /^SEARCH (\S+) USING INDEX (\S+)/.exec(d))) { out.push('Index Seek (' + m[2] + ' on ' + m[1] + ')'); out.push('Key Lookup (' + m[1] + ', to fetch the other columns)'); }
+          else if ((m = /^SCAN (\S+) USING (?:COVERING )?INDEX (\S+)/.exec(d))) out.push('Index Scan (' + m[2] + ' on ' + m[1] + ')');
+          else if ((m = /^SCAN (\S+)/.exec(d))) out.push('Clustered Index Scan (' + m[1] + ', every row)');
+          else if (/TEMP B-TREE FOR (RIGHT PART OF )?ORDER BY/.test(d)) out.push('Sort');
+          else if (/TEMP B-TREE FOR GROUP BY/.test(d)) out.push('Sort (for the grouping)');
+          else if (/TEMP B-TREE FOR DISTINCT/.test(d)) out.push('Sort (to remove duplicates)');
+        }
+      } finally { st.free(); }
+      return 'StmtText\n' + (out.length ? out.map(function (l) { return '  |--' + l; }).join('\n') : '  |--Constant Scan') + '\n';
+    };
+    /* Triggers. When the first trigger is made for a table, the engine's own row triggers start copying each changed row into two scratch
+       tables. After each INSERT, UPDATE, DELETE or MERGE, fire() turns what was copied into the tables `inserted` and `deleted`, and runs
+       the triggers that follow that kind of change, once for the whole statement, as SQL Server does. A table's own trigger changing the
+       same table doesn't set it off again, as with SQL Server's default settings. */
+    var qn = function (n) { return '"' + String(n).replace(/"/g, '""') + '"'; };
+    Machine.prototype.addTrigger = function (node) {
+      var t = node.table, low = t.toLowerCase(), info, cols, ins, del, nw, od;
+      if (/^#/.test(t)) throw E('A trigger can’t be put on a temporary table.');
+      info = this.db.exec('PRAGMA main.table_info(' + qn(t) + ')');
+      if (!info.length) throw E('Cannot find the object "' + t + '" because it does not exist or you do not have permissions.');
+      this.triggers = this.triggers || {}; this.caps = this.caps || {};
+      this.triggers[node.name] = node;
+      if (this.caps[low]) return;
+      cols = info[0].values.map(function (r) { return r[1]; });
+      ins = qn('__ins_' + low); del = qn('__del_' + low);
+      nw = cols.map(function (c) { return 'NEW.' + qn(c); }).join(', '); od = cols.map(function (c) { return 'OLD.' + qn(c); }).join(', ');
+      this.db.run('CREATE TEMP TABLE ' + ins + ' AS SELECT * FROM main.' + qn(t) + ' WHERE 0');
+      this.db.run('CREATE TEMP TABLE ' + del + ' AS SELECT * FROM main.' + qn(t) + ' WHERE 0');
+      this.db.run('CREATE TEMP TRIGGER ' + qn('__ti_' + low) + ' AFTER INSERT ON main.' + qn(t) + ' BEGIN INSERT INTO ' + ins + ' VALUES (' + nw + '); END');
+      this.db.run('CREATE TEMP TRIGGER ' + qn('__tu_' + low) + ' AFTER UPDATE ON main.' + qn(t) + ' BEGIN INSERT INTO ' + del + ' VALUES (' + od + '); INSERT INTO ' + ins + ' VALUES (' + nw + '); END');
+      this.db.run('CREATE TEMP TRIGGER ' + qn('__td_' + low) + ' AFTER DELETE ON main.' + qn(t) + ' BEGIN INSERT INTO ' + del + ' VALUES (' + od + '); END');
+      this.caps[low] = { ins: ins, del: del };
+    };
+    Machine.prototype.fire = function () {
+      var self = this, low, cap, ni, nd, ev, list;
+      if (!this.caps) return;
+      this.firing = this.firing || {};
+      for (low in this.caps) {
+        cap = this.caps[low];
+        ni = this.db.exec('SELECT COUNT(*) FROM ' + cap.ins)[0].values[0][0]; nd = this.db.exec('SELECT COUNT(*) FROM ' + cap.del)[0].values[0][0];
+        if (!ni && !nd) continue;
+        ev = ni && nd ? 'UPDATE' : ni ? 'INSERT' : 'DELETE';
+        list = Object.keys(this.triggers).map(function (k) { return self.triggers[k]; }).filter(function (t) { return t.table.toLowerCase() === low && t.events[ev]; });
+        if (!list.length || this.firing[low]) { this.db.run('DELETE FROM ' + cap.ins); this.db.run('DELETE FROM ' + cap.del); continue; }
+        if (++this.depth > 32) throw E('Maximum stored procedure, function, trigger, or view nesting level exceeded (limit 32).');
+        this.firing[low] = true;
+        try {
+          this.db.run('DROP TABLE IF EXISTS temp.inserted'); this.db.run('DROP TABLE IF EXISTS temp.deleted');
+          this.db.run('CREATE TEMP TABLE inserted AS SELECT * FROM ' + cap.ins); this.db.run('CREATE TEMP TABLE deleted AS SELECT * FROM ' + cap.del);
+          this.db.run('DELETE FROM ' + cap.ins); this.db.run('DELETE FROM ' + cap.del);
+          list.forEach(function (t) {
+            var k = self.scope, nc = self.nocount;
+            self.scope = { vars: {}, types: {} }; self.inTrigger = (self.inTrigger || 0) + 1;
+            try { try { self.run(t.body); } catch (e) { if (!(e && e.signal === 'return')) throw e; } }
+            finally { self.scope = k; self.nocount = nc; self.inTrigger--; }
+          });
+        } finally { this.depth--; delete this.firing[low]; }
+      }
+    };
+    /* A change to a table with triggers runs inside a savepoint, so that a trigger that fails, or rolls back, undoes the change. */
+    Machine.prototype.guarded = function (fn) {
+      if (!this.caps || !Object.keys(this.caps).length) return fn();
+      var sp = 'loop_trg_' + (this.spn = (this.spn || 0) + 1);
+      this.db.run('SAVEPOINT ' + sp);
+      try { var r = fn(); this.db.run('RELEASE ' + sp); return r; }
+      catch (e) {
+        try { this.db.run('ROLLBACK TO ' + sp); this.db.run('RELEASE ' + sp); } catch (e2) { }
+        if (e && e.trigRollback) {
+          if (this.inTrigger) throw e;
+          if (this.tran) { try { this.db.run('ROLLBACK'); } catch (e3) { } this.tran = 0; }
+          throw E('The transaction ended in the trigger. The batch has been aborted.');
+        }
+        throw e;
+      }
+    };
+        /* Functions. A scalar function becomes one of the engine's own functions, which runs its T-SQL body when a query calls it. An inline
+       table-valued function is kept as its query, and put in place, with its arguments, wherever it's used in a FROM. */
+    Machine.prototype.addFunc = function (node) {
+      var self = this;
+      this.funcs = this.funcs || {};
+      this.funcs[node.name] = node;
+      if (node.table) return;
+      var udf = function () {
+        var args = Array.prototype.slice.call(arguments), k = self.scope, scope = { vars: {}, types: {} }, out = null;
+        if (args.length > node.params.length) throw new Error('Procedure or function ' + node.name + ' has too many arguments specified.');
+        if (++self.depth > 32) throw new Error('Maximum stored procedure, function, trigger, or view nesting level exceeded (limit 32).');
+        self.scope = scope;
+        try {
+          node.params.forEach(function (pp, n2) { scope.types[pp.name] = pp.type; scope.vars[pp.name] = n2 < args.length ? coerce(pp.type, args[n2]) : pp.def ? coerce(pp.type, self.value(pp.def)) : null; });
+          try { self.run(node.body); throw new Error('The last statement included within a function must be a return statement.'); }
+          catch (e) { if (e && e.signal === 'return') out = coerce(node.ret, e.value); else throw e instanceof Oops ? new Error(e.tsql) : e; }
+        } finally { self.scope = k; self.depth--; }
+        return out === undefined ? null : out;
+      };
+      Object.defineProperty(udf, 'length', { value: node.params.length });      // the engine takes the number of arguments from the function's length
+      this.db.create_function(node.name, udf);
+    };
+    Machine.prototype.dynamic = function (sqlText, defs, vals) {       // dynamic SQL runs in a scope of its own, with only its parameters
+      var k = this.scope, scope = { vars: {}, types: {} }, tree, i;
+      if (sqlText === null || sqlText === undefined) return;
+      defs.forEach(function (d2) { scope.types[d2.name] = d2.type; scope.vars[d2.name] = Object.prototype.hasOwnProperty.call(vals, d2.name) ? coerce(d2.type, vals[d2.name]) : null; });
+      if (++this.depth > 32) throw E('Maximum stored procedure, function, trigger, or view nesting level exceeded (limit 32).');
+      this.scope = scope;
+      try { tree = parse(toks(String(sqlText))); for (i = 0; i < tree.length; i++) { try { this.run(tree[i]); } catch (e) { if (e && e.signal === 'return') break; throw e; } } }
+      finally { this.scope = k; this.depth--; }
+    };
+        Machine.prototype.truth = function (cond) { return !!this.value([{ t: 'raw', raw: 'CASE WHEN' }].concat(cond, [{ t: 'raw', raw: 'THEN 1 ELSE 0 END' }])); };
+    Machine.prototype.run = function (node) {
+      var i, n = 0;
+      if (!node) return;
+      this.tick();
+      if (node.k === 'sql') this.sql(node);
+      else if (node.k === 'block') { for (i = 0; i < node.body.length; i++) this.run(node.body[i]); }
+      else if (node.k === 'if') { if (this.truth(node.cond)) this.run(node.then); else if (node.els) this.run(node.els); }
+      else if (node.k === 'while') {
+        while (this.truth(node.cond)) {
+          if (++n > 2000) throw E('STOPPED');
+          try { this.run(node.body); } catch (e) { if (e && e.signal === 'break') break; if (!(e && e.signal === 'continue')) throw e; }
+        }
+      }
+      else if (node.k === 'proc') this.procs[node.name] = node;
+      else if (node.k === 'trigger') this.addTrigger(node);
+      else if (node.k === 'func') this.addFunc(node);
+      else if (node.k === 'try') {
+        try { for (i = 0; i < node.body.length; i++) this.run(node.body[i]); }
+        catch (e) {
+          if (e && e.signal) throw e;
+          this.error = e instanceof Oops ? e.tsql : mssql(String((e && e.message) || e), this.doing);
+          if (this.error === 'STOPPED') throw e;
+          this.errnum = e && e.num ? e.num : errNumber(this.error);
+          for (i = 0; i < node.handler.length; i++) this.run(node.handler[i]);
+        }
+      }
+    };
+    var join = function (parts) { return parts.map(function (p, i) { return (i && (p.table || parts[i - 1].table) ? '\n' : '') + (p.table || p.text); }).join(''); };
+    /* The engine's wording for common failures, put the way SQL Server would say it (for ERROR_MESSAGE). */
+    var mssql = function (m, doing) {
+      var x, verb = doing === 'UPDATE' || doing === 'DELETE' || doing === 'MERGE' ? doing : 'INSERT';
+      if ((x = /UNIQUE constraint failed: (\w+)\.(\w+)/.exec(m))) return "Violation of PRIMARY KEY or UNIQUE constraint. Cannot insert duplicate key in object '" + x[1] + "'.";
+      if ((x = /NOT NULL constraint failed: (\w+)\.(\w+)/.exec(m))) return "Cannot insert the value NULL into column '" + x[2] + "', table '" + x[1] + "'; column does not allow nulls.";
+      if ((x = /no such table: (\S+)/.exec(m))) return "Invalid object name '" + x[1] + "'.";
+      if ((x = /no such column: (.+)$/.exec(m))) return "Invalid column name '" + x[1] + "'.";
+      if ((x = /CHECK constraint failed: (\w+)$/.exec(m))) return 'The ' + verb + ' statement conflicted with the CHECK constraint "' + x[1] + '".';
+      if ((x = /CHECK constraint failed: (.+)$/.exec(m))) return 'The ' + verb + ' statement conflicted with a CHECK constraint. Its test was: ' + x[1];      // a rule with no name: the engine reports its test
+      if (/CHECK constraint failed/.test(m)) return 'The ' + verb + ' statement conflicted with a CHECK constraint.';
+      if (/FOREIGN KEY constraint failed/.test(m)) return verb === 'DELETE' ? 'The DELETE statement conflicted with a REFERENCE constraint: other rows still point at this one.' : 'The ' + verb + ' statement conflicted with a FOREIGN KEY constraint: the row it points at doesn’t exist.';
+      return m;
+    };
+    var RULES = /^(UNIQUE|NOT NULL|CHECK|FOREIGN KEY) constraint failed/;
+    /* ERROR_NUMBER() for an error that wasn't thrown with a number of its own: SQL Server's numbers for the common ones */
+    var errNumber = function (msg) {
+      var nums = [[/duplicate key/, 2627], [/does not allow nulls/, 515], [/Invalid object name/, 208], [/Invalid column name/, 207], [/CHECK constraint|FOREIGN KEY|REFERENCE constraint/, 547], [/Divide by zero/i, 8134], [/Conversion failed/, 245]], i;
+      for (i = 0; i < nums.length; i++) if (nums[i][0].test(msg || '')) return nums[i][1];
+      return 50000;
+    };
+    /* opts: setup (engine SQL that builds the starting tables), onOut(text). Resolves to { out, screen, err, parts }. */
+    function run(code, opts) {
+      opts = opts || {};
+      return sqlReady().then(function (SQL) {
+        if (!SQL) return { out: '', screen: '', err: 'ENGINE', line: null, steps: [], parts: [] };
+        var m = null, err = null, tree, i, screen;
+        try {
+          m = new Machine(SQL, opts);
+          tree = parse(toks(String(code)));
+          for (i = 0; i < tree.length; i++) {
+            var nd = tree[i], isView = function (x) { return !!x && x.k === 'sql' && (x.kind === 'CREATE' || x.kind === 'ALTER') && x.toks.slice(1, 4).some(function (t) { return t.u === 'VIEW'; }); }, isGo = function (x) { return !x || (x.k === 'sql' && x.kind === 'GO'); };
+            if (isView(nd) && !(isGo(tree[i - 1]) && isGo(tree[i + 1]))) throw E("'CREATE VIEW' must be the only statement in the batch.");
+            if ((nd.k === 'trigger' || nd.k === 'func') && !isGo(tree[i - 1])) throw E("'CREATE " + (nd.k === 'trigger' ? 'TRIGGER' : 'FUNCTION') + "' must be the first statement in a query batch.");
+            m.run(nd);
+          }
+        } catch (e) {
+          err = e instanceof Oops ? 'TSql: ' + e.tsql : e && e.signal ? null : RULES.test(String((e && e.message) || e)) ? 'TSql: ' + mssql(String(e.message), m && m.doing) : 'SqlError: ' + ((e && e.message) || e);
+        }
+        var parts = m ? m.parts : [];
+        try { if (m) m.db.close(); } catch (e2) { }
+        if (m && m.tran > 0 && !err) parts.push({ text: '(A transaction is still open. Nothing in it is kept until COMMIT.)\n' });
+        screen = join(parts);
+        if (!err && !parts.length) screen = 'Commands completed successfully.\n';
+        if (opts.onOut && screen) opts.onOut(screen);
+        return { out: join(parts), screen: screen, err: err, line: null, steps: [], parts: parts };
+      });
+    }
+    /* Judges an answer against what the model answer shows. step.verify is a query run after both, when the task changes data. */
+    function check(step, code, runFn) {
+      var src = stripComments(code, 'sql'), i;
+      var canon = function (parts) {
+        return parts.map(function (p) {
+          var rows = (p.table || p.text).toLowerCase().split('\n').map(function (l) { return l.replace(/\s*\|\s*/g, ' | ').replace(/\s+/g, ' ').trim(); }).filter(function (l) { return l !== ''; });
+          return (p.table && step.unordered ? [rows[0]].concat(rows.slice(1).sort()) : rows).join('\n');
+        }).join('\n\n');
+      };
+      var tail = step.verify ? '\n;\n' + step.verify : '';
+      return Promise.all([runFn(code + tail), runFn(step.sol + tail)]).then(function (pair) {
+        var got = pair[0], want = pair[1], g, w;
+        if (got.err) return { ok: false, kind: 'err', res: got };
+        g = step.verify || step.last ? got.parts.slice(-1) : got.parts; w = step.verify || step.last ? want.parts.slice(-1) : want.parts;      // step.last: only the final result counts, as in a build whose earlier stages still print
+        if (canon(g) !== canon(w)) return { ok: false, kind: g.length ? 'out' : 'empty', res: got, got: norm(join(g)), want: norm(join(w)) };
+        for (i = 0; i < (step.must || []).length; i++) if (!step.must[i][0].test(src)) return { ok: false, kind: 'must', msg: step.must[i][1] };
+        for (i = 0; i < (step.mustNot || []).length; i++) if (step.mustNot[i][0].test(src)) return { ok: false, kind: 'must', msg: step.mustNot[i][1] };
+        return { ok: true };
+      });
+    }
+    var TIPS = [
+      [/near 'LIMIT'|not a recognized built-in function name/, function (m, s2) { return s2; }],
+      [/Must declare the scalar variable "(@\w+)"/, function (m) { return 'The variable `' + m[1] + '` is used before it’s declared. Add `DECLARE ' + m[1] + '` with a type, above this line.'; }],
+      [/must be the first statement in a query batch/, function () { return 'Put `GO` on a line of its own just above it. Everything after it, up to the next `GO`, becomes part of it, so put a `GO` after it as well.'; }],
+      [/A function of your own is called with its schema/, function () { return 'Put `dbo.` in front of the function’s name where you call it. SQL Server only looks among your own functions when the name has its schema.'; }],
+      [/ORDER BY clause is invalid in views, inline functions/, function () { return 'A stored query can’t promise an order. Take the `ORDER BY` out of the function or view, and put it on the `SELECT` that uses it.'; }],
+      [/must be the only statement in the batch/, function () { return 'A view needs a batch to itself. Put `GO` on a line of its own after the view, and before it too if anything comes first.'; }],
+      [/has no corresponding BEGIN TRANSACTION/, function () { return 'There’s no open transaction to finish. Each `COMMIT` or `ROLLBACK` needs a `BEGIN TRANSACTION` before it. In a `CATCH` block, test first: `IF @@TRANCOUNT > 0 ROLLBACK;`.'; }],
+      [/OUTPUT needs a variable|not declared as an OUTPUT parameter/, function () { return 'A value comes back through a parameter only when both sides say `OUTPUT`: in the procedure’s parameter list, and after the variable in the `EXEC`.'; }],
+      [/Could not find stored procedure '(\w+)'/, function (m) { return 'There’s no procedure called `' + m[1] + '`. Check the spelling, and that the `CREATE PROCEDURE` comes first.'; }],
+      [/expects parameter '(@\w+)'/, function (m) { return 'The procedure needs a value for `' + m[1] + '`. Pass one after the procedure’s name.'; }],
+      [/too many arguments/, function () { return 'More values were passed than the procedure has parameters.'; }],
+      [/is not a parameter for procedure/, function () { return 'That name isn’t one of the procedure’s parameters. Check it against the `CREATE PROCEDURE` line.'; }],
+      [/Every BEGIN needs an END|no BEGIN for it to close/, function () { return 'The `BEGIN` and `END` words don’t pair up. Count them: each `BEGIN` needs one `END`.'; }],
+      [/has to follow an IF/, function () { return 'An `ELSE` only makes sense straight after the `IF` it belongs to.'; }],
+      [/needs a condition|nothing to do after|nothing to repeat/, function () { return 'Something is missing after `IF` or `WHILE`: first the test, and then the statement to run.'; }],
+      [/CHECK constraint/, function () { return 'A rule on the table turned the value away. Read the constraint’s test, and change the value so that it passes.'; }],
+      [/FOREIGN KEY constraint/, function () { return 'The row points at something that isn’t there. Add the row it refers to first, or use an id that exists.'; }],
+      [/REFERENCE constraint/, function () { return 'Other rows still refer to this one, so it can’t go. Remove or move those rows first, or declare the key with `ON DELETE CASCADE`.'; }],
+      [/duplicate key/, function () { return 'A row with that key is already there. A primary key, and any column marked `UNIQUE`, can hold each value once.'; }],
+      [/does not allow nulls/, function () { return 'That column must be given a value. Add it to the `INSERT`, or give the column a `DEFAULT`.'; }],
+      [/Unclosed quotation mark/, function () { return 'A piece of text is missing its closing single quote.'; }],
+      [/bracket is never closed|closing bracket/, function () { return 'A bracket is opened and never closed.'; }],
+      [/Conversion failed|Error converting/, function () { return 'A piece of text is being put where a number is expected. Check the variable’s type and the value going into it.'; }],
+      [/isn’t available on this practice server|aren’t available on this practice server/, function (m, s) { return s; }],
+      [/not a recognized datepart/, function () { return 'The first part of a date function names a unit, such as `day`, `month` or `year`, with no quotes.'; }],
+      [/requires \d+ argument/, function (m, s) { return s + ' Check what’s between its brackets.'; }],
+      [/has to come before its body/, function () { return 'After the procedure’s name and parameters comes the word `AS`, and then its body.'; }],
+      [/needs a type/, function (m, s) { return s; }],
+      [/needs an equals sign|variable’s name starts with @/, function (m, s) { return s; }],
+      [/STOPPED/, function () { return 'The script ran for too long and was stopped. Check that the `WHILE` loop changes something that makes its test false in the end.'; }]
+    ];
+    function friendly(err) {
+      var m = String(err), body = m.replace(/^TSql:\s*/, '').replace(/^SqlError:\s*/, ''), i, x, f;
+      for (i = 0; i < TIPS.length; i++) if ((x = TIPS[i][0].exec(body))) return { name: 'SQL Server', line: null, detail: body === 'STOPPED' ? 'Stopped' : body, tip: TIPS[i][1](x, body) };
+      if (/^TSql:/.test(m)) return { name: 'SQL Server', line: null, detail: body, tip: 'Check the statement against the examples in this lesson.' };
+      f = friendlySql(m);
+      if (/near "(LIMIT|limit)"/.test(m)) f.tip = 'Check the `TOP` or `OFFSET` part of the query.';
+      return f;
+    }
+    return { run: run, check: check, friendly: friendly, xlate: function (sql) { return xlate(toks(sql), { rowcount: 0 }); } };
+  })();
+
+  /* ════════════ TypeScript ════════════
+     The real TypeScript compiler checks the types. ts-blank-space then swaps every type for spaces, so that what runs is plain JavaScript
+     on the same lines as what was typed, and the JavaScript runner does the rest: output, timers, the step-through trace and its errors.
+     The compiler is large, so the app fetches it the first time TypeScript is used (06-engines.js); the rest is in the page (engines/README.md).
+     Only erasable syntax is allowed, as with Node.js's own type stripping and the erasableSyntaxOnly setting: no enum, namespace or
+     parameter properties. Like an editor, and like tsc with noEmitOnError, nothing runs while there is a type error. */
+  var tsLib = null, tsOld = null, TS_OPTS = null;
+  function tsReady() {
+    if (typeof tsBlankSpace !== 'function' && typeof LOOP_TS_BLANK === 'function' && typeof ts !== 'undefined') LOOP_TS_BLANK();
+    return typeof ts !== 'undefined' && !!ts.createProgram && typeof tsBlankSpace === 'function' && typeof LOOP_TS_LIB === 'string';
+  }
+  function tsCheck(code) {
+    if (!TS_OPTS) TS_OPTS = { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, strict: true, noEmit: true, noLib: true, types: [], erasableSyntaxOnly: true };
+    var files = { '/main.ts': code };
+    var host = {
+      getSourceFile: function (n) {
+        if (n === '/lib.d.ts') return tsLib || (tsLib = ts.createSourceFile(n, LOOP_TS_LIB, ts.ScriptTarget.ES2022, false));
+        return files[n] != null ? ts.createSourceFile(n, files[n], ts.ScriptTarget.ES2022, true) : undefined;
+      },
+      getDefaultLibFileName: function () { return '/lib.d.ts'; }, writeFile: function () { }, getCurrentDirectory: function () { return '/'; },
+      getDirectories: function () { return []; }, fileExists: function (n) { return n === '/lib.d.ts' || files[n] != null; },
+      readFile: function (n) { return n === '/lib.d.ts' ? LOOP_TS_LIB : files[n]; }, getCanonicalFileName: function (n) { return n; },
+      useCaseSensitiveFileNames: function () { return true; }, getNewLine: function () { return '\n'; }
+    };
+    // the standard types are parsed once and kept; only the learner's file is new each time
+    var p = ts.createProgram({ rootNames: ['/lib.d.ts', '/main.ts'], options: TS_OPTS, host: host, oldProgram: tsOld });
+    tsOld = p;
+    var sf = p.getSourceFile('/main.ts'), ds = p.getSyntacticDiagnostics(sf);
+    if (!ds.length) ds = p.getSemanticDiagnostics(sf);
+    return ds.map(function (d) {
+      return { line: sf.getLineAndCharacterOfPosition(d.start || 0).line + 1, code: d.code, msg: ts.flattenDiagnosticMessageText(d.messageText, ' ') };
+    });
+  }
+  /* A type error is reported the way tsc prints it, with the line on the end like the other languages' errors:
+       error TS2322: Type 'string' is not assignable to type 'number'. on line 3 (and 1 more)
+     The full list, up to five, goes to the console, as tsc would show it. */
+  function runTs(code, opts) {
+    opts = opts || {};
+    if (!tsReady()) return Promise.resolve({ out: '', screen: '', err: 'ENGINE', line: null, steps: [] });
+    var ds, js = null, bad = null;
+    try { ds = tsCheck(String(code)); } catch (e) { ds = [{ line: 1, code: 0, msg: String((e && e.message) || e) }]; }
+    if (!ds.length) {
+      try { js = tsBlankSpace(String(code), function (n) { bad = n; }); } catch (e) { bad = e; }
+      if (bad) ds = [{ line: 1, code: 1294, msg: 'This syntax is not allowed when \'erasableSyntaxOnly\' is enabled.' }];
+    }
+    if (ds.length) {
+      var list = ds.slice(0, 5).map(function (d) { return 'line ' + d.line + ': error TS' + d.code + ': ' + d.msg; }).join('\n');
+      if (opts.onOut) opts.onOut(list + '\n');
+      var err = 'error TS' + ds[0].code + ': ' + ds[0].msg + ' on line ' + ds[0].line + (ds.length > 1 ? ' (and ' + (ds.length - 1) + ' more)' : '');
+      var res = { out: '', screen: list, err: err, line: ds[0].line, steps: [], types: ds };
+      if (opts.trace) { res.more = false; res.steps.push({ line: ds[0].line, vars: [], out: 0, end: true, err: err }); }
+      return Promise.resolve(res);
+    }
+    return runJs(js, opts);
+  }
+
+  function friendlyTs(err, code) {
+    var m = String(err);
+    if (!/^error TS\d+/.test(m)) return friendlyJs(err, code);
+    var num = +(m.match(/^error TS(\d+)/) || [])[1];
+    var lm = m.match(/ on line (\d+)(?: \(and (\d+) more\))?$/), line = lm ? +lm[1] : null, more = lm && lm[2] ? +lm[2] : 0;
+    var detail = m.replace(/^error TS\d+:\s*/, '').replace(/ on line \d+(?: \(and \d+ more\))?$/, '').replace(/\.$/, '');
+    var q = function (i) { var all = detail.match(/'([^']*)'/g) || []; return all[i] ? all[i].slice(1, -1) : ''; };
+    var L = line ? 'line ' + line : 'your code', tip;
+    var name = num === 1294 ? 'Not allowed in Loop' : num < 2000 && num !== 1360 ? 'TypeScript couldn’t read this' : 'Type error';
+    if (num === 2322 && q(1) === 'never') tip = 'A case has been left out. `' + q(0) + '` gets all the way to the `never` check on ' + L + ', where nothing should be left. Add a case for it.';
+    else if (num === 2540) tip = '`' + q(0) + '` is `readonly`: it’s set once, when the object is made, and can’t be changed after that.';
+    else if (num === 2341 || num === 2445) tip = '`' + q(0) + '` is ' + (num === 2341 ? 'private' : 'protected') + ', so only the code inside the class `' + q(1) + '` can use it. Add a method to the class that does what you need.';
+    else if (num === 18046 || num === 2571) tip = 'The value on ' + L + ' is `unknown`, so TypeScript won’t let you use it until you’ve checked what it is, with `typeof`, `Array.isArray` or `in`.';
+    else if (num === 2420) tip = 'The class says it `implements` `' + q(1) + '`, but it doesn’t have everything that `' + q(1) + '` lists. Read the rest of the message for what’s missing.';
+    else if (num === 2564) tip = '`' + q(0) + '` is never given a value. Give it one where it’s declared, or set it in the `constructor`.';
+    else if (num === 1360) tip = 'The value doesn’t fit the type after `satisfies`. Read the rest of the message for which part doesn’t match.';
+    else if (num === 2739 || num === 2740) tip = 'The object on ' + L + ' is missing properties that its type says it must have: ' + detail.replace(/^.*from type '[^']*':\s*/, '') + '.';
+    else if (num === 1294) tip = 'Loop runs TypeScript the way Node.js does, by removing the types, so `enum`, `namespace` and constructor parameter properties can’t be used. In place of an enum, use a union of strings, such as `type Size = "S" | "M" | "L"`.';
+    else if (num === 2322) tip = 'The value on ' + L + ' doesn’t match its type. TypeScript says `' + q(0) + '` can’t go where a `' + q(1) + '` is expected. Change the value, or the type, so that they agree.';
+    else if (num === 2345) tip = 'A function on ' + L + ' is given a `' + q(0) + '` where it expects a `' + q(1) + '`. Check what each parameter asks for.';
+    else if ((num === 2339 || num === 2365) && /^Promise</.test(q(1))) tip = 'That’s a promise of a value, not the value itself yet. Put `await` in front of the call, inside an `async` function.';
+    else if (num === 7053) {
+      var ix = detail.match(/of type '([^']*)' can.t be used to index type '([^']*)'/);
+      tip = ix ? 'A `' + ix[1] + '` could be anything, and not every ' + ix[1] + ' is a key of `' + ix[2] + '`. Give the key the type `keyof ' + ix[2] + '`.' : 'That can’t be used as a key here. Give the key a type made with `keyof`.';
+    }
+    else if (num === 2339 || num === 2551) tip = 'TypeScript knows of no property called `' + q(0) + '` on that value.' + (num === 2551 ? ' It suggests `' + q(2) + '` instead.' : ' Check the spelling, or add it to the type.');
+    else if (num === 2304 || num === 2552) tip = q(0) === 'print' ? 'TypeScript is JavaScript underneath, so it’s `console.log()`, not `print()`.' : 'TypeScript knows nothing called `' + q(0) + '`. Check the spelling and the capitals. If it’s a new variable, create it with `let` or `const` first.';
+    else if (num === 18047 || num === 18048 || num === 2531 || num === 2532) tip = 'The value on ' + L + ' might not be there. Check for it first, with an `if`, and TypeScript will know it’s safe after that.';
+    else if (num === 7006 || num === 7031) tip = 'TypeScript can’t tell what type `' + q(0) + '` should be. Give it one, such as `' + q(0) + ': string`.';
+    else if (num === 2554 || num === 2555) tip = 'The function on ' + L + ' is called with the wrong number of values. ' + detail.replace(/,/, ', and') + '.';
+    else if (num === 2741) tip = 'The object on ' + L + ' is missing `' + q(0) + '`, which its type says it must have.';
+    else if (num === 2353 || num === 2561) tip = 'The object on ' + L + ' has a property, `' + q(0) + '`, that its type doesn’t list. Check the spelling, or add it to the type.';
+    else if (num === 2367) tip = 'The two sides of the comparison on ' + L + ' can never be equal, because their types have nothing in common. One of them is probably misspelt.';
+    else if (num === 2588) tip = 'A `const` can’t be given a new value. If it needs to change, create it with `let` instead.';
+    else if (num === 2366) tip = 'The function says it returns a value, but there’s a way through it that reaches the end without a `return`.';
+    else if (num === 2355) tip = 'The function says it returns a value, but it never does. Add a `return`, or change the return type.';
+    else if (num === 2451) tip = 'There are two variables called `' + q(0) + '`. To change the first one, leave off the `let`.';
+    else if (num === 2820) tip = 'That value isn’t one of the choices the type allows. TypeScript suggests `' + q(2) + '`.';
+    else if (num < 2000) {
+      var br = brackets(String(code || ''), 'ts');
+      tip = br && br.open ? 'The `' + br.open + '` on line ' + br.line + ' is never closed.' : br && br.extra ? 'There’s a `' + br.extra + '` on line ' + br.line + ' with nothing to close.'
+        : 'Look for a missing bracket, quote, comma or colon on ' + L + ', or on the line just above it.';
+      if (br) line = br.line;
+    }
+    else tip = 'Read the message, then look closely at ' + L + '. Nothing runs until TypeScript is happy with the types.';
+    if (more) tip += ' There ' + (more === 1 ? 'is 1 more error' : 'are ' + more + ' more errors') + ' after this one, listed in the console.';
+    return { name: name, line: line, detail: detail, tip: tip };
+  }
+  /* ════════════ Lua (Fengari: Lua 5.3, written in JavaScript; see engines/README.md) ════════════
+     The program runs as a coroutine, so that io.read can wait for the learner to type something. A count hook stops
+     programs that run too long, and a line hook records each step for the step-through viewer.
+     Fengari's whole numbers are 32-bit, where real Lua's are 64-bit, so lessons keep them well under two thousand million. */
+  function luaReady() { return typeof fengari !== 'undefined' && !!fengari.lua && !!fengari.lauxlib; }
+  var LUA_IDENT = /^[A-Za-z_][A-Za-z0-9_]*$/;
+  var LUA_PRELUDE = [
+    'local rawnext, rawlen, rawget, type, mtype, getmeta, err = next, rawlen, rawget, type, math.type, getmetatable, error',
+    'local function inlist(k, n) return mtype(k) == "integer" and k >= 1 and k <= n end',
+    'local function onext(t, k)',
+    '  if type(t) ~= "table" then err("bad argument #1 to \'for iterator\' (table expected, got " .. type(t) .. ")", 2) end',
+    '  local n = rawlen(t)',
+    '  if k == nil then if n > 0 then return 1, rawget(t, 1) end',
+    '  elseif inlist(k, n) then if k < n then return k + 1, rawget(t, k + 1) end k = nil end',
+    '  local v',
+    '  repeat k, v = rawnext(t, k) until k == nil or not inlist(k, n)',
+    '  return k, v',
+    'end',
+    'next = onext',
+    'pairs = function (...)',
+    '  if select("#", ...) == 0 then err("bad argument #1 to \'pairs\' (value expected)", 2) end',
+    '  local t = ...',
+    '  local mt = getmeta(t)',
+    '  if mt and mt.__pairs then return mt.__pairs(t) end',
+    '  return onext, t, nil',
+    'end',
+    'local function iaux(t, i)',
+    '  if type(t) ~= "table" and not getmeta(t) then err("bad argument #1 to \'for iterator\' (table expected, got " .. type(t) .. ")", 2) end',
+    '  i = i + 1',
+    '  local v = t[i]',
+    '  if v ~= nil then return i, v end',
+    'end',
+    'ipairs = function (...)',
+    '  if select("#", ...) == 0 then err("bad argument #1 to \'ipairs\' (table expected, got no value)", 2) end',
+    '  return iaux, (...), 0',
+    'end'
+  ].join('\n');
+
+  function runLua(code, opts) {
+    opts = opts || {};
+    if (!luaReady()) return Promise.resolve({ out: '', screen: '', err: 'ENGINE', line: null, steps: [] });
+    var F = fengari, lua = F.lua, lx = F.lauxlib, LS = F.to_luastring;
+    var JS = function (b) { return b ? F.to_jsstring(b, 0, undefined, true) : ''; };
+    var L = lx.luaL_newstate();
+    F.lualib.luaL_openlibs(L);
+    var out = '', screen = '', steps = [], cur = null, t0 = Date.now(), limit = opts.limit || 3000, ticks = 0, waiting = null;
+    var presets = opts.inputs ? opts.inputs.slice() : null;
+    var emit = function (t, S) {
+      if (out.length > 20000) lx.luaL_error(S || L, LS('too much output'));
+      out += t; screen += t; if (opts.onOut) opts.onOut(t);
+    };
+    var tostr = function (i, S) { S = S || L; var s = JS(lx.luaL_tolstring(S, i)); lua.lua_pop(S, 1); return s; };
+    var setfn = function (name, f) { lua.lua_pushjsfunction(L, f); lua.lua_setfield(L, -2, LS(name)); };
+
+    /* How a value looks in the step-through viewer: strings in quotes, tables written out a little way */
+    var show = function (i, depth) {
+      i = lua.lua_absindex(L, i);
+      var t = lua.lua_type(L, i);
+      if (t === lua.LUA_TSTRING) return '"' + JS(lua.lua_tolstring(L, i)) + '"';
+      if (t === lua.LUA_TFUNCTION) return 'function';
+      if (t !== lua.LUA_TTABLE) return tostr(i);
+      if (lx.luaL_getmetafield(L, i, LS('__tostring')) !== lua.LUA_TNIL) { lua.lua_pop(L, 1); return tostr(i); }
+      if (depth > 1) return '{…}';
+      var n = lua.lua_rawlen(L, i), parts = [], j;
+      for (j = 1; j <= n && parts.length < 10; j++) { lua.lua_rawgeti(L, i, j); parts.push(show(-1, depth + 1)); lua.lua_pop(L, 1); }
+      lua.lua_pushnil(L);
+      while (parts.length <= 10 && lua.lua_next(L, i) !== 0) {
+        var kt = lua.lua_type(L, -2), key;
+        if (kt === lua.LUA_TNUMBER && lua.lua_isinteger(L, -2) && lua.lua_tointeger(L, -2) >= 1 && lua.lua_tointeger(L, -2) <= n) { lua.lua_pop(L, 1); continue; }
+        if (parts.length >= 10) { lua.lua_pop(L, 2); parts.push('…'); break; }
+        if (kt === lua.LUA_TSTRING) { key = JS(lua.lua_tolstring(L, -2)); key = LUA_IDENT.test(key) ? key + ' = ' : '["' + key + '"] = '; }
+        else { lua.lua_pushvalue(L, -2); key = '[' + tostr(-1) + '] = '; lua.lua_pop(L, 1); }
+        parts.push(key + show(-1, depth + 1));
+        lua.lua_pop(L, 1);
+      }
+      if (parts.length === 10 && n > 10) parts.push('…');
+      return '{' + parts.join(', ') + '}';
+    };
+
+    /* print, and a small io: write, and read from the preset answers or from the learner */
+    /* (each of these is called with the state of the thread that is running, S, which is not L) */
+    lua.lua_pushjsfunction(L, function (S) {
+      var n = lua.lua_gettop(S), parts = [];
+      for (var i = 1; i <= n; i++) parts.push(tostr(i, S));
+      emit(parts.join('\t') + '\n', S);
+      return 0;
+    });
+    lua.lua_setglobal(L, LS('print'));
+    lua.lua_newtable(L);
+    setfn('write', function (S) {
+      var n = lua.lua_gettop(S), s = '';
+      for (var i = 1; i <= n; i++) s += JS(lx.luaL_checklstring(S, i));
+      emit(s, S);
+      return 0;
+    });
+    var give = function (S, v, fmt) {
+      if (v === null) { lua.lua_pushnil(S); return 1; }
+      if (/n/.test(fmt)) { if (lua.lua_stringtonumber(S, LS(String(v).trim())) === 0) lua.lua_pushnil(S); return 1; }
+      lua.lua_pushstring(S, LS(String(v)));
+      return 1;
+    };
+    setfn('read', function (S) {
+      var fmt = lua.lua_gettop(S) ? JS(lua.lua_tolstring(S, 1)) : 'l';
+      if (presets) { var v = presets.length ? String(presets.shift()) : null; if (v !== null) screen += v + '\n'; return give(S, v, fmt); }
+      if (!opts.input) return give(S, null, fmt);
+      var line = out.slice(out.lastIndexOf('\n') + 1);
+      waiting = { fmt: fmt, prompt: line };
+      return lua.lua_yield(S, 0);
+    });
+    lua.lua_setglobal(L, LS('io'));
+    lua.lua_getglobal(L, LS('os'));
+    setfn('exit', function (S) { return lx.luaL_error(S, LS('\u0001exit')); });
+    lua.lua_pop(L, 1);
+
+    /* Fengari keeps a table's keys in the order they were stored, and a table made with { } stores its list backwards,
+       so next and pairs are replaced with ones that visit the list first, 1, 2, 3 and so on, as real Lua does, then the other keys. */
+    lx.luaL_loadbuffer(L, LS(LUA_PRELUDE), null, LS('=loop'));
+    lua.lua_call(L, 0, 0);
+
+    /* names that were there before the program started, so the viewer only lists the learner's own globals */
+    var base = {};
+    lua.lua_rawgeti(L, lua.LUA_REGISTRYINDEX, lua.LUA_RIDX_GLOBALS);
+    lua.lua_pushnil(L);
+    while (lua.lua_next(L, -2) !== 0) { if (lua.lua_type(L, -2) === lua.LUA_TSTRING) base[JS(lua.lua_tolstring(L, -2))] = 1; lua.lua_pop(L, 1); }
+    lua.lua_pop(L, 1);
+
+    /* the variables to show at one step: the function's own locals, the ones it uses from outside, then the learner's globals */
+    var snap = function (Lt, ar) {
+      var vars = [], seen = {}, i, nm, k, keep = function () {
+        if (Lt !== L) lua.lua_xmove(Lt, L, 1);
+        if (k.charAt(0) !== '(' && k !== '_ENV') { if (seen[k] !== undefined) vars[seen[k]] = null; seen[k] = vars.length; vars.push([k, clip(show(-1, 0), 48), false]); }
+        lua.lua_pop(L, 1);
+      };
+      if (ar) {
+        for (i = 1; i < 60; i++) { nm = lua.lua_getlocal(Lt, ar, i); if (!nm) break; k = JS(nm); keep(); }
+        lua.lua_getinfo(Lt, LS('f'), ar);
+        var f = lua.lua_gettop(Lt);
+        for (i = 1; i < 60; i++) { nm = lua.lua_getupvalue(Lt, f, i); if (!nm) break; k = JS(nm); if (seen[k] !== undefined) { lua.lua_pop(Lt, 1); continue; } keep(); }
+        lua.lua_pop(Lt, 1);
+      }
+      vars = vars.filter(Boolean);
+      lua.lua_rawgeti(L, lua.LUA_REGISTRYINDEX, lua.LUA_RIDX_GLOBALS);
+      var g = lua.lua_gettop(L);
+      lua.lua_pushnil(L);
+      while (lua.lua_next(L, g) !== 0) {
+        if (lua.lua_type(L, -2) === lua.LUA_TSTRING) {
+          k = JS(lua.lua_tolstring(L, -2));
+          if (!base[k] && seen[k] === undefined && vars.length < 20) vars.push([k, clip(show(-1, 0), 48), false]);
+        }
+        lua.lua_pop(L, 1);
+      }
+      lua.lua_pop(L, 1);
+      return vars;
+    };
+    var finalVars = null;
+
+    return new Promise(function (resolve) {
+      var finished = false;
+      var finish = function (err, isSyntax) {
+        if (finished) return; finished = true;
+        var line = null;
+        if (err) { var lm = /^main\.lua:(\d+):\s*/.exec(err); if (lm) line = +lm[1]; }
+        var res = { out: out, screen: screen, err: err, line: line, steps: steps, syntax: !!isSyntax };
+        if (opts.trace) { res.more = steps.length >= TRACE_CAP; steps.push({ line: err ? line : null, vars: !err && finalVars ? finalVars : err && steps.length ? steps[steps.length - 1].vars : snap(L, null), out: screen.length, end: true, err: err }); }
+        resolve(res);
+      };
+      var st = lx.luaL_loadbuffer(L, LS(code), null, LS('=main.lua'));
+      if (st !== lua.LUA_OK) { finish(tostr(-1), true); return; }
+      /* the program runs in its own thread, which takes the function just loaded */
+      var T = lua.lua_newthread(L);
+      lua.lua_insert(L, -2);
+      lua.lua_xmove(L, T, 1);
+      lua.lua_sethook(T, function (Lt, ar) {
+        if (ar.event === lua.LUA_HOOKCOUNT) {
+          ticks += 1000;
+          if (Date.now() - t0 > limit || ticks > 30000000) { lua.lua_getinfo(Lt, LS('l'), ar); if (ar.currentline > 0) cur = ar.currentline; lx.luaL_error(Lt, LS('\u0001time')); }
+          return;
+        }
+        lua.lua_getinfo(Lt, LS('Sl'), ar);
+        if (JS(ar.source) !== '=main.lua' || Lt !== T) return;
+        if (ar.event === lua.LUA_HOOKRET) { if (JS(ar.what) === 'main') finalVars = snap(Lt, ar); return; }
+        cur = ar.currentline;
+        if (steps.length < TRACE_CAP) steps.push({ line: cur, vars: snap(Lt, ar), out: screen.length });
+      }, opts.trace ? lua.LUA_MASKLINE | lua.LUA_MASKRET | lua.LUA_MASKCOUNT : lua.LUA_MASKCOUNT, 1000);
+      var step = function (nargs) {
+        var r;
+        try { r = lua.lua_resume(T, null, nargs); } catch (e) { finish((cur ? 'main.lua:' + cur + ': ' : '') + (e && e.message ? e.message : String(e))); return; }
+        if (r === lua.LUA_YIELD && waiting) {
+          var w = waiting; waiting = null;
+          lua.lua_settop(T, 0);
+          opts.input(w.prompt).then(function (v) {
+            screen += v + '\n'; t0 = Date.now();
+            give(T, v, w.fmt);
+            step(1);
+          });
+          return;
+        }
+        if (r === lua.LUA_OK || r === lua.LUA_YIELD) { finish(null); return; }
+        var msg = lua.lua_type(T, -1) === lua.LUA_TSTRING ? JS(lua.lua_tolstring(T, -1)) : (lua.lua_xmove(T, L, 1), tostr(-1));
+        if (/\u0001exit/.test(msg)) { finish(null); return; }
+        if (/\u0001time/.test(msg)) msg = (cur ? 'main.lua:' + cur + ': ' : '') + 'ran too long';
+        if (!/^main\.lua:\d+:/.test(msg) && cur) msg = 'main.lua:' + cur + ': ' + msg;
+        finish(msg);
+      };
+      step(0);
+    });
+  }
+
+  function friendlyLua(err, code) {
+    var m = String(err), lm = /^main\.lua:(\d+):\s*([\s\S]*)$/.exec(m);
+    var line = lm ? +lm[1] : null, detail = (lm ? lm[2] : m).replace(/\s+$/, ''), L = line ? 'line ' + line : 'your code', tip, q, name = 'Error';
+    var near = /near (<eof>|'[^']*')$/.exec(detail);
+    var syntax = /expected|unexpected symbol|unfinished|malformed number|near <eof>|near '/.test(detail) && !/attempt to|bad argument/.test(detail);
+    if (syntax) {
+      name = 'Lua couldn’t read this';
+      var closer = /'(end|until)' expected \(to close '(\w+)' at line (\d+)\)/.exec(detail);
+      if (closer) tip = 'The `' + closer[2] + '` on line ' + closer[3] + ' needs an `' + closer[1] + '` to close it. Check that every `if`, `for`, `while` and `function` has its own `end`.';
+      else if (/'then' expected near '='/.test(detail)) tip = 'To compare two values, use `==`. A single `=` gives a variable a value, which can’t happen inside an `if`.';
+      else if ((q = /'(then|do)' expected/.exec(detail))) tip = (q[1] === 'then' ? 'An `if` or `elseif` needs `then` after its test' : 'A `for` or `while` needs `do` after its first line') + ', on ' + L + '.';
+      else if (/'=' expected/.test(detail)) tip = 'Lua expected an `=` on ' + L + '. Check for a misspelt keyword, or a missing `local`, `function` or brackets.';
+      else if (/unfinished string/.test(detail)) tip = 'A string on ' + L + ' isn’t closed. Every `"` needs a partner on the same line.';
+      else if (/unfinished long (string|comment)/.test(detail)) tip = 'A `[[` on ' + L + ' is never closed with `]]`.';
+      else if (/'\)' expected/.test(detail)) tip = 'A bracket is missing on ' + L + '. Every `(` needs a `)`, and items inside need commas between them.';
+      else if (/'}' expected/.test(detail)) tip = 'A table on ' + L + ' isn’t closed with `}`, or two of its items have no comma between them.';
+      else if (/unexpected symbol near '!='/.test(detail) || /near '!'/.test(detail)) tip = 'Lua writes “not equal” as `~=`, not `!=`.';
+      else if (/near '\+='|near '-='|near '\+\+'/.test(detail) || /'\+='|'-='/.test(detail)) tip = 'Lua has no `+=` or `++`. Write it out: `x = x + 1`.';
+      else if (near && near[1] === '<eof>') tip = 'Lua reached the end of the program while it was still waiting for something, usually an `end` or a closing bracket.';
+      else tip = 'Look closely at ' + L + ', or the line just above it' + (near ? ', near ' + near[1].replace(/'/g, '`') : '') + '.';
+      return { name: name, line: line, detail: detail, tip: tip };
+    }
+    if (/ran too long/.test(detail)) return { name: 'It ran too long', line: line, detail: 'stopped after a few seconds', tip: 'A loop probably never ends. Check that something inside it changes, so that its test becomes false, or that `break` is reached.' };
+    if (/too much output/.test(detail)) return { name: 'Too much printing', line: line, detail: detail, tip: 'The program printed a lot more than it should. A loop probably runs far more times than you meant.' };
+    if (/stack overflow/.test(detail)) return { name: 'Too deep', line: line, detail: 'stack overflow', tip: 'A function keeps calling itself and never stops. Check that it has a case that returns without calling itself again.' };
+    if ((q = /attempt to call a nil value \((global|local|field|method) '([^']+)'\)/.exec(detail))) tip = 'There’s no function called `' + q[2] + '`' + (q[1] === 'global' ? '. Check the spelling and the capitals, and that it’s defined before this line runs.' : q[1] === 'method' ? '. Check the spelling, and that you used `:` for a method.' : ' in that table. Check the spelling.');
+    else if ((q = /attempt to (?:perform arithmetic on|concatenate) a nil value \((global|local|field|upvalue) '([^']+)'\)/.exec(detail))) tip = '`' + q[2] + '` is `nil`: it was never given a value' + (q[1] === 'global' ? ', or its name is misspelt' : '') + '. Check where it should have been set.';
+    else if (/attempt to (?:perform arithmetic on|concatenate) a nil value/.test(detail)) tip = 'Something on ' + L + ' is `nil`, so it can’t be used in a sum or joined with `..`. Check what each part holds.';
+    else if ((q = /attempt to perform arithmetic on a (\w+) value/.exec(detail))) tip = 'You can’t do sums with a ' + q[1] + '. ' + (q[1] === 'string' ? 'Turn it into a number first, with `tonumber`.' : 'Check what each part of the sum holds.');
+    else if ((q = /attempt to concatenate a (\w+) value/.exec(detail))) tip = '`..` joins strings and numbers, not a ' + q[1] + '. ' + (q[1] === 'boolean' ? 'Turn it into text first, with `tostring`.' : 'Turn it into text first, with `tostring`, or join its parts instead.');
+    else if ((q = /attempt to index a nil value \((global|local|field|upvalue) '([^']+)'\)/.exec(detail))) tip = '`' + q[2] + '` is `nil`, so there’s nothing to look inside. Check its spelling, and that it was set to a table first.';
+    else if (/attempt to index a (\w+) value/.test(detail)) tip = 'Only tables (and strings, for their methods) have things inside them to look up. Check what the value on ' + L + ' really is.';
+    else if ((q = /attempt to compare (\w+) with (\w+)/.exec(detail))) tip = q[1] === q[2] ? 'Two ' + q[1] + ' values can’t be put in order with `<` or `>`.' : 'A ' + q[1] + ' and a ' + q[2] + ' can’t be compared with `<` or `>`. ' + (/string/.test(detail) && /number/.test(detail) ? 'Turn the text into a number first, with `tonumber`.' : 'Check that both sides hold what you expect.');
+    else if (/to 'for iterator' \(table expected, got nil\)/.test(detail)) tip = 'The table given to `pairs` or `ipairs` on ' + L + ' is `nil`. Check its name, and that it was set to a table first.';
+    else if ((q = /bad argument #(\d+) to '([^']+)' \(([^)]*)\)/.exec(detail))) tip = 'Value number ' + q[1] + ' given to `' + q[2] + '` isn’t right: ' + q[3] + '.';
+    else if (/number has no integer representation/.test(detail)) tip = 'That needs a whole number, and it was given one with a fraction. Use `math.floor` to make it whole.';
+    else if (/^\S/.test(detail) && !/^attempt/.test(detail)) { name = 'The program stopped'; tip = 'This was raised by `error`, or by a library function. The message after the line number says why.'; }
+    else tip = 'Read the message, then look closely at ' + L + '.';
+    return { name: name, line: line, detail: detail, tip: tip };
+  }
+  return { LANG: LANG, esc: esc, tokenize: tokenize, hl: hl, stripComments: stripComments, cleanTyped: cleanTyped, xl: XL, git: GIT, cf: CF, tsql: TSQL, sh: SH, pc: PC, isSh: isSh,
+    norm: norm, replaceVar: replaceVar, sqlReady: sqlReady, run: run, trace: trace, friendly: friendly, checkCode: checkCode, overLimit: overLimit, jsFmt: jsFmt, TRACE_CAP: TRACE_CAP };
+})();
+if (typeof module !== 'undefined') module.exports = CORE;
+

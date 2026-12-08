@@ -1,0 +1,553 @@
+[
+ {
+  "lesson": "g13l1",
+  "step": 6,
+  "name": "settings after the add",
+  "want": "ok",
+  "code": "git init\ngit add hello.txt\ngit config user.name \"Grace Hopper\"\ngit config user.email grace@example.com\ngit commit -m \"Say hello\""
+ },
+ {
+  "lesson": "g13l1",
+  "step": 6,
+  "name": "name set with --global",
+  "want": "no",
+  "sub": [
+   [
+    "git config user.name",
+    "git config --global user.name"
+   ]
+  ],
+  "has": "--global"
+ },
+ {
+  "lesson": "g13l1",
+  "step": 6,
+  "name": "settings after the commit",
+  "want": "no",
+  "code": "git init\ngit add hello.txt\ngit commit -m \"Say hello\"\ngit config user.name \"Grace Hopper\"\ngit config user.email grace@example.com",
+  "has": "Grace Hopper"
+ },
+ {
+  "lesson": "g13l1",
+  "step": 6,
+  "name": "a different email",
+  "want": "no",
+  "sub": [
+   [
+    "grace@example.com",
+    "grace@example.org"
+   ]
+  ]
+ },
+ {
+  "lesson": "g13l1",
+  "step": 7,
+  "name": "alias for this repository only",
+  "want": "no",
+  "code": "git config alias.lg \"log --oneline\"\ngit lg"
+ },
+ {
+  "lesson": "g13l1",
+  "step": 7,
+  "name": "not used",
+  "want": "no",
+  "code": "git config --global alias.lg \"log --oneline\"",
+  "has": "git lg"
+ },
+ {
+  "lesson": "g13l1",
+  "step": 7,
+  "name": "single quotes",
+  "want": "ok",
+  "code": "git config --global alias.lg 'log --oneline'\ngit lg"
+ },
+ {
+  "lesson": "g13l1",
+  "step": 8,
+  "name": "starter unchanged",
+  "want": "no",
+  "from": "starter"
+ },
+ {
+  "lesson": "g13l2",
+  "step": 6,
+  "name": "options the other way round",
+  "want": "ok",
+  "code": "git log --format=\"%s\" --author=Alan"
+ },
+ {
+  "lesson": "g13l2",
+  "step": 6,
+  "name": "full name",
+  "want": "ok",
+  "code": "git log --author=\"Alan Turing\" --format=%s"
+ },
+ {
+  "lesson": "g13l2",
+  "step": 6,
+  "name": "oneline",
+  "want": "no",
+  "code": "git log --author=Alan --oneline"
+ },
+ {
+  "lesson": "g13l2",
+  "step": 7,
+  "name": "only counted",
+  "want": "no",
+  "code": "git shortlog -s"
+ },
+ {
+  "lesson": "g13l2",
+  "step": 7,
+  "name": "flags apart",
+  "want": "ok",
+  "code": "git shortlog -s -n"
+ },
+ {
+  "lesson": "g13l2",
+  "step": 8,
+  "name": "starter unchanged",
+  "want": "no",
+  "from": "starter"
+ },
+ {
+  "lesson": "g13l3",
+  "step": 2,
+  "name": "add each file",
+  "want": "ok",
+  "sub": [
+   [
+    "git add .",
+    "git add .gitignore notes.txt"
+   ]
+  ]
+ },
+ {
+  "lesson": "g13l3",
+  "step": 2,
+  "name": "global name",
+  "want": "no",
+  "sub": [
+   [
+    "git config user.name",
+    "git config --global user.name"
+   ]
+  ]
+ },
+ {
+  "lesson": "g13l3",
+  "step": 3,
+  "name": "no lg used",
+  "want": "no",
+  "sub": [
+   [
+    "\ngit lg",
+    "\ngit log --oneline"
+   ]
+  ],
+  "has": "git lg"
+ },
+ {
+  "lesson": "g13l3",
+  "step": 4,
+  "name": "push without -u",
+  "want": "no",
+  "sub": [
+   [
+    "git push -u origin main",
+    "git push origin main"
+   ]
+  ],
+  "has": "-u"
+ },
+ {
+  "lesson": "g14l1",
+  "step": 7,
+  "name": "pushed with --tags",
+  "want": "ok",
+  "sub": [
+   [
+    "git push origin v1.2",
+    "git push origin --tags"
+   ]
+  ]
+ },
+ {
+  "lesson": "g14l1",
+  "step": 7,
+  "name": "a plain tag",
+  "want": "no",
+  "code": "git tag v1.2\ngit push origin v1.2",
+  "has": "annotated"
+ },
+ {
+  "lesson": "g14l1",
+  "step": 7,
+  "name": "not pushed",
+  "want": "no",
+  "code": "git tag -a v1.2 -m \"Saturdays and a phone number\"",
+  "has": "pushed"
+ },
+ {
+  "lesson": "g14l1",
+  "step": 8,
+  "name": "starter unchanged",
+  "want": "no",
+  "from": "starter"
+ },
+ {
+  "lesson": "g14l2",
+  "step": 6,
+  "name": "range to main",
+  "want": "ok",
+  "code": "git log v1.1..main --format=\"- %s\""
+ },
+ {
+  "lesson": "g14l2",
+  "step": 6,
+  "name": "from the start",
+  "want": "no",
+  "code": "git log --format=\"- %s\""
+ },
+ {
+  "lesson": "g14l2",
+  "step": 7,
+  "name": "tag before the commit",
+  "want": "no",
+  "code": "git log v1.1..HEAD --format=\"- %s\" > NOTES.md\ngit tag -a v1.2 -m \"Saturdays and a phone number\"\ngit add NOTES.md\ngit commit -m \"Notes for v1.2\""
+ },
+ {
+  "lesson": "g14l2",
+  "step": 8,
+  "name": "starter unchanged",
+  "want": "no",
+  "from": "starter"
+ },
+ {
+  "lesson": "g14l3",
+  "step": 2,
+  "name": "branch then switch",
+  "want": "ok",
+  "sub": [
+   [
+    "git switch -c release-1.1 v1.1",
+    "git branch release-1.1 v1.1\ngit switch release-1.1"
+   ]
+  ]
+ },
+ {
+  "lesson": "g14l3",
+  "step": 2,
+  "name": "branch from main",
+  "want": "no",
+  "sub": [
+   [
+    "git switch -c release-1.1 v1.1",
+    "git switch -c release-1.1"
+   ]
+  ]
+ },
+ {
+  "lesson": "g14l3",
+  "step": 3,
+  "name": "patch number skipped",
+  "want": "no",
+  "sub": [
+   [
+    "v1.1.1",
+    "v1.2"
+   ]
+  ]
+ },
+ {
+  "lesson": "g14l3",
+  "step": 4,
+  "name": "merged in place of cherry-pick",
+  "want": "no",
+  "sub": [
+   [
+    "git cherry-pick release-1.1",
+    "git merge release-1.1"
+   ]
+  ]
+ },
+ {
+  "lesson": "g15l1",
+  "step": 7,
+  "name": "gitignore and example added by name",
+  "want": "ok",
+  "sub": [
+   [
+    "git add .",
+    "git add .gitignore .env.example"
+   ]
+  ]
+ },
+ {
+  "lesson": "g15l1",
+  "step": 7,
+  "name": ".env committed too",
+  "want": "no",
+  "code": "echo \"API_KEY=your-key-here\" > .env.example\ngit add .\necho \".env\" >> .gitignore\ngit add .gitignore\ngit commit -m \"Keep secrets out of Git\""
+ },
+ {
+  "lesson": "g15l1",
+  "step": 8,
+  "name": "starter unchanged",
+  "want": "no",
+  "from": "starter"
+ },
+ {
+  "lesson": "g15l1",
+  "step": 8,
+  "name": "rm without --cached",
+  "want": "no",
+  "sub": [
+   [
+    "git rm --cached .env",
+    "git rm .env"
+   ]
+  ]
+ },
+ {
+  "lesson": "g15l2",
+  "step": 6,
+  "name": "a message given again",
+  "want": "ok",
+  "sub": [
+   [
+    "git commit --amend --no-edit",
+    "git commit --amend -m \"Add settings\""
+   ]
+  ]
+ },
+ {
+  "lesson": "g15l2",
+  "step": 6,
+  "name": "a new commit",
+  "want": "no",
+  "code": "echo \"theme=dark\" > settings.txt\ngit add settings.txt\ngit commit -m \"Remove the password\"",
+  "has": "--amend"
+ },
+ {
+  "lesson": "g15l2",
+  "step": 7,
+  "name": "commit -a after reset",
+  "want": "ok",
+  "sub": [
+   [
+    "git add config.txt\n",
+    ""
+   ],
+   [
+    "git commit -m \"Add the weather widget\"",
+    "git commit -am \"Add the weather widget\""
+   ]
+  ]
+ },
+ {
+  "lesson": "g15l2",
+  "step": 7,
+  "name": "a hard reset",
+  "want": "no",
+  "sub": [
+   [
+    "git reset --soft origin/main",
+    "git reset --hard origin/main"
+   ]
+  ]
+ },
+ {
+  "lesson": "g15l3",
+  "step": 3,
+  "name": ".env ignored with >>",
+  "want": "ok",
+  "sub": [
+   [
+    "echo \".env\" > .gitignore",
+    "echo \".env\" >> .gitignore"
+   ]
+  ]
+ },
+ {
+  "lesson": "g15l3",
+  "step": 3,
+  "name": "token left in",
+  "want": "no",
+  "sub": [
+   [
+    "echo \"units=celsius\" > config.txt\n",
+    ""
+   ]
+  ]
+ },
+ {
+  "lesson": "g15l3",
+  "step": 4,
+  "name": "pushed only",
+  "want": "ok",
+  "sub": [
+   [
+    "\ngit log origin/main -S \"token=\" --oneline",
+    ""
+   ]
+  ]
+ },
+ {
+  "lesson": "g16l1",
+  "step": 6,
+  "name": "double-quoted command",
+  "want": "ok",
+  "sub": [
+   [
+    "run: grep -q \"^# \" README.md",
+    "run: 'grep -q \"^# \" README.md'"
+   ]
+  ]
+ },
+ {
+  "lesson": "g16l1",
+  "step": 6,
+  "name": "wider indents",
+  "want": "ok",
+  "code": "mkdir -p .github/workflows\ncat > .github/workflows/check.yml << 'EOF'\nname: Checks\non: push\njobs:\n    test:\n        runs-on: ubuntu-latest\n        steps:\n            - uses: actions/checkout@v4\n            - name: README has a title\n              run: grep -q \"^# \" README.md\nEOF\ngit add .\ngit commit -m \"Add checks\"\ngit push"
+ },
+ {
+  "lesson": "g16l1",
+  "step": 6,
+  "name": "on in a list",
+  "want": "ok",
+  "sub": [
+   [
+    "on: push",
+    "on: [push]"
+   ]
+  ]
+ },
+ {
+  "lesson": "g16l1",
+  "step": 6,
+  "name": "no checkout",
+  "want": "no",
+  "sub": [
+   [
+    "      - uses: actions/checkout@v4\n",
+    ""
+   ]
+  ]
+ },
+ {
+  "lesson": "g16l1",
+  "step": 6,
+  "name": "not pushed",
+  "want": "no",
+  "sub": [
+   [
+    "\ngit push",
+    ""
+   ]
+  ]
+ },
+ {
+  "lesson": "g16l1",
+  "step": 6,
+  "name": "step name different",
+  "want": "no",
+  "sub": [
+   [
+    "name: README has a title",
+    "name: Title"
+   ]
+  ],
+  "has": "workflow"
+ },
+ {
+  "lesson": "g16l1",
+  "step": 7,
+  "name": "starter unchanged",
+  "want": "no",
+  "from": "starter",
+  "has": "workflow"
+ },
+ {
+  "lesson": "g16l2",
+  "step": 5,
+  "name": "only pushed",
+  "want": "no",
+  "code": "git push\ngh run list"
+ },
+ {
+  "lesson": "g16l2",
+  "step": 5,
+  "name": "run view, no log",
+  "want": "no",
+  "code": "git push\ngh run view"
+ },
+ {
+  "lesson": "g16l2",
+  "step": 6,
+  "name": "pie fixed with sed-like rewrite left out",
+  "want": "no",
+  "code": "echo \"Pie 3\" >> menu.txt\ngit commit -am \"Fix the price of pie\"\ngit push"
+ },
+ {
+  "lesson": "g16l2",
+  "step": 6,
+  "name": "not pushed",
+  "want": "no",
+  "sub": [
+   [
+    "\ngit push",
+    ""
+   ]
+  ]
+ },
+ {
+  "lesson": "g16l3",
+  "step": 2,
+  "name": "! unquoted",
+  "want": "no",
+  "sub": [
+   [
+    "run: '! grep -vE \"^[A-Za-z ]+ [0-9]+$\" menu.txt'",
+    "run: ! grep -vE \"^[A-Za-z ]+ [0-9]+$\" menu.txt"
+   ]
+  ]
+ },
+ {
+  "lesson": "g16l3",
+  "step": 2,
+  "name": "double quotes round it",
+  "want": "ok",
+  "sub": [
+   [
+    "run: '! grep -vE \"^[A-Za-z ]+ [0-9]+$\" menu.txt'",
+    "run: \"! grep -vE '^[A-Za-z ]+ [0-9]+$' menu.txt\""
+   ]
+  ]
+ },
+ {
+  "lesson": "g16l3",
+  "step": 3,
+  "name": "second step forgotten",
+  "want": "no",
+  "sub": [
+   [
+    "\n      - name: No secrets\n        run: '! grep -q \"password=\" *.txt'\nEOF\ngit add .\ngit commit -m \"Look for secrets too\"",
+    "\nEOF\ngit add .\ngit commit -m \"Look for secrets too\""
+   ]
+  ]
+ },
+ {
+  "lesson": "g16l3",
+  "step": 4,
+  "name": "no run view",
+  "want": "ok",
+  "sub": [
+   [
+    "\ngh run view",
+    ""
+   ]
+  ]
+ }
+]

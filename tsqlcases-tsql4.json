@@ -1,0 +1,883 @@
+[
+ {
+  "lesson": "t13l1",
+  "step": 7,
+  "name": "FOR INSERT",
+  "want": "ok",
+  "sub": [
+   [
+    "AFTER INSERT",
+    "FOR INSERT"
+   ]
+  ]
+ },
+ {
+  "lesson": "t13l1",
+  "step": 7,
+  "name": "no SET NOCOUNT",
+  "want": "ok",
+  "sub": [
+   [
+    "  SET NOCOUNT ON;\n",
+    ""
+   ]
+  ]
+ },
+ {
+  "lesson": "t13l1",
+  "step": 7,
+  "name": "one row through variables",
+  "want": "no",
+  "sub": [
+   [
+    "  INSERT INTO studio_log (studio_id, name)\n  SELECT id, name FROM inserted;",
+    "  DECLARE @id INT, @n VARCHAR(30);\n  SELECT @id = id, @n = name FROM inserted;\n  INSERT INTO studio_log (studio_id, name)\n  VALUES (@id, @n);"
+   ]
+  ]
+ },
+ {
+  "lesson": "t13l1",
+  "step": 7,
+  "name": "reads studios, not inserted",
+  "want": "no",
+  "sub": [
+   [
+    "SELECT id, name FROM inserted",
+    "SELECT id, name FROM studios"
+   ]
+  ]
+ },
+ {
+  "lesson": "t13l1",
+  "step": 7,
+  "name": "log written by hand",
+  "want": "no",
+  "code": "INSERT INTO studios (id, name, country)\nVALUES (4, 'Tall Ship', 'Norway'), (5, 'Blue Fern', 'Canada');\nINSERT INTO studio_log (studio_id, name)\nVALUES (4, 'Tall Ship'), (5, 'Blue Fern');"
+ },
+ {
+  "lesson": "t13l1",
+  "step": 7,
+  "name": "no GO before the insert",
+  "want": "no",
+  "sub": [
+   [
+    "END;\nGO\n",
+    "END;\n"
+   ]
+  ]
+ },
+ {
+  "lesson": "t13l1",
+  "step": 8,
+  "name": "aliased inserted",
+  "want": "ok",
+  "sub": [
+   [
+    "SELECT game_id, copies FROM inserted;",
+    "SELECT i.game_id, i.copies\n  FROM inserted AS i;"
+   ]
+  ]
+ },
+ {
+  "lesson": "t13l2",
+  "step": 8,
+  "name": "year 1998 or before",
+  "want": "ok",
+  "sub": [
+   [
+    "year < 1999",
+    "year <= 1998"
+   ]
+  ]
+ },
+ {
+  "lesson": "t13l2",
+  "step": 8,
+  "name": "copies from inserted",
+  "want": "no",
+  "sub": [
+   [
+    "FROM deleted;",
+    "FROM inserted;"
+   ]
+  ]
+ },
+ {
+  "lesson": "t13l2",
+  "step": 8,
+  "name": "follows updates",
+  "want": "no",
+  "sub": [
+   [
+    "AFTER DELETE",
+    "AFTER UPDATE"
+   ]
+  ]
+ },
+ {
+  "lesson": "t13l2",
+  "step": 9,
+  "name": "aliased inserted",
+  "want": "ok",
+  "sub": [
+   [
+    "SELECT * FROM inserted\n             WHERE price < 5",
+    "SELECT * FROM inserted i\n             WHERE i.price < 5"
+   ]
+  ]
+ },
+ {
+  "lesson": "t13l2",
+  "step": 9,
+  "name": "starter unchanged",
+  "want": "no",
+  "from": "starter"
+ },
+ {
+  "lesson": "t13l3",
+  "step": 2,
+  "name": "d and i swapped in the test",
+  "want": "ok",
+  "sub": [
+   [
+    "WHERE i.price <> d.price",
+    "WHERE d.price <> i.price"
+   ]
+  ]
+ },
+ {
+  "lesson": "t13l3",
+  "step": 2,
+  "name": "FOR UPDATE",
+  "want": "ok",
+  "sub": [
+   [
+    "AFTER UPDATE",
+    "FOR UPDATE"
+   ]
+  ]
+ },
+ {
+  "lesson": "t13l3",
+  "step": 2,
+  "name": "logs every update",
+  "want": "no",
+  "sub": [
+   [
+    "\n  WHERE i.price <> d.price;",
+    ";"
+   ]
+  ]
+ },
+ {
+  "lesson": "t13l3",
+  "step": 2,
+  "name": "old price read from games",
+  "want": "no",
+  "sub": [
+   [
+    "FROM deleted d\n  JOIN inserted i ON i.id = d.id",
+    "FROM games d\n  JOIN inserted i ON i.id = d.id"
+   ]
+  ]
+ },
+ {
+  "lesson": "t13l3",
+  "step": 3,
+  "name": "floor at 4 or less",
+  "want": "ok",
+  "sub": [
+   [
+    "WHERE price < 5)",
+    "WHERE price <= 4)"
+   ]
+  ]
+ },
+ {
+  "lesson": "t13l3",
+  "step": 3,
+  "name": "floor tests deleted",
+  "want": "no",
+  "sub": [
+   [
+    "IF EXISTS (SELECT * FROM inserted\n             WHERE price < 5)",
+    "IF EXISTS (SELECT * FROM deleted\n             WHERE price < 5)"
+   ]
+  ]
+ },
+ {
+  "lesson": "t13l3",
+  "step": 3,
+  "name": "no message printed",
+  "want": "no",
+  "sub": [
+   [
+    "  PRINT ERROR_MESSAGE();\n",
+    "  PRINT 'Refused';\n"
+   ]
+  ],
+  "has": "ERROR_MESSAGE"
+ },
+ {
+  "lesson": "t13l3",
+  "step": 4,
+  "name": "new price kept, not NULL",
+  "want": "no",
+  "sub": [
+   [
+    "SELECT id, price, NULL\n  FROM deleted;",
+    "SELECT id, price, price\n  FROM deleted;"
+   ]
+  ]
+ },
+ {
+  "lesson": "t13l3",
+  "step": 4,
+  "name": "follows updates",
+  "want": "no",
+  "sub": [
+   [
+    "AFTER DELETE",
+    "AFTER UPDATE"
+   ]
+  ]
+ },
+ {
+  "lesson": "t14l1",
+  "step": 7,
+  "name": "FOR JSON AUTO",
+  "want": "ok",
+  "sub": [
+   [
+    "FOR JSON PATH",
+    "FOR JSON AUTO"
+   ]
+  ]
+ },
+ {
+  "lesson": "t14l1",
+  "step": 7,
+  "name": "ORDER BY price ASC",
+  "want": "ok",
+  "sub": [
+   [
+    "ORDER BY price",
+    "ORDER BY price ASC"
+   ]
+  ]
+ },
+ {
+  "lesson": "t14l1",
+  "step": 7,
+  "name": "title order",
+  "want": "no",
+  "sub": [
+   [
+    "ORDER BY price",
+    "ORDER BY title"
+   ]
+  ]
+ },
+ {
+  "lesson": "t14l1",
+  "step": 7,
+  "name": "wrong root name",
+  "want": "no",
+  "sub": [
+   [
+    "ROOT('puzzles')",
+    "ROOT('games')"
+   ]
+  ]
+ },
+ {
+  "lesson": "t14l1",
+  "step": 8,
+  "name": "name and studio swapped",
+  "want": "no",
+  "sub": [
+   [
+    "AS [studio.name]",
+    "AS [name.studio]"
+   ]
+  ]
+ },
+ {
+  "lesson": "t14l1",
+  "step": 8,
+  "name": "brackets but no dot",
+  "want": "no",
+  "sub": [
+   [
+    "AS [studio.name]",
+    "AS [studio_name]"
+   ]
+  ]
+ },
+ {
+  "lesson": "t14l2",
+  "step": 7,
+  "name": "paths written out",
+  "want": "ok",
+  "sub": [
+   [
+    "WITH (id INT, qty INT) AS b",
+    "WITH (id INT '$.id', qty INT '$.qty') AS b"
+   ]
+  ]
+ },
+ {
+  "lesson": "t14l2",
+  "step": 7,
+  "name": "price times qty",
+  "want": "ok",
+  "sub": [
+   [
+    "b.qty * g.price AS cost",
+    "g.price * b.qty AS cost"
+   ]
+  ]
+ },
+ {
+  "lesson": "t14l2",
+  "step": 7,
+  "name": "no ORDER BY",
+  "want": "no",
+  "sub": [
+   [
+    "\nORDER BY g.title;",
+    ";"
+   ]
+  ]
+ },
+ {
+  "lesson": "t14l2",
+  "step": 8,
+  "name": "columns named as in the feed",
+  "want": "ok",
+  "sub": [
+   [
+    "WITH (game INT, qty INT) AS f\nJOIN games g ON g.id = f.game",
+    "WITH (sku INT, qty INT '$.count') AS f\nJOIN games g ON g.id = f.sku"
+   ]
+  ],
+  "from": "starter"
+ },
+ {
+  "lesson": "t14l3",
+  "step": 2,
+  "name": "paths written out",
+  "want": "ok",
+  "sub": [
+   [
+    "WITH (game INT, qty INT);",
+    "WITH (game INT '$.game', qty INT '$.qty');"
+   ]
+  ]
+ },
+ {
+  "lesson": "t14l3",
+  "step": 2,
+  "name": "no customer column",
+  "want": "no",
+  "sub": [
+   [
+    "  JSON_VALUE(@feed, '$.customer') AS customer,\n",
+    ""
+   ]
+  ]
+ },
+ {
+  "lesson": "t14l3",
+  "step": 3,
+  "name": "EXISTS in place of a join",
+  "want": "ok",
+  "sub": [
+   [
+    "WITH (game INT, qty INT) AS l\nJOIN games g ON g.id = l.game;",
+    "WITH (game INT, qty INT) AS l\nWHERE EXISTS (SELECT 1 FROM games g\n              WHERE g.id = l.game);"
+   ]
+  ]
+ },
+ {
+  "lesson": "t14l3",
+  "step": 3,
+  "name": "IN in place of a join",
+  "want": "ok",
+  "sub": [
+   [
+    "JOIN games g ON g.id = l.game;",
+    "WHERE l.game IN (SELECT id FROM games);"
+   ]
+  ]
+ },
+ {
+  "lesson": "t14l3",
+  "step": 3,
+  "name": "game 42 stored too",
+  "want": "no",
+  "sub": [
+   [
+    "\nJOIN games g ON g.id = l.game;",
+    ";"
+   ]
+  ]
+ },
+ {
+  "lesson": "t14l3",
+  "step": 4,
+  "name": "stage 1 query taken out",
+  "want": "ok",
+  "sub": [
+   [
+    "SELECT\n  JSON_VALUE(@feed, '$.customer') AS customer,\n  game, qty\nFROM OPENJSON(@feed, '$.lines')\nWITH (game INT, qty INT);\n\n",
+    ""
+   ]
+  ]
+ },
+ {
+  "lesson": "t14l3",
+  "step": 4,
+  "name": "no ROOT",
+  "want": "no",
+  "sub": [
+   [
+    "FOR JSON PATH, ROOT('accepted');",
+    "FOR JSON PATH;"
+   ]
+  ]
+ },
+ {
+  "lesson": "t15l1",
+  "step": 8,
+  "name": "CONVERT",
+  "want": "ok",
+  "sub": [
+   [
+    "CAST(@year / 10 * 10 AS VARCHAR(4))",
+    "CONVERT(VARCHAR(4), @year / 10 * 10)"
+   ]
+  ]
+ },
+ {
+  "lesson": "t15l1",
+  "step": 8,
+  "name": "minus the remainder",
+  "want": "ok",
+  "sub": [
+   [
+    "CAST(@year / 10 * 10 AS VARCHAR(4))",
+    "CAST(@year - @year % 10 AS VARCHAR(4))"
+   ]
+  ]
+ },
+ {
+  "lesson": "t15l1",
+  "step": 8,
+  "name": "tens and a 0s",
+  "want": "ok",
+  "sub": [
+   [
+    "CAST(@year / 10 * 10 AS VARCHAR(4))\n    + 's'",
+    "CAST(@year / 10 AS VARCHAR(3))\n    + '0s'"
+   ]
+  ]
+ },
+ {
+  "lesson": "t15l1",
+  "step": 8,
+  "name": "year order",
+  "want": "no",
+  "sub": [
+   [
+    "ORDER BY title;",
+    "ORDER BY year;"
+   ]
+  ]
+ },
+ {
+  "lesson": "t15l1",
+  "step": 8,
+  "name": "worked out without the function",
+  "want": "no",
+  "sub": [
+   [
+    "SELECT title, dbo.decade(year) AS decade",
+    "SELECT title,\n  CAST(year / 10 * 10 AS VARCHAR(4)) + 's'\n    AS decade"
+   ]
+  ],
+  "has": "dbo.decade"
+ },
+ {
+  "lesson": "t15l1",
+  "step": 9,
+  "name": "function dropped from the WHERE",
+  "want": "no",
+  "sub": [
+   [
+    "WHERE dbo.price_band(price) = 'Premium'",
+    "WHERE price >= 20"
+   ]
+  ],
+  "has": "WHERE"
+ },
+ {
+  "lesson": "t15l2",
+  "step": 6,
+  "name": "a date range",
+  "want": "ok",
+  "sub": [
+   [
+    "  WHERE YEAR(sold_on) = 2024\n    AND MONTH(sold_on) = @month",
+    "  WHERE sold_on >= DATEFROMPARTS(2024, @month, 1)\n    AND sold_on < DATEADD(month, 1,\n          DATEFROMPARTS(2024, @month, 1))"
+   ]
+  ]
+ },
+ {
+  "lesson": "t15l2",
+  "step": 6,
+  "name": "fewest copies first",
+  "want": "no",
+  "sub": [
+   [
+    "ORDER BY s.copies DESC;",
+    "ORDER BY s.copies;"
+   ]
+  ]
+ },
+ {
+  "lesson": "t15l2",
+  "step": 7,
+  "name": "ORDER BY just taken out",
+  "want": "no",
+  "sub": [
+   [
+    "  WHERE price <= @max\n);",
+    "  WHERE price <= @max\n);"
+   ],
+   [
+    "SELECT * FROM dbo.cheap(12)\nORDER BY price;",
+    "SELECT * FROM dbo.cheap(12);"
+   ]
+  ]
+ },
+ {
+  "lesson": "t15l3",
+  "step": 2,
+  "name": "brackets round the money off",
+  "want": "ok",
+  "sub": [
+   [
+    "RETURN @price - @price * @off / 100;",
+    "RETURN @price - (@price * @off) / 100;"
+   ]
+  ]
+ },
+ {
+  "lesson": "t15l3",
+  "step": 2,
+  "name": "price rounded down, not the money off",
+  "want": "no",
+  "sub": [
+   [
+    "RETURN @price - @price * @off / 100;",
+    "RETURN @price * (100 - @off) / 100;"
+   ]
+  ]
+ },
+ {
+  "lesson": "t15l3",
+  "step": 2,
+  "name": "price order",
+  "want": "no",
+  "sub": [
+   [
+    "ORDER BY title;",
+    "ORDER BY price;"
+   ]
+  ]
+ },
+ {
+  "lesson": "t15l3",
+  "step": 3,
+  "name": "no id column",
+  "want": "no",
+  "sub": [
+   [
+    "  SELECT id, title, price,\n    dbo.sale_price(price, @off) AS sale",
+    "  SELECT title, price,\n    dbo.sale_price(price, @off) AS sale"
+   ]
+  ]
+ },
+ {
+  "lesson": "t15l3",
+  "step": 3,
+  "name": "rule written out again",
+  "want": "no",
+  "sub": [
+   [
+    "    dbo.sale_price(price, @off) AS sale\n  FROM games",
+    "    price - price * @off / 100 AS sale\n  FROM games"
+   ]
+  ],
+  "has": "dbo.sale_price"
+ },
+ {
+  "lesson": "t15l3",
+  "step": 4,
+  "name": "wrong root name",
+  "want": "no",
+  "sub": [
+   [
+    "ROOT('deals')",
+    "ROOT('deal')"
+   ]
+  ]
+ },
+ {
+  "lesson": "t16l1",
+  "step": 8,
+  "name": "parameter named @max inside",
+  "want": "ok",
+  "sub": [
+   [
+    "WHERE price < @m ORDER BY price',\n  N'@m INT',\n  @m = @max;",
+    "WHERE price < @max ORDER BY price',\n  N'@max INT',\n  @max = @max;"
+   ]
+  ]
+ },
+ {
+  "lesson": "t16l1",
+  "step": 8,
+  "name": "glued in",
+  "want": "no",
+  "code": "DECLARE @max INT = 15;\nDECLARE @sql NVARCHAR(200) = N'SELECT title, price FROM games WHERE price < '\n  + CAST(@max AS NVARCHAR(10)) + N' ORDER BY price';\nEXEC sp_executesql @sql;",
+  "has": "parameter"
+ },
+ {
+  "lesson": "t16l1",
+  "step": 8,
+  "name": "15 included",
+  "want": "no",
+  "sub": [
+   [
+    "WHERE price < @m",
+    "WHERE price <= @m"
+   ]
+  ]
+ },
+ {
+  "lesson": "t16l1",
+  "step": 9,
+  "name": "parameter named @find inside",
+  "want": "ok",
+  "sub": [
+   [
+    "    WHERE title = @t',\n  N'@t NVARCHAR(50)',\n  @t = @find;",
+    "    WHERE title = @find',\n  N'@find NVARCHAR(50)',\n  @find = @find;"
+   ]
+  ]
+ },
+ {
+  "lesson": "t16l1",
+  "step": 9,
+  "name": "quotes doubled and glued",
+  "want": "no",
+  "code": "DECLARE @find NVARCHAR(50) = N'Rook''s Gambit';\nDECLARE @sql NVARCHAR(200) =\n  N'SELECT id, title, price FROM games\n    WHERE title = ''' + REPLACE(@find, '''', '''''') + N'''';\nEXEC sp_executesql @sql;",
+  "has": "parameter"
+ },
+ {
+  "lesson": "t16l2",
+  "step": 7,
+  "name": "printed first",
+  "want": "ok",
+  "sub": [
+   [
+    "EXEC (@sql);",
+    "PRINT @sql;\nEXEC (@sql);"
+   ]
+  ]
+ },
+ {
+  "lesson": "t16l2",
+  "step": 7,
+  "name": "genre as a parameter",
+  "want": "ok",
+  "sub": [
+   [
+    "    WHERE genre = ''Adventure''\n    ORDER BY ' + QUOTENAME(@sort);\nEXEC (@sql);",
+    "    WHERE genre = @g\n    ORDER BY ' + QUOTENAME(@sort);\nEXEC sp_executesql @sql, N'@g NVARCHAR(50)',\n  @g = N'Adventure';"
+   ]
+  ]
+ },
+ {
+  "lesson": "t16l2",
+  "step": 7,
+  "name": "no allowed list",
+  "want": "no",
+  "sub": [
+   [
+    "IF @sort NOT IN (N'title', N'price', N'year')\n  THROW 50001, 'Sort by title, price or year', 1;\n\n",
+    ""
+   ]
+  ],
+  "has": "NOT IN"
+ },
+ {
+  "lesson": "t16l2",
+  "step": 7,
+  "name": "no QUOTENAME",
+  "want": "no",
+  "sub": [
+   [
+    "QUOTENAME(@sort)",
+    "@sort"
+   ]
+  ],
+  "has": "QUOTENAME"
+ },
+ {
+  "lesson": "t16l2",
+  "step": 8,
+  "name": "DESC listed first",
+  "want": "ok",
+  "sub": [
+   [
+    "NOT IN (N'ASC', N'DESC')",
+    "NOT IN (N'DESC', N'ASC')"
+   ]
+  ]
+ },
+ {
+  "lesson": "t16l2",
+  "step": 8,
+  "name": "QUOTENAME on the direction",
+  "want": "no",
+  "sub": [
+   [
+    "+ N' ' + @dir;",
+    "+ N' ' + QUOTENAME(@dir);"
+   ]
+  ]
+ },
+ {
+  "lesson": "t16l2",
+  "step": 8,
+  "name": "no check on the direction",
+  "want": "no",
+  "sub": [
+   [
+    "IF @dir NOT IN (N'ASC', N'DESC')\n  THROW 50002, 'Use ASC or DESC', 1;\n",
+    ""
+   ]
+  ],
+  "has": "@dir"
+ },
+ {
+  "lesson": "t16l3",
+  "step": 2,
+  "name": "values passed in order",
+  "want": "ok",
+  "sub": [
+   [
+    "    @g = @genre, @m = @max;",
+    "    @genre, @max;"
+   ]
+  ]
+ },
+ {
+  "lesson": "t16l3",
+  "step": 2,
+  "name": "parameters named as outside",
+  "want": "ok",
+  "sub": [
+   [
+    "AND genre = @g'",
+    "AND genre = @genre'"
+   ],
+   [
+    "AND price <= @m'",
+    "AND price <= @max'"
+   ],
+   [
+    "N'@g NVARCHAR(50), @m INT',\n    @g = @genre, @m = @max;",
+    "N'@genre NVARCHAR(50), @max INT',\n    @genre = @genre, @max = @max;"
+   ]
+  ]
+ },
+ {
+  "lesson": "t16l3",
+  "step": 2,
+  "name": "genre glued in",
+  "want": "no",
+  "sub": [
+   [
+    "SET @sql += N' AND genre = @g';",
+    "SET @sql += N' AND genre = ''' + @genre + N'''';"
+   ]
+  ],
+  "has": "glued"
+ },
+ {
+  "lesson": "t16l3",
+  "step": 2,
+  "name": "no defaults",
+  "want": "no",
+  "sub": [
+   [
+    "  @genre NVARCHAR(50) = NULL,\n  @max INT = NULL",
+    "  @genre NVARCHAR(50),\n  @max INT"
+   ]
+  ]
+ },
+ {
+  "lesson": "t16l3",
+  "step": 3,
+  "name": "names in another order",
+  "want": "ok",
+  "sub": [
+   [
+    "NOT IN (N'title', N'genre', N'price')",
+    "NOT IN (N'price', N'title', N'genre')"
+   ]
+  ]
+ },
+ {
+  "lesson": "t16l3",
+  "step": 3,
+  "name": "no QUOTENAME",
+  "want": "no",
+  "sub": [
+   [
+    "QUOTENAME(@sort)",
+    "@sort"
+   ]
+  ],
+  "has": "QUOTENAME"
+ },
+ {
+  "lesson": "t16l3",
+  "step": 4,
+  "name": "pattern made with CONCAT",
+  "want": "ok",
+  "sub": [
+   [
+    "DECLARE @pattern NVARCHAR(60) =\n    N'%' + @q + N'%';",
+    "DECLARE @pattern NVARCHAR(60) =\n    CONCAT(N'%', @q, N'%');"
+   ]
+  ]
+ },
+ {
+  "lesson": "t16l3",
+  "step": 4,
+  "name": "pattern glued in",
+  "want": "no",
+  "sub": [
+   [
+    "SET @sql += N' AND title LIKE @p';",
+    "SET @sql += N' AND title LIKE ''%' + @q + N'%''';"
+   ]
+  ],
+  "has": "LIKE @p"
+ }
+]

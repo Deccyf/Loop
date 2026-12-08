@@ -1,0 +1,731 @@
+[
+ {
+  "lesson": "nw13l1",
+  "step": 5,
+  "name": "token in a variable",
+  "want": "ok",
+  "code": "TOKEN=$(cat ~/.shop-token)\ncurl -s -H \"Authorization: Bearer $TOKEN\" https://api.shop.example/v1/orders/A-1002"
+ },
+ {
+  "lesson": "nw13l1",
+  "step": 5,
+  "name": "options after the address",
+  "want": "ok",
+  "code": "curl https://api.shop.example/v1/orders/A-1002 -s -H \"Authorization: Bearer $(cat ~/.shop-token)\""
+ },
+ {
+  "lesson": "nw13l1",
+  "step": 5,
+  "name": "no token",
+  "want": "no",
+  "code": "curl -s https://api.shop.example/v1/orders/A-1002"
+ },
+ {
+  "lesson": "nw13l1",
+  "step": 5,
+  "name": "token typed in",
+  "want": "no",
+  "code": "curl -s -H \"Authorization: Bearer demo-7f3k9q\" https://api.shop.example/v1/orders/A-1002",
+  "has": "$(cat ~/.shop-token)"
+ },
+ {
+  "lesson": "nw13l1",
+  "step": 5,
+  "name": "the other order",
+  "want": "no",
+  "code": "curl -s -H \"Authorization: Bearer $(cat ~/.shop-token)\" https://api.shop.example/v1/orders/A-1001"
+ },
+ {
+  "lesson": "nw13l1",
+  "step": 7,
+  "name": "-X, -H and -d",
+  "want": "ok",
+  "code": "curl -s -X POST -H \"Authorization: Bearer $(cat ~/.shop-token)\" -H \"Content-Type: application/json\" -d '{\"product\":1,\"qty\":2}' https://api.shop.example/v1/orders"
+ },
+ {
+  "lesson": "nw13l1",
+  "step": 7,
+  "name": "spaces inside the JSON",
+  "want": "ok",
+  "code": "curl -s -H \"Authorization: Bearer $(cat ~/.shop-token)\" --json '{\"product\": 1, \"qty\": 2}' https://api.shop.example/v1/orders"
+ },
+ {
+  "lesson": "nw13l1",
+  "step": 7,
+  "name": "no content type",
+  "want": "no",
+  "code": "curl -s -H \"Authorization: Bearer $(cat ~/.shop-token)\" -d '{\"product\":1,\"qty\":2}' https://api.shop.example/v1/orders"
+ },
+ {
+  "lesson": "nw13l1",
+  "step": 7,
+  "name": "qty as text",
+  "want": "no",
+  "code": "curl -s -H \"Authorization: Bearer $(cat ~/.shop-token)\" --json '{\"product\":1,\"qty\":\"2\"}' https://api.shop.example/v1/orders"
+ },
+ {
+  "lesson": "nw13l1",
+  "step": 7,
+  "name": "the wrong product",
+  "want": "no",
+  "code": "curl -s -H \"Authorization: Bearer $(cat ~/.shop-token)\" --json '{\"product\":2,\"qty\":2}' https://api.shop.example/v1/orders"
+ },
+ {
+  "lesson": "nw13l1",
+  "step": 8,
+  "name": "--request",
+  "want": "ok",
+  "code": "curl -s --request DELETE -H \"Authorization: Bearer $(cat ~/.shop-token)\" https://api.shop.example/v1/orders/A-1002"
+ },
+ {
+  "lesson": "nw13l1",
+  "step": 8,
+  "name": "only looked at",
+  "want": "no",
+  "code": "curl -s -H \"Authorization: Bearer $(cat ~/.shop-token)\" https://api.shop.example/v1/orders/A-1002"
+ },
+ {
+  "lesson": "nw13l1",
+  "step": 8,
+  "name": "POST",
+  "want": "no",
+  "code": "curl -s -X POST -H \"Authorization: Bearer $(cat ~/.shop-token)\" https://api.shop.example/v1/orders/A-1002"
+ },
+ {
+  "lesson": "nw13l2",
+  "step": 4,
+  "name": "select by id",
+  "want": "ok",
+  "code": "curl -s https://api.shop.example/v1/products | jq '.items[] | select(.id == 3) | .stock'"
+ },
+ {
+  "lesson": "nw13l2",
+  "step": 4,
+  "name": "the last one",
+  "want": "ok",
+  "code": "curl -s https://api.shop.example/v1/products | jq '.items[-1].stock'"
+ },
+ {
+  "lesson": "nw13l2",
+  "step": 4,
+  "name": "counting from 1",
+  "want": "no",
+  "code": "curl -s https://api.shop.example/v1/products | jq '.items[3].stock'"
+ },
+ {
+  "lesson": "nw13l2",
+  "step": 4,
+  "name": "typed in",
+  "want": "no",
+  "code": "echo 5"
+ },
+ {
+  "lesson": "nw13l2",
+  "step": 6,
+  "name": "5 or more",
+  "want": "ok",
+  "code": "curl -s https://api.shop.example/v1/products | jq -r '.items[] | select(.stock >= 5) | .name'"
+ },
+ {
+  "lesson": "nw13l2",
+  "step": 6,
+  "name": "with quotes",
+  "want": "no",
+  "code": "curl -s https://api.shop.example/v1/products | jq '.items[] | select(.stock > 4) | .name'"
+ },
+ {
+  "lesson": "nw13l2",
+  "step": 6,
+  "name": "over 5",
+  "want": "no",
+  "code": "curl -s https://api.shop.example/v1/products | jq -r '.items[] | select(.stock > 5) | .name'"
+ },
+ {
+  "lesson": "nw13l2",
+  "step": 8,
+  "name": "joined with +",
+  "want": "ok",
+  "code": "curl -s https://api.shop.example/v1/products | jq -r '.items[] | .name + \" costs \" + (.price | tostring)'"
+ },
+ {
+  "lesson": "nw13l2",
+  "step": 8,
+  "name": "with quotes",
+  "want": "no",
+  "code": "curl -s https://api.shop.example/v1/products | jq '.items[] | \"\\(.name) costs \\(.price)\"'"
+ },
+ {
+  "lesson": "nw13l2",
+  "step": 8,
+  "name": "the stock, not the price",
+  "want": "no",
+  "code": "curl -s https://api.shop.example/v1/products | jq -r '.items[] | \"\\(.name) costs \\(.stock)\"'"
+ },
+ {
+  "lesson": "nw13l3",
+  "step": 2,
+  "name": "options in another order",
+  "want": "ok",
+  "code": "curl -s -w \"%{http_code}\\n\" -o /dev/null https://api.shop.example/v1/status"
+ },
+ {
+  "lesson": "nw13l3",
+  "step": 2,
+  "name": "grouped options",
+  "want": "ok",
+  "code": "curl -so /dev/null -w '%{http_code}\\n' https://api.shop.example/v1/status"
+ },
+ {
+  "lesson": "nw13l3",
+  "step": 2,
+  "name": "the whole status line",
+  "want": "no",
+  "code": "curl -sI https://api.shop.example/v1/status | head -1"
+ },
+ {
+  "lesson": "nw13l3",
+  "step": 2,
+  "name": "typed in",
+  "want": "no",
+  "code": "echo 200"
+ },
+ {
+  "lesson": "nw13l3",
+  "step": 3,
+  "name": "stock under 1",
+  "want": "ok",
+  "sub": [
+   [
+    "select(.stock == 0)",
+    "select(.stock < 1)"
+   ]
+  ]
+ },
+ {
+  "lesson": "nw13l3",
+  "step": 3,
+  "name": "with quotes",
+  "want": "no",
+  "sub": [
+   [
+    "jq -r '",
+    "jq '"
+   ]
+  ]
+ },
+ {
+  "lesson": "nw13l3",
+  "step": 4,
+  "name": "a numeric test",
+  "want": "ok",
+  "sub": [
+   [
+    "if [ \"$code\" != \"200\" ]; then",
+    "if [ \"$code\" -ne 200 ]; then"
+   ]
+  ]
+ },
+ {
+  "lesson": "nw13l3",
+  "step": 4,
+  "name": "no exit 1",
+  "want": "no",
+  "sub": [
+   [
+    "  exit 1\n",
+    ""
+   ]
+  ]
+ },
+ {
+  "lesson": "nw13l3",
+  "step": 4,
+  "name": "no message",
+  "want": "no",
+  "sub": [
+   [
+    "  echo \"API down: $code\"\n",
+    ""
+   ]
+  ]
+ },
+ {
+  "lesson": "nw14l1",
+  "step": 4,
+  "name": "no indents",
+  "want": "ok",
+  "code": "cat > ~/.ssh/config << 'EOF'\nHost nas\nHostName nas.home\nUser sam\nEOF\nssh nas hostname"
+ },
+ {
+  "lesson": "nw14l1",
+  "step": 4,
+  "name": "with a port",
+  "want": "ok",
+  "code": "cat > ~/.ssh/config << 'EOF'\nHost nas\n  HostName nas.home\n  User sam\n  Port 22\nEOF\nssh nas hostname"
+ },
+ {
+  "lesson": "nw14l1",
+  "step": 4,
+  "name": "misspelt HostName",
+  "want": "no",
+  "code": "cat > ~/.ssh/config << 'EOF'\nHost nas\n  HostNmae nas.home\n  User sam\nEOF\nssh nas hostname"
+ },
+ {
+  "lesson": "nw14l1",
+  "step": 4,
+  "name": "the long way",
+  "want": "no",
+  "code": "cat > ~/.ssh/config << 'EOF'\nHost nas\n  HostName nas.home\n  User sam\nEOF\nssh sam@nas.home hostname",
+  "has": "ssh nas hostname"
+ },
+ {
+  "lesson": "nw14l1",
+  "step": 6,
+  "name": "symbolic",
+  "want": "ok",
+  "code": "chmod u=rw,go= ~/.ssh/config\nssh nas hostname"
+ },
+ {
+  "lesson": "nw14l1",
+  "step": 6,
+  "name": "readable by others",
+  "want": "no",
+  "code": "chmod 644 ~/.ssh/config\nssh nas hostname"
+ },
+ {
+  "lesson": "nw14l2",
+  "step": 3,
+  "name": "with the address to listen on",
+  "want": "ok",
+  "code": "ssh -f -N -L 127.0.0.1:9090:localhost:5000 nas\ncurl -s http://localhost:9090"
+ },
+ {
+  "lesson": "nw14l2",
+  "step": 3,
+  "name": "127.0.0.1 at the far end",
+  "want": "ok",
+  "code": "ssh -N -f -L 9090:127.0.0.1:5000 nas\ncurl -s http://localhost:9090"
+ },
+ {
+  "lesson": "nw14l2",
+  "step": 3,
+  "name": "the wrong port there",
+  "want": "no",
+  "code": "ssh -f -N -L 9090:localhost:5001 nas\ncurl -s http://localhost:9090"
+ },
+ {
+  "lesson": "nw14l2",
+  "step": 3,
+  "name": "the ports swapped",
+  "want": "no",
+  "code": "ssh -f -N -L 5000:localhost:9090 nas\ncurl -s http://localhost:5000"
+ },
+ {
+  "lesson": "nw14l2",
+  "step": 7,
+  "name": "a line added at the end",
+  "want": "ok",
+  "code": "echo 'PermitRootLogin no' | sudo tee -a /etc/ssh/sshd_config\nsudo sshd -t\nsudo systemctl reload ssh"
+ },
+ {
+  "lesson": "nw14l2",
+  "step": 7,
+  "name": "restart",
+  "want": "ok",
+  "sub": [
+   [
+    "systemctl reload ssh",
+    "systemctl restart ssh"
+   ]
+  ]
+ },
+ {
+  "lesson": "nw14l2",
+  "step": 7,
+  "name": "not reloaded",
+  "want": "no",
+  "sub": [
+   [
+    "\nsudo systemctl reload ssh",
+    ""
+   ]
+  ],
+  "has": "reload"
+ },
+ {
+  "lesson": "nw14l2",
+  "step": 7,
+  "name": "misspelt",
+  "want": "no",
+  "code": "echo 'PermitRootLogn no' | sudo tee -a /etc/ssh/sshd_config\nsudo sshd -t\nsudo systemctl reload ssh"
+ },
+ {
+  "lesson": "nw14l3",
+  "step": 2,
+  "name": "no indents",
+  "want": "ok",
+  "sub": [
+   [
+    "  HostName",
+    "HostName"
+   ],
+   [
+    "  User",
+    "User"
+   ]
+  ]
+ },
+ {
+  "lesson": "nw14l3",
+  "step": 2,
+  "name": "no short name",
+  "want": "no",
+  "sub": [
+   [
+    "Host nas",
+    "Host box"
+   ]
+  ]
+ },
+ {
+  "lesson": "nw14l3",
+  "step": 3,
+  "name": "another port",
+  "want": "no",
+  "sub": [
+   [
+    "8080:localhost:5000",
+    "8081:localhost:5000"
+   ],
+   [
+    "localhost:8080",
+    "localhost:8081"
+   ]
+  ]
+ },
+ {
+  "lesson": "nw14l3",
+  "step": 4,
+  "name": "not reloaded",
+  "want": "no",
+  "sub": [
+   [
+    "\nsudo systemctl reload ssh",
+    ""
+   ]
+  ],
+  "has": "reload"
+ },
+ {
+  "lesson": "nw14l3",
+  "step": 4,
+  "name": "root logins instead",
+  "want": "no",
+  "sub": [
+   [
+    "s/^#PasswordAuthentication yes/PasswordAuthentication no/",
+    "s/^#PermitRootLogin prohibit-password/PermitRootLogin no/"
+   ]
+  ]
+ },
+ {
+  "lesson": "nw15l1",
+  "step": 4,
+  "name": "another order, with comments",
+  "want": "ok",
+  "code": "sudo tee /etc/wireguard/wg0.conf > /dev/null << EOF\n# this machine\n[Interface]\nPrivateKey = $(cat server.key)\nListenPort = 51820\nAddress = 10.8.0.1/24\n\n# the phone\n[Peer]\nAllowedIPs = 10.8.0.2/32\nPublicKey = $(cat phone.pub)\nEOF\nsudo chmod 600 /etc/wireguard/wg0.conf"
+ },
+ {
+  "lesson": "nw15l1",
+  "step": 4,
+  "name": "readable by everyone",
+  "want": "no",
+  "sub": [
+   [
+    "\nsudo chmod 600 /etc/wireguard/wg0.conf",
+    ""
+   ]
+  ]
+ },
+ {
+  "lesson": "nw15l1",
+  "step": 4,
+  "name": "the whole network allowed",
+  "want": "no",
+  "sub": [
+   [
+    "AllowedIPs = 10.8.0.2/32",
+    "AllowedIPs = 10.8.0.0/24"
+   ]
+  ]
+ },
+ {
+  "lesson": "nw15l1",
+  "step": 4,
+  "name": "the keys the wrong way round",
+  "want": "no",
+  "sub": [
+   [
+    "PrivateKey = $(cat server.key)",
+    "PrivateKey = $(cat phone.pub)"
+   ],
+   [
+    "PublicKey = $(cat phone.pub)",
+    "PublicKey = $(cat server.pub)"
+   ]
+  ]
+ },
+ {
+  "lesson": "nw15l1",
+  "step": 6,
+  "name": "show one interface",
+  "want": "ok",
+  "code": "sudo wg-quick up wg0\nsudo wg show wg0"
+ },
+ {
+  "lesson": "nw15l1",
+  "step": 6,
+  "name": "not brought up",
+  "want": "no",
+  "code": "sudo wg show"
+ },
+ {
+  "lesson": "nw15l2",
+  "step": 4,
+  "name": "the key in a variable",
+  "want": "ok",
+  "code": "key=$(cat server.pub)\nsed -i \"s|SERVER_PUBLIC_KEY|$key|\" phone.conf"
+ },
+ {
+  "lesson": "nw15l2",
+  "step": 4,
+  "name": "single quotes",
+  "want": "no",
+  "code": "sed -i 's|SERVER_PUBLIC_KEY|$(cat server.pub)|' phone.conf"
+ },
+ {
+  "lesson": "nw15l2",
+  "step": 4,
+  "name": "the private key",
+  "want": "no",
+  "code": "sed -i \"s|SERVER_PUBLIC_KEY|$(cat server.key)|\" phone.conf"
+ },
+ {
+  "lesson": "nw15l2",
+  "step": 6,
+  "name": "show one interface",
+  "want": "ok",
+  "code": "sudo ufw allow 51820/udp\nsudo wg show wg0"
+ },
+ {
+  "lesson": "nw15l2",
+  "step": 6,
+  "name": "both protocols",
+  "want": "no",
+  "code": "sudo ufw allow 51820\nsudo wg show",
+  "has": "firewall"
+ },
+ {
+  "lesson": "nw15l2",
+  "step": 6,
+  "name": "the firewall off",
+  "want": "no",
+  "code": "sudo ufw disable\nsudo wg show",
+  "has": "firewall"
+ },
+ {
+  "lesson": "nw15l3",
+  "step": 2,
+  "name": "three steps",
+  "want": "ok",
+  "code": "wg genkey > server.key\nchmod 600 server.key\nwg pubkey < server.key > server.pub"
+ },
+ {
+  "lesson": "nw15l3",
+  "step": 2,
+  "name": "no chmod",
+  "want": "no",
+  "sub": [
+   [
+    "\nchmod 600 server.key",
+    ""
+   ]
+  ]
+ },
+ {
+  "lesson": "nw15l3",
+  "step": 2,
+  "name": "keys that don’t match",
+  "want": "no",
+  "code": "wg genkey > server.key\nchmod 600 server.key\nwg genkey | wg pubkey > server.pub"
+ },
+ {
+  "lesson": "nw15l3",
+  "step": 4,
+  "name": "ssh by name",
+  "want": "ok",
+  "sub": [
+   [
+    "sudo ufw allow 22",
+    "sudo ufw allow ssh"
+   ]
+  ]
+ },
+ {
+  "lesson": "nw15l3",
+  "step": 4,
+  "name": "no ssh rule",
+  "want": "no",
+  "sub": [
+   [
+    "sudo ufw allow 22\n",
+    ""
+   ]
+  ]
+ },
+ {
+  "lesson": "nw15l3",
+  "step": 4,
+  "name": "the placeholder left in",
+  "want": "no",
+  "sub": [
+   [
+    "sed -i \"s|SERVER_PUBLIC_KEY|$(cat server.pub)|\" phone.conf\n",
+    ""
+   ]
+  ]
+ },
+ {
+  "lesson": "nw16l1",
+  "step": 5,
+  "name": "+short first",
+  "want": "ok",
+  "code": "dig +short TXT _dmarc.shop.example"
+ },
+ {
+  "lesson": "nw16l1",
+  "step": 5,
+  "name": "the type after the name",
+  "want": "ok",
+  "code": "dig _dmarc.shop.example TXT +short"
+ },
+ {
+  "lesson": "nw16l1",
+  "step": 5,
+  "name": "SPF instead",
+  "want": "no",
+  "code": "dig TXT shop.example +short"
+ },
+ {
+  "lesson": "nw16l1",
+  "step": 6,
+  "name": "options at the end",
+  "want": "ok",
+  "code": "dig @ns1.dnshost.example shop.example +noall +answer"
+ },
+ {
+  "lesson": "nw16l1",
+  "step": 6,
+  "name": "the resolver’s copy",
+  "want": "no",
+  "code": "dig +noall +answer shop.example"
+ },
+ {
+  "lesson": "nw16l2",
+  "step": 4,
+  "name": "grep ignoring capitals",
+  "want": "ok",
+  "code": "curl -sI --resolve shop.example:443:203.0.113.50 https://shop.example | grep -i server"
+ },
+ {
+  "lesson": "nw16l2",
+  "step": 4,
+  "name": "no --resolve",
+  "want": "no",
+  "code": "curl -sI https://shop.example | grep server"
+ },
+ {
+  "lesson": "nw16l2",
+  "step": 4,
+  "name": "the wrong port",
+  "want": "no",
+  "code": "curl -sI --resolve shop.example:80:203.0.113.50 https://shop.example | grep server"
+ },
+ {
+  "lesson": "nw16l2",
+  "step": 6,
+  "name": "+short at the end",
+  "want": "ok",
+  "code": "dig @ns1.dnshost.example shop.example +short"
+ },
+ {
+  "lesson": "nw16l2",
+  "step": 6,
+  "name": "the resolver",
+  "want": "no",
+  "code": "dig +short shop.example"
+ },
+ {
+  "lesson": "nw16l3",
+  "step": 2,
+  "name": "options at the end",
+  "want": "ok",
+  "code": "dig @ns1.dnshost.example shop.example +noall +answer"
+ },
+ {
+  "lesson": "nw16l3",
+  "step": 2,
+  "name": "the resolver",
+  "want": "no",
+  "code": "dig +noall +answer shop.example"
+ },
+ {
+  "lesson": "nw16l3",
+  "step": 3,
+  "name": "two greps",
+  "want": "ok",
+  "sub": [
+   [
+    "| grep -E \"^HTTP|^server\"",
+    "| grep -E \"HTTP/2|server:\""
+   ]
+  ]
+ },
+ {
+  "lesson": "nw16l3",
+  "step": 3,
+  "name": "no --resolve",
+  "want": "no",
+  "sub": [
+   [
+    "--resolve shop.example:443:203.0.113.50 ",
+    ""
+   ]
+  ]
+ },
+ {
+  "lesson": "nw16l3",
+  "step": 4,
+  "name": "-s -I",
+  "want": "ok",
+  "sub": [
+   [
+    "curl -sI https://shop.example | grep server",
+    "curl -s -I https://shop.example | grep server"
+   ]
+  ]
+ },
+ {
+  "lesson": "nw16l3",
+  "step": 4,
+  "name": "still through --resolve",
+  "want": "no",
+  "sub": [
+   [
+    "curl -sI https://shop.example | grep server",
+    "curl -sI --resolve shop.example:443:203.0.113.50 https://shop.example | grep server"
+   ]
+  ],
+  "has": "no `--resolve`"
+ }
+]

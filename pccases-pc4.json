@@ -1,0 +1,857 @@
+[
+ {
+  "at": "pc13l1#6",
+  "name": "model answer",
+  "want": true,
+  "code": "@sol"
+ },
+ {
+  "at": "pc13l1#6",
+  "name": "starter",
+  "want": false,
+  "code": "@starter"
+ },
+ {
+  "at": "pc13l1#6",
+  "name": "xmp: on",
+  "want": true,
+  "code": "@sol",
+  "swap": {
+   "expo": null
+  },
+  "add": "xmp: on"
+ },
+ {
+  "at": "pc13l1#6",
+  "name": "EXPO: enabled",
+  "want": true,
+  "code": "@sol",
+  "swap": {
+   "expo": null
+  },
+  "add": "EXPO: enabled"
+ },
+ {
+  "at": "pc13l1#6",
+  "name": "memory swapped for a smaller kit",
+  "want": false,
+  "code": "@sol",
+  "swap": {
+   "ram": "ddr5-32"
+  }
+ },
+ {
+  "at": "pc13l1#6",
+  "name": "on misspelt",
+  "want": false,
+  "code": "@sol",
+  "swap": {
+   "expo": "onn"
+  }
+ },
+ {
+  "at": "pc13l2#6",
+  "name": "model answer",
+  "want": true,
+  "code": "@sol"
+ },
+ {
+  "at": "pc13l2#6",
+  "name": "starter",
+  "want": false,
+  "code": "@starter"
+ },
+ {
+  "at": "pc13l2#6",
+  "name": "secure boot with a space, svm",
+  "want": true,
+  "code": "@sol",
+  "swap": {
+   "secureboot": null,
+   "virtualisation": null
+  },
+  "add": "secure boot: on\nsvm: on"
+ },
+ {
+  "at": "pc13l2#6",
+  "name": "no secure boot",
+  "want": false,
+  "code": "@sol",
+  "swap": {
+   "secureboot": null
+  }
+ },
+ {
+  "at": "pc13l2#6",
+  "name": "tpm off",
+  "want": false,
+  "code": "@sol",
+  "swap": {
+   "tpm": "off"
+  }
+ },
+ {
+  "at": "pc13l2#6",
+  "name": "no virtualisation",
+  "want": false,
+  "code": "@sol",
+  "swap": {
+   "virtualisation": null
+  }
+ },
+ {
+  "at": "pc13l2#6",
+  "name": "tpm left to its default",
+  "want": true,
+  "code": "@sol",
+  "swap": {
+   "tpm": null
+  }
+ },
+ {
+  "at": "pc13l2#6",
+  "name": "vt-x",
+  "want": true,
+  "code": "@sol",
+  "swap": {
+   "virtualisation": null
+  },
+  "add": "vt-x: on"
+ },
+ {
+  "at": "pc13l3#2",
+  "name": "model answer",
+  "want": true,
+  "code": "@sol"
+ },
+ {
+  "at": "pc13l3#2",
+  "name": "no firmware update",
+  "want": false,
+  "code": "@sol",
+  "swap": {
+   "firmware": null
+  }
+ },
+ {
+  "at": "pc13l3#2",
+  "name": "firmware old",
+  "want": false,
+  "code": "@sol",
+  "swap": {
+   "firmware": "old"
+  }
+ },
+ {
+  "at": "pc13l3#2",
+  "name": "bios: updated",
+  "want": true,
+  "code": "@sol",
+  "swap": {
+   "firmware": null
+  },
+  "add": "bios: updated"
+ },
+ {
+  "at": "pc13l3#2",
+  "name": "ATX board and case",
+  "want": true,
+  "code": "@sol",
+  "swap": {
+   "board": "am5-atx",
+   "case": "atx"
+  }
+ },
+ {
+  "at": "pc13l3#2",
+  "name": "with a graphics card",
+  "want": false,
+  "code": "@sol",
+  "add": "gpu: entry"
+ },
+ {
+  "at": "pc13l3#2",
+  "name": "boxed cooler",
+  "want": false,
+  "code": "@sol",
+  "swap": {
+   "cooler": "stock"
+  }
+ },
+ {
+  "at": "pc13l3#2",
+  "name": "an older 12-core",
+  "want": false,
+  "code": "@sol",
+  "swap": {
+   "cpu": "am5-12",
+   "firmware": null
+  }
+ },
+ {
+  "at": "pc13l3#3",
+  "name": "model answer",
+  "want": true,
+  "code": "@sol"
+ },
+ {
+  "at": "pc13l3#3",
+  "name": "no expo",
+  "want": false,
+  "code": "@sol",
+  "swap": {
+   "expo": null
+  }
+ },
+ {
+  "at": "pc13l3#3",
+  "name": "no secure boot",
+  "want": false,
+  "code": "@sol",
+  "swap": {
+   "secureboot": null
+  }
+ },
+ {
+  "at": "pc13l3#4",
+  "name": "model answer",
+  "want": true,
+  "code": "@sol"
+ },
+ {
+  "at": "pc13l3#4",
+  "name": "quiet cooler in the small case",
+  "want": false,
+  "code": "@sol",
+  "swap": {
+   "case": "matx"
+  }
+ },
+ {
+  "at": "pc13l3#4",
+  "name": "silent case and quiet cooler",
+  "want": true,
+  "code": "@sol",
+  "swap": {
+   "case": "silent",
+   "cooler": "quiet"
+  }
+ },
+ {
+  "at": "pc13l3#4",
+  "name": "liquid cooler",
+  "want": false,
+  "code": "@sol",
+  "swap": {
+   "cooler": "aio-240"
+  }
+ },
+ {
+  "at": "pc13l3#4",
+  "name": "settings dropped",
+  "want": false,
+  "code": "@sol",
+  "swap": {
+   "virtualisation": null
+  }
+ },
+ {
+  "at": "pc14l1#5",
+  "name": "model answer",
+  "want": true,
+  "code": "@sol"
+ },
+ {
+  "at": "pc14l1#5",
+  "name": "8 TB disks",
+  "want": false,
+  "code": "@sol",
+  "swap": {
+   "storage": null
+  },
+  "add": "storage: nvme-500\nstorage: hdd-8000\nstorage: hdd-8000"
+ },
+ {
+  "at": "pc14l1#5",
+  "name": "a graphics card",
+  "want": false,
+  "code": "@sol",
+  "add": "gpu: entry"
+ },
+ {
+  "at": "pc14l1#5",
+  "name": "8-core",
+  "want": false,
+  "code": "@sol",
+  "swap": {
+   "cpu": "am5-8"
+  },
+  "add": "cooler: tower"
+ },
+ {
+  "at": "pc14l1#5",
+  "name": "three disks",
+  "want": false,
+  "code": "@sol",
+  "add": "storage: hdd-4000"
+ },
+ {
+  "at": "pc14l1#5",
+  "name": "no SSD",
+  "want": false,
+  "code": "@sol",
+  "swap": {
+   "storage": null
+  },
+  "add": "storage: hdd-4000\nstorage: hdd-4000"
+ },
+ {
+  "at": "pc14l1#5",
+  "name": "Intel, DDR4, ATX",
+  "want": true,
+  "code": "cpu: lga1700-6\nboard: lga1700-ddr4\nram: ddr4-16\nstorage: nvme-500\nstorage: hdd-4000\nstorage: hdd-4000\npsu: 450\ncase: atx"
+ },
+ {
+  "at": "pc14l2#5",
+  "name": "model answer",
+  "want": true,
+  "code": "@sol"
+ },
+ {
+  "at": "pc14l2#5",
+  "name": "starter",
+  "want": false,
+  "code": "@starter"
+ },
+ {
+  "at": "pc14l2#5",
+  "name": "too small",
+  "want": false,
+  "code": "@sol",
+  "add": "ups: ups-600"
+ },
+ {
+  "at": "pc14l2#5",
+  "name": "bigger than needed",
+  "want": false,
+  "code": "@sol",
+  "add": "ups: ups-1500"
+ },
+ {
+  "at": "pc14l2#5",
+  "name": "two UPSs",
+  "want": false,
+  "code": "@sol",
+  "add": "ups: ups-600"
+ },
+ {
+  "at": "pc14l3#2",
+  "name": "model answer",
+  "want": true,
+  "code": "@sol"
+ },
+ {
+  "at": "pc14l3#2",
+  "name": "4 TB disks",
+  "want": false,
+  "code": "@sol",
+  "swap": {
+   "storage": null
+  },
+  "add": "storage: nvme-500\nstorage: hdd-4000\nstorage: hdd-4000"
+ },
+ {
+  "at": "pc14l3#2",
+  "name": "over budget with an ATX case",
+  "want": false,
+  "code": "@sol",
+  "swap": {
+   "case": "atx"
+  }
+ },
+ {
+  "at": "pc14l3#3",
+  "name": "model answer",
+  "want": true,
+  "code": "@sol"
+ },
+ {
+  "at": "pc14l3#3",
+  "name": "no UPS",
+  "want": false,
+  "code": "@starter"
+ },
+ {
+  "at": "pc14l3#3",
+  "name": "biggest UPS, over budget",
+  "want": false,
+  "code": "@sol",
+  "swap": {
+   "ups": "ups-1500"
+  }
+ },
+ {
+  "at": "pc14l3#3",
+  "name": "ups-1000, over budget",
+  "want": false,
+  "code": "@sol",
+  "swap": {
+   "ups": "ups-1000"
+  }
+ },
+ {
+  "at": "pc14l3#4",
+  "name": "model answer",
+  "want": true,
+  "code": "@sol"
+ },
+ {
+  "at": "pc14l3#4",
+  "name": "no setting",
+  "want": false,
+  "code": "@starter"
+ },
+ {
+  "at": "pc14l3#4",
+  "name": "svm",
+  "want": true,
+  "code": "@sol",
+  "swap": {
+   "virtualisation": null
+  },
+  "add": "svm: on"
+ },
+ {
+  "at": "pc14l3#4",
+  "name": "UPS removed",
+  "want": false,
+  "code": "@sol",
+  "swap": {
+   "ups": null
+  }
+ },
+ {
+  "at": "pc15l1#6",
+  "name": "model answer",
+  "want": true,
+  "code": "@sol"
+ },
+ {
+  "at": "pc15l1#6",
+  "name": "8 GB card",
+  "want": false,
+  "code": "@sol",
+  "swap": {
+   "gpu": "entry"
+  }
+ },
+ {
+  "at": "pc15l1#6",
+  "name": "16 GB card, over budget",
+  "want": false,
+  "code": "@sol",
+  "swap": {
+   "gpu": "high",
+   "psu": "850"
+  }
+ },
+ {
+  "at": "pc15l1#6",
+  "name": "1 TB",
+  "want": false,
+  "code": "@sol",
+  "swap": {
+   "storage": "nvme-1000"
+  }
+ },
+ {
+  "at": "pc15l1#6",
+  "name": "550 W",
+  "want": false,
+  "code": "@sol",
+  "swap": {
+   "psu": "550"
+  }
+ },
+ {
+  "at": "pc15l1#6",
+  "name": "1 TB and a 1 TB",
+  "want": true,
+  "code": "@sol",
+  "swap": {
+   "storage": null
+  },
+  "add": "storage: nvme-1000\nstorage: nvme-1000"
+ },
+ {
+  "at": "pc15l2#5",
+  "name": "model answer",
+  "want": true,
+  "code": "@sol"
+ },
+ {
+  "at": "pc15l2#5",
+  "name": "starter",
+  "want": false,
+  "code": "@starter"
+ },
+ {
+  "at": "pc15l2#5",
+  "name": "card but old supply",
+  "want": false,
+  "code": "@starter",
+  "swap": {
+   "gpu": "ai-24"
+  }
+ },
+ {
+  "at": "pc15l2#5",
+  "name": "16 GB card",
+  "want": false,
+  "code": "@sol",
+  "swap": {
+   "gpu": "high",
+   "psu": "850"
+  }
+ },
+ {
+  "at": "pc15l2#5",
+  "name": "new case too",
+  "want": false,
+  "code": "@sol",
+  "swap": {
+   "gpu": "ai-24",
+   "psu": "850",
+   "case": "atx"
+  }
+ },
+ {
+  "at": "pc15l3#2",
+  "name": "model answer",
+  "want": true,
+  "code": "@sol"
+ },
+ {
+  "at": "pc15l3#2",
+  "name": "no card",
+  "want": false,
+  "code": "@sol",
+  "swap": {
+   "gpu": null
+  }
+ },
+ {
+  "at": "pc15l3#2",
+  "name": "16 GB of memory",
+  "want": false,
+  "code": "@sol",
+  "swap": {
+   "ram": "ddr5-16"
+  }
+ },
+ {
+  "at": "pc15l3#2",
+  "name": "mid card, over budget",
+  "want": false,
+  "code": "@sol",
+  "swap": {
+   "gpu": "mid",
+   "psu": "650"
+  }
+ },
+ {
+  "at": "pc15l3#3",
+  "name": "model answer",
+  "want": true,
+  "code": "@sol"
+ },
+ {
+  "at": "pc15l3#3",
+  "name": "no second drive",
+  "want": false,
+  "code": "@sol",
+  "swap": {
+   "storage": null
+  },
+  "add": "storage: nvme-1000"
+ },
+ {
+  "at": "pc15l3#3",
+  "name": "old supply",
+  "want": false,
+  "code": "@sol",
+  "swap": {
+   "psu": "450"
+  }
+ },
+ {
+  "at": "pc15l3#3",
+  "name": "4 TB instead of 2 TB",
+  "want": true,
+  "code": "@sol",
+  "swap": {
+   "storage": null
+  },
+  "add": "storage: nvme-1000\nstorage: nvme-4000"
+ },
+ {
+  "at": "pc15l3#3",
+  "name": "SATA drive for the models",
+  "want": true,
+  "code": "@sol",
+  "swap": {
+   "storage": null
+  },
+  "add": "storage: nvme-1000\nstorage: sata-1000\nstorage: sata-1000"
+ },
+ {
+  "at": "pc15l3#4",
+  "name": "model answer",
+  "want": true,
+  "code": "@sol"
+ },
+ {
+  "at": "pc15l3#4",
+  "name": "starter",
+  "want": false,
+  "code": "@starter"
+ },
+ {
+  "at": "pc15l3#4",
+  "name": "ATX case",
+  "want": false,
+  "code": "@sol",
+  "swap": {
+   "case": "atx"
+  }
+ },
+ {
+  "at": "pc15l3#4",
+  "name": "smaller card",
+  "want": false,
+  "code": "@sol",
+  "swap": {
+   "gpu": "mid",
+   "case": "matx"
+  }
+ },
+ {
+  "at": "pc16l1#5",
+  "name": "model answer",
+  "want": true,
+  "code": "@sol"
+ },
+ {
+  "at": "pc16l1#5",
+  "name": "starter",
+  "want": false,
+  "code": "@starter"
+ },
+ {
+  "at": "pc16l1#5",
+  "name": "old drives kept in",
+  "want": false,
+  "code": "@sol",
+  "add": "storage: nvme-1000"
+ },
+ {
+  "at": "pc16l1#5",
+  "name": "new SATA SSD instead",
+  "want": false,
+  "code": "@sol",
+  "swap": {
+   "storage": null
+  },
+  "add": "storage: sata-1000"
+ },
+ {
+  "at": "pc16l1#5",
+  "name": "2 TB",
+  "want": true,
+  "code": "@sol",
+  "swap": {
+   "storage": null
+  },
+  "add": "storage: nvme-2000"
+ },
+ {
+  "at": "pc16l1#5",
+  "name": "new board",
+  "want": false,
+  "code": "@sol",
+  "swap": {
+   "storage": null,
+   "board": "am5-matx"
+  },
+  "add": "storage: nvme-1000"
+ },
+ {
+  "at": "pc16l2#5",
+  "name": "model answer",
+  "want": true,
+  "code": "@sol"
+ },
+ {
+  "at": "pc16l2#5",
+  "name": "no Wi-Fi",
+  "want": false,
+  "code": "@sol",
+  "swap": {
+   "board": "am5-matx"
+  }
+ },
+ {
+  "at": "pc16l2#5",
+  "name": "no secure boot",
+  "want": false,
+  "code": "@sol",
+  "swap": {
+   "secureboot": null
+  }
+ },
+ {
+  "at": "pc16l2#5",
+  "name": "boxed cooler",
+  "want": false,
+  "code": "@sol",
+  "swap": {
+   "cooler": "stock"
+  }
+ },
+ {
+  "at": "pc16l2#5",
+  "name": "quiet cooler, small case",
+  "want": false,
+  "code": "@sol",
+  "swap": {
+   "case": "matx"
+  }
+ },
+ {
+  "at": "pc16l2#5",
+  "name": "silent case",
+  "want": true,
+  "code": "@sol",
+  "swap": {
+   "case": "silent"
+  }
+ },
+ {
+  "at": "pc16l2#5",
+  "name": "tpm off",
+  "want": false,
+  "code": "@sol",
+  "swap": {
+   "tpm": "off"
+  }
+ },
+ {
+  "at": "pc16l3#2",
+  "name": "model answer",
+  "want": true,
+  "code": "@sol"
+ },
+ {
+  "at": "pc16l3#2",
+  "name": "no cooler",
+  "want": false,
+  "code": "@sol",
+  "swap": {
+   "cooler": null
+  }
+ },
+ {
+  "at": "pc16l3#2",
+  "name": "32 GB",
+  "want": false,
+  "code": "@sol",
+  "swap": {
+   "ram": "ddr5-32"
+  }
+ },
+ {
+  "at": "pc16l3#2",
+  "name": "ATX board, over budget",
+  "want": false,
+  "code": "@sol",
+  "swap": {
+   "board": "am5-atx",
+   "case": "atx"
+  }
+ },
+ {
+  "at": "pc16l3#3",
+  "name": "model answer",
+  "want": true,
+  "code": "@sol"
+ },
+ {
+  "at": "pc16l3#3",
+  "name": "old supply",
+  "want": false,
+  "code": "@sol",
+  "swap": {
+   "psu": "450"
+  }
+ },
+ {
+  "at": "pc16l3#3",
+  "name": "8 GB card",
+  "want": false,
+  "code": "@sol",
+  "swap": {
+   "gpu": "entry"
+  }
+ },
+ {
+  "at": "pc16l3#3",
+  "name": "850 W, over budget",
+  "want": false,
+  "code": "@sol",
+  "swap": {
+   "psu": "850"
+  }
+ },
+ {
+  "at": "pc16l3#4",
+  "name": "model answer",
+  "want": true,
+  "code": "@sol"
+ },
+ {
+  "at": "pc16l3#4",
+  "name": "small UPS",
+  "want": false,
+  "code": "@sol",
+  "swap": {
+   "ups": "ups-600"
+  }
+ },
+ {
+  "at": "pc16l3#4",
+  "name": "no expo",
+  "want": false,
+  "code": "@sol",
+  "swap": {
+   "expo": null
+  }
+ },
+ {
+  "at": "pc16l3#4",
+  "name": "no UPS",
+  "want": false,
+  "code": "@sol",
+  "swap": {
+   "ups": null
+  }
+ },
+ {
+  "at": "pc16l3#4",
+  "name": "ups-1500",
+  "want": true,
+  "code": "@sol",
+  "swap": {
+   "ups": "ups-1500"
+  }
+ }
+]
