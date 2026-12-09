@@ -1,8 +1,8 @@
 /* Checks the SQL Server lessons without a browser: examples run, model answers pass, wrong and empty ones fail, and the prose keeps to the house rules.
-   node check-tsql.js [--show t9l1] [--all]      (--all checks every level; the default is Levels 3 and 4, units 9 to 16) */
+   node check-tsql.js [--show t9l1] [--all]      (--all checks every level; the default is Levels 3 to 5, units 9 to 20) */
 const fs = require('fs'), vm = require('vm'), initSqlJs = require('./vendor/sql-asm.js');
 const c = { console, window: {}, initSqlJs, setTimeout, clearTimeout, Promise }; vm.createContext(c);
-['logic.js', 'sim-sh.js', 'sim-pc.js', 'sim-rs.js', 'core.js', 'figs.js', 'courses.all.js', 'ext-tsql.js', 'ext-tsql3.js', 'ext-tsql4.js'].filter(f => fs.existsSync(__dirname + '/' + f)).forEach(f => vm.runInContext(fs.readFileSync(__dirname + '/' + f, 'utf8'), c, { filename: f }));
+['logic.js', 'sim-sh.js', 'sim-pc.js', 'sim-rs.js', 'core.js', 'figs.js', 'courses.all.js', 'ext-tsql.js', 'ext-tsql3.js', 'ext-tsql4.js', 'ext-tsql5.js'].filter(f => fs.existsSync(__dirname + '/' + f)).forEach(f => vm.runInContext(fs.readFileSync(__dirname + '/' + f, 'utf8'), c, { filename: f }));
 const K = vm.runInContext('CORE', c), course = vm.runInContext('COURSE_TSQL', c);
 const at = process.argv.indexOf('--show'), SHOW = at > 0 ? process.argv[at + 1] || '' : null, ALL = process.argv.indexOf('--all') > 0;
 let bad = 0, n = 0, tasks = 0, lessons = 0; const fail = (w, m) => { bad++; console.log('FAIL ' + w + ': ' + m); };
@@ -10,7 +10,7 @@ const prose = (w, t, f) => { if (typeof t !== 'string') return; const o = t.repl
 (async () => {
   for (const u of course.units.slice(ALL ? 0 : 8)) for (const l of u.lessons) {
     const show = SHOW !== null && l.id.indexOf(SHOW) === 0; if (show) console.log('\n══ ' + l.id + ' ' + l.title);
-    const l3 = /^t(9|1[0-6])l/.test(l.id); lessons++;
+    const l3 = /^t(9|1\d|20)l/.test(l.id); lessons++;
     prose(l.id, l.title, 'title'); prose(l.id, l.blurb, 'blurb');
     for (let i = 0; i < l.steps.length; i++) {
       const s = l.steps[i], w = l.id + ' #' + (i + 1) + ' ' + s.t; n++;
@@ -41,6 +41,6 @@ const prose = (w, t, f) => { if (typeof t !== 'string') return; const o = t.repl
       }
     }
   }
-  console.log('\nsql server' + (ALL ? ', every level: ' : ' levels 3 and 4: ') + lessons + ' lessons, ' + n + ' steps, ' + tasks + ' tasks, ' + bad + ' failures');
+  console.log('\nsql server' + (ALL ? ', every level: ' : ' levels 3 to 5: ') + lessons + ' lessons, ' + n + ' steps, ' + tasks + ' tasks, ' + bad + ' failures');
   process.exit(bad ? 1 : 0);
 })().catch(e => { console.error('crashed:', e); process.exit(2); });

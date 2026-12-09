@@ -20,7 +20,7 @@
     if (lang === 'pc') return PC.friendly(m.replace(/^Parts: /, ''));
     if (lang === 'rs') return RS.friendly(m.replace(/^Device: /, ''));
     if (lang === 'cf') return CF.friendly(err, code);
-    if (lang === 'tsql') return TSQL.friendly(err);
+    if (lang === 'tsql') return TSQL.friendly(err, code);
     if (lang === 'ts') return friendlyTs(err, code);
     if (lang === 'lua') return friendlyLua(err, code);
     return lang === 'js' || lang === 'jsx' || lang === 'next' ? friendlyJs(err, code) : lang === 'sql' ? friendlySql(err) : friendlyPy(err, code);

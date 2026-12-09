@@ -1,0 +1,713 @@
+[
+ {
+  "lesson": "t17l1",
+  "step": 9,
+  "name": "takes from Ben first",
+  "want": "ok",
+  "sub": [
+   [
+    "  UPDATE credit SET balance = balance + 30\n  WHERE id = 3;\n  UPDATE credit SET balance = balance - 30\n  WHERE id = 2;",
+    "  UPDATE credit SET balance = balance - 30\n  WHERE id = 2;\n  UPDATE credit SET balance = balance + 30\n  WHERE id = 3;"
+   ]
+  ]
+ },
+ {
+  "lesson": "t17l1",
+  "step": 9,
+  "name": "ROLLBACK TRANSACTION in full",
+  "want": "ok",
+  "sub": [
+   [
+    "IF XACT_STATE() <> 0 ROLLBACK;",
+    "IF XACT_STATE() <> 0\n    ROLLBACK TRANSACTION;"
+   ]
+  ]
+ },
+ {
+  "lesson": "t17l1",
+  "step": 9,
+  "name": "tests @@TRANCOUNT, not XACT_STATE",
+  "want": "no",
+  "sub": [
+   [
+    "IF XACT_STATE() <> 0 ROLLBACK;",
+    "IF @@TRANCOUNT > 0 ROLLBACK;"
+   ]
+  ],
+  "has": "XACT_STATE"
+ },
+ {
+  "lesson": "t17l1",
+  "step": 9,
+  "name": "no XACT_ABORT",
+  "want": "no",
+  "sub": [
+   [
+    "SET XACT_ABORT ON;\n",
+    ""
+   ]
+  ],
+  "has": "XACT_ABORT"
+ },
+ {
+  "lesson": "t17l1",
+  "step": 9,
+  "name": "rolls back only when XACT_STATE() is 1",
+  "want": "no",
+  "sub": [
+   [
+    "IF XACT_STATE() <> 0 ROLLBACK;",
+    "IF XACT_STATE() = 1 ROLLBACK;"
+   ]
+  ]
+ },
+ {
+  "lesson": "t17l1",
+  "step": 9,
+  "name": "commits in CATCH",
+  "want": "no",
+  "sub": [
+   [
+    "IF XACT_STATE() <> 0 ROLLBACK;",
+    "COMMIT;"
+   ]
+  ]
+ },
+ {
+  "lesson": "t17l1",
+  "step": 10,
+  "name": "starter unchanged",
+  "want": "no",
+  "from": "starter"
+ },
+ {
+  "lesson": "t17l1",
+  "step": 10,
+  "name": "plain ROLLBACK",
+  "want": "ok",
+  "sub": [
+   [
+    "  IF XACT_STATE() <> 0 ROLLBACK;",
+    "  ROLLBACK;"
+   ]
+  ]
+ },
+ {
+  "lesson": "t17l1",
+  "step": 10,
+  "name": "rolls back, then still commits",
+  "want": "no",
+  "sub": [
+   [
+    "  IF XACT_STATE() <> 0 ROLLBACK;",
+    "  IF XACT_STATE() <> 0 ROLLBACK;\n  COMMIT;"
+   ]
+  ]
+ },
+ {
+  "lesson": "t17l2",
+  "step": 11,
+  "name": "SAVE TRAN, short form",
+  "want": "ok",
+  "sub": [
+   [
+    "SAVE TRANSACTION before_cleo;",
+    "SAVE TRAN before_cleo;"
+   ],
+   [
+    "ROLLBACK TRANSACTION before_cleo;",
+    "ROLLBACK TRAN before_cleo;"
+   ]
+  ]
+ },
+ {
+  "lesson": "t17l2",
+  "step": 11,
+  "name": "rolls back everything, then commits",
+  "want": "no",
+  "sub": [
+   [
+    "ROLLBACK TRANSACTION before_cleo;",
+    "ROLLBACK;"
+   ]
+  ]
+ },
+ {
+  "lesson": "t17l2",
+  "step": 11,
+  "name": "Ben alone, with no savepoint",
+  "want": "no",
+  "code": "BEGIN TRANSACTION;\nUPDATE credit SET balance = balance + 15\nWHERE id = 2;\nCOMMIT;\n\nSELECT customer, balance FROM credit;",
+  "has": "SAVE TRANSACTION"
+ },
+ {
+  "lesson": "t17l3",
+  "step": 2,
+  "name": "counter written out in full",
+  "want": "ok",
+  "sub": [
+   [
+    "SET @line += 1;",
+    "SET @line = @line + 1;"
+   ]
+  ]
+ },
+ {
+  "lesson": "t17l3",
+  "step": 2,
+  "name": "no transaction",
+  "want": "no",
+  "sub": [
+   [
+    "  BEGIN TRANSACTION;\n",
+    ""
+   ],
+   [
+    "  COMMIT;\nEND;",
+    "END;"
+   ]
+  ],
+  "has": "BEGIN TRANSACTION"
+ },
+ {
+  "lesson": "t17l3",
+  "step": 3,
+  "name": "XACT_ABORT switched on",
+  "want": "no",
+  "sub": [
+   [
+    "  SET NOCOUNT ON;\n",
+    "  SET NOCOUNT ON;\n  SET XACT_ABORT ON;\n"
+   ]
+  ]
+ },
+ {
+  "lesson": "t17l3",
+  "step": 3,
+  "name": "savepoint made once, before the loop",
+  "want": "no",
+  "sub": [
+   [
+    "    SAVE TRANSACTION line_start;\n",
+    ""
+   ],
+   [
+    "  BEGIN TRANSACTION;\n",
+    "  BEGIN TRANSACTION;\n  SAVE TRANSACTION line_start;\n"
+   ]
+  ]
+ },
+ {
+  "lesson": "t17l3",
+  "step": 3,
+  "name": "CATCH rolls back the whole basket",
+  "want": "no",
+  "sub": [
+   [
+    "        ROLLBACK TRANSACTION line_start;",
+    "        ROLLBACK;"
+   ]
+  ]
+ },
+ {
+  "lesson": "t17l3",
+  "step": 4,
+  "name": "commits a basket with nothing picked",
+  "want": "no",
+  "sub": [
+   [
+    "    ROLLBACK;\n    PRINT 'Nothing picked';",
+    "    COMMIT;\n    PRINT 'Nothing picked';"
+   ]
+  ]
+ },
+ {
+  "lesson": "t17l3",
+  "step": 4,
+  "name": "counts the skipped lines too",
+  "want": "no",
+  "sub": [
+   [
+    "      SET @done += 1;\n    END TRY",
+    "    END TRY"
+   ],
+   [
+    "    END CATCH;\n    SET @line += 1;",
+    "    END CATCH;\n    SET @done += 1;\n    SET @line += 1;"
+   ]
+  ]
+ },
+ {
+  "lesson": "t18l1",
+  "step": 8,
+  "name": "a CTE with another name",
+  "want": "ok",
+  "sub": [
+   [
+    "team",
+    "under_lena"
+   ]
+  ]
+ },
+ {
+  "lesson": "t18l1",
+  "step": 8,
+  "name": "UNION in place of UNION ALL",
+  "want": "no",
+  "sub": [
+   [
+    "UNION ALL",
+    "UNION"
+   ]
+  ]
+ },
+ {
+  "lesson": "t18l1",
+  "step": 8,
+  "name": "WITH RECURSIVE",
+  "want": "no",
+  "sub": [
+   [
+    "WITH team AS",
+    "WITH RECURSIVE team AS"
+   ]
+  ]
+ },
+ {
+  "lesson": "t18l1",
+  "step": 9,
+  "name": "Finn found by name",
+  "want": "ok",
+  "sub": [
+   [
+    "WHERE id = 8",
+    "WHERE name = 'Finn'"
+   ]
+  ]
+ },
+ {
+  "lesson": "t18l1",
+  "step": 9,
+  "name": "joined downwards, not up",
+  "want": "no",
+  "sub": [
+   [
+    "JOIN chain c ON b.id = c.boss_id",
+    "JOIN chain c ON b.boss_id = c.id"
+   ]
+  ]
+ },
+ {
+  "lesson": "t18l2",
+  "step": 8,
+  "name": "no MAXRECURSION",
+  "want": "no",
+  "sub": [
+   [
+    "\nOPTION (MAXRECURSION 200);",
+    ";"
+   ]
+  ]
+ },
+ {
+  "lesson": "t18l2",
+  "step": 8,
+  "name": "MAXRECURSION 0",
+  "want": "ok",
+  "sub": [
+   [
+    "MAXRECURSION 200",
+    "MAXRECURSION 0"
+   ]
+  ]
+ },
+ {
+  "lesson": "t18l2",
+  "step": 8,
+  "name": "LEFT JOIN in place of NOT EXISTS",
+  "want": "ok",
+  "code": "WITH days AS (\n  SELECT CAST('2024-01-01' AS DATE) AS d\n  UNION ALL\n  SELECT DATEADD(day, 1, d)\n  FROM days\n  WHERE d < '2024-06-30'\n)\nSELECT COUNT(*) AS quiet_days\nFROM days\nLEFT JOIN sales s ON s.sold_on = days.d\nWHERE s.id IS NULL\nOPTION (MAXRECURSION 200);"
+ },
+ {
+  "lesson": "t18l2",
+  "step": 8,
+  "name": "stops at the end of May",
+  "want": "no",
+  "sub": [
+   [
+    "'2024-06-30'",
+    "'2024-05-31'"
+   ]
+  ]
+ },
+ {
+  "lesson": "t18l2",
+  "step": 9,
+  "name": "lvl <= 3",
+  "want": "ok",
+  "sub": [
+   [
+    "WHERE t.lvl < 4",
+    "WHERE t.lvl <= 3"
+   ]
+  ]
+ },
+ {
+  "lesson": "t18l2",
+  "step": 9,
+  "name": "starter unchanged",
+  "want": "no",
+  "from": "starter"
+ },
+ {
+  "lesson": "t18l2",
+  "step": 9,
+  "name": "one level too deep",
+  "want": "no",
+  "sub": [
+   [
+    "WHERE t.lvl < 4",
+    "WHERE t.lvl < 5"
+   ]
+  ]
+ },
+ {
+  "lesson": "t18l3",
+  "step": 3,
+  "name": "no GROUP BY",
+  "want": "no",
+  "sub": [
+   [
+    "SELECT name, SUM(qty) AS needed",
+    "SELECT name, qty AS needed"
+   ],
+   [
+    "GROUP BY name\n",
+    ""
+   ]
+  ]
+ },
+ {
+  "lesson": "t18l3",
+  "step": 3,
+  "name": "quantities added, not multiplied",
+  "want": "no",
+  "sub": [
+   [
+    "t.qty * b.qty",
+    "t.qty + b.qty"
+   ]
+  ]
+ },
+ {
+  "lesson": "t18l3",
+  "step": 4,
+  "name": "leaves found by their cost",
+  "want": "ok",
+  "code": "WITH tree AS (\n  SELECT id, name, 0 AS lvl, 1 AS qty\n  FROM parts\n  WHERE id = 1\n  UNION ALL\n  SELECT p.id, p.name, t.lvl + 1,\n    t.qty * b.qty\n  FROM tree t\n  JOIN bom b ON b.parent_id = t.id\n  JOIN parts p ON p.id = b.part_id\n)\nSELECT\n  SUM(t.qty * p.cost) AS bike_cost,\n  SUM(t.qty * p.cost) * 10 AS ten_bikes\nFROM tree t\nJOIN parts p ON p.id = t.id\nWHERE p.cost IS NOT NULL;"
+ },
+ {
+  "lesson": "t19l1",
+  "step": 9,
+  "name": "default frame",
+  "want": "no",
+  "sub": [
+   [
+    "\n    ROWS BETWEEN UNBOUNDED PRECEDING\n      AND CURRENT ROW",
+    ""
+   ]
+  ],
+  "has": "ROWS"
+ },
+ {
+  "lesson": "t19l1",
+  "step": 9,
+  "name": "ROWS UNBOUNDED PRECEDING, short form",
+  "want": "ok",
+  "sub": [
+   [
+    "ROWS BETWEEN UNBOUNDED PRECEDING\n      AND CURRENT ROW",
+    "ROWS UNBOUNDED PRECEDING"
+   ]
+  ]
+ },
+ {
+  "lesson": "t19l1",
+  "step": 10,
+  "name": "FIRST_VALUE, newest first",
+  "want": "ok",
+  "sub": [
+   [
+    "  LAST_VALUE(amount) OVER (\n    PARTITION BY shop ORDER BY sold_on\n    ROWS BETWEEN UNBOUNDED PRECEDING\n      AND UNBOUNDED FOLLOWING\n  ) AS latest",
+    "  FIRST_VALUE(amount) OVER (\n    PARTITION BY shop\n    ORDER BY sold_on DESC\n  ) AS latest"
+   ]
+  ]
+ },
+ {
+  "lesson": "t19l1",
+  "step": 10,
+  "name": "starter unchanged",
+  "want": "no",
+  "from": "starter"
+ },
+ {
+  "lesson": "t19l2",
+  "step": 8,
+  "name": "DATEDIFF the wrong way round",
+  "want": "no",
+  "sub": [
+   [
+    "DATEDIFF(day,\n    LAG(sold_on) OVER (ORDER BY sold_on),\n    sold_on)",
+    "DATEDIFF(day, sold_on,\n    LAG(sold_on) OVER (ORDER BY sold_on))"
+   ]
+  ]
+ },
+ {
+  "lesson": "t19l2",
+  "step": 8,
+  "name": "LAG with its offset",
+  "want": "ok",
+  "sub": [
+   [
+    "LAG(sold_on) OVER",
+    "LAG(sold_on, 1) OVER"
+   ]
+  ]
+ },
+ {
+  "lesson": "t19l2",
+  "step": 9,
+  "name": "North by mistake",
+  "want": "no",
+  "sub": [
+   [
+    "WHERE shop = 'South'",
+    "WHERE shop = 'North'"
+   ]
+  ]
+ },
+ {
+  "lesson": "t19l2",
+  "step": 9,
+  "name": "DENSE_RANK in place of ROW_NUMBER",
+  "want": "no",
+  "sub": [
+   [
+    "-ROW_NUMBER() OVER",
+    "-DENSE_RANK() OVER"
+   ]
+  ],
+  "has": "ROW_NUMBER"
+ },
+ {
+  "lesson": "t19l3",
+  "step": 3,
+  "name": "change the other way round",
+  "want": "no",
+  "sub": [
+   [
+    "SUM(amount) - LAG(SUM(amount))",
+    "LAG(SUM(amount)) OVER (\n    ORDER BY sold_on\n  ) - SUM(amount) AS change_x,\n  SUM(amount) - LAG(SUM(amount))"
+   ]
+  ]
+ },
+ {
+  "lesson": "t19l3",
+  "step": 4,
+  "name": "frame ends at the current row",
+  "want": "no",
+  "sub": [
+   [
+    "        AND 1 PRECEDING",
+    "        AND CURRENT ROW"
+   ]
+  ]
+ },
+ {
+  "lesson": "t19l3",
+  "step": 4,
+  "name": "at least as good counts",
+  "want": "ok",
+  "sub": [
+   [
+    "   OR total > best_before",
+    "   OR total >= best_before"
+   ]
+  ]
+ },
+ {
+  "lesson": "t19l3",
+  "step": 4,
+  "name": "ORDER BY left in the CTE",
+  "want": "no",
+  "sub": [
+   [
+    "  GROUP BY sold_on\n)",
+    "  GROUP BY sold_on\n  ORDER BY sold_on\n)"
+   ]
+  ]
+ },
+ {
+  "lesson": "t20l1",
+  "step": 7,
+  "name": "DATETIME2 to the full",
+  "want": "ok",
+  "sub": [
+   [
+    "DATETIME2(0)",
+    "DATETIME2"
+   ]
+  ]
+ },
+ {
+  "lesson": "t20l1",
+  "step": 7,
+  "name": "history table with another name",
+  "want": "no",
+  "sub": [
+   [
+    "dbo.offers_history",
+    "dbo.offers_old"
+   ]
+  ]
+ },
+ {
+  "lesson": "t20l1",
+  "step": 7,
+  "name": "no versioning",
+  "want": "no",
+  "sub": [
+   [
+    "WITH (SYSTEM_VERSIONING = ON\n  (HISTORY_TABLE = dbo.offers_history));",
+    ";"
+   ]
+  ]
+ },
+ {
+  "lesson": "t20l1",
+  "step": 8,
+  "name": "DEFAULT for the period columns",
+  "want": "ok",
+  "sub": [
+   [
+    "INSERT INTO offers (game_id, pct)\nVALUES (2, 10);",
+    "INSERT INTO offers\nVALUES (2, 10, DEFAULT, DEFAULT);"
+   ]
+  ]
+ },
+ {
+  "lesson": "t20l1",
+  "step": 8,
+  "name": "starter unchanged",
+  "want": "no",
+  "from": "starter"
+ },
+ {
+  "lesson": "t20l2",
+  "step": 8,
+  "name": "AS OF now",
+  "want": "no",
+  "sub": [
+   [
+    "AS OF @before",
+    "AS OF SYSUTCDATETIME()"
+   ]
+  ]
+ },
+ {
+  "lesson": "t20l2",
+  "step": 8,
+  "name": "reads the history table alone",
+  "want": "no",
+  "sub": [
+   [
+    "FROM prices FOR SYSTEM_TIME AS OF @before",
+    "FROM prices_history"
+   ]
+  ]
+ },
+ {
+  "lesson": "t20l2",
+  "step": 9,
+  "name": "price typed in",
+  "want": "no",
+  "sub": [
+   [
+    "SELECT game_id, price\nFROM prices FOR SYSTEM_TIME AS OF @before\nWHERE game_id = 2;",
+    "VALUES (2, 15);"
+   ]
+  ]
+ },
+ {
+  "lesson": "t20l2",
+  "step": 9,
+  "name": "puts back every row",
+  "want": "no",
+  "sub": [
+   [
+    "FROM prices FOR SYSTEM_TIME AS OF @before\nWHERE game_id = 2;",
+    "FROM prices FOR SYSTEM_TIME AS OF @before;"
+   ]
+  ]
+ },
+ {
+  "lesson": "t20l3",
+  "step": 2,
+  "name": "prices typed in",
+  "want": "no",
+  "sub": [
+   [
+    "SELECT id, price FROM games;",
+    "VALUES (1, 20), (2, 15), (3, 10), (4, 25),\n  (5, 12), (6, 30), (7, 18), (8, 8);"
+   ]
+  ]
+ },
+ {
+  "lesson": "t20l3",
+  "step": 3,
+  "name": "time kept after the sale",
+  "want": "no",
+  "sub": [
+   [
+    "DECLARE @during DATETIME2(0)\n  = SYSUTCDATETIME();\n\nWAITFOR DELAY '02:00:00';\nUPDATE shop_prices SET price = price + 5\nWHERE game_id IN (\n  SELECT id FROM games\n  WHERE genre = 'Racing'\n);",
+    "WAITFOR DELAY '02:00:00';\nUPDATE shop_prices SET price = price + 5\nWHERE game_id IN (\n  SELECT id FROM games\n  WHERE genre = 'Racing'\n);\nDECLARE @during DATETIME2(0)\n  = SYSUTCDATETIME();"
+   ]
+  ]
+ },
+ {
+  "lesson": "t20l3",
+  "step": 3,
+  "name": "Racing games found by genre",
+  "want": "ok",
+  "sub": [
+   [
+    "WHERE game_id IN (2, 4)",
+    "WHERE game_id IN (\n  SELECT id FROM games\n  WHERE genre = 'Racing')"
+   ]
+  ]
+ },
+ {
+  "lesson": "t20l3",
+  "step": 4,
+  "name": "LAG with no PARTITION BY",
+  "want": "no",
+  "sub": [
+   [
+    "    LAG(price) OVER (\n      PARTITION BY game_id\n      ORDER BY valid_from) AS old_price",
+    "    LAG(price) OVER (\n      ORDER BY valid_from) AS old_price"
+   ]
+  ]
+ },
+ {
+  "lesson": "t20l3",
+  "step": 4,
+  "name": "versions read from the history alone",
+  "want": "no",
+  "sub": [
+   [
+    "  FROM shop_prices FOR SYSTEM_TIME ALL",
+    "  FROM shop_prices_history"
+   ]
+  ]
+ }
+]
