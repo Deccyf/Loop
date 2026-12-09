@@ -130,7 +130,7 @@
     s.fit = ['none', 'cap', 'specs', 'bow', 'crown'].indexOf(s.fit) >= 0 ? s.fit : 'none'; s.size = [0, 1, 2].indexOf(+s.size) >= 0 ? +s.size : 0; s.hc = s.hc === true;
     s.name = typeof s.name === 'string' ? s.name.slice(0, 40) : '';
     s.rec = Array.isArray(s.rec) ? s.rec.filter(r => Array.isArray(r) && isFinite(r[0]) && isFinite(r[1])).slice(-12).map(r => [Math.max(0, Math.min(100, Math.round(r[0]))), Math.round(r[1])]) : [];
-    s.hi = Math.max(0, +s.hi || 0); s.nohello = s.nohello === true;
+    s.hi = Math.max(0, +s.hi || 0); s.nohello = s.nohello === true; s.hialways = s.hialways === true;
     s.wk = plain(s.wk) && /^\d{4}-\d\d-\d\d$/.test(s.wk.w) ? { w: s.wk.w, n: Math.max(0, Math.min(999, Math.round(+s.wk.n || 0))) } : null;
     s.v = 4;
     return s;
@@ -167,7 +167,7 @@
       calm: newer.calm, exp: newer.exp, wrap: newer.wrap, proj: Object.assign({}, older.proj, newer.proj), rb: both(R.rb, S.rb, Math.max),
       pj: both(R.pj, S.pj, (a, b) => a | b), real: Object.assign({}, R.real, S.real), fit: newer.fit, size: newer.size, hc: newer.hc, name: newer.name || older.name,
       wk: R.wk && S.wk && R.wk.w === S.wk.w ? { w: S.wk.w, n: Math.max(R.wk.n, S.wk.n) } : newer.wk,
-      rec: newer.rec, hi: Math.max(R.hi || 0, S.hi || 0), nohello: newer.nohello });
+      rec: newer.rec, hi: Math.max(R.hi || 0, S.hi || 0), nohello: newer.nohello, hialways: newer.hialways });
   }
   async function initCloud() {
     try {
@@ -3734,7 +3734,8 @@
       '<section class="sec"><div class="rowset"><p>High contrast<small>Stronger text, borders and colours, in light and dark</small></p><button type="button" class="key sm k2" data-hcset aria-pressed="' + S.hc + '">' + (S.hc ? 'On' : 'Off') + '</button></div></section>' +
       '<section class="sec"><div class="rowset"><p>Sounds<small>Chimes for right and wrong answers</small></p><button type="button" class="key sm k2" data-sound aria-pressed="' + S.sound + '">' + (S.sound ? 'On' : 'Off') + '</button></div></section>' +
       '<section class="sec"><div class="rowset"><p>Wrap long lines<small>In the editor, a line too long for the screen folds on to the next row</small></p><button type="button" class="key sm k2" data-wrapset aria-pressed="' + (S.wrap !== false) + '">' + (S.wrap !== false ? 'On' : 'Off') + '</button></div></section>' +
-      '<section class="sec"><div class="rowset"><p>Opening screen<small>Blink says hello when you open Loop</small></p><button type="button" class="key sm k2" data-helloset aria-pressed="' + !S.nohello + '">' + (S.nohello ? 'Off' : 'On') + '</button></div></section>' +
+      '<section class="sec"><h2>Opening screen</h2><p class="d-note">Blink says hello when you open Loop: every time, or now and then (at most once in three hours).</p><div class="seg">' +
+        [['always', 'Every time'], ['hours', 'Now and then'], ['off', 'Off']].map(o => '<button type="button" class="key k2" data-hello="' + o[0] + '" aria-pressed="' + (helloMode() === o[0]) + '">' + o[1] + '</button>').join('') + '</div></section>' +
       '<section class="sec"><div class="rowset"><p>Calm mode<small>Hides streaks, XP, quests and combos. Everything you learn is still saved.</small></p><button type="button" class="key sm k2" data-calmset aria-pressed="' + S.calm + '">' + (S.calm ? 'On' : 'Off') + '</button></div></section>' +
       pwaHtml() +
       '<section class="sec"><h2>Milestones</h2><ul class="miles">' + miles.map(m => '<li class="' + (m[2] ? 'got' : '') + '"><span class="mk">' + (m[2] ? ICON.check : '') + '</span><span><b>' + esc(m[0]) + '</b><small>' + esc(m[1]) + (m[2] ? '<span class="sr"> (reached)</span>' : '') + '</small></span></li>').join('') + '</ul></section>' +
@@ -3762,7 +3763,8 @@
       if (e.target.closest('[data-wrapset]')) { S.wrap = S.wrap === false; save(true); const y = main.scrollTop; go('stats'); main.scrollTop = y; toast(S.wrap ? 'Long lines will wrap' : 'Long lines will scroll sideways'); return; }
       if (e.target.closest('[data-sound]')) { S.sound = !S.sound; save(true); const y = main.scrollTop; go('stats'); main.scrollTop = y; if (S.sound) SND.ok(); return; }
       if (e.target.closest('[data-credits]')) { creditsSheet(); return; }
-      if (e.target.closest('[data-helloset]')) { S.nohello = !S.nohello; save(true); again(); toast(S.nohello ? 'The opening screen is off' : 'The opening screen is on'); return; }
+      const hm = e.target.closest('[data-hello]');
+      if (hm) { const m = hm.dataset.hello; S.nohello = m === 'off'; S.hialways = m === 'always'; save(true); again(); toast(m === 'off' ? 'The opening screen is off' : m === 'always' ? 'Blink will say hello every time you open Loop' : 'Blink will say hello now and then'); return; }
       if (e.target.closest('[data-reset]')) {
         const sh = openSheet('<h3>Reset all progress?</h3><div class="sh-t"><p>This wipes your streak, XP and finished lessons in every language. It can’t be undone.</p></div>' +
           '<div class="acts"><button type="button" class="key bad" data-yes>Reset</button><button type="button" class="key k2 wide" data-close>Cancel</button></div>');
@@ -4078,14 +4080,18 @@
   /* ───────── the opening screen ─────────
      Blink says hello when Loop is opened: a greeting for the hour, a word on how things stand, and the next lesson a tap away. It is for someone with
      a history: once in a browser session and once in three hours at most, and never on top of the first-run welcome. After three days away Blink is found
-     asleep, and wakes. Settings can switch the screen off (S.nohello). Test scripts set the session mark to "never". */
+     asleep, and wakes. Settings choose: every time Loop is opened (S.hialways), now and then (the rule above), or off (S.nohello). Test scripts set
+     the session mark to "never". */
+  const helloMode = () => S.nohello ? 'off' : S.hialways ? 'always' : 'hours';
   const HELLO_GAP = 3 * 3600 * 1000;
   function helloDue(back) {
     if (S.nohello || !S.ob || (view !== 'home' && view !== 'dash') || !$('#sheet').hidden) return false;       // someone with a history lands on the dashboard
     if (!Object.keys(S.done).length && !Object.keys(S.days).length) return false;
     let mark = null;
     try { mark = sessionStorage.getItem('loop.hi'); } catch (e) { /* no session storage here: the three-hour rule still holds */ }
-    if (mark === 'never' || (mark && !back)) return false;
+    if (mark === 'never') return false;
+    if (S.hialways && !back) return true;                 // every time Loop is opened; back to an open Loop, after three hours as before
+    if (mark && !back) return false;
     return Date.now() - (S.hi || 0) > HELLO_GAP;
   }
   function helloScreen() {

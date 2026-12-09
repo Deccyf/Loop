@@ -53,14 +53,18 @@
   /* ───────── the opening screen ─────────
      Blink says hello when Loop is opened: a greeting for the hour, a word on how things stand, and the next lesson a tap away. It is for someone with
      a history: once in a browser session and once in three hours at most, and never on top of the first-run welcome. After three days away Blink is found
-     asleep, and wakes. Settings can switch the screen off (S.nohello). Test scripts set the session mark to "never". */
+     asleep, and wakes. Settings choose: every time Loop is opened (S.hialways), now and then (the rule above), or off (S.nohello). Test scripts set
+     the session mark to "never". */
+  const helloMode = () => S.nohello ? 'off' : S.hialways ? 'always' : 'hours';
   const HELLO_GAP = 3 * 3600 * 1000;
   function helloDue(back) {
     if (S.nohello || !S.ob || (view !== 'home' && view !== 'dash') || !$('#sheet').hidden) return false;       // someone with a history lands on the dashboard
     if (!Object.keys(S.done).length && !Object.keys(S.days).length) return false;
     let mark = null;
     try { mark = sessionStorage.getItem('loop.hi'); } catch (e) { /* no session storage here: the three-hour rule still holds */ }
-    if (mark === 'never' || (mark && !back)) return false;
+    if (mark === 'never') return false;
+    if (S.hialways && !back) return true;                 // every time Loop is opened; back to an open Loop, after three hours as before
+    if (mark && !back) return false;
     return Date.now() - (S.hi || 0) > HELLO_GAP;
   }
   function helloScreen() {

@@ -12,7 +12,7 @@ This file is the map. `NOTES.md` is the history: what was added in each version,
 | --- | --- |
 | Build the app | `node build.js` |
 | Check that what was built matches the sources, without writing | `node build.js --check` |
-| Run every test before a release (about 50 minutes) | `./suite.sh LOG "lesson,ids"` |
+| Run every test before a release (about an hour, several browsers at once) | `./suite.sh LOG "lesson,ids"` |
 | Keep a copy of the sources | `./save.sh` |
 | Make the Git repository folder, with GitHub Pages set up (`loop-repo.zip`) | `./make-repo.sh` |
 
@@ -101,7 +101,7 @@ Three of them are written by scripts and never by hand: `ext-zzback.js` (`gen_ba
 
 | File | What it checks |
 | --- | --- |
-| `suite.sh` | Runs everything below, in order, and ends its log with `finished` |
+| `suite.sh` | Runs everything below, four browsers at once for the walks and three groups at once for the rest; its log gathers them in order and ends with `finished` |
 | `walk.py` | Plays lessons through the real interface in a phone-sized browser, answering right, or wrong first |
 | `sweep.py` | Accessibility scan (`axe`), random tapping (`monkey`), old saved data (`store`) |
 | `layout.py` | Every screen at 320, 360 and 412 pixels wide, for text cut short or spilling over |

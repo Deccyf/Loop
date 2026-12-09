@@ -1226,3 +1226,12 @@ check-all and check-spell clean; timings measured with and without reduced motio
   page in a base style on white, which the app's own styles override.
 - Checked: pwa_test 35, check-spell clean.
 
+## The opening screen's setting, and a faster suite (9 December 2026, on the branch)
+- Settings, Opening screen: three choices, Every time, Now and then (the old rule: once a session, at most once in three hours) and Off, in a .seg
+  row like Text size (87 px each at 320 px wide). S.hialways (every time) is new, tidied and merged like S.nohello, which still means off; saved
+  data reads as before (off stays off, everyone else on Now and then). helloMode() in 24-blink.js names the choice. With Every time, opening
+  Loop always brings Blink's hello; coming back to an open Loop still waits three hours. t_hello.py: 50 checks (four new).
+- suite.sh runs the walks as four browsers at once, then the rest in three groups at once, writing to LOG.parts/ as it goes and gathering them
+  into LOG at the end. LOOP_URL defaults to this folder's test.html, and the strict-policy walks use this folder too (they named
+  /home/claude/app before).
+
