@@ -1163,7 +1163,7 @@ the disk check, restarts and shut downs, and files (new files are let through wh
 last output shown, show: 'all' every one, by a command rather than echo, case aside; a longer output that includes it counts.
 App: K.win; isTerm includes win; the Terminal label and idle line; the goal box (K.win.goal); the help sheet (K.win.help); rem and ::
 as comments, with a tokenizer; wide output keeps its columns; the Playground's start text, keys, words and ideas. Diagrams it-office and
-it-order. Blink's lines. A running project, A support kit of your own. The manifest says nineteen courses. win.js tries commands from
+it-order. Blink's lines. A running project, A support kit of your own. The manifest says twenty-one courses (merged last of the four). win.js tries commands from
 the shell.
 Checks: t_it.js (190 tests) and check-it.js (110 steps, 19 tasks, and 70 other answers in itcases.json), both in suite.sh; check-all,
 check-spell, check-choice, check-blink and check-new clean. Walked: all 14 lessons right, and wrong (76 wrong answers), console clean,
@@ -1172,3 +1172,8 @@ Checked on 9 December 2026: A+ V15 launched on 25 March 2025; Windows 11's lock-
 22H2; DISM 10.0.26100 repairing a 10.0.26200 image on 25H2; Microsoft's advice to run DISM before sfc; ipconfig /renew's DHCP error.
 Next: Level 2 (PowerShell's Get-Service, Get-Process, Test-Connection and Get-NetIPConfiguration on the same practice PC; mapped drives;
 Active Directory in outline; Wi-Fi, laptops and printers).
+
+Merging IT support after How computers work and Electronics: the three courses add themselves at the same places. One-line lists
+(build.js, course-files.js, GROUPS, 99-close, suite.sh, walk.py) now carry all of them; where two entries met in ext-qopen.js, ext-rbridge.js
+and the Playground's examples, the closing brackets are kept between them. The Hardware group is pc, rs, it, cw, el. Every check passes,
+the four hardware courses play through (IT support right and wrong), and a sample of every other course plays through.

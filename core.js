@@ -94,6 +94,29 @@ var CORE = (function () {
   LANG.cw = { name: 'How computers work', ext: 'txt', indent: '', ci: true, cmt: function (t) { return '# ' + t; }, CONST: {},
     KW: set('AND OR NOT XOR NAND NOR XNOR LOAD STORE ADD SUB JUMP JUMPZ JUMPC OUT HALT'), BI: set('INPUTS OUTPUTS TRY DATA TRACE LISTING'),
     re: /(#[^\n]*)|(\u0000)|(\b0[bB][01]+\b|\b0[xX][0-9a-fA-F]+\b|\b\d+\b)|([A-Za-z_]\w*)|(\s+)|([^\sA-Za-z_0-9#]+)/g };
+  /* IT support: Windows' Command Prompt. A line starting with `rem` or `::` is a comment, as in a batch file. */
+  LANG.win = { name: 'IT support', ext: 'cmd', indent: '', CONST: {}, cmt: function (t) { return 'rem ' + t; },
+    KW: set('dir cd chdir type copy move del erase mkdir md rd rmdir ren rename echo cls ver help hostname whoami ipconfig ping tracert nslookup systeminfo tasklist taskkill sc net sfc dism chkdsk shutdown find findstr exit'),
+    BI: set('user users localgroup accounts start stop query all release renew flushdns displaydns scannow online cleanup-image restorehealth checkhealth add delete active logonpasswordchg im pid fi'),
+    re: /("(?:[^"\n])*"?)|(\b\d+(?:\.\d+)*\b)|([A-Za-z_][\w.-]*)|(\s+)|([^\sA-Za-z_0-9"]+)/g };
+  LANG.win.tok = function (code) {
+    var out = [];
+    String(code).split(/(\n)/).forEach(function (line) {
+      if (line === '\n') { out.push({ t: 'p', s: line }); return; }
+      if (/^\s*(rem(\s|$)|::)/i.test(line)) { out.push({ t: 'c', s: line }); return; }
+      var re = new RegExp(LANG.win.re.source, 'g'), m, last = 0, w, first = true;
+      while ((m = re.exec(line))) {
+        if (m[0] === '') { re.lastIndex++; continue; }
+        if (m.index > last) out.push({ t: 'p', s: line.slice(last, m.index) });
+        w = m[3] ? m[3].toLowerCase() : '';
+        out.push({ t: m[1] ? 's' : m[2] ? 'n' : m[3] ? (first && LANG.win.KW[w] === 1 ? 'k' : LANG.win.BI[w] === 1 ? 'b' : 'p') : 'p', s: m[0] });
+        if (!m[4]) first = false;
+        last = re.lastIndex;
+      }
+      if (last < line.length) out.push({ t: 'p', s: line.slice(last) });
+    });
+    return out;
+  };
   LANG.pc = { name: 'PC hardware', ext: 'txt', indent: '', CONST: {}, BI: {}, KW: set('cpu board ram gpu storage psu case cooler ups expo xmp tpm secureboot virtualisation svm firmware bios'), cmt: LANG.git.cmt, re: LANG.git.re };
   // Excel formulas: function names are coloured as built-ins
   LANG.xl = { name: 'Excel', ext: 'xlsx', indent: '', CONST: set('TRUE FALSE'), KW: {},
@@ -762,12 +785,13 @@ var CORE = (function () {
   }
 
   /* ════════════ generic ════════════ */
-  var SH = LOOP_SH, PC = LOOP_PC, RS = typeof LOOP_RS !== 'undefined' ? LOOP_RS : null, CW = typeof LOOP_CW !== 'undefined' ? LOOP_CW : null, isSh = function (l) { return l === 'sh' || l === 'net' || l === 'sec'; };
+  var SH = LOOP_SH, PC = LOOP_PC, RS = typeof LOOP_RS !== 'undefined' ? LOOP_RS : null, WIN = typeof LOOP_WIN !== 'undefined' ? LOOP_WIN : null, CW = typeof LOOP_CW !== 'undefined' ? LOOP_CW : null, isSh = function (l) { return l === 'sh' || l === 'net' || l === 'sec'; };
   function run(lang, code, opts) {
     if (isSh(lang)) { var sh = SH.run(code, { world: lang, setup: opts && opts.setup }); if (opts && opts.onOut && sh.screen) opts.onOut(sh.screen + '\n'); return Promise.resolve({ out: sh.screen + '\n', screen: sh.screen, err: sh.err ? 'Shell: ' + sh.err : null, line: null, steps: [], runs: sh.runs }); }
     if (lang === 'pc') { var pc = PC.run(code); if (opts && opts.onOut && pc.screen) opts.onOut(pc.screen + '\n'); return Promise.resolve({ out: pc.screen + '\n', screen: pc.screen, err: pc.err ? 'Parts: ' + pc.err : null, line: null, steps: [] }); }
     if (lang === 'rs') { var rs = RS.run(code, { setup: opts && opts.setup }); if (opts && opts.onOut && rs.screen) opts.onOut(rs.screen + '\n'); return Promise.resolve({ out: rs.screen + '\n', screen: rs.screen, err: rs.err ? 'Device: ' + rs.err : null, line: null, steps: [] }); }
     if (lang === 'cw') { var cw = CW.run(code, { setup: opts && opts.setup, trace: opts && opts.trace }); if (opts && opts.onOut && cw.screen) opts.onOut(cw.screen + '\n'); return Promise.resolve({ out: cw.screen + '\n', screen: cw.screen, err: cw.err, line: cw.line, steps: cw.steps, more: cw.more, draw: cw.draw }); }
+    if (lang === 'win') { var w = WIN.run(code, { setup: opts && opts.setup }); if (opts && opts.onOut && w.screen) opts.onOut(w.screen + '\n'); return Promise.resolve({ out: w.screen + '\n', screen: w.screen, err: w.err ? 'Windows: ' + w.err : null, line: null, steps: [] }); }
     if (lang === 'html') return Promise.resolve({ out: '', screen: ' ', err: null, line: null, steps: [], html: true });
     if (lang === 'tsql') return TSQL.run(code, opts);
     if (lang === 'cf') return CF.run(code, opts).then(function (r) { if (opts && opts.onOut && r.screen) opts.onOut(r.screen + '\n'); return r; });
@@ -785,6 +809,7 @@ var CORE = (function () {
     if (lang === 'pc') return PC.friendly(m.replace(/^Parts: /, ''));
     if (lang === 'rs') return RS.friendly(m.replace(/^Device: /, ''));
     if (lang === 'cw') return CW.friendly(m);
+    if (lang === 'win') return WIN.friendly(m.replace(/^Windows: /, ''));
     if (lang === 'cf') return CF.friendly(err, code);
     if (lang === 'tsql') return TSQL.friendly(err, code);
     if (lang === 'ts') return friendlyTs(err, code);
@@ -807,6 +832,7 @@ var CORE = (function () {
     if (lang === 'pc') return Promise.resolve(PC.check(step, code));
     if (lang === 'rs') return limited(RS.check(step, code));
     if (lang === 'cw') return limited(CW.check(step, code));
+    if (lang === 'win') return limited(WIN.check(step, code));
     if (lang === 'cf') return limited(CF.check(step, code));
     if (lang === 'tsql') return limited(TSQL.check(step, code, runFn || function (c, o) { return run(lang, c, o); }));
     runFn = runFn || function (c, o) { return run(lang, c, o); };
@@ -6217,7 +6243,7 @@ var CORE = (function () {
     return { PARTS: PARTS, config: config, run: run, check: check, judged: judged, friendly: friendly, view: view, compare: compare,
       pic: pic, strip: strip, headX: headX, now: now, tell: tell, goal: goal, span: span, stateAt: stateAt };
   })();
-  return { LANG: LANG, esc: esc, tokenize: tokenize, hl: hl, stripComments: stripComments, cleanTyped: cleanTyped, xl: XL, git: GIT, cf: CF, tsql: TSQL, sh: SH, pc: PC, rs: RS, cw: CW, el: EL, isSh: isSh,
+  return { LANG: LANG, esc: esc, tokenize: tokenize, hl: hl, stripComments: stripComments, cleanTyped: cleanTyped, xl: XL, git: GIT, cf: CF, tsql: TSQL, sh: SH, pc: PC, rs: RS, win: WIN, cw: CW, el: EL, isSh: isSh,
     norm: norm, replaceVar: replaceVar, sqlReady: sqlReady, run: run, trace: trace, friendly: friendly, checkCode: checkCode, overLimit: overLimit, jsFmt: jsFmt, TRACE_CAP: TRACE_CAP };
 })();
 if (typeof module !== 'undefined') module.exports = CORE;

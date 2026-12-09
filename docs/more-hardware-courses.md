@@ -3,6 +3,9 @@
 Written on 9 December 2026. Loop has two hardware courses: PC hardware (four levels) and Routers and switches (Level 1).
 These are the other hardware courses worth considering, what each would need built, and the order I'd do them in.
 
+**Update, later on 9 December 2026:** the three recommended courses are now in the app at Level 1, Electronics, IT support and How
+computers work, alongside Routers and switches. PC hardware has five levels, and its Level 5 covers servers and a home lab.
+
 ## The options
 
 | Course | What it teaches | What it lines up with | What Loop would need |
