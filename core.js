@@ -2653,7 +2653,8 @@ var CORE = (function () {
      The Worker runs in the same interpreter as the JavaScript course. env can hold plain settings, KV namespaces and D1 databases (real SQL, on the SQL engine). */
   var CF = (function () {
     var ORIGIN = 'https://my-worker.example.workers.dev';
-    var TEXTS = { 200: 'OK', 201: 'Created', 202: 'Accepted', 204: 'No Content', 301: 'Moved Permanently', 302: 'Found', 304: 'Not Modified', 400: 'Bad Request', 401: 'Unauthorized', 403: 'Forbidden', 404: 'Not Found', 405: 'Method Not Allowed', 409: 'Conflict', 422: 'Unprocessable Content', 429: 'Too Many Requests', 500: 'Internal Server Error', 502: 'Bad Gateway', 503: 'Service Unavailable' };
+    var TEXTS = { 101: 'Switching Protocols', 200: 'OK', 201: 'Created', 202: 'Accepted', 204: 'No Content', 301: 'Moved Permanently', 302: 'Found', 304: 'Not Modified', 400: 'Bad Request', 401: 'Unauthorized', 403: 'Forbidden', 404: 'Not Found', 405: 'Method Not Allowed', 409: 'Conflict', 422: 'Unprocessable Content', 426: 'Upgrade Required', 429: 'Too Many Requests', 500: 'Internal Server Error', 502: 'Bad Gateway', 503: 'Service Unavailable' };
+    var USED = 'Body has already been used. It can only be used once. Use tee() first if you need to read it twice.';      // workerd's own words
     var lower = function (h) { var o = {}; Object.keys(h || {}).forEach(function (k) { o[k.toLowerCase()] = String(h[k]); }); return o; };
     var fromHeaders = function (h) { var o = {}; if (!h) return o; if (typeof h.forEach === 'function' && typeof h.get === 'function') h.forEach(function (v, k) { o[String(k).toLowerCase()] = String(v); }); else return lower(h); return o; };
     function Res(body, init) {
@@ -2663,24 +2664,35 @@ var CORE = (function () {
       this._b = body === undefined || body === null ? '' : typeof body === 'string' ? body : waiting ? '[object Promise]' : typeof body === 'object' ? '[object Object]' : String(body);
       this._obj = waiting ? 'promise' : body !== null && typeof body === 'object';
       this.status = init.status === undefined ? 200 : +init.status; this.ok = this.status >= 200 && this.status < 300;
+      this.webSocket = init.webSocket || null;            // the client's end of a WebSocket, handed back with a 101
+      if (this.webSocket) { if (this.status !== 101) throw new RangeError('Responses with a WebSocket must have status code 101.'); }
+      else if (!(this.status >= 200 && this.status <= 599)) throw new RangeError('Responses may only be constructed with status codes in the range 200 to 599, inclusive.');
       this._h = fromHeaders(init.headers);
       this.headers = { get: (function (k) { var v = this._h[String(k).toLowerCase()]; return v === undefined ? null : v; }).bind(this), set: (function (k, v) { this._h[String(k).toLowerCase()] = String(v); }).bind(this), has: (function (k) { return String(k).toLowerCase() in this._h; }).bind(this),
         delete: (function (k) { delete this._h[String(k).toLowerCase()]; }).bind(this), forEach: (function (fn) { var h = this._h; Object.keys(h).forEach(function (k) { fn(h[k], k); }); }).bind(this) };
       this.body = this._b;                                // so that new Response(res.body, res) makes a copy whose headers can be changed
+      this.bodyUsed = false; this._used = false;          // set when cache.put() takes the body, as it does in a real Worker
     }
     Res.json = function (data, init) { init = init || {}; var h = fromHeaders(init.headers); if (!h['content-type']) h['content-type'] = 'application/json'; return new Res(JSON.stringify(data === undefined ? null : data), { status: init.status, headers: h }); };
     Res.redirect = function (url, status) { return new Res(null, { status: status || 302, headers: { location: String(url) } }); };
-    Res.prototype.json = function () { var b = this._b; return Promise.resolve().then(function () { return JSON.parse(b); }); };
-    Res.prototype.text = function () { return Promise.resolve(this._b); };
+    Res.prototype.json = function () { var b = this._b, used = this._used; return Promise.resolve().then(function () { if (used) throw new TypeError(USED); return JSON.parse(b); }); };
+    Res.prototype.text = function () { var used = this._used; return used ? Promise.reject(new TypeError(USED)) : Promise.resolve(this._b); };
+    Res.prototype.clone = function () { if (this._used) throw new TypeError(USED); var c = new Res(this._b, { status: this.status, headers: this._h, webSocket: this.webSocket || undefined }); c._obj = this._obj; return c; };
     function Req(url, init) {
+      var from = url instanceof Req ? url : null;           // new Request(request), or new Request(url, request): the method, headers and body are copied
       init = init || {};
-      this.url = String(url); this.method = String(init.method || 'GET').toUpperCase();
-      var h = lower(init.headers), b = init.body === undefined || init.body === null ? '' : String(init.body);
-      this.headers = { get: function (k) { var v = h[String(k).toLowerCase()]; return v === undefined ? null : v; }, has: function (k) { return String(k).toLowerCase() in h; } };
+      var base = init instanceof Req ? init : from, own = !(init instanceof Req);
+      this.url = from ? from.url : String(url); this.method = String((own && init.method) || (base ? base.method : 'GET')).toUpperCase();
+      var h = own && init.headers !== undefined ? fromHeaders(init.headers) : base ? Object.assign({}, base._h) : {};
+      var b = own && init.body !== undefined ? init.body : base ? base._raw : undefined;
+      b = b === undefined || b === null ? '' : String(b);
+      this._h = h; this._raw = b;
+      this.headers = { get: function (k) { var v = h[String(k).toLowerCase()]; return v === undefined ? null : v; }, has: function (k) { return String(k).toLowerCase() in h; }, forEach: function (fn) { Object.keys(h).forEach(function (k) { fn(h[k], k); }); } };
       this.json = function () { return Promise.resolve().then(function () { if (b === '') throw new SyntaxError('Unexpected end of JSON input'); return JSON.parse(b); }); };
       this.text = function () { return Promise.resolve(b); };
       this.body = b === '' ? null : b;                     // a stream in a real Worker; here the text itself, which put() and new Response() accept
     }
+    Req.prototype.clone = function () { return new Req(this); };
     function Hdrs(init) {                                  // new Headers(): enough of it for building a response
       if (!(this instanceof Hdrs)) throw new TypeError("Headers has to be created with new: new Headers()");
       this._h = fromHeaders(init && init._h ? init._h : init);
@@ -2691,6 +2703,23 @@ var CORE = (function () {
     Hdrs.prototype.has = function (k) { return String(k).toLowerCase() in this._h; };
     Hdrs.prototype.delete = function (k) { delete this._h[String(k).toLowerCase()]; };
     Hdrs.prototype.forEach = function (fn) { var h = this._h; Object.keys(h).forEach(function (k) { fn(h[k], k); }); };
+    /* Caching rules shared by the Cache API and Workers Cache. ccOf reads a Cache-Control header into { directive: value or true };
+       keep says how many seconds a response may be kept, or null when it mustn't be stored. */
+    var EDGE = { 200: 7200, 206: 7200, 301: 7200, 302: 1200, 303: 1200, 404: 180, 410: 180 };      // the Cache API's defaults, with no Cache-Control
+    var HEUR = { 200: 7200, 203: 7200, 204: 7200, 300: 1200, 301: 1200, 404: 180, 405: 60, 410: 180, 414: 60, 501: 60 };      // Workers Cache's
+    var ccOf = function (v) { var out = {}; String(v || '').toLowerCase().split(',').forEach(function (p) { p = p.trim(); if (!p) return; var at = p.indexOf('='); if (at < 0) out[p] = true; else out[p.slice(0, at).trim()] = p.slice(at + 1).trim().replace(/^"|"$/g, ''); }); return out; };
+    var ccWord = function (h) { return h['cloudflare-cdn-cache-control'] || h['cdn-cache-control'] || h['cache-control']; };
+    var keep = function (h, status, table) {
+      var raw = ccWord(h), cc = ccOf(raw);
+      if (cc['no-store'] === true || cc['private'] === true) return null;
+      if (h['set-cookie'] !== undefined && !/set-cookie/.test(String(cc['private'] || '') + String(cc['no-cache'] || ''))) return null;
+      if (cc['no-cache'] === true) return 0;
+      if (cc['s-maxage'] !== undefined) return Math.max(0, +cc['s-maxage'] || 0);
+      if (cc['max-age'] !== undefined) return Math.max(0, +cc['max-age'] || 0);
+      return table[status] !== undefined ? table[status] : null;
+    };
+    var kept = function (h) { var c = Object.assign({}, h); delete c['set-cookie']; return c; };      // what's stored: a Set-Cookie that private="set-cookie" allowed is left out
+    var keyOf = function (x) { return new URL(x instanceof Req ? x.url : String(x)).href; };
     function kv(store, now) {                             // a KV namespace: text values by key. `now` gives the pretend clock, in seconds
       var data = {}, meta = {}, dies = {}; Object.keys(store || {}).forEach(function (k) { data[k] = String(store[k]); });
       now = now || function () { return 0; };
@@ -2835,17 +2864,28 @@ var CORE = (function () {
         deleteAlarm: function () { return later(function () { alarmAt = null; }); },
         transactionSync: function (fn) { if (!db && SQL) { db = new SQL.Database(); if (opened) opened.push(db); } if (db) db.run('SAVEPOINT tx'); try { var r = fn(); if (db) db.run('RELEASE tx'); return r; } catch (e) { if (db) { db.run('ROLLBACK TO tx'); db.run('RELEASE tx'); } throw e; } }
       };
-      var gate = Promise.resolve();
-      return { id: id, storage: storage, waitUntil: function () { },
+      var gate = Promise.resolve(), socks = [];
+      var open = function (tag) { return socks.filter(function (s) { return !s._gone && (tag === undefined || s._tags.indexOf(String(tag)) >= 0); }); };
+      var state = { id: id, storage: storage, waitUntil: function () { },
         blockConcurrencyWhile: function (fn) { var p = later(fn); gate = gate.then(function () { return p; }); return p; },      // calls wait until it's done
-        _ready: function () { return gate; }, _alarm: function () { return alarmAt; }, _ring: function () { alarmAt = null; } };
+        /* The WebSocket Hibernation API: sockets accepted here stay connected while the object sleeps, and their messages wake it */
+        acceptWebSocket: function (ws, tags) {
+          if (!ws || typeof ws._recv !== 'function') throw new TypeError('acceptWebSocket() needs the server end of a WebSocketPair.');
+          if (ws._how) throw new Error('Tried to make an api::WebSocket hibernatable when it was in an incompatible state.');
+          ws._how = 'hib'; ws._state = state; ws._tags = (tags || []).map(String); ws.readyState = 1; socks.push(ws);
+        },
+        getWebSockets: function (tag) { return open(tag); },
+        getTags: function (ws) { if (!ws || ws._state !== state) throw new Error('you must call \'acceptWebSocket()\' before attempting to access the tags of a WebSocket.'); return ws._tags.slice(); },
+        _ready: function () { return gate; }, _alarm: function () { return alarmAt; }, _ring: function () { alarmAt = null; },
+        _socks: function () { return open(); }, _std: 0 };     // _std counts open sockets accepted the standard way, which keep the object awake
+      return state;
     }
     function doSpace(cls, getClass, env, SQL, opened) {
       var objs = {}, made = 0;
       var idOf = function (key) { var h = sha256(bytesOf('do:' + cls + ':' + key)), x = '', i; for (i = 0; i < 32; i++) x += (h[i] + 256).toString(16).slice(1); return { name: key, toString: function () { return x; }, equals: function (o) { return !!o && String(o) === x; } }; };
       var obj = function (id) {
         var k = String(id);
-        if (!objs[k]) objs[k] = { state: doState(id, SQL, opened), inst: null };
+        if (!objs[k]) { objs[k] = { state: doState(id, SQL, opened), inst: null }; objs[k].state._wake = function () { return obj(id); }; }
         if (!objs[k].inst) {
           var C = getClass(cls);
           if (typeof C !== 'function') throw new TypeError('NODOCLASS:' + cls);
@@ -2863,7 +2903,7 @@ var CORE = (function () {
           if (p === 'then' || typeof p === 'symbol') return undefined;
           return function () {
             var args = Array.prototype.map.call(arguments, copyVal);
-            return Promise.resolve().then(function () { var o = obj(id); return o.state._ready().then(function () { var f = o.inst[p]; if (typeof f !== 'function') throw new TypeError('NODOMETHOD:' + String(p)); return f.apply(o.inst, args); }); }).then(copyVal);
+            return Promise.resolve().then(function () { var o = obj(id); return o.state._ready().then(function () { var f = o.inst[p]; if (typeof f !== 'function') throw new TypeError('NODOMETHOD:' + String(p)); DO_NOW.state = o.state; try { return f.apply(o.inst, args); } finally { DO_NOW.state = null; } }); }).then(copyVal);
           };
         } });
       };
@@ -2875,9 +2915,11 @@ var CORE = (function () {
           var due = Object.keys(objs).filter(function (k) { var a = objs[k].state._alarm(); return a !== null && a <= ms; });
           return due.reduce(function (p, k) { return p.then(function () { var o = obj(objs[k].state.id); o.state._ring(); return o.state._ready().then(function () { if (typeof o.inst.alarm === 'function') return o.inst.alarm({ retryCount: 0, isRetry: false }); }); }); }, Promise.resolve());
         },
-        _sleep: function () { Object.keys(objs).forEach(function (k) { objs[k].inst = null; }); }      // idle objects are put away: what's in memory goes, and storage stays
+        _sleep: function () { Object.keys(objs).forEach(function (k) { if (!objs[k].state._std) objs[k].inst = null; }); },      // idle objects are put away: what's in memory goes, and storage stays
+        _hibernate: function () { Object.keys(objs).forEach(function (k) { var st = objs[k].state; if (!st._std && st._socks().length) objs[k].inst = null; }); }      // ten seconds idle: an object holding only hibernatable sockets is put away, and they stay connected
       };
     }
+    var DO_NOW = { state: null };                          // the object whose method is running, so that a socket's accept() knows whose it is
     var spec = function (r) {                             // "GET /path", "/path" or { method, path, body, headers }
       if (r && r.cron) return { cron: String(r.cron) };
       if (r && r.wait) return { wait: +r.wait };
@@ -2886,6 +2928,12 @@ var CORE = (function () {
       var c = typeof r === 'string' && /^\s*cron\s+(\S.*?)\s*$/i.exec(r), w = typeof r === 'string' && /^\s*wait\s+(\d+)\s*$/i.exec(r);
       if (c) return { cron: c[1] };
       if (w) return { wait: +w[1] };
+      /* WebSockets, played by named clients: "open ann /chat/tea" connects (a GET with Upgrade: websocket), "send ann Hello" sends a
+         message from ann's end, "close ann" closes it (with an optional code and reason: "close ann 1000 Bye") */
+      var wo = typeof r === 'string' && /^\s*open\s+(\w+)\s+(\/\S*)(.*)$/i.exec(r), ws = typeof r === 'string' && /^\s*send\s+(\w+)\s(.*)$/i.exec(r), wc = typeof r === 'string' && /^\s*close\s+(\w+)(?:\s+(\d+))?(?:\s+(.*?))?\s*$/i.exec(r);
+      if (wo) { var oh = { Upgrade: 'websocket' }; wo[3].split(/\s\|\s*/).slice(1).forEach(function (h) { var at = h.indexOf(':'); if (at > 0) oh[h.slice(0, at).trim()] = h.slice(at + 1).trim(); }); return { open: wo[1], method: 'GET', path: wo[2], headers: oh }; }
+      if (ws) return { say: ws[1], text: ws[2] };
+      if (wc) return { shut: wc[1], code: wc[2] ? +wc[2] : 1000, reason: wc[3] || '' };
       if (typeof r === 'string') {                        // "POST /path {json} | Header: value | Header: value": the body and the headers are optional
         var m = /^\s*(?:([A-Za-z]+)\s+)?(\/\S*)\s*(.*)$/.exec(r), o, bits;
         if (!m) return { method: 'GET', path: '/', headers: {} };
@@ -2953,7 +3001,8 @@ var CORE = (function () {
     }
     function start(code, o) {
       o = o || {};
-      var SvalX = (typeof Sval !== 'undefined') ? Sval : null, logs = [], cur = null, t0 = 0, ticks = 0, clock = 1796630400, calls = 0;
+      var SvalX = (typeof Sval !== 'undefined') ? Sval : null, logs = [], logKeys = [], cur = null, t0 = 0, ticks = 0, clock = 1796630400, calls = 0;
+      var note = function (t) { logs.push(t); logKeys.push(t); };      // a line the runtime itself adds to the console
       var now = function () { return clock; };
       if (!SvalX || typeof URL === 'undefined') return Promise.resolve({ err: 'ENGINE' });
       var need = (o.d1 && Object.keys(o.d1).length) || (o.dos && Object.keys(o.dos).length) ? sqlReady() : Promise.resolve(true);
@@ -2964,6 +3013,95 @@ var CORE = (function () {
         var stores = {};
         for (k in (o.kv || {})) env[k] = stores[k] = kv(o.kv[k], now);
         for (k in (o.r2 || {})) env[k] = r2(o.r2[k]);
+        /* The Rate Limiting binding: limit({ key }) counts the calls for each key in windows of `period` seconds on the practice clock,
+           and says whether this one is within `limit`. The real one counts in each Cloudflare location separately, and only roughly. */
+        for (k in (o.limits || {})) (function (name, conf) {
+          var counts = {}, period = +conf.period || 60, most = +conf.limit;
+          env[name] = { limit: function (opt) { return Promise.resolve().then(function () {
+            if (!opt || opt.key === undefined || opt.key === null) throw new TypeError('LIMITKEY:' + name);
+            var id = Math.floor(clock / period) + '|' + String(opt.key);
+            counts[id] = (counts[id] || 0) + (opt.delta === undefined ? 1 : +opt.delta);
+            return { success: counts[id] <= most };
+          }); } };
+        })(k, o.limits[k]);
+        /* The Cache API: caches.default, and caches.open(name), each keeping whole responses by URL for as long as their Cache-Control
+           allows (s-maxage, then max-age, then Cloudflare's default for the status), on the practice clock. Local to one data centre. */
+        var stash = {}, stashOf = function (n) { var s = stash[n] || (stash[n] = {}); return {
+          match: function (x, opt) { return Promise.resolve().then(function () { if (x instanceof Req && x.method !== 'GET' && !(opt && opt.ignoreMethod)) return undefined; var e = s[keyOf(x)]; if (!e || e.until <= clock) return undefined; var h = Object.assign({}, e.h); delete h['cache-tag']; return new Res(e.b, { status: e.status, headers: h }); }); },
+          put: function (x, res) {
+            var bad = !(res instanceof Res) ? 'put() needs a Response to store.' : x instanceof Req && x.method !== 'GET' ? 'Cannot cache response to non-GET request.' : res.status === 206 ? 'Cannot cache response to a range request (206 Partial Content).' : /\*/.test(res._h.vary || '') ? 'Cannot cache response with \'Vary: *\' header.' : res._used ? USED : null;
+            if (bad) return Promise.reject(new TypeError(bad));
+            res._used = true; res.bodyUsed = true;      // the body is taken straight away, so it can't be read or sent afterwards
+            var e0 = { b: res._b, status: res.status, h: kept(res._h) }, t = keep(res._h, res.status, EDGE);
+            return Promise.resolve().then(function () {
+              var key = keyOf(x);
+              if (t === null) { delete s[key]; return undefined; }        // told not to keep it: put() still resolves, as the real one does
+              e0.until = clock + t; s[key] = e0;
+              return undefined;
+            });
+          },
+          delete: function (x) { return Promise.resolve().then(function () { var key = keyOf(x), had = !!s[key] && s[key].until > clock; delete s[key]; return had; }); }
+        }; };
+        var cachesApi = { default: stashOf('default'), open: function (n) { return Promise.resolve(stashOf('named:' + String(n))); } };
+        /* Workers Cache (cache: true in a lesson, "cache": { "enabled": true } in the Wrangler file): Cloudflare looks in the Worker's own
+           cache before running it. GET and HEAD only, keyed by path and query string; a hit doesn't run the Worker at all. */
+        var wc = {}, purgeHow = function (soft) { return function (opt) { return Promise.resolve().then(function () {
+          opt = opt || {};
+          var tags = (opt.tags || []).map(function (t) { return String(t).toLowerCase(); }), pre = (opt.pathPrefixes || []).map(function (p) { p = String(p); return p.charAt(0) === '/' ? p : '/' + p; });
+          Object.keys(wc).forEach(function (key) {
+            var e = wc[key], hit = opt.purgeEverything || e.tags.some(function (t) { return tags.indexOf(t) >= 0; }) || pre.some(function (p) { return key.indexOf(p) === 0; });
+            if (hit) { if (soft) e.until = Math.min(e.until, clock); else delete wc[key]; }
+          });
+          return { success: true, errors: [] };
+        }); }; };
+        var edgeCache = { purge: purgeHow(false), invalidate: purgeHow(true) };
+        /* WebSockets: new WebSocketPair() gives two ends. The client's end goes back in a 101 response; the server's end is accepted
+           by a Durable Object (ctx.acceptWebSocket, which lets the object hibernate) or with accept(). What each client receives is
+           written down in `heard`, in order, and shown after the step that caused it. */
+        var heard = [], clients = {};
+        var Sock = function () { this.readyState = 0; this._peer = null; this._how = null; this._att = null; this._tags = []; this._on = {}; this._gone = false; this._out = false; this._name = null; };
+        Sock.prototype._recv = function (m) { if (this._side === 'client') { if (!this._gone) heard.push({ to: this, msg: m }); } };
+        Sock.prototype.accept = function () {
+          if (this._side === 'client') throw new TypeError('Can\'t accept() WebSocket that was already used in a response.');
+          if (this._how === 'hib') throw new TypeError('Can\'t accept() WebSocket after enabling hibernation.');
+          if (this._how) return;
+          this._how = 'std'; this.readyState = 1; this._state = DO_NOW.state; if (this._state) this._state._std++;
+        };
+        Sock.prototype.addEventListener = function (type, fn) { (this._on[type] = this._on[type] || []).push(fn); };
+        Sock.prototype.send = function (m) {
+          if (this._side === 'server' && !this._how) throw new TypeError('You must call one of accept() or state.acceptWebSocket() on this WebSocket before sending messages.');
+          if (this._out) throw new TypeError('Can\'t call WebSocket send() after close().');
+          if (this._peer) this._peer._recv(typeof m === 'string' ? m : m && typeof m === 'object' ? '[object Object]' : String(m));
+        };
+        Sock.prototype.close = function (code, reason) {
+          if (this._out) return; this._out = true; this.readyState = 2;
+          var p = this._peer;
+          if (p && p._side === 'client' && !p._gone) { heard.push({ to: p, shut: code === undefined ? 1005 : +code, reason: reason || '' }); p._gone = true; }
+          this._gone = true; this.readyState = 3; if (this._how === 'std' && this._state) this._state._std--;
+        };
+        Sock.prototype.serializeAttachment = function (v) { this._att = copyVal(v === undefined ? null : v); };
+        Sock.prototype.deserializeAttachment = function () { return this._att === null ? null : copyVal(this._att); };
+        var Pair = function WebSocketPair() {
+          if (!(this instanceof Pair)) throw new TypeError('WebSocketPair has to be created with new: new WebSocketPair()');
+          var c = new Sock(), s = new Sock(); c._side = 'client'; s._side = 'server'; c._peer = s; s._peer = c; this[0] = c; this[1] = s;
+        };
+        /* A message or a close from a client reaches the server's end: a hibernatable one wakes its object (the constructor runs
+           again if it was asleep) and calls webSocketMessage or webSocketClose; one accepted the standard way calls its listeners. */
+        var toServer = function (s, kind, a, b) {
+          if (!s || s._gone && kind === 'message') return Promise.resolve();
+          if (s._how === 'hib') {
+            var ob = s._state._wake();
+            return ob.state._ready().then(function () {
+              var f = ob.inst[kind === 'message' ? 'webSocketMessage' : 'webSocketClose'];
+              if (typeof f !== 'function') return;
+              DO_NOW.state = ob.state;
+              try { return kind === 'message' ? f.call(ob.inst, s, a) : f.call(ob.inst, s, a, b, true); } finally { DO_NOW.state = null; }
+            });
+          }
+          if (s._how === 'std') return (s._on[kind] || []).reduce(function (p, fn) { return p.then(function () { return fn(kind === 'message' ? { type: 'message', data: a } : { type: 'close', code: a, reason: b, wasClean: true }); }); }, Promise.resolve());
+          return Promise.resolve();
+        };
+        var heardText = function () { var out = heard.splice(0).map(function (h) { var n = h.to._name || '?'; return h.shut !== undefined ? n + ' is disconnected by the server (' + h.shut + (h.reason ? ' ' + h.reason : '') + ')' : n + ' receives: ' + h.msg; }); return out.join('\n'); };
         var opened = [], shut = function () { opened.splice(0).forEach(function (db) { try { db.close(); } catch (e) { } }); };      // each run's databases are closed when it ends: left open, they would use the engine's memory up
         try { for (k in (o.d1 || {})) env[k] = d1(SQL, o.d1[k], opened); } catch (e) { shut(); return { err: 'Error: the practice database couldn’t be set up' }; }
         var spaces = [], classOf = function (n) { return it && it.exports ? it.exports[n] : undefined; };
@@ -2999,7 +3137,10 @@ var CORE = (function () {
           if (nm === 'SyntaxError' && lm) { line = +lm[1]; msg = msg.replace(/\s*\(\d+:\d+\)\s*$/, ''); }
           return { err: nm + ': ' + msg + (line ? ' on line ' + line : ''), line: line };
         };
-        var say = function () { logs.push(Array.prototype.map.call(arguments, function (a) { return jsFmt(a); }).join(' ')); };
+        var say = function () {      // logKeys: the same lines, with logged objects in a form where the order of their keys doesn't matter
+          logs.push(Array.prototype.map.call(arguments, function (a) { return jsFmt(a); }).join(' '));
+          logKeys.push(Array.prototype.map.call(arguments, function (a) { if (a && typeof a === 'object' && (Array.isArray(a) || Object.getPrototypeOf(a) === Object.prototype)) { try { return canon(a); } catch (e) { } } return jsFmt(a); }).join(' '));
+        };
         try {
           // module mode runs out of step with the rest, so the one export a Worker needs is rewritten in place (line numbers are unchanged)
           var src = code.replace(/^([ \t]*)export\s+default\s+/m, '$1exports.default = ');
@@ -3021,6 +3162,7 @@ var CORE = (function () {
           if (typeof btoa !== 'undefined') { extra.btoa = function (x) { return btoa(String(x)); }; extra.atob = function (x) { return atob(String(x)); }; }
           extra.DurableObject = function DurableObject(ctx, env) { this.ctx = ctx; this.env = env; };
           extra.WorkerEntrypoint = function WorkerEntrypoint(ctx, env) { this.ctx = ctx; this.env = env; };
+          extra.caches = cachesApi; extra.WebSocketPair = Pair;
           it.import(extra);
           it.import({ Response: Res, Request: Req, Headers: Hdrs, URL: URL, URLSearchParams: URLSearchParams, JSON: JSON, Math: Math, Date: Clock, Promise: Promise, console: { log: say, error: say, warn: say, info: say },
             fetch: function (u) {
@@ -3036,15 +3178,27 @@ var CORE = (function () {
           handler = it.exports.default;
         } catch (e) { shut(); return fail(e); }
         if (!handler || (typeof handler.fetch !== 'function' && typeof handler.scheduled !== 'function' && typeof handler.queue !== 'function')) { shut(); return { err: 'NOFETCH' }; }
-        var send = function (r) {
+        var send = function (r) { return sendOne(r).then(function (x) { var t = heardText(); if (t) x.heard = t; return x; }); };      // what clients heard is kept apart from the answer
+        var sendOne = function (r) {
           r = spec(r); cur = null; t0 = Date.now(); ticks = 0; calls = 0;
           if (r.wait) {
             clock += r.wait;
             if (r.wait >= 120) spaces.forEach(function (sp) { sp._sleep(); });      // a Durable Object left idle for a couple of minutes is shut down
+            else if (r.wait >= 10) spaces.forEach(function (sp) { sp._hibernate(); });      // one holding only hibernatable WebSockets hibernates after ten seconds
             return spaces.reduce(function (p, sp) { return p.then(function () { return sp._ring(clock * 1000); }); }, Promise.resolve())
               .then(function () { return { status: 0, headers: {}, body: '', wait: r.wait }; }, function (e) { return fail(e); });
           }
-          var later = [], ctx = { waitUntil: function (p) { later.push(Promise.resolve(p).then(null, function (e) { logs.push('waitUntil: ' + fail(e).err); })); }, passThroughOnException: function () { } };
+          if (r.say !== undefined || r.shut !== undefined) {      // a client sends a message, or closes its end
+            var cl = clients[r.say !== undefined ? r.say : r.shut];
+            if (!cl || cl._gone) return Promise.resolve({ status: 0, headers: {}, body: '', ws: true, heard: (r.say !== undefined ? r.say : r.shut) + ' has no open WebSocket' });
+            var sv = cl._peer;
+            if (r.shut !== undefined) { cl._gone = true; cl._out = true; cl.readyState = 3; }
+            return toServer(sv, r.say !== undefined ? 'message' : 'close', r.say !== undefined ? r.text : r.code, r.reason).then(function () {
+              if (r.shut !== undefined && sv && !sv._gone) { sv._gone = true; sv._out = true; sv.readyState = 3; if (sv._how === 'std' && sv._state) sv._state._std--; }
+              return { status: 0, headers: {}, body: '', ws: true, calls: calls };
+            }, function (e) { return fail(e); });
+          }
+          var later = [], ctx = { waitUntil: function (p) { later.push(Promise.resolve(p).then(null, function (e) { note('waitUntil: ' + fail(e).err); })); }, passThroughOnException: function () { }, cache: edgeCache };
           var after = function () { var n = later.length; return Promise.all(later).then(function () { return later.length > n ? after() : null; }); };
           if (r.cron) {
             if (typeof handler.scheduled !== 'function') return Promise.resolve({ err: 'NOSCHEDULED' });
@@ -3064,20 +3218,20 @@ var CORE = (function () {
               return { id: m.id, timestamp: new Date(m.sent * 1000), body: copyVal(m.body), attempts: m.attempts,
                 ack: function () { if (!m.how) m.how = 'ack'; }, retry: function (opt) { if (!m.how) { m.how = 'retry'; m.delay = (opt && +opt.delaySeconds) || 0; } } };
             }), ackAll: function () { due.forEach(function (m) { if (!m.how) m.how = 'ackAll'; }); }, retryAll: function (opt) { due.forEach(function (m) { if (!m.how) { m.how = 'retryAll'; m.delay = (opt && +opt.delaySeconds) || 0; } }); } };
-            var qlater = [], qctx = { waitUntil: function (p) { qlater.push(Promise.resolve(p)); }, passThroughOnException: function () { } };
+            var qlater = [], qctx = { waitUntil: function (p) { qlater.push(Promise.resolve(p)); }, passThroughOnException: function () { }, cache: edgeCache };
             var settle = function (threw) {
               var acked = 0, back = 0, gone = 0, conf = qconf[r.queue] || {}, max = conf.maxRetries === undefined ? 3 : conf.maxRetries;
               due.forEach(function (m) {
                 var again = m.how === 'retry' || m.how === 'retryAll' || (threw && m.how !== 'ack' && m.how !== 'ackAll');
                 if (!again) { acked++; return; }
-                if (m.attempts > max) { gone++; if (conf.dlq) qOf(conf.dlq).push({ id: m.id, body: m.body, attempts: 0, due: clock, sent: m.sent }); else logs.push('gave up on ' + m.id + ' after ' + m.attempts + ' attempts'); return; }
+                if (m.attempts > max) { gone++; if (conf.dlq) qOf(conf.dlq).push({ id: m.id, body: m.body, attempts: 0, due: clock, sent: m.sent }); else note('gave up on ' + m.id + ' after ' + m.attempts + ' attempts'); return; }
                 back++; m.due = clock + (m.delay || 0); list.push(m);
               });
               return 'batch of ' + due.length + ': ' + acked + ' acknowledged' + (back ? ', ' + back + ' to retry' : '') + (gone ? ', ' + gone + (conf.dlq ? ' moved to ' + conf.dlq : ' given up') : '') + (threw ? ' (queue() threw)' : '');
             };
             return Promise.resolve().then(function () { return handler.queue(batch, env, qctx); }).then(function () { return Promise.all(qlater); })
               .then(function () { return { status: 0, headers: {}, body: settle(false), queue: r.queue, calls: calls }; },
-                function (e) { logs.push('queue() threw: ' + fail(e).err); return { status: 0, headers: {}, body: settle(true), queue: r.queue, calls: calls }; });
+                function (e) { note('queue() threw: ' + fail(e).err); return { status: 0, headers: {}, body: settle(true), queue: r.queue, calls: calls }; });
           }
           if (files && !firstFor(r.path.split('?')[0]) && (r.method === 'GET' || r.method === 'HEAD')) {
             var hitA = assetAt(r.path.split('?')[0]);
@@ -3085,20 +3239,63 @@ var CORE = (function () {
           }
           if (typeof handler.fetch !== 'function') return Promise.resolve({ err: 'NOFETCH' });
           var body = r.body === undefined ? undefined : typeof r.body === 'string' ? r.body : JSON.stringify(r.body);
+          var asked = function (rq) {      // runs the Worker's fetch for one request, resolving to { res } or to the error it stopped with
+            return new Promise(function (resolve) {
+              var done = false, timer = setTimeout(function () { if (!done) { done = true; resolve({ err: 'TimeLimitError: the Worker never answered' }); } }, 3000);
+              Promise.resolve().then(function () { return handler.fetch(rq, env, ctx); }).then(function (res) { return after().then(function () { return res; }); }).then(function (res) {
+                if (done) return; done = true; clearTimeout(timer);
+                if (!(res instanceof Res)) { resolve({ err: 'NORESPONSE' }); return; }
+                if (res._used) { resolve(fail(new TypeError(USED))); return; }      // its body went into the cache, and there's none left to send
+                resolve({ res: res });
+              }, function (e) { if (done) return; done = true; clearTimeout(timer); resolve(fail(e)); });
+            });
+          };
+          var shown = function (res, extra) { var h = Object.assign({}, res._h); if (o.cache) delete h['cache-tag']; return { status: res.status, headers: Object.assign(h, extra || {}), body: res._b, obj: res._obj, calls: calls }; };
+          var upgrade = Object.keys(r.headers || {}).some(function (h) { return h.toLowerCase() === 'upgrade' && String(r.headers[h]).toLowerCase() === 'websocket'; });
+          if (o.cache && (r.method === 'GET' || r.method === 'HEAD') && !upgrade) {      // Workers Cache stands in front of the Worker
+            var key = r.path, e = wc[key], authd = Object.keys(r.headers || {}).some(function (h) { return h.toLowerCase() === 'authorization'; });
+            var fromCache = function (status, aged) { var h = Object.assign({ 'cf-cache-status': status }, aged ? { age: String(clock - e.at) } : {}); return Object.assign(shown(new Res(e.b, { status: e.status, headers: e.h }), h), { calls: calls }); };
+            var store = function (res) {      // keeps the Worker's answer if its headers allow it, and says whether it did
+              var t = res.status === 206 || (res.status >= 520 && res.status <= 526) ? null : keep(res._h, res.status, HEUR), cc = ccOf(ccWord(res._h));
+              if (t !== null && authd && !(cc['public'] || cc['must-revalidate'] || cc['s-maxage'] !== undefined)) t = null;
+              if (t === null) { delete wc[key]; return false; }
+              wc[key] = { b: res._b, status: res.status, h: kept(res._h), at: clock, until: clock + t, ttl: t, etag: res._h.etag,
+                swr: cc['s-maxage'] !== undefined || cc['must-revalidate'] || cc['proxy-revalidate'] ? 0 : +cc['stale-while-revalidate'] || 0,
+                tags: String(res._h['cache-tag'] || '').split(',').map(function (x) { return x.trim().toLowerCase(); }).filter(Boolean) };
+              return true;
+            };
+            if (e && clock < e.until) return Promise.resolve(fromCache('HIT', true));
+            if (e && clock < e.until + e.swr) {      // stale, within stale-while-revalidate: the old copy now, and the Worker refreshes it behind
+              var stale = fromCache('UPDATING', true);
+              return asked(new Req(ORIGIN + r.path, { method: 'GET', headers: r.headers })).then(function (x) { if (x.res) store(x.res); else note('the refresh behind the stale copy failed: ' + x.err); stale.calls = calls; return stale; });
+            }
+            var hd = Object.assign({}, r.headers || {}); if (e && e.etag && !Object.keys(hd).some(function (h) { return h.toLowerCase() === 'if-none-match'; })) hd['If-None-Match'] = e.etag;
+            return asked(new Req(ORIGIN + r.path, { method: r.method, body: body, headers: hd })).then(function (x) {
+              if (!x.res) return x;
+              if (x.res.status === 304 && e) { e.at = clock; e.until = clock + e.ttl; return fromCache('REVALIDATED', false); }      // still good: the stored copy goes out
+              var was = !!e, ok = store(x.res);
+              return shown(x.res, { 'cf-cache-status': ok ? (was ? 'EXPIRED' : 'MISS') : 'BYPASS' });
+            });
+          }
           var req = new Req(ORIGIN + r.path, { method: r.method, body: body, headers: r.headers });
-          return new Promise(function (resolve) {
-            var done = false, timer = setTimeout(function () { if (!done) { done = true; resolve({ err: 'TimeLimitError: the Worker never answered' }); } }, 3000);
-            Promise.resolve().then(function () { return handler.fetch(req, env, ctx); }).then(function (res) { return after().then(function () { return res; }); }).then(function (res) {
-              if (done) return; done = true; clearTimeout(timer);
-              if (!(res instanceof Res)) { resolve({ err: 'NORESPONSE' }); return; }
-              resolve({ status: res.status, headers: res._h, body: res._b, obj: res._obj, calls: calls });
-            }, function (e) { if (done) return; done = true; clearTimeout(timer); resolve(fail(e)); });
+          return asked(req).then(function (x) {
+            if (!x.res) return x;
+            var out = shown(x.res);
+            if (r.open !== undefined && x.res.status === 101) {      // the handshake worked: the client's end now belongs to the named client
+              var c = x.res.webSocket;
+              if (c._side !== 'client') return fail(new TypeError('Can\'t return WebSocket in a Response after calling ' + (c._how === 'hib' ? 'acceptWebSocket().' : 'accept().')));
+              c._name = r.open; c.readyState = 1; clients[r.open] = c; out.ws = 'open';
+            }
+            return out;
           });
         };
-        return { send: send, logs: logs, close: shut, dump: function () { var out = {}, n; for (n in stores) out[n] = stores[n]._dump(); return out; }, left: function () { var out = {}, n; for (n in stores) out[n] = stores[n]._left(); return out; } };
+        return { send: send, logs: logs, logKeys: logKeys, close: shut, dump: function () { var out = {}, n; for (n in stores) out[n] = stores[n]._dump(); return out; }, left: function () { var out = {}, n; for (n in stores) out[n] = stores[n]._left(); return out; } };
       });
     }
-    var reqLine = function (r) { r = spec(r); if (r.queue) return 'Queue ' + r.queue + ' delivers a batch'; if (r.cron) return 'Cron Trigger  ' + r.cron; if (r.wait) return '(' + (r.wait % 3600 === 0 ? r.wait / 3600 + (r.wait === 3600 ? ' hour passes' : ' hours pass') : r.wait % 60 === 0 ? r.wait / 60 + (r.wait === 60 ? ' minute passes' : ' minutes pass') : r.wait + ' seconds pass') + ')'; var h = Object.keys(r.headers || {}).map(function (k) { return '\n' + k + ': ' + r.headers[k]; }).join(''); return r.method + ' ' + r.path + (r.body !== undefined ? '  ' + (typeof r.body === 'string' ? r.body : JSON.stringify(r.body)) : '') + h; };
+    var reqLine = function (r) { r = spec(r); if (r.queue) return 'Queue ' + r.queue + ' delivers a batch';
+      if (r.say !== undefined) return r.say + ' sends: ' + r.text;
+      if (r.shut !== undefined) return r.shut + ' closes the WebSocket' + (r.code !== 1000 || r.reason ? ' (' + r.code + (r.reason ? ' ' + r.reason : '') + ')' : '');
+      if (r.open !== undefined) return r.open + ' opens a WebSocket to ' + r.path + Object.keys(r.headers || {}).filter(function (k) { return k !== 'Upgrade'; }).map(function (k) { return '\n' + k + ': ' + r.headers[k]; }).join(''); if (r.cron) return 'Cron Trigger  ' + r.cron; if (r.wait) return '(' + (r.wait % 3600 === 0 ? r.wait / 3600 + (r.wait === 3600 ? ' hour passes' : ' hours pass') : r.wait % 60 === 0 ? r.wait / 60 + (r.wait === 60 ? ' minute passes' : ' minutes pass') : r.wait + ' seconds pass') + ')'; var h = Object.keys(r.headers || {}).map(function (k) { return '\n' + k + ': ' + r.headers[k]; }).join(''); return r.method + ' ' + r.path + (r.body !== undefined ? '  ' + (typeof r.body === 'string' ? r.body : JSON.stringify(r.body)) : '') + h; };
     var resText = function (x) { if (x.cron) return 'the scheduled function ran'; if (x.queue) return x.body; return x.status + ' ' + (TEXTS[x.status] || '') + Object.keys(x.headers || {}).sort().map(function (k) { return '\n' + k + ': ' + x.headers[k]; }).join('') + (x.body !== '' ? '\n' + x.body : ''); };
     var tryLines = function (code) { var out = [], re = /^\s*\/\/\s*try:\s*(.+)$/gim, m; while ((m = re.exec(code))) out.push(m[1].trim()); return out.length ? out : ['GET /']; };
     /* Runs a Worker against some requests. opts: reqs, vars, kv, d1, net. Resolves to { screen, err, line, exchanges }. */
@@ -3109,12 +3306,13 @@ var CORE = (function () {
         if (w.err) return { out: '', screen: '', err: w.err, line: w.line || null, steps: [], exchanges: [] };
         var screen = [], ex = [], err = null, line = null, i = 0;
         var next = function () {
-          if (i >= reqs.length || err) { var logs = w.logs.length ? '\n\nconsole:\n' + w.logs.join('\n') : '', kept = w.dump(), left = w.left(); w.close(); return { out: screen.join('\n\n') + '\n', screen: screen.join('\n\n') + logs, err: err, line: line, steps: [], exchanges: ex, kvs: kept, ttls: left }; }
+          if (i >= reqs.length || err) { var logs = w.logs.length ? '\n\nconsole:\n' + w.logs.join('\n') : '', kept = w.dump(), left = w.left(); w.close(); return { out: screen.join('\n\n') + '\n', screen: screen.join('\n\n') + logs, err: err, line: line, steps: [], exchanges: ex, kvs: kept, ttls: left, logs: w.logs.slice(), logKeys: w.logKeys.slice() }; }
           var r = reqs[i++];
           return w.send(r).then(function (x) {
             ex.push(x);
-            if (x.err) { err = x.err; line = x.line || null; screen.push(reqLine(r)); }
-            else screen.push(x.wait ? reqLine(r) : reqLine(r) + '\n' + resText(x));
+            if (x.err) { err = x.err; line = x.line || null; screen.push(reqLine(r) + (x.heard ? '\n' + x.heard : '')); }
+            else if (x.ws === true) screen.push(reqLine(r) + '\n' + (x.heard || '(nobody receives anything)'));      // a message or a close from a client
+            else screen.push((x.wait ? reqLine(r) : reqLine(r) + '\n' + resText(x)) + (x.heard ? '\n' + x.heard : ''));
             return next();
           });
         };
@@ -3128,7 +3326,10 @@ var CORE = (function () {
       var i, src = String(code || '');
       for (i = 0; i < (s.must || []).length; i++) if (!s.must[i][0].test(src)) return Promise.resolve({ ok: false, kind: 'dom', msg: s.must[i][1] });
       for (i = 0; i < (s.mustNot || []).length; i++) if (s.mustNot[i][0].test(src)) return Promise.resolve({ ok: false, kind: 'dom', msg: s.mustNot[i][1] });
-      var worlds = [{ vars: s.vars, kv: s.kv, d1: s.d1, net: s.net, r2: s.r2, dos: s.dos, queues: s.queues, assets: s.assets, workerFirst: s.workerFirst }].concat(s.alt ? [Object.assign({ vars: s.vars, kv: s.kv, d1: s.d1, net: s.net, r2: s.r2, dos: s.dos, queues: s.queues, assets: s.assets, workerFirst: s.workerFirst }, s.alt)] : []);
+      var base = { vars: s.vars, kv: s.kv, d1: s.d1, net: s.net, r2: s.r2, dos: s.dos, queues: s.queues, assets: s.assets, workerFirst: s.workerFirst, cache: s.cache, limits: s.limits };
+      var worlds = [base].concat(s.alt ? [Object.assign({}, base, s.alt)] : []);
+      var byClient = function (t) { var m = {}; String(t || '').split('\n').filter(Boolean).forEach(function (l) { var n = l.split(' ')[0]; (m[n] = m[n] || []).push(l); }); return Object.keys(m).sort().map(function (n) { return m[n].join('\n'); }).join('\n'); };      // each client's messages in order; clients in any order
+      var oneLine = function (t) { return String(t || '').split('\n').join(' / ') || 'nothing'; };
       var one = function (w, second) {
         var o = Object.assign({ reqs: s.reqs }, w);
         return Promise.all([run(s.sol, o), run(src, o)]).then(function (pair) {
@@ -3142,6 +3343,7 @@ var CORE = (function () {
             if (b.status !== a.status) return { ok: false, kind: 'dom', msg: 'For the request `' + r + '` the status should be ' + a.status + ', and yours is ' + b.status + '.' };
             if (s.calls && (b.calls || 0) > (a.calls || 0)) return { ok: false, kind: 'dom', msg: 'For the request `' + r + '` the Worker called the other service ' + (b.calls === 1 ? 'once' : b.calls + ' times') + ', and it should ' + (a.calls ? 'only need ' + (a.calls === 1 ? 'one call' : a.calls + ' calls') : 'answer from what it stored, with no call at all') + '.' };
             if (bodyKey(b.body) !== bodyKey(a.body)) return { ok: false, kind: 'dom', msg: 'For the request `' + r + '` the answer should be `' + (a.body === '' ? '(nothing)' : a.body.length > 90 ? a.body.slice(0, 90) + '…' : a.body) + '`, and yours is `' + (b.obj === 'promise' ? 'a promise that was never waited for' : b.obj ? 'an object that was never turned into JSON' : b.body === '' ? '(nothing)' : b.body.length > 90 ? b.body.slice(0, 90) + '…' : b.body) + '`.' + (b.obj === 'promise' ? ' Put `await` in front of the call that fetches the value.' : b.obj ? ' Use `Response.json(…)`.' : '') };
+            if (byClient(a.heard) !== byClient(b.heard)) return { ok: false, kind: 'dom', msg: 'After `' + r + '`, the clients should receive: `' + oneLine(a.heard) + '`. With yours they receive: `' + oneLine(b.heard) + '`.' };
             for (k in a.headers) if (k === 'set-cookie' || k === 'cache-control') {      // a list of parts, where the order doesn't matter and every part does
               var parts = function (v) { return String(v || '').toLowerCase().split(k === 'set-cookie' ? ';' : ',').map(function (x) { return x.replace(/\s+/g, ''); }).filter(Boolean).sort().join('|'); };
               if (parts(b.headers[k]) !== parts(a.headers[k])) return { ok: false, kind: 'dom', msg: 'For the request `' + r + '` the `' + (k === 'set-cookie' ? 'Set-Cookie' : 'Cache-Control') + '` header should be `' + a.headers[k] + '`' + (b.headers[k] ? ', and yours is `' + b.headers[k] + '`.' : ', and yours is missing.') };
@@ -3149,6 +3351,10 @@ var CORE = (function () {
             for (k in a.headers) if (k !== 'set-cookie' && k !== 'cache-control') if (k !== 'content-type' || s.types || /json/.test(a.headers[k])) { if ((b.headers[k] || '').replace(/\s+/g, '').toLowerCase().indexOf(a.headers[k].replace(/\s+/g, '').toLowerCase().split(';')[0]) !== 0) return { ok: false, kind: 'dom', msg: 'For the request `' + r + '` the `' + k + '` header should be `' + a.headers[k] + '`' + (b.headers[k] ? ', and yours is `' + b.headers[k] + '`.' : ', and yours is missing.') + (k === 'content-type' && /json/.test(a.headers[k]) ? ' `Response.json(…)` sets it for you.' : k === 'content-type' ? ' Set it in the second argument: `{ headers: { "Content-Type": … } }`.' : '') }; }
           }
           if (got.err && !want.err) return { ok: false, kind: 'dom', msg: NOTE[got.err] || friendly(got.err, src).tip };
+          if (s.logs) {      // the console is part of the answer: the same lines, in the same order
+            var sp2 = function (x) { return x.replace(/\s+/g, ' ').trim(); }, wl2 = (want.logs || []).map(sp2), gl2 = (got.logs || []).map(sp2), wk2 = (want.logKeys || []).map(sp2), gk2 = (got.logKeys || []).map(sp2);
+            for (j = 0; j < Math.max(wk2.length, gk2.length); j++) if (wk2[j] !== gk2[j]) return { ok: false, kind: 'dom', msg: wl2[j] === undefined ? 'The console shows a line it shouldn’t: `' + gl2[j] + '`.' : 'Line ' + (j + 1) + ' of the console should be `' + wl2[j] + '`, and yours ' + (gl2[j] === undefined ? 'is missing.' : 'is `' + gl2[j] + '`.') };
+          }
           if (s.stored && want.kvs && got.kvs) {
             var ns, key, short = function (t) { t = String(t); return t.length > 60 ? t.slice(0, 60) + '…' : t; };
             for (ns in want.kvs) {
@@ -3171,7 +3377,14 @@ var CORE = (function () {
       var m = String(err);
       if (m === 'NOFETCH') return { name: 'No fetch handler', line: null, detail: '', tip: NOTE.NOFETCH };
       if (m === 'NOQUEUE') return { name: 'No queue handler', line: null, detail: '', tip: 'A batch of messages arrived, and this Worker has no `queue` function to take it. Add `async queue(batch, env) { … }` beside `fetch` in the exported object.' };
-      var dx;
+      var dx, at = (/ on line (\d+)$/.exec(m) || [])[1] ? +(/ on line (\d+)$/.exec(m))[1] : null;
+      if (/Body has already been used/.test(m)) return { name: 'TypeError', line: at, detail: USED, tip: 'A response’s body can be read only once, and `cache.put` reads it. Store a copy and send the original: `cache.put(key, res.clone())`.' };
+      if (/Responses with a WebSocket must have status code 101|status codes in the range 200 to 599/.test(m)) return { name: 'RangeError', line: at, detail: m.replace(/^RangeError:\s*/, '').replace(/ on line \d+$/, ''), tip: 'Only a response that hands over a WebSocket may have the status 101: `new Response(null, { status: 101, webSocket: client })`. Every other response needs a status from 200 to 599.' };
+      if (/You must call one of accept\(\) or state\.acceptWebSocket\(\)/.test(m)) return { name: 'TypeError', line: at, detail: 'You must call one of accept() or state.acceptWebSocket() on this WebSocket before sending messages.', tip: 'Accept the server’s end before using it: `this.ctx.acceptWebSocket(server)` in a Durable Object, then send.' };
+      if (/Can't return WebSocket in a Response after calling/.test(m)) return { name: 'TypeError', line: at, detail: m.replace(/^TypeError:\s*/, '').replace(/ on line \d+$/, ''), tip: '`Object.values(pair)` gives `[client, server]`. Keep the server’s end in the object, and send the client’s end back: `webSocket: client`.' };
+      if ((dx = /LIMITKEY:(\w+)/.exec(m))) return { name: 'TypeError', line: at, detail: 'limit() was called without a key', tip: 'Tell the limiter whose count this is: `await env.' + dx[1] + '.limit({ key: who })`.' };
+      if (/ON CONFLICT clause does not match any PRIMARY KEY or UNIQUE constraint/.test(m)) return { name: 'D1 error', line: at, detail: 'ON CONFLICT clause does not match any PRIMARY KEY or UNIQUE constraint', tip: 'An upsert needs a column that can’t hold the same value twice. Name the table’s `PRIMARY KEY` or a `UNIQUE` column in `ON CONFLICT(…)`.' };
+      if (/Cannot cache response to non-GET request/.test(m)) return { name: 'TypeError', line: at, detail: 'Cannot cache response to non-GET request.', tip: 'The Cache API keeps answers to GET requests only. Check `request.method` before calling `cache.put`.' };
       if ((dx = /NODOCLASS:(\w+)/.exec(m))) return { name: 'No Durable Object class', line: null, detail: 'There’s no class called ' + dx[1], tip: 'The binding expects a class called `' + dx[1] + '`. Write `export class ' + dx[1] + ' extends DurableObject { … }`, with `DurableObject` imported from `cloudflare:workers`.' };
       if ((dx = /NODOMETHOD:(\w+)/.exec(m))) return { name: 'No such method', line: null, detail: 'The Durable Object has no method called ' + dx[1], tip: 'The stub passes `' + dx[1] + '()` on to the object, and its class has no method of that name. Check the spelling, or add `async ' + dx[1] + '(…) { … }` to the class.' };
       if (/SQLITE_ERROR/.test(m)) { var fs2 = friendlySql(m.replace(/^.*SQLITE_ERROR:\s*/, '').replace(/ on line \d+$/, '')); return { name: 'SQL error', line: (/ on line (\d+)$/.exec(m) || [])[1] ? +(/ on line (\d+)$/.exec(m))[1] : null, detail: m.replace(/^.*SQLITE_ERROR:\s*/, '').replace(/ on line \d+$/, ''), tip: fs2.tip }; }

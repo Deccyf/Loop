@@ -885,3 +885,31 @@ Checks: check-xl 0 failures (36 lessons), xlcases 134 and 116 as expected, check
 Walked: the 12 lessons right and wrong (71 wrong answers), and 34 older Excel lessons right, console clean.
 Facts checked through search snippets only (Microsoft's support site was blocked from that workspace): that ISFORMULA takes a whole range
 in Excel 2021 and Microsoft 365, and that Excel 2024 has all fourteen of the newer text and array functions.
+
+## After Version 58: Cloudflare Level 5 (9 December 2026, in the repository, not yet published)
+What went in: ext-cf5.js, units c17 to c20, Expert. D1 at scale (EXPLAIN QUERY PLAN, SCAN against SEARCH USING INDEX, an index made in a
+migration and one that lower(email) can't use, the leftmost-column rule; upserts with ON CONFLICT, excluded and RETURNING, a sale that
+checks and changes in one statement; build: a scoreboard, with the best score kept by one upsert, every game in one batch whose count sees
+the insert, and a top three that reads its index); caching at the edge (Workers Cache in front of the Worker, Cf-Cache-Status and Age, what
+is bypassed, a basket leaked by a missing Cache-Control, stale-while-revalidate and how s-maxage switches it off, Cache-Tag with
+ctx.cache.purge, the Cache API for one part of a personal answer, a body that can be read once; build: a quick price list, purged on
+change, with a slow courier's answer kept in caches.default); real time (a WebSocket handshake and 101, WebSocketPair, acceptWebSocket,
+the 426 check at the door, broadcasts with getWebSockets, hibernation after ten idle seconds, attachments, webSocketClose; build: a chat
+room with its history in SQL and who comes and goes); in production (Wrangler environments and what isn't inherited, secrets per
+environment, gradual deployments and rollback, Workers Logs with logged objects, Workers Issues, the Rate Limiting binding; build: ready
+for launch, with a log object and a safe 500 for every request, a limit on orders, and two Cron Triggers told apart by controller.cron).
+Facts checked against the source of Cloudflare's documentation (its GitHub repository; the documentation site was blocked from that
+workspace) and workerd's error messages. Simplifications said in the lessons: D1's meta.rows_read isn't counted; the rate limiter
+counts exactly, where the real one is approximate and per location; Workers Cache doesn't model Vary or its two tiers. Not confirmed:
+that EXPLAIN QUERY PLAN runs through the Worker binding as well as through wrangler d1 execute.
+Practice Workers runtime (src/core/08-cloudflare.js): Workers Cache (`cache: true`: MISS, HIT, EXPIRED, BYPASS, UPDATING, REVALIDATED,
+Age, the bypass rules, default lifetimes by status, stale-while-revalidate, Cache-Tag removed, purge by tag, prefix or everything, and
+invalidate with a conditional request); the Cache API (caches.default and caches.open, match, put and delete, workerd's errors);
+WebSockets (request lines `open NAME /path`, `send NAME text`, `close NAME`; WebSocketPair, acceptWebSocket with tags, getWebSockets,
+getTags, attachments, webSocketMessage and webSocketClose, accept() and listeners keeping an object awake, a server-side close, status 101);
+the Rate Limiting binding (`limits: { NAME: { limit, period } }`); new Request(url, request) copies; `logs: true` compares the console.
+cfOf in src/app/17-steps.js passes the new step fields. Every older Cloudflare example, model answer, starter, wrong answer and case gives
+the same result with the old and new engine (431 compared). t_cf5.js (63 tests, in suite.sh) and cfcases-cf5.json (53).
+Checks: check-cf --all 0 failures, cfcases-cf4 and cfcases-cf5 as expected, check-all, check-spell, check-choice, check-blink, check-new.
+Walked: the 12 lessons right and wrong (71 wrong answers), every third Cloudflare lesson of Levels 1 to 4, and after the merge the 12 new
+lessons again with lessons from Routers and switches and PC hardware that share the merged 17-steps.js, console clean.
