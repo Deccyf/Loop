@@ -1,0 +1,657 @@
+[
+ {
+  "lesson": "c17l1",
+  "step": 9,
+  "name": "lowered on the value side in SQL",
+  "want": "ok",
+  "sub": [
+   [
+    "\"WHERE email = ?\"",
+    "\"WHERE email = lower(?)\""
+   ],
+   [
+    ".bind(email.toLowerCase())",
+    ".bind(email)"
+   ]
+  ]
+ },
+ {
+  "lesson": "c17l1",
+  "step": 9,
+  "name": "the starter, which scans",
+  "want": "no",
+  "from": "starter",
+  "has": "GET /plan"
+ },
+ {
+  "lesson": "c17l1",
+  "step": 9,
+  "name": "lower() dropped from both sides",
+  "want": "no",
+  "sub": [
+   [
+    ".bind(email.toLowerCase())",
+    ".bind(email)"
+   ]
+  ],
+  "has": "status should be 200"
+ },
+ {
+  "lesson": "c17l2",
+  "step": 9,
+  "name": "first() with the whole row",
+  "want": "ok",
+  "sub": [
+   [
+    ".bind(page).first(\"n\");",
+    ".bind(page).first();"
+   ],
+   [
+    "{ page, views: n }",
+    "{ page, views: n.n }"
+   ]
+  ]
+ },
+ {
+  "lesson": "c17l2",
+  "step": 9,
+  "name": "the column named with its table",
+  "want": "ok",
+  "sub": [
+   [
+    "DO UPDATE SET n = n + 1 ",
+    "DO UPDATE SET n = views.n + 1 "
+   ]
+  ]
+ },
+ {
+  "lesson": "c17l2",
+  "step": 9,
+  "name": "the starter, two statements",
+  "want": "no",
+  "from": "starter",
+  "has": "upsert"
+ },
+ {
+  "lesson": "c17l2",
+  "step": 9,
+  "name": "DO NOTHING on a conflict",
+  "want": "no",
+  "sub": [
+   [
+    "\"DO UPDATE SET n = n + 1 \" +",
+    "\"DO NOTHING \" +"
+   ]
+  ],
+  "has": "views"
+ },
+ {
+  "lesson": "c17l3",
+  "step": 2,
+  "name": "MAX with its two values swapped",
+  "want": "ok",
+  "sub": [
+   [
+    "MAX(points, excluded.points)",
+    "MAX(excluded.points, points)"
+   ]
+  ]
+ },
+ {
+  "lesson": "c17l3",
+  "step": 2,
+  "name": "the latest score, not the best",
+  "want": "no",
+  "sub": [
+   [
+    "\"DO UPDATE SET points = \" +\n  \"MAX(points, excluded.points) \" +",
+    "\"DO UPDATE SET points = \" +\n  \"excluded.points \" +"
+   ]
+  ],
+  "has": "best"
+ },
+ {
+  "lesson": "c17l3",
+  "step": 2,
+  "name": "first() with the whole row",
+  "want": "ok",
+  "sub": [
+   [
+    ".bind(player, points).first(\"points\");",
+    ".bind(player, points).first();"
+   ],
+   [
+    "{ player, best }",
+    "{ player, best: best.points }"
+   ]
+  ]
+ },
+ {
+  "lesson": "c17l3",
+  "step": 3,
+  "name": "COUNT(id) for COUNT(*)",
+  "want": "ok",
+  "sub": [
+   [
+    "COUNT(*)",
+    "COUNT(id)"
+   ]
+  ]
+ },
+ {
+  "lesson": "c17l3",
+  "step": 3,
+  "name": "counted before the game is added",
+  "want": "no",
+  "sub": [
+   [
+    "const [, best, count] = await db.batch([\n        db.prepare(GAME).bind(player, points),\n        db.prepare(BEST).bind(player, points),\n        db.prepare(COUNT).bind(player),",
+    "const [count, , best] = await db.batch([\n        db.prepare(COUNT).bind(player),\n        db.prepare(GAME).bind(player, points),\n        db.prepare(BEST).bind(player, points),"
+   ]
+  ],
+  "has": "games"
+ },
+ {
+  "lesson": "c17l3",
+  "step": 4,
+  "name": "sorted by two columns, so the plan sorts",
+  "want": "no",
+  "sub": [
+   [
+    "\"ORDER BY points DESC LIMIT 3\"",
+    "\"ORDER BY points DESC, player LIMIT 3\""
+   ]
+  ],
+  "has": "GET /plan"
+ },
+ {
+  "lesson": "c17l3",
+  "step": 4,
+  "name": "lowest first",
+  "want": "no",
+  "sub": [
+   [
+    "\"ORDER BY points DESC LIMIT 3\"",
+    "\"ORDER BY points LIMIT 3\""
+   ]
+  ],
+  "has": "GET /top"
+ },
+ {
+  "lesson": "c17l3",
+  "step": 4,
+  "name": "columns named with their table",
+  "want": "ok",
+  "sub": [
+   [
+    "\"SELECT player, points FROM best \" +",
+    "\"SELECT best.player, best.points FROM best \" +"
+   ]
+  ]
+ },
+ {
+  "lesson": "c18l1",
+  "step": 9,
+  "name": "the parts of Cache-Control in another order",
+  "want": "ok",
+  "sub": [
+   [
+    "\"public, max-age=300\"",
+    "\"max-age=300, public\""
+   ]
+  ]
+ },
+ {
+  "lesson": "c18l1",
+  "step": 9,
+  "name": "the starter, with no Cache-Control",
+  "want": "no",
+  "from": "starter",
+  "has": "Cache-Control"
+ },
+ {
+  "lesson": "c18l1",
+  "step": 9,
+  "name": "the basket made public",
+  "want": "no",
+  "sub": [
+   [
+    "const MINE = { \"Cache-Control\": \"private\" };",
+    "const MINE = { \"Cache-Control\": \"public, max-age=300\" };"
+   ]
+  ],
+  "has": "Cache-Control"
+ },
+ {
+  "lesson": "c18l2",
+  "step": 9,
+  "name": "purged by path prefix",
+  "want": "ok",
+  "sub": [
+   [
+    "        { tags: [\"prices\"] });",
+    "        { pathPrefixes: [\"/prices\"] });"
+   ]
+  ]
+ },
+ {
+  "lesson": "c18l2",
+  "step": 9,
+  "name": "two tags on the list",
+  "want": "ok",
+  "sub": [
+   [
+    "\"Cache-Tag\": \"prices\",",
+    "\"Cache-Tag\": \"prices,teas\","
+   ]
+  ]
+ },
+ {
+  "lesson": "c18l2",
+  "step": 9,
+  "name": "a different tag purged",
+  "want": "no",
+  "sub": [
+   [
+    "        { tags: [\"prices\"] });",
+    "        { tags: [\"price\"] });"
+   ]
+  ],
+  "has": "Mint"
+ },
+ {
+  "lesson": "c18l2",
+  "step": 9,
+  "name": "the starter, never purged",
+  "want": "no",
+  "from": "starter",
+  "has": "Mint"
+ },
+ {
+  "lesson": "c18l3",
+  "step": 2,
+  "name": "max-age without stale-while-revalidate",
+  "want": "no",
+  "sub": [
+   [
+    "const RULES = \"public, max-age=60, \" +\n  \"stale-while-revalidate=3600\";",
+    "const RULES = \"public, max-age=60\";"
+   ]
+  ],
+  "has": "Cache-Control"
+ },
+ {
+  "lesson": "c18l3",
+  "step": 3,
+  "name": "purged before the new list is saved",
+  "want": "ok",
+  "sub": [
+   [
+    "      await env.STORE.put(\"prices\",\n        JSON.stringify(prices));\n      await ctx.cache.purge(\n        { tags: [\"prices\"] });",
+    "      await ctx.cache.purge(\n        { tags: [\"prices\"] });\n      await env.STORE.put(\"prices\",\n        JSON.stringify(prices));"
+   ]
+  ]
+ },
+ {
+  "lesson": "c18l3",
+  "step": 3,
+  "name": "no token check",
+  "want": "no",
+  "sub": [
+   [
+    "      if (request.headers.get(\"X-Token\")\n          !== env.TOKEN) {",
+    "      if (false) {"
+   ]
+  ],
+  "has": "401"
+ },
+ {
+  "lesson": "c18l3",
+  "step": 4,
+  "name": "the courier asked every time",
+  "want": "no",
+  "sub": [
+   [
+    "  const kept = await cache.match(key);\n  if (kept) return kept.json();\n",
+    ""
+   ]
+  ],
+  "has": "called the other service"
+ },
+ {
+  "lesson": "c18l3",
+  "step": 4,
+  "name": "a different key for the courier",
+  "want": "ok",
+  "sub": [
+   [
+    "\"https://courier.example/days\"",
+    "\"https://courier.example/delivery\""
+   ]
+  ]
+ },
+ {
+  "lesson": "c18l3",
+  "step": 4,
+  "name": "stored without a clone, then read",
+  "want": "no",
+  "sub": [
+   [
+    "ctx.waitUntil(cache.put(key, copy.clone()));",
+    "ctx.waitUntil(cache.put(key, copy));"
+   ]
+  ],
+  "has": "only once"
+ },
+ {
+  "lesson": "c19l1",
+  "step": 8,
+  "name": "every room in one object",
+  "want": "no",
+  "sub": [
+   [
+    "return env.ROOMS.getByName(room)",
+    "return env.ROOMS.getByName(\"main\")"
+   ]
+  ],
+  "has": "bo receives"
+ },
+ {
+  "lesson": "c19l1",
+  "step": 8,
+  "name": "no check of the Upgrade header",
+  "want": "no",
+  "sub": [
+   [
+    "    if (request.headers.get(\"Upgrade\")\n        !== \"websocket\") {\n      return new Response(\n        \"Expected a WebSocket\",\n        { status: 426 });\n    }\n",
+    ""
+   ]
+  ],
+  "has": "426"
+ },
+ {
+  "lesson": "c19l1",
+  "step": 8,
+  "name": "idFromName and get",
+  "want": "ok",
+  "sub": [
+   [
+    "return env.ROOMS.getByName(room)",
+    "return env.ROOMS.get(env.ROOMS.idFromName(room))"
+   ]
+  ]
+ },
+ {
+  "lesson": "c19l2",
+  "step": 8,
+  "name": "the name kept as a tag",
+  "want": "ok",
+  "sub": [
+   [
+    "    this.ctx.acceptWebSocket(server);\n    server.serializeAttachment({ name });",
+    "    this.ctx.acceptWebSocket(server, [name]);"
+   ],
+   [
+    "    const { name } =\n      ws.deserializeAttachment();",
+    "    const name = this.ctx.getTags(ws)[0];"
+   ]
+  ]
+ },
+ {
+  "lesson": "c19l2",
+  "step": 8,
+  "name": "the starter, a Map in memory",
+  "want": "no",
+  "from": "starter",
+  "has": "undefined"
+ },
+ {
+  "lesson": "c19l3",
+  "step": 2,
+  "name": "a message sent back to its sender only",
+  "want": "no",
+  "sub": [
+   [
+    "    const all = this.ctx.getWebSockets();\n    for (const s of all) {\n      s.send(name + \": \" + message);\n    }",
+    "    ws.send(name + \": \" + message);"
+   ]
+  ],
+  "has": "receive"
+ },
+ {
+  "lesson": "c19l3",
+  "step": 3,
+  "name": "history newest first",
+  "want": "no",
+  "sub": [
+   [
+    "for (const row of last.reverse())",
+    "for (const row of last)"
+   ]
+  ],
+  "has": "bo receives"
+ },
+ {
+  "lesson": "c19l3",
+  "step": 3,
+  "name": "the whole history",
+  "want": "no",
+  "sub": [
+   [
+    "\"ORDER BY id DESC LIMIT 3\"",
+    "\"ORDER BY id DESC\""
+   ]
+  ],
+  "has": "One"
+ },
+ {
+  "lesson": "c19l3",
+  "step": 4,
+  "name": "the newcomer told that they joined",
+  "want": "no",
+  "sub": [
+   [
+    "this.tell(name + \" joined\", server);",
+    "this.tell(name + \" joined\");"
+   ]
+  ],
+  "has": "joined"
+ },
+ {
+  "lesson": "c19l3",
+  "step": 4,
+  "name": "the leaver left in the list",
+  "want": "ok",
+  "sub": [
+   [
+    "this.tell(name + \" left\", ws);",
+    "this.tell(name + \" left\");"
+   ]
+  ]
+ },
+ {
+  "lesson": "c20l1",
+  "step": 9,
+  "name": "detail everywhere but production",
+  "want": "ok",
+  "sub": [
+   [
+    "if (env.ENVIRONMENT === \"staging\")",
+    "if (env.ENVIRONMENT !== \"production\")"
+   ]
+  ]
+ },
+ {
+  "lesson": "c20l1",
+  "step": 9,
+  "name": "the starter, detail everywhere",
+  "want": "no",
+  "from": "starter",
+  "has": "console"
+ },
+ {
+  "lesson": "c20l1",
+  "step": 9,
+  "name": "only the message logged",
+  "want": "no",
+  "sub": [
+   [
+    "      console.error(err);",
+    "      console.log(err.message);"
+   ]
+  ],
+  "has": "console"
+ },
+ {
+  "lesson": "c20l1",
+  "step": 9,
+  "name": "detail never given",
+  "want": "no",
+  "sub": [
+   [
+    "        body.detail = err.message;\n",
+    ""
+   ]
+  ],
+  "has": "detail"
+ },
+ {
+  "lesson": "c20l2",
+  "step": 8,
+  "name": "the keys in another order",
+  "want": "ok",
+  "sub": [
+   [
+    "{ event: \"order\", tea, qty }",
+    "{ tea, qty, event: \"order\" }"
+   ]
+  ]
+ },
+ {
+  "lesson": "c20l2",
+  "step": 8,
+  "name": "no event key",
+  "want": "no",
+  "sub": [
+   [
+    "{ event: \"order\", tea, qty }",
+    "{ tea, qty }"
+   ]
+  ],
+  "has": "console"
+ },
+ {
+  "lesson": "c20l2",
+  "step": 9,
+  "name": "limited after reading the order",
+  "want": "ok",
+  "sub": [
+   [
+    "    const key =\n      request.headers.get(\"X-API-Key\");\n    const { success } =\n      await env.LIMITER.limit({ key });\n    if (!success) {\n      return Response.json(\n        { error: \"Too many orders\" },\n        { status: 429 });\n    }\n    const { tea, qty } = await request.json();",
+    "    const { tea, qty } = await request.json();\n    const key =\n      request.headers.get(\"X-API-Key\");\n    const { success } =\n      await env.LIMITER.limit({ key });\n    if (!success) {\n      return Response.json(\n        { error: \"Too many orders\" },\n        { status: 429 });\n    }"
+   ]
+  ]
+ },
+ {
+  "lesson": "c20l2",
+  "step": 9,
+  "name": "one limit shared by every caller",
+  "want": "no",
+  "sub": [
+   [
+    "await env.LIMITER.limit({ key });",
+    "await env.LIMITER.limit({ key: \"all\" });"
+   ]
+  ],
+  "has": "429"
+ },
+ {
+  "lesson": "c20l2",
+  "step": 9,
+  "name": "the starter, no limit",
+  "want": "no",
+  "from": "starter",
+  "has": "LIMITER"
+ },
+ {
+  "lesson": "c20l3",
+  "step": 2,
+  "name": "the log object without the path",
+  "want": "no",
+  "sub": [
+   [
+    "      path: new URL(request.url).pathname,\n",
+    ""
+   ]
+  ],
+  "has": "console"
+ },
+ {
+  "lesson": "c20l3",
+  "step": 2,
+  "name": "the error logged with console.log",
+  "want": "no",
+  "sub": [
+   [
+    "      console.error(err);",
+    "      console.log(err);"
+   ]
+  ],
+  "has": "console.error"
+ },
+ {
+  "lesson": "c20l3",
+  "step": 3,
+  "name": "refused only after the order is saved",
+  "want": "no",
+  "sub": [
+   [
+    "    const { id, tea, qty } =\n      await request.json();\n    if (!tea) {\n      throw new Error(\"No tea given\");\n    }\n    await env.ORDERS.put(\"order:\" + id,\n      JSON.stringify({ tea, qty,\n        at: Date.now() }));\n",
+    ""
+   ],
+   [
+    "    if (!success) {\n",
+    "    const { id, tea, qty } =\n      await request.json();\n    if (!tea) {\n      throw new Error(\"No tea given\");\n    }\n    await env.ORDERS.put(\"order:\" + id,\n      JSON.stringify({ tea, qty,\n        at: Date.now() }));\n    if (!success) {\n"
+   ]
+  ],
+  "has": "\"o3\""
+ },
+ {
+  "lesson": "c20l3",
+  "step": 4,
+  "name": "if and else in place of switch",
+  "want": "ok",
+  "sub": [
+   [
+    "    switch (controller.cron) {\n      case \"0 * * * *\":\n        await tidy(env);\n        break;\n      case \"0 9 * * 1\":\n        await weekly(env);\n        break;\n    }",
+    "    if (controller.cron === \"0 * * * *\") {\n      await tidy(env);\n    } else {\n      await weekly(env);\n    }"
+   ]
+  ]
+ },
+ {
+  "lesson": "c20l3",
+  "step": 4,
+  "name": "every order tidied away",
+  "want": "no",
+  "sub": [
+   [
+    "    if (Date.now() - order.at > DAY) {",
+    "    if (order) {"
+   ]
+  ],
+  "has": "o2"
+ },
+ {
+  "lesson": "c20l3",
+  "step": 4,
+  "name": "the weekly count under another name",
+  "want": "no",
+  "sub": [
+   [
+    "  console.log({ event: \"weekly\",\n    orders: list.keys.length });",
+    "  console.log({ event: \"weekly\",\n    count: list.keys.length });"
+   ]
+  ],
+  "has": "console"
+ }
+]
