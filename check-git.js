@@ -1,7 +1,7 @@
-/* Checks the second level of the Git course (ext-git.js) without a browser: examples run, model answers pass, wrong and empty ones fail.
+/* Checks Levels 2 to 5 of the Git course (ext-git.js to ext-git5.js) without a browser: examples run, model answers pass, wrong and empty ones fail.
    node check-git.js [--show g5l1] */
 const fs = require('fs'), vm = require('vm'); const c = { console, window: {} }; vm.createContext(c);
-['logic.js', 'sim-sh.js', 'sim-pc.js', 'sim-rs.js', 'core.js', 'figs.js', 'courses.all.js', 'ext-git.js', 'ext-git3.js', 'ext-git4.js'].filter(f => fs.existsSync(__dirname + '/' + f)).forEach(f => vm.runInContext(fs.readFileSync(__dirname + '/' + f, 'utf8'), c, { filename: f }));
+['logic.js', 'sim-sh.js', 'sim-pc.js', 'sim-rs.js', 'core.js', 'figs.js', 'courses.all.js', 'ext-git.js', 'ext-git3.js', 'ext-git4.js', 'ext-git5.js'].filter(f => fs.existsSync(__dirname + '/' + f)).forEach(f => vm.runInContext(fs.readFileSync(__dirname + '/' + f, 'utf8'), c, { filename: f }));
 const G = vm.runInContext('CORE.git', c), course = vm.runInContext('COURSE_GIT', c);
 const at = process.argv.indexOf('--show'), SHOW = at > 0 ? process.argv[at + 1] || '' : null;
 let bad = 0, n = 0, tasks = 0; const fail = (w, m) => { bad++; console.log('FAIL ' + w + ': ' + m); };
@@ -17,7 +17,7 @@ course.units.slice(4).forEach(u => u.lessons.forEach(l => {
     if (s.t === 'blank' && (s.code.split('___').length - 1 !== s.gaps.length || s.gaps.some(g => s.opts.indexOf(g) < 0))) fail(w, 'bad blank');
     if (s.t === 'order' && !s.norun) { const r = G.run(s.lines.join('\n'), { setup: s.setup || 'git init' }); if (show) console.log('\n── #' + (i + 1) + ' order' + (r.err ? '  [error: ' + String(r.err).split('\n')[0] + ']' : '')); }
     if (s.t === 'code' || s.t === 'fix') {
-      tasks++; if (/^g(9|1[0-6])/.test(l.id) && (!s.nudge || !s.hint)) fail(w, 'no nudge or hint');
+      tasks++; if (/^g(9|1\d|20)/.test(l.id) && (!s.nudge || !s.hint)) fail(w, 'no nudge or hint');
       if (s.t === 'fix' && s.starter !== undefined && G.check(s, s.starter).ok) fail(w, 'the starter passes as it stands');
       if (s.carry && s.starter !== undefined && G.check(s, s.starter).ok) fail(w, 'the carried-over stage passes as it stands');
       let r = G.check(s, s.sol); if (!r.ok) fail(w, 'model answer marked wrong: ' + r.msg);
@@ -28,5 +28,5 @@ course.units.slice(4).forEach(u => u.lessons.forEach(l => {
     }
   });
 }));
-console.log('\ngit levels 2 to 4: ' + course.units.slice(4).reduce((a, u) => a + u.lessons.length, 0) + ' lessons, ' + n + ' steps, ' + tasks + ' tasks, ' + bad + ' failures');
+console.log('\ngit levels 2 to 5: ' + course.units.slice(4).reduce((a, u) => a + u.lessons.length, 0) + ' lessons, ' + n + ' steps, ' + tasks + ' tasks, ' + bad + ' failures');
 process.exit(bad ? 1 : 0);
