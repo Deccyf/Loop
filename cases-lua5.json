@@ -1,0 +1,449 @@
+[
+ {
+  "lesson": "lu17l1",
+  "step": 6,
+  "name": "b[k] == nil",
+  "sub": [
+   [
+    "if not b[k] then out[k] = true end",
+    "if b[k] == nil then out[k] = true end"
+   ]
+  ],
+  "want": "ok"
+ },
+ {
+  "lesson": "lu17l1",
+  "step": 6,
+  "name": "the wrong way round",
+  "sub": [
+   [
+    "keys(without(ann, bo))",
+    "keys(without(bo, ann))"
+   ]
+  ],
+  "want": "no"
+ },
+ {
+  "lesson": "lu17l1",
+  "step": 6,
+  "name": "what they share instead",
+  "sub": [
+   [
+    "if not b[k] then",
+    "if b[k] then"
+   ]
+  ],
+  "want": "no"
+ },
+ {
+  "lesson": "lu17l2",
+  "step": 6,
+  "name": "child first",
+  "sub": [
+   [
+    "h[i // 2] < h[i]",
+    "h[i] > h[i // 2]"
+   ]
+  ],
+  "want": "ok"
+ },
+ {
+  "lesson": "lu17l2",
+  "step": 6,
+  "name": "only push turned round",
+  "sub": [
+   [
+    "h[c + 1] > h[c]",
+    "h[c + 1] < h[c]"
+   ],
+   [
+    "h[i] >= h[c]",
+    "h[i] <= h[c]"
+   ]
+  ],
+  "want": "no"
+ },
+ {
+  "lesson": "lu17l2",
+  "step": 6,
+  "name": "table.sort instead",
+  "code": "local h = { 5, 2, 8, 1, 9 }\ntable.sort(h, function (a, b) return a > b end)\nprint(table.unpack(h))",
+  "want": "no"
+ },
+ {
+  "lesson": "lu17l3",
+  "step": 2,
+  "name": "tie-break written backwards",
+  "sub": [
+   [
+    "return a.n < b.n",
+    "return b.n > a.n"
+   ]
+  ],
+  "want": "ok"
+ },
+ {
+  "lesson": "lu17l3",
+  "step": 2,
+  "name": "least urgent first",
+  "sub": [
+   [
+    "return a.urgency < b.urgency",
+    "return a.urgency > b.urgency"
+   ]
+  ],
+  "want": "no"
+ },
+ {
+  "lesson": "lu17l3",
+  "step": 2,
+  "name": "no tie-break",
+  "sub": [
+   [
+    "  return a.n < b.n\n",
+    "  return false\n"
+   ]
+  ],
+  "want": "no"
+ },
+ {
+  "lesson": "lu17l3",
+  "step": 3,
+  "name": "compares tables with <",
+  "sub": [
+   [
+    "before(h[i], h[i // 2])",
+    "h[i] < h[i // 2]"
+   ]
+  ],
+  "want": "no"
+ },
+ {
+  "lesson": "lu17l3",
+  "step": 4,
+  "name": "calls first, then empty",
+  "sub": [
+   [
+    "elseif #room == 0 then\n    print(\"No one waiting\")\n  else\n    print(\"Calling \" .. pop(room).name)",
+    "elseif #room > 0 then\n    print(\"Calling \" .. pop(room).name)\n  else\n    print(\"No one waiting\")"
+   ]
+  ],
+  "want": "ok"
+ },
+ {
+  "lesson": "lu17l3",
+  "step": 4,
+  "name": "no empty check",
+  "sub": [
+   [
+    "elseif #room == 0 then\n    print(\"No one waiting\")\n  else",
+    "else"
+   ]
+  ],
+  "want": "no"
+ },
+ {
+  "lesson": "lu18l1",
+  "step": 6,
+  "name": "the stateless kind",
+  "code": "local function step(s, i)\n  i = i + 1\n  if i <= #s then return i, s:sub(i, i) end\nend\n\nlocal function chars(s)\n  return step, s, 0\nend\n\nfor i, ch in chars(\"Lua!\") do\n  print(i, ch)\nend",
+  "want": "ok"
+ },
+ {
+  "lesson": "lu18l1",
+  "step": 6,
+  "name": "stops one short",
+  "sub": [
+   [
+    "if i <= #s then",
+    "if i < #s then"
+   ]
+  ],
+  "want": "no"
+ },
+ {
+  "lesson": "lu18l1",
+  "step": 6,
+  "name": "bytes, not characters",
+  "sub": [
+   [
+    "s:sub(i, i)",
+    "s:byte(i)"
+   ]
+  ],
+  "want": "no"
+ },
+ {
+  "lesson": "lu18l2",
+  "step": 6,
+  "name": "odd first, then squared",
+  "sub": [
+   [
+    "take(4, filter(odd, map(square, count())))",
+    "take(4, map(square, filter(odd, count())))"
+   ]
+  ],
+  "want": "ok"
+ },
+ {
+  "lesson": "lu18l2",
+  "step": 6,
+  "name": "takes three",
+  "sub": [
+   [
+    "take(4,",
+    "take(3,"
+   ]
+  ],
+  "want": "no"
+ },
+ {
+  "lesson": "lu18l2",
+  "step": 6,
+  "name": "the even ones",
+  "sub": [
+   [
+    "filter(odd,",
+    "filter(function (x) return x % 2 == 0 end,"
+   ]
+  ],
+  "want": "no"
+ },
+ {
+  "lesson": "lu18l3",
+  "step": 2,
+  "name": "string.gmatch",
+  "sub": [
+   [
+    "s:gmatch(\"[^\\n]+\")",
+    "string.gmatch(s, \"[^\\n]+\")"
+   ]
+  ],
+  "want": "ok"
+ },
+ {
+  "lesson": "lu18l3",
+  "step": 2,
+  "name": "no text taken",
+  "sub": [
+   [
+    "\"^(%S+) (%u+) (.*)$\"",
+    "\"^(%S+) (%u+)\""
+   ]
+  ],
+  "want": "no"
+ },
+ {
+  "lesson": "lu18l3",
+  "step": 3,
+  "name": "the warnings",
+  "sub": [
+   [
+    "only(\"ERROR\", entries(LOG))",
+    "only(\"WARN\", entries(LOG))"
+   ]
+  ],
+  "want": "no"
+ },
+ {
+  "lesson": "lu18l3",
+  "step": 4,
+  "name": "not sorted",
+  "sub": [
+   [
+    "table.sort(levels)\n",
+    ""
+   ]
+  ],
+  "want": "no"
+ },
+ {
+  "lesson": "lu19l1",
+  "step": 6,
+  "name": "answers for 0 and 1 in the table",
+  "code": "local memo = { [0] = 1, [1] = 1 }\nlocal function ways(n)\n  if memo[n] == nil then\n    memo[n] = ways(n - 1) + ways(n - 2)\n  end\n  return memo[n]\nend\n\nprint(ways(40))",
+  "want": "ok"
+ },
+ {
+  "lesson": "lu19l1",
+  "step": 6,
+  "name": "nothing remembered",
+  "code": "local function ways(n)\n  if n <= 1 then return 1 end\n  return ways(n - 1) + ways(n - 2)\nend\n\nprint(ways(40))",
+  "want": "no"
+ },
+ {
+  "lesson": "lu19l1",
+  "step": 6,
+  "name": "wrong starting answers",
+  "sub": [
+   [
+    "if n <= 1 then return 1 end",
+    "if n <= 1 then return n end"
+   ]
+  ],
+  "want": "no"
+ },
+ {
+  "lesson": "lu19l2",
+  "step": 6,
+  "name": "table.insert",
+  "sub": [
+   [
+    "lines[#lines + 1] = table.concat(row, \",\")",
+    "table.insert(lines, table.concat(row, \",\"))"
+   ]
+  ],
+  "want": "ok"
+ },
+ {
+  "lesson": "lu19l2",
+  "step": 6,
+  "name": "joined with ..",
+  "code": "local function csv(rows)\n  local out = \"\"\n  for i, row in ipairs(rows) do\n    if i > 1 then out = out .. \"\\n\" end\n    out = out .. table.concat(row, \",\")\n  end\n  return out\nend\n\nlocal rows = {\n  { \"name\", \"score\" },\n  { \"Ann\", 42 },\n  { \"Bo\", 37 },\n}\n\nprint(csv(rows))",
+  "want": "no"
+ },
+ {
+  "lesson": "lu19l2",
+  "step": 6,
+  "name": "semicolons",
+  "sub": [
+   [
+    "table.concat(row, \",\")",
+    "table.concat(row, \";\")"
+   ]
+  ],
+  "want": "no"
+ },
+ {
+  "lesson": "lu19l3",
+  "step": 2,
+  "name": "capitals kept apart",
+  "sub": [
+   [
+    "text:lower():gmatch(\"%a+\")",
+    "text:gmatch(\"%a+\")"
+   ]
+  ],
+  "want": "no"
+ },
+ {
+  "lesson": "lu19l3",
+  "step": 4,
+  "name": "three stars each",
+  "sub": [
+   [
+    "string.rep(\"*\", counts[w])",
+    "string.rep(\"*\", 3)"
+   ]
+  ],
+  "want": "no"
+ },
+ {
+  "lesson": "lu20l1",
+  "step": 6,
+  "name": "other numbers",
+  "sub": [
+   [
+    "assert(clamp(0, 1, 10) == 1)",
+    "assert(clamp(-50, 1, 10) == 1)"
+   ]
+  ],
+  "want": "ok"
+ },
+ {
+  "lesson": "lu20l1",
+  "step": 6,
+  "name": "only three tests",
+  "sub": [
+   [
+    "test(\"same\", function () assert(clamp(9, 4, 4) == 4) end)\n",
+    ""
+   ]
+  ],
+  "want": "no"
+ },
+ {
+  "lesson": "lu20l1",
+  "step": 6,
+  "name": "a wrong expectation",
+  "sub": [
+   [
+    "clamp(12, 1, 10) == 10",
+    "clamp(12, 1, 10) == 12"
+   ]
+  ],
+  "want": "no"
+ },
+ {
+  "lesson": "lu20l2",
+  "step": 6,
+  "name": "not above nought",
+  "sub": [
+   [
+    "  if amount <= 0 then error({ code = \"BAD_AMOUNT\" }) end\n",
+    "  if not (amount > 0) then\n    error({ code = \"BAD_AMOUNT\" })\n  end\n"
+   ]
+  ],
+  "want": "ok"
+ },
+ {
+  "lesson": "lu20l2",
+  "step": 6,
+  "name": "an error string",
+  "sub": [
+   [
+    "error({ code = \"BAD_AMOUNT\" })",
+    "error(\"BAD_AMOUNT\")"
+   ]
+  ],
+  "want": "no"
+ },
+ {
+  "lesson": "lu20l2",
+  "step": 6,
+  "name": "lets it go overdrawn",
+  "sub": [
+   [
+    "if amount > acc.balance then",
+    "if amount > acc.balance + 100 then"
+   ]
+  ],
+  "want": "no"
+ },
+ {
+  "lesson": "lu20l3",
+  "step": 3,
+  "name": "line number left in",
+  "sub": [
+   [
+    "\", got \" .. tostring(got), 0)",
+    "\", got \" .. tostring(got))"
+   ]
+  ],
+  "want": "no"
+ },
+ {
+  "lesson": "lu20l3",
+  "step": 4,
+  "name": "other names",
+  "sub": [
+   [
+    "test(\"two words\",",
+    "test(\"hello\","
+   ]
+  ],
+  "want": "ok"
+ },
+ {
+  "lesson": "lu20l3",
+  "step": 4,
+  "name": "a wrong expectation",
+  "sub": [
+   [
+    "\"tea-jam\")",
+    "\"tea--jam\")"
+   ]
+  ],
+  "want": "no"
+ }
+]
