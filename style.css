@@ -177,7 +177,7 @@ code.ic { background: var(--raise); padding: 1.5px 6px; border-radius: 6px; font
 .snip-out .wait { color: var(--faint); --mono: 0; font-family: inherit; font-size: 14.5px; }
 
 .opts { display: grid; gap: 10px; margin-top: 18px; }
-.opt { text-align: left; min-height: 54px; padding: 10px 16px; margin-bottom: 4px; border: 0; border-radius: 14px; cursor: pointer; background: var(--surface); box-shadow: 0 4px 0 var(--edge), inset 0 0 0 1.5px var(--line); font-size: 16.5px; font-weight: 650; transition: transform .05s ease-out, box-shadow .05s ease-out; }
+.opt { text-align: left; min-height: 54px; padding: 10px 16px; margin-bottom: 4px; border: 0; border-radius: 14px; cursor: pointer; background: var(--surface); box-shadow: 0 4px 0 var(--edge), inset 0 0 0 1.5px var(--line); font-size: 16.5px; font-weight: 650; overflow-wrap: anywhere; transition: transform .05s ease-out, box-shadow .05s ease-out; }
 .opt.mono { --mono: 1; font-size: 15px; font-weight: 500; white-space: pre-wrap; word-break: break-word; }
 .opt:active:not(:disabled) { transform: translateY(4px); box-shadow: 0 0 0 var(--edge), inset 0 0 0 1.5px var(--line); }
 .opt.sel { background: var(--band); box-shadow: 0 2px 0 var(--key-edge), inset 0 0 0 2.5px var(--key); transform: translateY(2px); }
