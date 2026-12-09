@@ -1043,6 +1043,15 @@ var CORE = (function () {
       };
     };
     var cellsOf = function (v) { var out = []; if (v instanceof Range) v.rows.forEach(function (r) { r.forEach(function (x) { out.push(x); }); }); else out.push(v); return out; };
+    /* A range read straight from the sheet remembers where it starts (at). SUMIF and AVERAGEIF read their sum range from its top-left cell, in
+       the size and shape of the criteria range, as Excel does: =SUMIF(A2:A6, "x", C2:C3) adds up C2:C6. */
+    var fit = function (v, like) {
+      if (!(v instanceof Range) || !v.at || !(like instanceof Range)) return v;
+      var h = like.rows.length, w = like.rows[0].length, rows = [], r, c, row;
+      if (v.rows.length === h && v.rows[0].length === w) return v;
+      for (r = 0; r < h; r++) { row = []; for (c = 0; c < w; c++) row.push(v.at.cell(v.at.col + c, v.at.row + r)); rows.push(row); }
+      return new Range(rows);
+    };
     var roundTo = function (n, d, mode) { var f = Math.pow(10, d), x = n * f, s = x < 0 ? -1 : 1, a = Math.abs(x); a = mode === 'up' ? Math.ceil(a - 1e-9) : mode === 'down' ? Math.floor(a + 1e-9) : Math.round(a + 1e-9); return s * a / f; };
     var firstErr = function (vals) { for (var i = 0; i < vals.length; i++) { var c = cellsOf(vals[i]); for (var j = 0; j < c.length; j++) if (isErr(c[j])) return c[j]; } return null; };
     var numArg = function (v, dflt) { if (v === undefined || v === null) return dflt === undefined ? 0 : dflt; return toNum(one(v)); };
@@ -1073,13 +1082,13 @@ var CORE = (function () {
       COUNTIF: function (a) { if (!(a[0] instanceof Range)) return new Err('#VALUE!'); return cellsOf(a[0]).filter(criterion(a[1])).length; },
       SUMIF: function (a) {
         if (!(a[0] instanceof Range)) return new Err('#VALUE!');
-        var test = criterion(a[1]), keys = cellsOf(a[0]), vals = a[2] instanceof Range ? cellsOf(a[2]) : keys, t = 0, i, e = null;
+        var test = criterion(a[1]), keys = cellsOf(a[0]), vals = a[2] instanceof Range ? cellsOf(fit(a[2], a[0])) : keys, t = 0, i, e = null;
         for (i = 0; i < keys.length; i++) if (test(keys[i])) { if (isErr(vals[i])) e = e || vals[i]; else if (typeof vals[i] === 'number') t += vals[i]; }
         return e || t;
       },
       AVERAGEIF: function (a) {
         if (!(a[0] instanceof Range)) return new Err('#VALUE!');
-        var test = criterion(a[1]), keys = cellsOf(a[0]), vals = a[2] instanceof Range ? cellsOf(a[2]) : keys, t = 0, n = 0, i;
+        var test = criterion(a[1]), keys = cellsOf(a[0]), vals = a[2] instanceof Range ? cellsOf(fit(a[2], a[0])) : keys, t = 0, n = 0, i;
         for (i = 0; i < keys.length; i++) if (test(keys[i]) && typeof vals[i] === 'number') { t += vals[i]; n++; }
         return n ? t / n : new Err('#DIV/0!');
       },
@@ -1581,7 +1590,8 @@ var CORE = (function () {
           case 'range':
             rows = [];
             for (r = Math.min(n.a.row, n.b.row); r <= Math.max(n.a.row, n.b.row); r++) { row = []; for (c = Math.min(n.a.col, n.b.col); c <= Math.max(n.a.col, n.b.col); c++) row.push(self.cell(c, r)); rows.push(row); }
-            return new Range(rows);
+            rows = new Range(rows); rows.at = { col: Math.min(n.a.col, n.b.col), row: Math.min(n.a.row, n.b.row), cell: function (c2, r2) { return self.cell(c2, r2); } };
+            return rows;
           case 'neg': case 'pct':                          // a minus sign or a % on a whole list works on each value in it
             a = ev(n.a);
             x = function (v) { v = toNum(v); return isErr(v) ? v : n.k === 'neg' ? -v : v / 100; };
@@ -1613,7 +1623,8 @@ var CORE = (function () {
             if (LAZY[n.name]) return LAZY[n.name](n.args, ev);
             if (HOF[n.name]) return HOF[n.name](n.args.map(ev), apply);
             if (!F[n.name]) { y = named(n.name); return y === undefined ? new Err('#NAME?') : apply(y, n.args.map(ev)); }      // a LAMBDA named in the Name Manager
-            a = n.args.map(ev);
+            // SUMIF and AVERAGEIF take one cell as their sum range too, and stretch it from there: read it as a range that knows where it is
+            a = n.args.map(function (g, i) { return i === 2 && g && g.k === 'ref' && (n.name === 'SUMIF' || n.name === 'AVERAGEIF') ? ev({ k: 'range', a: g.r, b: g.r }) : ev(g); });
             if (LIFT[n.name] && (r = lift(n.name, a))) return r;
             return F[n.name](a);
           case 'bin':

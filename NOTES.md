@@ -1192,3 +1192,14 @@ cases file and every node test clean. Three tests were out of date and are corre
 t_hello.py (16 credited pictures, not 5), and pwa_test.py, which pointed at a scratch folder from an older session and now makes its own
 site folder with loop/ linked to the built app (LOOP_APP can name another). The Claude artifact is still Version 58.
 
+## After Version 59 (9 December 2026, on the branch, not yet on main)
+SUMIF and AVERAGEIF now stretch their sum range as Excel does: it is read from its top-left cell in the size and shape of the criteria range,
+so =SUMIF(A2:A6, "x", C2:C3) adds up C2:C6, one cell (C2) works the same way, and a longer range is cut to size. A range read straight from
+the sheet now remembers where it starts (Range.at), which is what makes this possible; ranges worked out by functions don't, and are left
+as they are. SUMIFS still wants ranges of the same size. Closes the known gap noted with the bug hunts (x7lh): its partial fixes still
+fail, except SUMIF(A2:A6, B9, C2:C5), which real Excel also gets right. Tests: eight cases in t_xl2.js (69 pass); t_xl4, t_xl5, check-xl
+and both xlcases files clean; all 63 Excel lessons walked right and wrong (376 wrong answers), console clean.
+docs/gallery-card.png: a picture for the app's card in the Claude gallery (1200 by 630 at twice the pixels): the name, the line "Learn to
+code, a few minutes a day.", 21 courses, Blink, and two phones (home in light, the Playground after Run in dark). Made from the app's own
+screens and font with Playwright. Set from the Share menu by the owner.
+

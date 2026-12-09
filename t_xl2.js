@@ -72,4 +72,14 @@ const rate = { sheet: [['Rate', 0.05], [], ['Rep', 'Sales', 'Commission'], ['Ann
 if (/dollar signs/.test(msg(rate, '=B4*B1'))) pass++; else { fail++; console.log('FAIL an unpinned rate should be told about dollar signs: ' + msg(rate, '=B4*B1')); }
 const lst = { sheet: S.map((r, i) => i === 1 ? r.concat(['', '=UNIQUE(A2:A7)']) : r), cell: 'F2', also: ['F3', 'F4', 'F5'], sol: '=SUMIFS(C2:C7, A2:A7, E2#)' };
 ck('list task right', lst, '=SUMIFS(C2:C7, A2:A7, E2#)', true); ck('list task SUMIF', lst, '=SUMIF(A2:A7, E2#, C2:C7)', true); ck('list task one cell only', lst, '=SUMIFS(C2:C7, A2:A7, E2)', false);
+// SUMIF and AVERAGEIF read their sum range in the size and shape of the criteria range, from its top-left cell, as Excel does
+const R = [['Region', 'Units', 'Sales'], ['North', 3, 120], ['South', 5, 200], ['North', 2, 80], ['West', 4, 160], ['North', 1, 50], [], [], ['Total', 999]];
+t('SUMIF, sum range the same size', R, 'E1: =SUMIF(A2:A6, "North", C2:C6)', { E1: '250' });
+t('SUMIF, short sum range stretches', R, 'E1: =SUMIF(A2:A6, "North", C2:C3)\nE2: =SUMIF(A2:A6, "North", C2)', { E1: '250', E2: '250' });
+t('SUMIF, long sum range is cut to size', R, 'E1: =SUMIF(A2:A6, "North", C2:C9)', { E1: '250' });
+t('SUMIF, sum range starting lower moves with it', R, 'E1: =SUMIF(A2:A6, "North", C3:C4)', { E1: '360' });
+t('SUMIF, short criteria range is still short', R, 'E1: =SUMIF(A2:A5, "North", C2:C5)\nE2: =SUMIF(A2:A5, "North", C2:C6)', { E1: '200', E2: '200' });
+t('AVERAGEIF, short range stretches', R, 'E1: =AVERAGEIF(A2:A6, "North", B2:B3)\nE2: =AVERAGEIF(A2:A6, "North", B2)', { E1: '2', E2: '2' });
+t('SUMIF, a list of criteria with a short range', R, 'G1: North\nG2: West\nE1: =SUMIF(A2:A6, G1:G2, C2:C3)', { E1: '250', E2: '160' });
+t('SUMIF, no sum range adds the criteria range', R, 'E1: =SUMIF(B2:B6, ">2")', { E1: '12' });
 console.log(pass + ' passed, ' + fail + ' failed');

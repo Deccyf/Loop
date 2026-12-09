@@ -45,11 +45,10 @@ version. The version published inside Claude is still 58. NOTES.md has the full 
 
 ## Known gaps
 - The pointers back to a card were chosen by matching code. A few may point at the second-best card.
-- The spreadsheet engine's SUMIF does not stretch a short sum range to match the criteria range, as real Excel does.
 - The practice Next.js is a simulation. Its sign-in keeps a plain name in the cookie, which the lessons say outright.
 - The practice routers and switches have one console per task; a real engineer would also reach other devices over SSH.
 - The practice Windows PC has Command Prompt only; PowerShell is left for IT support Level 2.
-- The app has no picture on its gallery card. One can be set from the Share menu.
+- The app has no picture on its gallery card yet. docs/gallery-card.png is made for it (2400 by 1260); the owner sets it from the Share menu.
 
 ## Not yet tested
 A real phone, a real beginner, Safari and Firefox, and saving progress between two devices.
