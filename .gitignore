@@ -11,3 +11,6 @@ __pycache__/
 logs/
 *.log
 /*.png
+
+# working copies made by Claude Code for helpers
+.claude/worktrees/
