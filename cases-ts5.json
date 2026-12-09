@@ -1,0 +1,423 @@
+[
+ {
+  "lesson": "ts17l1",
+  "step": 6,
+  "name": "arrow function",
+  "want": "ok",
+  "sub": [
+   [
+    "function toMetres(f: Feet): Metres {\n  return metres(f * 0.3048);\n}",
+    "const toMetres = (f: Feet): Metres => metres(f * 0.3048);"
+   ]
+  ]
+ },
+ {
+  "lesson": "ts17l1",
+  "step": 6,
+  "name": "one brand for both",
+  "want": "no",
+  "sub": [
+   [
+    "readonly brand: \"Feet\"",
+    "readonly brand: \"Metres\""
+   ]
+  ]
+ },
+ {
+  "lesson": "ts17l1",
+  "step": 6,
+  "name": "no conversion",
+  "want": "no",
+  "sub": [
+   [
+    "metres(f * 0.3048)",
+    "metres(f)"
+   ]
+  ]
+ },
+ {
+  "lesson": "ts17l1",
+  "step": 6,
+  "name": "feet straight in",
+  "want": "no",
+  "sub": [
+   [
+    "climb(toMetres(hill))",
+    "climb(hill)"
+   ]
+  ]
+ },
+ {
+  "lesson": "ts17l2",
+  "step": 7,
+  "name": "not above nought",
+  "want": "ok",
+  "sub": [
+   [
+    "if (n <= 0)",
+    "if (!(n > 0))"
+   ]
+  ]
+ },
+ {
+  "lesson": "ts17l2",
+  "step": 7,
+  "name": "returns a boolean",
+  "want": "no",
+  "sub": [
+   [
+    "asserts n is Positive",
+    "boolean"
+   ]
+  ]
+ },
+ {
+  "lesson": "ts17l2",
+  "step": 7,
+  "name": "never checked",
+  "want": "no",
+  "sub": [
+   [
+    "assertPositive(qty);\n",
+    ""
+   ]
+  ]
+ },
+ {
+  "lesson": "ts17l3",
+  "step": 2,
+  "name": "remainder check",
+  "want": "ok",
+  "sub": [
+   [
+    "!Number.isInteger(n)",
+    "n % 1 !== 0"
+   ]
+  ]
+ },
+ {
+  "lesson": "ts17l3",
+  "step": 2,
+  "name": "no check at all",
+  "want": "no",
+  "sub": [
+   [
+    "if (!Number.isInteger(n)) {\n    throw new Error(\"Not whole pence: \" + n);\n  }\n",
+    ""
+   ]
+  ]
+ },
+ {
+  "lesson": "ts17l3",
+  "step": 4,
+  "name": "other sum",
+  "want": "ok",
+  "sub": [
+   [
+    "Math.round(p * (100 - percent) / 100)",
+    "Math.round(p - p * percent / 100)"
+   ]
+  ]
+ },
+ {
+  "lesson": "ts17l3",
+  "step": 4,
+  "name": "not rounded",
+  "want": "no",
+  "sub": [
+   [
+    "pence(Math.round(p * (100 - percent) / 100))",
+    "pence(p * (100 - percent) / 100)"
+   ]
+  ]
+ },
+ {
+  "lesson": "ts18l1",
+  "step": 6,
+  "name": "map and max",
+  "want": "ok",
+  "sub": [
+   [
+    "  let deepest = 0;\n  for (const inner of f.folders) {\n    deepest = Math.max(deepest, depth(inner));\n  }\n  return deepest + 1;",
+    "  return 1 + Math.max(0, ...f.folders.map(depth));"
+   ]
+  ]
+ },
+ {
+  "lesson": "ts18l1",
+  "step": 6,
+  "name": "counts instead",
+  "want": "no",
+  "sub": [
+   [
+    "  let deepest = 0;\n  for (const inner of f.folders) {\n    deepest = Math.max(deepest, depth(inner));\n  }\n  return deepest + 1;",
+    "  let n = 1;\n  for (const inner of f.folders) n += depth(inner);\n  return n;"
+   ]
+  ]
+ },
+ {
+  "lesson": "ts18l1",
+  "step": 6,
+  "name": "written in",
+  "want": "no",
+  "sub": [
+   [
+    "  let deepest = 0;\n  for (const inner of f.folders) {\n    deepest = Math.max(deepest, depth(inner));\n  }\n  return deepest + 1;",
+    "  return 3;"
+   ]
+  ]
+ },
+ {
+  "lesson": "ts18l2",
+  "step": 6,
+  "name": "Object.assign",
+  "want": "ok",
+  "sub": [
+   [
+    "return { ...s, ...c, sound: { ...s.sound, ...c.sound } };",
+    "return Object.assign({}, s, c, {\n    sound: Object.assign({}, s.sound, c.sound)\n  });"
+   ]
+  ]
+ },
+ {
+  "lesson": "ts18l2",
+  "step": 6,
+  "name": "only the top level",
+  "want": "no",
+  "sub": [
+   [
+    "return { ...s, ...c, sound: { ...s.sound, ...c.sound } };",
+    "return { ...s, ...c };"
+   ]
+  ]
+ },
+ {
+  "lesson": "ts18l2",
+  "step": 6,
+  "name": "changes the original",
+  "want": "no",
+  "sub": [
+   [
+    "return { ...s, ...c, sound: { ...s.sound, ...c.sound } };",
+    "s.sound.volume = c.sound?.volume ?? s.sound.volume;\n  return s;"
+   ]
+  ]
+ },
+ {
+  "lesson": "ts18l3",
+  "step": 3,
+  "name": "forEach",
+  "want": "ok",
+  "sub": [
+   [
+    "  for (const e of items) {\n    console.log(indent + e.label);\n    if (e.kind === \"group\") show(e.items, indent + \"  \");\n  }",
+    "  items.forEach(e => {\n    console.log(indent + e.label);\n    if (e.kind === \"group\") show(e.items, indent + \"  \");\n  });"
+   ]
+  ]
+ },
+ {
+  "lesson": "ts18l3",
+  "step": 3,
+  "name": "no deeper indent",
+  "want": "no",
+  "sub": [
+   [
+    "show(e.items, indent + \"  \")",
+    "show(e.items, indent)"
+   ]
+  ]
+ },
+ {
+  "lesson": "ts18l3",
+  "step": 4,
+  "name": "loses the group names",
+  "want": "no",
+  "sub": [
+   [
+    "if (rest) return [e.label, ...rest];",
+    "if (rest) return rest;"
+   ]
+  ]
+ },
+ {
+  "lesson": "ts19l1",
+  "step": 5,
+  "name": "rejected first",
+  "want": "ok",
+  "sub": [
+   [
+    "if (r.status === \"fulfilled\") total += r.value;\n    else failed++;",
+    "if (r.status === \"rejected\") failed++;\n    else total += r.value;"
+   ]
+  ]
+ },
+ {
+  "lesson": "ts19l1",
+  "step": 5,
+  "name": "Promise.all",
+  "want": "no",
+  "sub": [
+   [
+    "Promise.allSettled",
+    "Promise.all"
+   ]
+  ]
+ },
+ {
+  "lesson": "ts19l2",
+  "step": 5,
+  "name": "arrow function",
+  "want": "ok",
+  "sub": [
+   [
+    "function withLimit<T>(p: Promise<T>, ms: number): Promise<T> {\n  return Promise.race([p, timeout(ms)]);\n}",
+    "const withLimit = <T,>(p: Promise<T>, ms: number): Promise<T> =>\n  Promise.race([p, timeout(ms)]);"
+   ]
+  ]
+ },
+ {
+  "lesson": "ts19l2",
+  "step": 5,
+  "name": "limit too long",
+  "want": "no",
+  "sub": [
+   [
+    "withLimit(slow(), 100)",
+    "withLimit(slow(), 1000)"
+   ]
+  ]
+ },
+ {
+  "lesson": "ts19l3",
+  "step": 4,
+  "name": "Promise.all",
+  "want": "no",
+  "sub": [
+   [
+    "Promise.allSettled(\n    [1, 2, 3, 4].map(careful)\n  )",
+    "Promise.all(\n    [1, 2, 3, 4].map(careful)\n  )"
+   ]
+  ]
+ },
+ {
+  "lesson": "ts19l3",
+  "step": 3,
+  "name": "no time limit",
+  "want": "no",
+  "sub": [
+   [
+    "return retry(() => withLimit(getUser(id), 100), 3);",
+    "return retry(() => getUser(id), 3);"
+   ]
+  ]
+ },
+ {
+  "lesson": "ts20l1",
+  "step": 6,
+  "name": "other names",
+  "want": "ok",
+  "sub": [
+   [
+    "check(\"one name\",",
+    "check(\"Bo\","
+   ]
+  ]
+ },
+ {
+  "lesson": "ts20l1",
+  "step": 6,
+  "name": "no expect-error",
+  "want": "no",
+  "sub": [
+   [
+    "  // @ts-expect-error: a number is not a name\n",
+    ""
+   ]
+  ]
+ },
+ {
+  "lesson": "ts20l1",
+  "step": 6,
+  "name": "a failing test",
+  "want": "no",
+  "sub": [
+   [
+    "initials(\"  cy  do \"), \"CD\")",
+    "initials(\"  cy  do \"), \"cd\")"
+   ]
+  ]
+ },
+ {
+  "lesson": "ts20l2",
+  "step": 5,
+  "name": "only total fixed",
+  "want": "no",
+  "sub": [
+   [
+    "sum += i.price;",
+    "sum += i.pricePence;"
+   ]
+  ],
+  "code": "type Item = { name: string; pricePence: number };\n\nconst basket: Item[] = [\n  { name: \"Tea\", price: 250 },\n  { name: \"Jam\", price: 199 }\n];\n\nfunction total(items: Item[]): number {\n  let sum = 0;\n  for (const i of items) sum += i.price;\n  return sum;\n}\n\nconsole.log(\"£\" + (total(basket) / 100).toFixed(2));"
+ },
+ {
+  "lesson": "ts20l2",
+  "step": 6,
+  "name": "half first",
+  "want": "ok",
+  "sub": [
+   [
+    "return s.base * s.h / 2;",
+    "return 0.5 * s.base * s.h;"
+   ]
+  ]
+ },
+ {
+  "lesson": "ts20l2",
+  "step": 6,
+  "name": "default removed",
+  "want": "no",
+  "sub": [
+   [
+    "    default: return assertNever(s);\n",
+    ""
+   ]
+  ]
+ },
+ {
+  "lesson": "ts20l3",
+  "step": 3,
+  "name": "loose return type",
+  "want": "no",
+  "sub": [
+   [
+    "): Check<{ [K in keyof S]: ReturnType<S[K]> }> {",
+    "): Check<Record<string, unknown>> {"
+   ]
+  ]
+ },
+ {
+  "lesson": "ts20l3",
+  "step": 4,
+  "name": "template string",
+  "want": "ok",
+  "sub": [
+   [
+    "return \"Hello, \" + p.name + \", \" + p.age;",
+    "return `Hello, ${p.name}, ${p.age}`;"
+   ]
+  ]
+ },
+ {
+  "lesson": "ts20l3",
+  "step": 4,
+  "name": "type written by hand",
+  "want": "no",
+  "sub": [
+   [
+    "type Person = Infer<typeof person>;",
+    "type Person = { name: string; age: number };"
+   ]
+  ]
+ }
+]

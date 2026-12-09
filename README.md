@@ -69,7 +69,7 @@ reads the lessons asks it, so a new file is added in one place.
 | --- | --- |
 | `courses.all.js` | Level 1 of the ten original courses, and the list of all courses (`COURSES`) |
 | `course-linux.js`, `course-net.js`, `course-sec.js`, `course-pc.js`, `course-ai.js`, `course-ts.js`, `course-lua.js`, `course-rs.js` | Level 1 of the eight newer courses |
-| `ext-<course>.js`, `ext-<course>3.js` | Levels 2 and 3 of a course. Each pushes four units onto its course |
+| `ext-<course>.js`, then `ext-<course>3.js` to `ext-<course>5.js` | Levels 2 to 5 of a course. Each pushes four units onto its course |
 | `ext-hard.js`, `ext-yhard.js`, `ext-ytidy.js`, `ext-qopen.js`, `ext-zopen.js`, `ext-rbridge.js`, `ext-projects.js` | Harder kinds of task: bug hunts, tidy-ups, open projects, the “Now for real” lessons and long projects |
 | `ext-zzblink.js` | What Blink says in each course |
 | `ext-zzfigs.js`, `figs.js` | Diagrams, and which lesson each one appears in |

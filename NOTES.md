@@ -800,3 +800,16 @@ ph-boxcool (pc2l3#5), ph-gpu (pc2l1#3), ph-psu (pc2l2#1), ph-tray (pc3l2#6), ph-
 ph-cmos (pc13l1#4) and ph-mesh (nw3l4#5). Credits now carry the author (`who`), shown under the photo ("Photo: name, Wikimedia
 Commons, licence") and in the credits sheet, whose count is no longer fixed. Licences added: CC BY 4.0, CC BY-SA 3.0, CC BY 2.0.
 docs/pictures-wanted.md says what is still wanted. Checked: check-all, check-spell, the ten lessons walked right, console clean.
+
+## After Version 58: TypeScript Level 5 (9 December 2026, in the repository, not yet published)
+What went in: ext-ts5.js, units ts17 to ts20, Expert. Types that can’t be mixed up (brands with `number & { readonly brand }`, functions
+that check before they brand, assertion functions with `asserts x is T`; build: money that adds up, in whole pence); types that go all
+the way down (types that name themselves: folders, JSON; DeepReadonly and DeepPartial; build: a menu tree, printed and searched);
+waiting, done properly (Promise.allSettled and PromiseSettledResult, Promise.race against a Promise<never> timer, a generic retry that
+takes a function; build: a careful fetcher, against a server that is busy, slow or missing); code that lasts (a typed check() for
+tests, @ts-expect-error type tests in a function that is never called, renaming by following the compiler, assertNever for a new case;
+build: a validator whose checks give TypeScript its types, `Check<T>`, `object()`, and `Infer<C>`, as Zod does).
+Stages and real cards for ts17 to ts20 in ext-zzyours2.js. cases-ts5.json (35 other answers).
+Checks: check-py ts (61 lessons, 345 steps, 127 tasks, 0 failures), cases-ts5 all as expected, check-all, check-spell, check-choice.
+Walked: the 12 lessons right and wrong (52 wrong answers), console clean.
+Note: a task's must patterns run on the code with comments taken out, so a pattern can't look for // @ts-expect-error.
