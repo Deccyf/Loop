@@ -82,7 +82,7 @@
           const f = friendlyNext(errText(e), code), k = f.name + '|' + f.tip; if (told[k]) return; told[k] = 1;
           api.add('<p class="con-note"><b>' + esc(f.name) + '</b>' + (f.detail ? ': ' + esc(f.detail) : '') + '</p>'); api.error(f);
         };
-        return (lang === 'next' ? mountNext : mountJsx)(frame, code, { css: api.css, net: api.net, env: api.env, cookies: api.cookies, headers: api.headers, onLog: onLog, onThrow: onThrow }).then(r => {
+        return (lang === 'next' ? mountNext : mountJsx)(frame, code, { css: api.css, net: api.net, env: api.env, cookies: api.cookies, headers: api.headers, show: api.show, onLog: onLog, onThrow: onThrow }).then(r => {
           if (r.err) { frame.hidden = !r.page; const f = friendlyNext(r.err, code, r.line); api.add('<p class="con-note"><b>' + esc(f.name) + (f.line ? ' on line ' + f.line : '') + '</b>' + (f.detail ? ': ' + esc(f.detail) : '') + '</p>'); api.error(f); }
           return r;
         });

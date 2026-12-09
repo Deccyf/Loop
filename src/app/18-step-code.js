@@ -1,7 +1,7 @@
   /* An editor wired to a console that can swap to the step-through viewer. */
   function Bench(edHost, conHost, o) {
     let con = makeOut(conHost, o.idle, o.lang, o.xl), busy = false, stepping = false;
-    con.css = o.css || ''; con.setup = o.setup || ''; con.net = o.net || null; con.cf = o.cf || null; con.stored = o.stored || null; con.env = o.env || null; con.cookies = o.cookies || null; con.headers = o.headers || null;
+    con.css = o.css || ''; con.setup = o.setup || ''; con.net = o.net || null; con.cf = o.cf || null; con.stored = o.stored || null; con.env = o.env || null; con.cookies = o.cookies || null; con.headers = o.headers || null; con.show = o.show || null;
     const closeStep = () => { if (!stepping) return; stepping = false; ed.mark(0); con = makeOut(conHost, o.idle, o.lang, o.xl); };
     const ed = Editor(edHost, {
       value: o.value, file: o.file, lang: o.lang, min: o.min || 4, max: o.max || 12, typeOnly: !!o.typeOnly,
@@ -64,7 +64,7 @@
     const reset = () => footBtn('Check', check);
     const bench = Bench($('.ed-host', el), $('.con-host', el), {
       value: startCode, lang: lang, typeOnly: isTerm(lang), file: xl ? (s.asName ? 'Name Manager: ' + s.asName : 'fx  ' + (s.fill ? s.fill[0] : s.cell)) : L.lesson.course.main, ins: s.ins || null, css: s.css || '',
-      xl: xl ? { sheet: s.sheet, cell: s.cell, fill: s.fill, names: s.names, asName: s.asName, use: s.use } : null, min: xl ? 1 : 0, max: xl ? 3 : 0, setup: s.setup || '', net: s.net || null, stored: s.stored || null, env: s.env || null, cookies: s.cookies || null, headers: s.headers || null, cf: lang === 'cf' ? cfOf(s, s.reqs) : null,
+      xl: xl ? { sheet: s.sheet, cell: s.cell, fill: s.fill, names: s.names, asName: s.asName, use: s.use } : null, min: xl ? 1 : 0, max: xl ? 3 : 0, setup: s.setup || '', net: s.net || null, stored: s.stored || null, env: s.env || null, cookies: s.cookies || null, headers: s.headers || null, show: s.show || null, cf: lang === 'cf' ? cfOf(s, s.reqs) : null,
       idle: s.ins ? 'Press Run to try it and type your own answers.' : null,
       onChange: () => { if (foot.classList.contains('bad')) reset(); lim(); }
     });

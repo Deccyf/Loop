@@ -63,7 +63,7 @@
       if (isRx(lang)) {
         host.innerHTML = '<div class="snip-out pvw"><span>Preview</span><div class="pv-frame"></div><pre class="pv-log" hidden></pre></div>';
         const logEl = $('.pv-log', host);
-        const m = await (lang === 'next' ? mountNext : mountJsx)($('.pv-frame', host), s.code, { css: s.css, net: s.net, env: s.env, cookies: s.cookies, headers: s.headers, path: s.path, onLog: t => { logEl.hidden = false; logEl.textContent += t + '\n'; } });
+        const m = await (lang === 'next' ? mountNext : mountJsx)($('.pv-frame', host), s.code, { css: s.css, net: s.net, env: s.env, cookies: s.cookies, headers: s.headers, path: s.path, show: s.show, onLog: t => { logEl.hidden = false; logEl.textContent += t + '\n'; } });
         if (!L) return;
         if (m.err) { $('.pv-frame', host).hidden = lang !== 'next' || !m.page; logEl.hidden = false; logEl.textContent = friendlyNext(m.err, s.code, m.line).tip.replace(/`/g, ''); }
         peek(host); footBtn('Continue', pass);

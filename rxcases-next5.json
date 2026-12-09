@@ -1,0 +1,690 @@
+[
+ {
+  "lesson": "n17l1",
+  "step": 8,
+  "name": "the whole record passed as well",
+  "want": "no",
+  "sub": [
+   [
+    "<Card name={member.name}\n        town={member.town} />",
+    "<Card name={member.name}\n        town={member.town} member={member} />"
+   ]
+  ],
+  "has": "still being sent"
+ },
+ {
+  "lesson": "n17l1",
+  "step": 8,
+  "name": "an object with only the two fields",
+  "want": "ok",
+  "sub": [
+   [
+    "export async function getMember",
+    "import \"server-only\";\n\nexport async function getMember"
+   ],
+   [
+    "      <Card member={member} />\n",
+    "      <Card member={{ name: member.name,\n        town: member.town }} />\n"
+   ]
+  ],
+  "from": "starter"
+ },
+ {
+  "lesson": "n17l1",
+  "step": 8,
+  "name": "no server-only",
+  "want": "no",
+  "sub": [
+   [
+    "import \"server-only\";\n\n",
+    ""
+   ]
+  ],
+  "has": "server-only"
+ },
+ {
+  "lesson": "n17l1",
+  "step": 8,
+  "name": "use server in place of server-only",
+  "want": "no",
+  "sub": [
+   [
+    "import \"server-only\";",
+    "\"use server\";"
+   ]
+  ],
+  "has": "server-only"
+ },
+ {
+  "lesson": "n17l2",
+  "step": 8,
+  "name": "owner checked, but not that the note exists",
+  "want": "no",
+  "sub": [
+   [
+    "if (!note || note.by !== me) return;",
+    "if (note && note.by !== me) return;"
+   ]
+  ],
+  "has": "matches no note"
+ },
+ {
+  "lesson": "n17l2",
+  "step": 8,
+  "name": "the starter, trusting the id",
+  "want": "no",
+  "has": "hidden id",
+  "from": "starter"
+ },
+ {
+  "lesson": "n17l2",
+  "step": 8,
+  "name": "findIndex and an owner check",
+  "want": "ok",
+  "sub": [
+   [
+    "  const note = notes.find((n) => n.id === id);\n  if (!note || note.by !== me) return;\n  notes.splice(notes.indexOf(note), 1);",
+    "  const at = notes.findIndex((n) => n.id === id);\n  if (at < 0 || notes[at].by !== me) return;\n  notes.splice(at, 1);"
+   ]
+  ]
+ },
+ {
+  "lesson": "n17l2",
+  "step": 9,
+  "name": "no upper limit",
+  "want": "no",
+  "sub": [
+   [
+    "qty < 1 || qty > 10",
+    "qty < 1"
+   ]
+  ],
+  "has": "500"
+ },
+ {
+  "lesson": "n17l2",
+  "step": 9,
+  "name": "isNaN in place of isInteger",
+  "want": "no",
+  "sub": [
+   [
+    "!Number.isInteger(qty)",
+    "Number.isNaN(qty)"
+   ]
+  ],
+  "has": "2.5"
+ },
+ {
+  "lesson": "n17l2",
+  "step": 9,
+  "name": "whole numbers checked another way",
+  "want": "ok",
+  "sub": [
+   [
+    "!Number.isInteger(qty) ||\n    qty < 1 || qty > 10",
+    "!(qty >= 1 && qty <= 10 &&\n    Math.floor(qty) === qty)"
+   ]
+  ]
+ },
+ {
+  "lesson": "n17l3",
+  "step": 2,
+  "name": "rows that still carry names",
+  "want": "no",
+  "sub": [
+   [
+    "    mine: l.by === me,\n",
+    "    mine: l.by === me, by: l.by,\n"
+   ]
+  ],
+  "has": "Names or emails"
+ },
+ {
+  "lesson": "n17l3",
+  "step": 2,
+  "name": "kit not marked server-only",
+  "want": "no",
+  "sub": [
+   [
+    "import \"server-only\";\n\nexport const ITEMS",
+    "export const ITEMS"
+   ]
+  ],
+  "has": "server-only"
+ },
+ {
+  "lesson": "n17l3",
+  "step": 3,
+  "name": "no upper limit on a loan",
+  "want": "no",
+  "sub": [
+   [
+    "qty < 1 || qty > 5",
+    "qty < 1"
+   ]
+  ],
+  "has": "too many"
+ },
+ {
+  "lesson": "n17l3",
+  "step": 3,
+  "name": "the item never checked",
+  "want": "no",
+  "sub": [
+   [
+    "  if (!ITEMS.includes(item)) {\n    return \"Choose something from the cupboard.\";\n  }\n",
+    ""
+   ]
+  ],
+  "has": "ITEMS.includes"
+ },
+ {
+  "lesson": "n17l3",
+  "step": 4,
+  "name": "returns anybody’s loan",
+  "want": "no",
+  "sub": [
+   [
+    "if (!loan || loan.by !== me) return;",
+    "if (!loan) return;"
+   ]
+  ],
+  "has": "Ann’s bibs"
+ },
+ {
+  "lesson": "n17l3",
+  "step": 4,
+  "name": "returns the loan but never refreshes",
+  "want": "no",
+  "sub": [
+   [
+    "  loans.splice(loans.indexOf(loan), 1);\n  revalidatePath(\"/\");\n}",
+    "  loans.splice(loans.indexOf(loan), 1);\n}"
+   ]
+  ],
+  "has": "revalidatePath"
+ },
+ {
+  "lesson": "n18l1",
+  "step": 8,
+  "name": "a 204 with a body",
+  "want": "no",
+  "sub": [
+   [
+    "return new Response(null, { status: 204 });",
+    "return Response.json({ ok: true },\n    { status: 204 });"
+   ]
+  ],
+  "has": "can’t carry a body"
+ },
+ {
+  "lesson": "n18l1",
+  "step": 8,
+  "name": "201 without a Location",
+  "want": "no",
+  "sub": [
+   [
+    "  return Response.json(book, {\n    status: 201,\n    headers: {\n      Location: \"/api/books/\" + book.id,\n    },\n  });",
+    "  return Response.json(book, { status: 201 });"
+   ]
+  ],
+  "has": "Location"
+ },
+ {
+  "lesson": "n18l1",
+  "step": 8,
+  "name": "200 for a new book",
+  "want": "no",
+  "sub": [
+   [
+    "    status: 201,\n",
+    "    status: 200,\n"
+   ]
+  ],
+  "has": "201"
+ },
+ {
+  "lesson": "n18l1",
+  "step": 8,
+  "name": "no 404 for a missing book",
+  "want": "no",
+  "sub": [
+   [
+    "  if (!book) return missing();\n",
+    ""
+   ]
+  ],
+  "has": "404"
+ },
+ {
+  "lesson": "n18l1",
+  "step": 8,
+  "name": "Location as a whole address",
+  "want": "ok",
+  "sub": [
+   [
+    "Location: \"/api/books/\" + book.id",
+    "Location: \"http://localhost:3000/api/books/\" + book.id"
+   ]
+  ]
+ },
+ {
+  "lesson": "n18l2",
+  "step": 6,
+  "name": "Object.assign once the checks pass",
+  "want": "no",
+  "sub": [
+   [
+    "  if (\"title\" in body) {\n    book.title = body.title.trim();\n  }\n  if (\"read\" in body) book.read = body.read;\n",
+    "  Object.assign(book, body);\n"
+   ]
+  ],
+  "has": "one at a time"
+ },
+ {
+  "lesson": "n18l2",
+  "step": 6,
+  "name": "request.json() with no try",
+  "want": "no",
+  "sub": [
+   [
+    "  let body;\n  try {\n    body = await request.json();\n  } catch (e) {\n    return Response.json(\n      { error: \"Send JSON\" }, { status: 400 });\n  }\n",
+    "  const body = await request.json();\n"
+   ]
+  ],
+  "has": "Send JSON"
+ },
+ {
+  "lesson": "n18l2",
+  "step": 6,
+  "name": "the title kept untrimmed",
+  "want": "no",
+  "sub": [
+   [
+    "book.title = body.title.trim();",
+    "book.title = body.title;"
+   ]
+  ],
+  "has": "trimmed"
+ },
+ {
+  "lesson": "n18l2",
+  "step": 6,
+  "name": "read never checked",
+  "want": "no",
+  "sub": [
+   [
+    "  if (\"read\" in body &&\n    typeof body.read !== \"boolean\") {\n    errors.read = \"Read must be true or false\";\n  }\n",
+    ""
+   ]
+  ],
+  "has": "Read must be true or false"
+ },
+ {
+  "lesson": "n18l2",
+  "step": 6,
+  "name": "400 for wrong fields",
+  "want": "no",
+  "sub": [
+   [
+    "      { status: 422 });",
+    "      { status: 400 });"
+   ]
+  ],
+  "has": "422"
+ },
+ {
+  "lesson": "n18l3",
+  "step": 2,
+  "name": "no check that limit is a number",
+  "want": "no",
+  "sub": [
+   [
+    "    if (!Number.isInteger(limit)) {\n      return Response.json(\n        { error: \"limit must be a whole number\" },\n        { status: 400 });\n    }\n",
+    ""
+   ]
+  ],
+  "has": "whole number"
+ },
+ {
+  "lesson": "n18l3",
+  "step": 2,
+  "name": "cut before filtering",
+  "want": "no",
+  "sub": [
+   [
+    "  let list = books;",
+    "  let list = books.slice(0, limit);"
+   ]
+  ],
+  "has": "five books"
+ },
+ {
+  "lesson": "n18l3",
+  "step": 3,
+  "name": "read taken from the body",
+  "want": "no",
+  "sub": [
+   [
+    "  const book = { id: nextId(), title,\n    read: false };\n  books.push(book);\n  return Response.json(book, {\n    status: 201,",
+    "  const book = { id: nextId(), title,\n    read: body.read === true };\n  books.push(book);\n  return Response.json(book, {\n    status: 201,"
+   ]
+  ],
+  "has": "read: false"
+ },
+ {
+  "lesson": "n18l3",
+  "step": 3,
+  "name": "title kept untrimmed",
+  "want": "no",
+  "sub": [
+   [
+    "? body.title.trim() : \"\";",
+    "? body.title : \"\";"
+   ]
+  ],
+  "has": "trimmed"
+ },
+ {
+  "lesson": "n18l3",
+  "step": 4,
+  "name": "the key written into the code",
+  "want": "no",
+  "sub": [
+   [
+    "const key = process.env.SHELF_KEY;",
+    "const key = \"k-2468\";"
+   ]
+  ],
+  "has": "environment"
+ },
+ {
+  "lesson": "n18l3",
+  "step": 4,
+  "name": "the key read from the query",
+  "want": "no",
+  "sub": [
+   [
+    "request.headers.get(\"x-api-key\") === key",
+    "request.nextUrl.searchParams.get(\"key\") === key"
+   ]
+  ],
+  "has": "x-api-key"
+ },
+ {
+  "lesson": "n19l1",
+  "step": 7,
+  "name": "only one place kept out",
+  "want": "no",
+  "sub": [
+   [
+    "[\"/basket/\", \"/account/\"]",
+    "\"/basket/\""
+   ]
+  ],
+  "has": "/account/"
+ },
+ {
+  "lesson": "n19l1",
+  "step": 7,
+  "name": "no dates in the sitemap",
+  "want": "no",
+  "sub": [
+   [
+    "      lastModified: t.updated,\n",
+    ""
+   ]
+  ],
+  "has": "lastModified"
+ },
+ {
+  "lesson": "n19l1",
+  "step": 7,
+  "name": "dates as Date objects",
+  "want": "ok",
+  "sub": [
+   [
+    "lastModified: t.updated,",
+    "lastModified: new Date(t.updated),"
+   ]
+  ]
+ },
+ {
+  "lesson": "n19l1",
+  "step": 7,
+  "name": "allow as a list",
+  "want": "ok",
+  "sub": [
+   [
+    "allow: \"/\",",
+    "allow: [\"/\"],"
+   ]
+  ]
+ },
+ {
+  "lesson": "n19l2",
+  "step": 8,
+  "name": "shared spread last",
+  "want": "ok",
+  "sub": [
+   [
+    "    openGraph: {\n      ...shared,\n      title: tea.name,\n      description: tea.blurb,\n      images: \"/cards/\" + tea.slug + \".png\",\n    },",
+    "    openGraph: {\n      title: tea.name,\n      description: tea.blurb,\n      images: \"/cards/\" + tea.slug + \".png\",\n      ...shared,\n    },"
+   ]
+  ]
+ },
+ {
+  "lesson": "n19l2",
+  "step": 8,
+  "name": "no shared fields",
+  "want": "no",
+  "sub": [
+   [
+    "      ...shared,\n",
+    ""
+   ]
+  ],
+  "has": "site name"
+ },
+ {
+  "lesson": "n19l2",
+  "step": 8,
+  "name": "picture written as a whole address",
+  "want": "ok",
+  "sub": [
+   [
+    "images: \"/cards/\" + tea.slug + \".png\",",
+    "images: \"https://teashop.example/cards/\" +\n        tea.slug + \".png\","
+   ]
+  ]
+ },
+ {
+  "lesson": "n19l3",
+  "step": 2,
+  "name": "metadataBase written out",
+  "want": "no",
+  "sub": [
+   [
+    "metadataBase: new URL(SITE),",
+    "metadataBase: new URL(\"https://crumb.example\"),"
+   ]
+  ],
+  "has": "SITE"
+ },
+ {
+  "lesson": "n19l3",
+  "step": 3,
+  "name": "no canonical address",
+  "want": "no",
+  "sub": [
+   [
+    "    alternates: { canonical: \"/loaves/\" + slug },\n",
+    ""
+   ]
+  ],
+  "has": "canonical"
+ },
+ {
+  "lesson": "n19l3",
+  "step": 4,
+  "name": "sitemap address written out",
+  "want": "no",
+  "sub": [
+   [
+    "sitemap: SITE + \"/sitemap.xml\",",
+    "sitemap: \"https://crumb.example/sitemap.xml\","
+   ]
+  ],
+  "has": "one place"
+ },
+ {
+  "lesson": "n20l1",
+  "step": 10,
+  "name": "priority, which still works",
+  "want": "ok",
+  "sub": [
+   [
+    "<Image src=\"/hero.jpg\" preload",
+    "<Image src=\"/hero.jpg\" priority"
+   ]
+  ]
+ },
+ {
+  "lesson": "n20l1",
+  "step": 10,
+  "name": "the whole site allowed",
+  "want": "no",
+  "sub": [
+   [
+    "new URL(\"https://photos.example/garden/**\")",
+    "new URL(\"https://photos.example/**\")"
+   ]
+  ],
+  "has": "wider"
+ },
+ {
+  "lesson": "n20l1",
+  "step": 10,
+  "name": "a description for the divider",
+  "want": "no",
+  "sub": [
+   [
+    "<Image src=\"/divider.png\" alt=\"\"",
+    "<Image src=\"/divider.png\" alt=\"A line\""
+   ]
+  ],
+  "has": "decoration"
+ },
+ {
+  "lesson": "n20l1",
+  "step": 10,
+  "name": "the starter, with no sizes",
+  "want": "no",
+  "has": "next.config.js",
+  "from": "starter"
+ },
+ {
+  "lesson": "n20l2",
+  "step": 6,
+  "name": "the section’s page in the wrong folder",
+  "want": "no",
+  "sub": [
+   [
+    "// app/teas/not-found.js",
+    "// app/shop/not-found.js"
+   ]
+  ],
+  "has": "No such tea"
+ },
+ {
+  "lesson": "n20l2",
+  "step": 6,
+  "name": "dynamicParams left true",
+  "want": "no",
+  "sub": [
+   [
+    "dynamicParams = false",
+    "dynamicParams = true"
+   ]
+  ],
+  "has": "dynamicParams"
+ },
+ {
+  "lesson": "n20l3",
+  "step": 2,
+  "name": "thumbnails that repeat the title",
+  "want": "no",
+  "sub": [
+   [
+    "<Image src={src(p)} alt=\"\"",
+    "<Image src={src(p)} alt={p.title}"
+   ]
+  ],
+  "has": "alt=\"\""
+ },
+ {
+  "lesson": "n20l3",
+  "step": 2,
+  "name": "thumbnails with no sizes",
+  "want": "no",
+  "sub": [
+   [
+    "fill sizes={SIZES}",
+    "fill"
+   ]
+  ],
+  "has": "sizes"
+ },
+ {
+  "lesson": "n20l3",
+  "step": 3,
+  "name": "the photo not preloaded",
+  "want": "no",
+  "sub": [
+   [
+    "alt={p.title} preload",
+    "alt={p.title}"
+   ]
+  ],
+  "has": "preload"
+ },
+ {
+  "lesson": "n20l3",
+  "step": 3,
+  "name": "a card picture with no size",
+  "want": "no",
+  "sub": [
+   [
+    "images: [{ url: src(p), width: p.width,\n        height: p.height, alt: p.title }],",
+    "images: [src(p)],"
+   ]
+  ],
+  "has": "width"
+ },
+ {
+  "lesson": "n20l3",
+  "step": 4,
+  "name": "no stop when the setting is missing",
+  "want": "no",
+  "sub": [
+   [
+    "if (!SITE) {\n  throw new Error(\"SITE_URL is not set\");\n}\n",
+    ""
+   ]
+  ],
+  "has": "SITE_URL is not set"
+ },
+ {
+  "lesson": "n20l3",
+  "step": 4,
+  "name": "no canonical address",
+  "want": "no",
+  "sub": [
+   [
+    "    alternates: {\n      canonical: \"/photos/\" + p.id,\n    },\n",
+    ""
+   ]
+  ],
+  "has": "canonical"
+ }
+]

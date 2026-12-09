@@ -1,0 +1,604 @@
+[
+ {
+  "lesson": "r17l1",
+  "step": 9,
+  "name": "starts at 0, so the start mutant slips by",
+  "want": "no",
+  "sub": [
+   [
+    "useCounter(5, 2)",
+    "useCounter(0, 2)"
+   ],
+   [
+    "toBe(5)",
+    "toBe(0)"
+   ],
+   [
+    "toBe(7)",
+    "toBe(2)"
+   ]
+  ],
+  "has": "ignores `start`"
+ },
+ {
+  "lesson": "r17l1",
+  "step": 9,
+  "name": "a step of 1, so the step mutant slips by",
+  "want": "no",
+  "sub": [
+   [
+    "useCounter(5, 2)",
+    "useCounter(5, 1)"
+   ],
+   [
+    "toBe(7)",
+    "toBe(6)"
+   ]
+  ],
+  "has": "ignores `step`"
+ },
+ {
+  "lesson": "r17l1",
+  "step": 9,
+  "name": "reset without counting up first",
+  "want": "no",
+  "sub": [
+   [
+    "  act(() => result.current.inc());\n  act(() => result.current.reset());",
+    "  act(() => result.current.reset());"
+   ]
+  ],
+  "has": "does nothing"
+ },
+ {
+  "lesson": "r17l1",
+  "step": 9,
+  "name": "a wrong number in a test",
+  "want": "no",
+  "sub": [
+   [
+    "toBe(7)",
+    "toBe(6)"
+   ]
+  ],
+  "has": "Every test should pass"
+ },
+ {
+  "lesson": "r17l1",
+  "step": 9,
+  "name": "only two tests",
+  "want": "no",
+  "sub": [
+   [
+    "\ntest(\"reset goes back to start\"",
+    "\nconst skip = (\"reset goes back to start\""
+   ]
+  ],
+  "has": "three tests"
+ },
+ {
+  "lesson": "r17l1",
+  "step": 9,
+  "name": "one act round inc and reset",
+  "want": "ok",
+  "sub": [
+   [
+    "  act(() => result.current.inc());\n  act(() => result.current.reset());",
+    "  act(() => {\n    result.current.inc();\n    result.current.reset();\n  });"
+   ]
+  ]
+ },
+ {
+  "lesson": "r17l1",
+  "step": 9,
+  "name": "it() in place of test()",
+  "want": "ok",
+  "sub": [
+   [
+    "test(\"",
+    "it(\""
+   ],
+   [
+    "import { test, expect } from 'vitest';",
+    "import { it, expect } from 'vitest';"
+   ]
+  ]
+ },
+ {
+  "lesson": "r17l1",
+  "step": 9,
+  "name": "toEqual in place of toBe",
+  "want": "ok",
+  "sub": [
+   [
+    ".toBe(",
+    ".toEqual("
+   ]
+  ]
+ },
+ {
+  "lesson": "r17l1",
+  "step": 9,
+  "name": "inc called without act",
+  "want": "no",
+  "sub": [
+   [
+    "act(() => result.current.inc());",
+    "result.current.inc();"
+   ]
+  ],
+  "has": "Every test should pass"
+ },
+ {
+  "lesson": "r17l2",
+  "step": 8,
+  "name": "useMemo in place of useCallback",
+  "want": "no",
+  "sub": [
+   [
+    "  const flip = useCallback(\n    () => setOn((o) => !o), []);",
+    "  const flip = useMemo(\n    () => () => setOn((o) => !o), []);"
+   ],
+   [
+    "useState, useCallback",
+    "useState, useMemo"
+   ]
+  ],
+  "has": "useCallback"
+ },
+ {
+  "lesson": "r17l2",
+  "step": 8,
+  "name": "useCallback that lists on",
+  "want": "no",
+  "sub": [
+   [
+    "    () => setOn((o) => !o), []);",
+    "    () => setOn(!on), [on]);"
+   ]
+  ],
+  "has": "same function"
+ },
+ {
+  "lesson": "r17l2",
+  "step": 8,
+  "name": "the stability check taken out",
+  "want": "no",
+  "sub": [
+   [
+    "expect(result.current[1]).toBe(first);",
+    "expect(typeof result.current[1]).toBe(\"function\");"
+   ]
+  ],
+  "has": "Keep the second test"
+ },
+ {
+  "lesson": "r17l2",
+  "step": 8,
+  "name": "the starter, unchanged",
+  "want": "no",
+  "has": "useCallback",
+  "from": "starter"
+ },
+ {
+  "lesson": "r17l2",
+  "step": 9,
+  "name": "never counts the saves",
+  "want": "no",
+  "sub": [
+   [
+    "  expect(save).toHaveBeenCalledTimes(1);\n",
+    ""
+   ]
+  ],
+  "has": "cleared"
+ },
+ {
+  "lesson": "r17l2",
+  "step": 9,
+  "name": "nothing saved, said another way",
+  "want": "ok",
+  "sub": [
+   [
+    "  expect(save).not.toHaveBeenCalled();\n",
+    "  expect(save).toHaveBeenCalledTimes(0);\n"
+   ]
+  ]
+ },
+ {
+  "lesson": "r17l2",
+  "step": 9,
+  "name": "waits a whole second in the first test",
+  "want": "no",
+  "sub": [
+   [
+    "advanceTimersByTime(999)",
+    "advanceTimersByTime(1000)"
+   ]
+  ],
+  "has": "Every test should pass"
+ },
+ {
+  "lesson": "r17l2",
+  "step": 9,
+  "name": "never checks what was saved",
+  "want": "no",
+  "sub": [
+   [
+    "  expect(save).toHaveBeenCalledWith(\"abc\");\n",
+    ""
+   ]
+  ],
+  "has": "wrong text"
+ },
+ {
+  "lesson": "r17l3",
+  "step": 2,
+  "name": "always checks the first question",
+  "want": "no",
+  "sub": [
+   [
+    "questions[index].answer === choice",
+    "questions[0].answer === choice"
+   ]
+  ],
+  "has": "question it is on now"
+ },
+ {
+  "lesson": "r17l3",
+  "step": 3,
+  "name": "answers still count once it is over",
+  "want": "no",
+  "sub": [
+   [
+    "    if (finished) return;\n",
+    ""
+   ]
+  ],
+  "has": "Once finished"
+ },
+ {
+  "lesson": "r17l3",
+  "step": 4,
+  "name": "the clock not started again for each question",
+  "want": "no",
+  "sub": [
+   [
+    "  }, [index, finished, seconds]);",
+    "  }, [finished, seconds]);"
+   ]
+  ],
+  "has": "start the clock again"
+ },
+ {
+  "lesson": "r17l3",
+  "step": 4,
+  "name": "no clean-up for the timer",
+  "want": "no",
+  "sub": [
+   [
+    "    return () => clearTimeout(id);\n",
+    ""
+   ]
+  ],
+  "has": "clean-up"
+ },
+ {
+  "lesson": "r18l1",
+  "step": 8,
+  "name": "describes with the message alone",
+  "want": "no",
+  "sub": [
+   [
+    "? hintId + \" \" + errorId : hintId}",
+    "? errorId : hintId}"
+   ]
+  ],
+  "has": "both ids"
+ },
+ {
+  "lesson": "r18l1",
+  "step": 8,
+  "name": "aria-invalid false when all is well",
+  "want": "ok",
+  "sub": [
+   [
+    "aria-invalid={error ? true : undefined}",
+    "aria-invalid={!!error}"
+   ]
+  ]
+ },
+ {
+  "lesson": "r18l1",
+  "step": 8,
+  "name": "the message before the hint",
+  "want": "no",
+  "sub": [
+   [
+    "? hintId + \" \" + errorId : hintId}",
+    "? errorId + \" \" + hintId : hintId}"
+   ]
+  ],
+  "has": "first"
+ },
+ {
+  "lesson": "r18l2",
+  "step": 9,
+  "name": "focus without flushSync",
+  "want": "no",
+  "sub": [
+   [
+    "flushSync(() => setTried(true));",
+    "setTried(true);"
+   ]
+  ],
+  "has": "flushSync"
+ },
+ {
+  "lesson": "r18l2",
+  "step": 9,
+  "name": "focuses the last problem",
+  "want": "no",
+  "sub": [
+   [
+    "ORDER.find(",
+    "ORDER.findLast("
+   ]
+  ],
+  "has": "name box"
+ },
+ {
+  "lesson": "r18l2",
+  "step": 9,
+  "name": "the thank-you never takes the focus",
+  "want": "no",
+  "sub": [
+   [
+    "    title.current.focus();\n",
+    ""
+   ]
+  ],
+  "has": "thank-you heading"
+ },
+ {
+  "lesson": "r18l3",
+  "step": 3,
+  "name": "Field ignores inputRef",
+  "want": "no",
+  "sub": [
+   [
+    "<input id={id} ref={inputRef} {...rest}",
+    "<input id={id} {...rest}"
+   ]
+  ]
+ },
+ {
+  "lesson": "r18l3",
+  "step": 4,
+  "name": "the server’s message stays after typing",
+  "want": "no",
+  "sub": [
+   [
+    "    setServer({});\n",
+    ""
+   ]
+  ],
+  "has": "Typing again"
+ },
+ {
+  "lesson": "r18l3",
+  "step": 4,
+  "name": "the button never disabled",
+  "want": "no",
+  "sub": [
+   [
+    "<button disabled={sending}>",
+    "<button>"
+   ]
+  ],
+  "has": "disabled"
+ },
+ {
+  "lesson": "r19l1",
+  "step": 8,
+  "name": "NoteBox, and memo round the shelf too",
+  "want": "no",
+  "sub": [
+   [
+    "import { useState, useRef } from 'react';",
+    "import { useState, useRef, memo } from 'react';"
+   ],
+   [
+    "function Shelf() {",
+    "const Shelf = memo(function Shelf() {"
+   ],
+   [
+    "    </div>\n  );\n}\n\nfunction NoteBox",
+    "    </div>\n  );\n});\n\nfunction NoteBox"
+   ]
+  ],
+  "has": "Not `memo`"
+ },
+ {
+  "lesson": "r19l1",
+  "step": 8,
+  "name": "NoteBox with the state still in App",
+  "want": "no",
+  "sub": [
+   [
+    "function NoteBox() {\n  const [note, setNote] = useState(\"\");",
+    "function NoteBox({ note, setNote }) {"
+   ],
+   [
+    "export default function App() {\n  return (",
+    "export default function App() {\n  const [note, setNote] = useState(\"\");\n  return ("
+   ],
+   [
+    "<NoteBox />",
+    "<NoteBox note={note} setNote={setNote} />"
+   ]
+  ],
+  "has": "Typing still draws"
+ },
+ {
+  "lesson": "r19l2",
+  "step": 8,
+  "name": "every row drawn",
+  "want": "no",
+  "has": "onScroll",
+  "from": "starter"
+ },
+ {
+  "lesson": "r19l2",
+  "step": 8,
+  "name": "no rows either side",
+  "want": "ok",
+  "sub": [
+   [
+    "Math.floor(top / ROW) - EXTRA)",
+    "Math.floor(top / ROW))"
+   ],
+   [
+    "/ ROW) + EXTRA)",
+    "/ ROW))"
+   ]
+  ]
+ },
+ {
+  "lesson": "r19l2",
+  "step": 8,
+  "name": "rows placed by their place in the slice",
+  "want": "no",
+  "sub": [
+   [
+    "style={{ top: (first + i) * ROW }}",
+    "style={{ top: i * ROW }}"
+   ]
+  ],
+  "has": "own place"
+ },
+ {
+  "lesson": "r19l3",
+  "step": 3,
+  "name": "search, but the box stays scrolled down",
+  "want": "no",
+  "sub": [
+   [
+    "          box.current.scrollTop = 0;\n          setTop(0);\n",
+    ""
+   ]
+  ],
+  "has": "49. Ivy Eden"
+ },
+ {
+  "lesson": "r19l3",
+  "step": 4,
+  "name": "onPick made fresh on every draw",
+  "want": "no",
+  "sub": [
+   [
+    "  const onPick = useCallback(\n    (p) => setPicked(p), []);",
+    "  const onPick = (p) => setPicked(p);"
+   ]
+  ]
+ },
+ {
+  "lesson": "r20l1",
+  "step": 7,
+  "name": "the sign read out with the question",
+  "want": "no",
+  "sub": [
+   [
+    "<span aria-hidden=\"true\">",
+    "<span>"
+   ]
+  ],
+  "has": "question alone"
+ },
+ {
+  "lesson": "r20l1",
+  "step": 7,
+  "name": "answers always on show",
+  "want": "no",
+  "sub": [
+   [
+    " hidden={!open}",
+    ""
+   ]
+  ],
+  "has": "hidden"
+ },
+ {
+  "lesson": "r20l2",
+  "step": 7,
+  "name": "tabs that stop at the ends",
+  "want": "no",
+  "sub": [
+   [
+    "(to + TABS.length) % TABS.length",
+    "Math.min(Math.max(to, 0), TABS.length - 1)"
+   ]
+  ],
+  "has": "wrap round"
+ },
+ {
+  "lesson": "r20l2",
+  "step": 7,
+  "name": "chooses, but never moves the focus",
+  "want": "no",
+  "sub": [
+   [
+    "    tabs.current[n].focus();\n",
+    ""
+   ]
+  ],
+  "has": "focus"
+ },
+ {
+  "lesson": "r20l3",
+  "step": 2,
+  "name": "a placeholder for a label",
+  "want": "no",
+  "has": "labelled Item",
+  "from": "starter"
+ },
+ {
+  "lesson": "r20l3",
+  "step": 3,
+  "name": "a status that only appears with its message",
+  "want": "no",
+  "sub": [
+   [
+    "      <p role=\"status\" className=\"sr\">\n        {said}\n      </p>\n",
+    "      {said && (\n        <p role=\"status\" className=\"sr\">\n          {said}\n        </p>\n      )}\n"
+   ]
+  ],
+  "has": "from the start"
+ },
+ {
+  "lesson": "r20l3",
+  "step": 4,
+  "name": "the heading every time",
+  "want": "no",
+  "sub": [
+   [
+    "const after = items[i + 1] ?? items[i - 1];",
+    "const after = null;"
+   ]
+  ],
+  "has": "next item"
+ },
+ {
+  "lesson": "r20l3",
+  "step": 4,
+  "name": "the next item only, never the one before",
+  "want": "no",
+  "sub": [
+   [
+    "const after = items[i + 1] ?? items[i - 1];",
+    "const after = items[i + 1];"
+   ]
+  ],
+  "has": "item before"
+ }
+]
