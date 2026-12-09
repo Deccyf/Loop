@@ -1087,4 +1087,4 @@ Checks for all three: check-new (258 lessons, 0 failures), every older Linux, Ne
 before (check-new --show, 158 lessons), t_sh to t_sh4, t_net4, t_sec4, the new t_*5 files and all six shcases files as expected, check-all,
 check-spell, check-choice; and Git's tests, whose hooks run on the same practice machine. Walked: the 36 lessons right and wrong (236 wrong
 answers), every third older lesson of the three courses right (54 of 54), and after the merge the 36 again with five older terminal lessons.
-That completes Level 5 in every course that had four levels: all eighteen of the courses from before Routers and switches now have five.
+That completes Level 5 in every course that had four levels: all seventeen of the courses from before Routers and switches now have five.
