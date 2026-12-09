@@ -168,7 +168,7 @@ with sync_playwright() as p:
     check('the CC0 pictures carry none', got['m2'][2] is None and got['fibre'][2] is None and got['dust'] and got['dust'][2] is None, [got['m2'], got['fibre'], got['dust']])
     ev("window.__loop.go('stats')"); pg.wait_for_timeout(200); pg.locator('[data-credits]').tap(); pg.wait_for_timeout(250)
     links = ev("[...document.querySelectorAll('#sheet .credits a')].map(a => a.getAttribute('href'))")
-    check('settings has a credits list: five pictures, each with its page and its licence', pg.locator('#sheet h3').inner_text() == 'Picture credits' and len([l for l in links if 'commons.wikimedia.org/wiki/File:' in l]) == 5 and len([l for l in links if 'creativecommons.org' in l]) == 6 and pg.locator('#sheet .credits li').count() == 5, links)
+    check('settings has a credits list: sixteen pictures, each with its page and its licence', pg.locator('#sheet h3').inner_text() == 'Picture credits' and len([l for l in links if 'commons.wikimedia.org/wiki/File:' in l]) == 16 and len([l for l in links if 'creativecommons.org' in l]) == 17 and pg.locator('#sheet .credits li').count() == 16, links)
     check('nothing in the console', not (allerrs + errs(logs)), (allerrs + errs(logs))[:3])
     b.close()
 print('%d pass, %d fail' % (ok, bad))

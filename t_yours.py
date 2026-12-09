@@ -207,7 +207,7 @@ with sync_playwright() as p:
 
     # ── photographs ──
     ph = ev("() => { const out = []; COURSES.forEach(c => c.lessons.forEach(l => l.steps.forEach((s, i) => { if (s.fig && LOOP_FIGS[s.fig] && LOOP_FIGS[s.fig].img) out.push([l.id + '#' + (i + 1), s.fig, LOOP_FIGS[s.fig].alt.length > 40, LOOP_FIGS[s.fig].cap.length > 20]); }))); return out; }")
-    check('fourteen photographs sit on teaching cards in PC hardware and Networking', len(ph) == 14 and all(x[2] and x[3] for x in ph) and all(x[0][:2] in ('pc', 'nw') for x in ph), ph)
+    check('twenty-five photographs sit on teaching cards in PC hardware and Networking', len(ph) == 25 and all(x[2] and x[3] for x in ph) and all(x[0][:2] in ('pc', 'nw') for x in ph), ph)
     ev("() => window.__loop.start('nw3l1')"); pg.wait_for_timeout(500)
     im = ev("() => { const i = document.querySelector('.step .fig.photo img'); return i ? [i.complete, i.naturalWidth, i.alt.length > 40, Math.round(i.getBoundingClientRect().width)] : null; }")
     check('a photograph loads, with words for a screen reader, and fits the card', im and im[0] and im[1] == 840 and im[2] and 200 < im[3] <= 390, im)

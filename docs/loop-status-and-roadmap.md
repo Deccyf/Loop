@@ -1,8 +1,7 @@
 # Loop: status and roadmap (as of 9 December 2026)
 
-Loop is the learn-to-code app built in this Project. The last published version is 58 (Claude artifact, and the installable version on
-GitHub Pages from the repository). Everything below "Since Version 58" is in the repository on branch `claude/zealous-curie-p46hoi`,
-tested, and not yet published. NOTES.md has the full history.
+Loop is the learn-to-code app built in this Project. Version 59 is on main, which GitHub Pages builds and publishes as the installable
+version. The version published inside Claude is still 58. NOTES.md has the full history.
 
 ## What exists
 - 21 courses, 1,141 lessons, 7,292 steps, 2,001 tasks where code really runs (code, fix and open briefs), 233 guided builds, 162 drawn
@@ -17,7 +16,7 @@ tested, and not yet published. NOTES.md has the full history.
   workbench of logic gates and a tiny CPU (How computers work), and a Raspberry Pi Pico in MicroPython (Electronics). React and Next.js
   run in a real preview; TypeScript is checked by the real compiler.
 
-## Since Version 58 (9 December 2026)
+## New in Version 59 (9 December 2026)
 - **Level 5 for every course that stopped at Level 4**, twelve lessons each: SQL Server, React, Next.js, Cloudflare, Excel, Git & GitHub,
   Linux, Networking, Ethical hacking, PC hardware (servers and a home lab), AI from scratch, TypeScript and Lua. The simulators were
   extended where Level 5 needed it. NOTES.md lists what each level covers.
@@ -37,7 +36,7 @@ tested, and not yet published. NOTES.md has the full history.
 - The workspace has a personal cloud environment, "Loop", that can reach Wikimedia Commons.
 
 ## Proposed order of next work
-1. Publish: build, run the full suite, and publish the tested loop.html and loop-app (see README, Releasing a version).
+1. Republish the version inside Claude from the tested loop.html, if wanted (see README, Releasing a version).
 2. A trial with a real learner, on a real phone. Only the owner can do it, and it remains the most useful next step.
 3. Level 2 of the four hardware courses. Routers and switches: trunks, a router between VLANs, static routes, DHCP and access lists.
    IT support: PowerShell. Electronics: I2C sensors, a display and motors. How computers work: a bigger CPU, and memory and storage.

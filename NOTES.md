@@ -1182,3 +1182,13 @@ Merging IT support after How computers work and Electronics: the three courses a
 (build.js, course-files.js, GROUPS, 99-close, suite.sh, walk.py) now carry all of them; where two entries met in ext-qopen.js, ext-rbridge.js
 and the Playground's examples, the closing brackets are kept between them. The Hardware group is pc, rs, it, cw, el. Every check passes,
 the four hardware courses play through (IT support right and wrong), and a sample of every other course plays through.
+
+## Version 59 (9 December 2026): merged to main, so GitHub Pages publishes it
+Everything after Version 58 above: Level 5 for the thirteen courses that had four; Level 1 of Routers and switches, How computers work,
+Electronics and IT support (21 courses, 1,141 lessons, 7,292 steps); eleven photographs from Wikimedia Commons and four drawn screens.
+The full suite was run in four parallel parts (every lesson right, every third wrong, then the rest): 1,141 lessons right and 381 wrong
+with 2,143 wrong answers tried, console clean; accessibility 0 problems; layout clean at 320, 360 and 412 px; every engine check, every
+cases file and every node test clean. Three tests were out of date and are corrected: t_yours.py (25 photographs on cards, not 14),
+t_hello.py (16 credited pictures, not 5), and pwa_test.py, which pointed at a scratch folder from an older session and now makes its own
+site folder with loop/ linked to the built app (LOOP_APP can name another). The Claude artifact is still Version 58.
+

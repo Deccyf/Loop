@@ -1,8 +1,10 @@
 # The installable version, served the way GitHub Pages would serve it (from a sub-folder of a site).
 import json, re, time, threading, functools, http.server
 from playwright.sync_api import sync_playwright
-ROOT = '/tmp/claude-0/-home-claude/8804c063-92ad-50b8-9381-1fbf168b539a/scratchpad/site'
-APP = '/mnt/user-data/outputs/loop-app'
+import os, tempfile
+# the app is served from a sub-folder, as on GitHub Pages: a fresh site folder with loop/ pointing at the built app
+APP = os.environ.get('LOOP_APP') or ('/mnt/user-data/outputs/loop-app' if os.path.isdir('/mnt/user-data/outputs/loop-app') else os.path.join(os.path.dirname(os.path.abspath(__file__)), 'dist', 'loop-app'))
+ROOT = tempfile.mkdtemp(prefix='loop-site-'); os.symlink(APP, ROOT + '/loop')
 class Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a): pass
 srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Quiet, directory=ROOT))
