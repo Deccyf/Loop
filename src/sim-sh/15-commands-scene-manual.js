@@ -8,6 +8,15 @@
       else if (a[0] === 'dns') this.net.dns[a[1]] = a[2] === 'up';
       else if (a[0] === 'host') { h = this.net.hosts[a[1]]; if (h) h.up = a[2] === 'up'; }
       else if (a[0] === 'proc') this.procs.push({ pid: +a[1], user: a[2], cpu: +a[3], mem: 1.2, cmd: a.slice(4).join(' ') });
+      else if (a[0] === 'app') this.svc[a[1]] = { active: true, enabled: true, port: +a[2], bind: '127.0.0.1', app: { title: a.slice(3).join(' ') || a[1] } };      // sim app notes 3000 Notes: an app of the household's own, on this machine only
+      else if (a[0] === 'chain') { h = this.net.hosts[a[1]]; if (h && h.web) h.web.chain = a[2]; }      // sim chain shop.example broken: the site leaves out the certificate that signed its own
+      else if (a[0] === 'tls') { h = this.net.hosts[a[1]]; if (h && h.web) { h.web.tls = a.slice(2); h.web.https = true; } }      // sim tls printer.home TLSv1 TLSv1.1: the versions a site will speak
+      else if (a[0] === 'certs') this.homeCerts(a[1]);      // sim certs notes.home: a home certificate authority and a certificate for that name, in /etc/ssl/home
+      else if (a[0] === 'clock') this.clockOff = a[1] === 'wrong';
+      else if (a[0] === 'mtu') { h = this.net.hosts[a[1]]; if (h) h.pmtu = { mtu: +a[2], silent: a[3] === 'silent' }; }      // sim mtu shop.example 1420 [silent]: a link on the way takes smaller packets, and may not say so
+      else if (a[0] === 'resolved') { this.net.stub = { on: true, cache: {} }; this.net.dns['127.0.0.53'] = true; this.write('/etc/resolv.conf', '# This is /run/systemd/resolve/stub-resolv.conf managed by man:systemd-resolved(8).\n# Do not edit.\nnameserver 127.0.0.53\noptions edns0 trust-ad\nsearch home\n', false, 'sim'); }      // sim resolved: names are looked up through systemd-resolved and its cache, as on a desktop
+      else if (a[0] === 'aaaa') { h = this.net.hosts[a[1]]; if (h) { h.rec = h.rec || {}; h.rec.AAAA = [a[2]]; h.v6down = a[3] === 'dead'; } }      // sim aaaa news.example 2001:db8:25::25 dead: an IPv6 address that nothing answers on
+      else if (a[0] === 'dnsmasq') { this.pkgs.dnsmasq = CATALOGUE.dnsmasq; this.dnsmasqInstall(); }      // sim clock wrong: the machine's clock is years out
       else if (a[0] === 'load') this.load = a.slice(1, 4).map(Number);                                    // sim load 3.92 3.10 2.04: the load averages uptime and top show
       else if (a[0] === 'memory') { h = function (x) { return Math.round(+x * 1024); }; this.mem = { total: h(a[1]), used: h(a[2]), buff: h(a[3]), shared: Math.min(h(a[3]) / 3 | 0, 217088), swap: 2097148, swapUsed: h(a[4] || 0) }; this.mem.avail = Math.max(0, this.mem.total - this.mem.used - this.mem.buff) + Math.round(this.mem.buff * 0.55); }      // sim memory 7851 7120 410 1650: total, used, cache and swap used, in MiB
       else if (a[0] === 'procmem') this.procs.forEach(function (p) { if (p.pid === +a[1]) p.mem = +a[2]; });                // sim procmem 2650 61.4: that process's share of memory
@@ -96,7 +105,7 @@
     kill: 'kill: stop a program by its process ID\n  kill 1234\n  kill -9 1234   stop it by force',
     apt: 'apt: install and update software\n  sudo apt update          refresh the list of what’s available\n  sudo apt install tree    install a package\n  sudo apt upgrade         install every update\n  apt list --upgradable    the updates waiting\n  sudo apt install --only-upgrade openssl   one update, and nothing else',
     man: 'man: the manual. man ls shows the manual page for ls.',
-    ping: 'ping: check whether a machine answers\n  ping -c 4 host   send 4 and stop',
+    ping: 'ping: check whether a machine answers\n  ping -c 4 host   send 4 and stop\n  ping -c 2 -M do -s 1472 host   big packets that may not be split: how big gets through?\n  ping -6 -c 2 host   over IPv6',
     ip: 'ip: this machine’s network settings\n  ip addr    its addresses\n  ip route   where traffic is sent',
     nslookup: 'nslookup: ask DNS for the address behind a name\n  nslookup name 1.1.1.1   ask a particular DNS server',
     dig: 'dig: ask DNS, in more detail\n  dig +short name              just the address\n  dig +noall +answer name      just the answer, with its TTL in seconds\n  dig TXT name                 another kind of record: A, AAAA, MX, TXT, NS, CNAME\n  dig @ns1.example.net name    ask one server, such as the domain’s own name server',
@@ -140,6 +149,12 @@
     nice: 'nice: start a program with a lower priority\n  nice -n 10 ./long-job.sh &   10 is kinder to everything else; 19 is the kindest',
     renice: 'renice: change a running program\u2019s priority\n  renice -n 15 -p 2210         be kinder (anyone, for their own programs)\n  sudo renice -n -5 -p 2210    be less kind (root only)',
     top: 'top: the busiest programs, kept up to date\n  top -b -n 1   one screenful, printed once, for scripts and pipes',
-    'systemd-analyze': 'systemd-analyze calendar: check when a timer\u2019s OnCalendar= will next go off\n  systemd-analyze calendar "Mon..Fri 08:15"\n  systemd-analyze calendar daily'
+    'systemd-analyze': 'systemd-analyze calendar: check when a timer\u2019s OnCalendar= will next go off\n  systemd-analyze calendar "Mon..Fri 08:15"\n  systemd-analyze calendar daily',
+    openssl: 'openssl: certificates and TLS\n  openssl s_client -connect host:443 -servername host < /dev/null   connect, and show the chain\n  openssl s_client -brief -connect host:443 < /dev/null 2>&1        just the summary\n  ... | openssl x509 -noout -subject -issuer -dates                  read the certificate\n  openssl x509 -in cert.pem -noout -checkend 2592000                 does it run out in 30 days?\n  -tls1_2, -tls1_3   one version only',
+    'update-ca-certificates': 'update-ca-certificates: trust the certificates in /usr/local/share/ca-certificates (each ending .crt)',
+    resolvectl: 'resolvectl: systemd-resolved, the resolver in front of the router\n  resolvectl query name          look a name up, and say where the answer came from\n  sudo resolvectl flush-caches   forget every answer it kept\n  resolvectl status              the DNS servers it asks',
+    dnsmasq: 'dnsmasq: names and addresses for a small network, run as a service\n  Its settings: /etc/dnsmasq.conf and /etc/dnsmasq.d/*.conf\n  sudo dnsmasq --test --conf-dir=/etc/dnsmasq.d   check them\n  address=/nas.home/192.168.1.30                  a name it answers itself\n  dhcp-range=192.168.1.100,192.168.1.199,12h      addresses it hands out\n  dhcp-host=MAC,name,192.168.1.30                 always this address for this device\n  The leases it has given: /var/lib/misc/dnsmasq.leases',
+    timedatectl: 'timedatectl: the clock\n  timedatectl                  the time, and whether it is kept right\n  timedatectl timesync-status  the time server, and how far out the clock was\n  sudo timedatectl set-ntp true   keep it right from now on',
+    sysctl: 'sysctl: the kernel\u2019s settings\n  sysctl net.ipv6.conf.wlan0.use_tempaddr            show one\n  sudo sysctl -w net.ipv6.conf.wlan0.use_tempaddr=2   change it until the next restart'
   };
 

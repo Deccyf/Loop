@@ -130,13 +130,14 @@
           if (has(self.pkgs, p)) { out.push(p + ' is already the newest version (' + self.pkgs[p] + ').'); return; }
           self.pkgs[p] = CATALOGUE[p]; out.push('The following NEW packages will be installed:'); out.push('  ' + p); out.push('Setting up ' + p + ' (' + CATALOGUE[p] + ') ...');
           if (p === 'nginx') self.nginxInstall();
+          if (p === 'dnsmasq') self.dnsmasqInstall();
           if (p === 'wireguard-tools' && !self.node('/etc/wireguard')) { self.node('/etc').kids.wireguard = D({}, oct('700')); self.node('/etc/wireguard').own = 'root'; }
         });
         return unlines(out);
       }
       if (sub === 'remove' || sub === 'purge') {
         lock(); if (!pk.length) throw new Fail('E: give the name of a package to remove');
-        pk.forEach(function (p) { if (!has(self.pkgs, p)) throw new Fail("E: Package '" + p + "' is not installed, so not removed", 100); if (/^(bash|coreutils|sudo)$/.test(p)) throw new Fail('E: this practice machine needs ' + p + ' to keep working', 100); delete self.pkgs[p]; if (p === 'nginx') delete self.svc.nginx; out.push('Removing ' + p + ' ...'); });
+        pk.forEach(function (p) { if (!has(self.pkgs, p)) throw new Fail("E: Package '" + p + "' is not installed, so not removed", 100); if (/^(bash|coreutils|sudo)$/.test(p)) throw new Fail('E: this practice machine needs ' + p + ' to keep working', 100); delete self.pkgs[p]; if (p === 'nginx' || p === 'dnsmasq') delete self.svc[p]; out.push('Removing ' + p + ' ...'); });
         return 'Reading package lists... Done\n' + unlines(out);
       }
       if (sub === 'search' || sub === 'show') return unlines(keys(CATALOGUE).filter(function (p) { return !pk[0] || p.indexOf(pk[0]) >= 0; }).map(function (p) { return p + '/noble ' + CATALOGUE[p] + ' amd64'; }));

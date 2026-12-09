@@ -30,7 +30,7 @@
         passwd: F('root:x:0:0:root:/root:/bin/bash\ndaemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin\nwww-data:x:33:33:www-data:/var/www:/usr/sbin/nologin\nsshd:x:106:65534::/run/sshd:/usr/sbin/nologin\nsam:x:1000:1000:Sam:/home/sam:/bin/bash\n'),
         shadow: F('root:!:20000:0:99999:7:::\nsam:$y$j9T$(a long scrambled password hash):20063:0:99999:7:::\n', oct('640'), 'root', 'shadow'), group: F('root:x:0:\nadm:x:4:sam\nsudo:x:27:sam\nsam:x:1000:\n'), sudoers: F(SUDOERS, oct('440')), 'sudoers.d': D({ README: F(SUDOERS_README, oct('440')) }) }),
       'var': D({ log: D({ syslog: F(unlines(SYSLOG), oct('640'), 'root', 'adm'), 'auth.log': F(unlines(AUTHLOG), oct('640'), 'root', 'adm'), 'app.log': F(unlines(APPLOG)) }), www: D({}), spool: D({ cron: D({ crontabs: D({}, oct('1730'), 'root', 'crontab') }) }) }),
-      tmp: D({}, oct('1777')), root: D({}, oct('700')), srv: D({}), opt: D({}), usr: D({ bin: D(bin), local: D({ bin: D({}), etc: D({}), games: D({}), include: D({}), lib: D({}), man: LN('share/man'), sbin: D({}), share: D({ man: D({}) }), src: D({}) }) }), dev: D({ 'null': F('', oct('666')) })
+      tmp: D({}, oct('1777')), root: D({}, oct('700')), srv: D({}), opt: D({}), usr: D({ bin: D(bin), local: D({ bin: D({}), etc: D({}), games: D({}), include: D({}), lib: D({}), man: LN('share/man'), sbin: D({}), share: D({ man: D({}), 'ca-certificates': D({}) }), src: D({}) }) }), dev: D({ 'null': F('', oct('666')) })
     });
     if (world === 'sec') home.kids.lab = sd({ 'readme.txt': sf('Welcome to the lab.\nEverything in this folder is yours to test.\n') });
     return root;
@@ -59,7 +59,7 @@
       'dns.google': { ip: '8.8.8.8', up: true, ms: 12.6, hops: ['10.20.0.1', '172.16.5.9'] }
     };
   };
-  var CATALOGUE = { tree: '2.1.1', cowsay: '3.03', htop: '3.3.0', nginx: '1.24.0', 'net-tools': '2.10' };
+  var CATALOGUE = { tree: '2.1.1', cowsay: '3.03', htop: '3.3.0', nginx: '1.24.0', 'net-tools': '2.10', dnsmasq: '2.90' };
   var OPTIONAL = { tree: 'tree', cowsay: 'cowsay', htop: 'htop', ifconfig: 'net-tools', netstat: 'net-tools', arp: 'net-tools' };
 
   function Sim(world) {

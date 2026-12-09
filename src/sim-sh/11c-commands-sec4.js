@@ -11,7 +11,8 @@
 
   /* ── nginx: the settings in /etc/nginx/sites-enabled/default, checked by nginx -t, and in force only after a reload ── */
   var NGINX_SITE = 'server {\n    listen 80 default_server;\n    root /var/www/html;\n    index index.html index.nginx-debian.html;\n    server_name _;\n\n    location / {\n        try_files $uri $uri/ =404;\n    }\n}\n';
-  var NGINX_KNOWN = ['server', 'listen', 'root', 'index', 'server_name', 'location', 'try_files', 'add_header', 'server_tokens', 'return', 'error_page', 'include', 'ssl_certificate', 'ssl_certificate_key', 'rewrite', 'proxy_pass', 'expires', 'autoindex', 'gzip', 'charset', 'client_max_body_size', 'access_log', 'error_log', 'deny', 'allow'];
+  var NGINX_KNOWN = ['server', 'listen', 'root', 'index', 'server_name', 'location', 'try_files', 'add_header', 'server_tokens', 'return', 'error_page', 'include', 'ssl_certificate', 'ssl_certificate_key', 'rewrite', 'proxy_pass', 'expires', 'autoindex', 'gzip', 'charset', 'client_max_body_size', 'access_log', 'error_log', 'deny', 'allow',
+    'proxy_set_header', 'proxy_http_version', 'proxy_read_timeout', 'proxy_connect_timeout', 'proxy_redirect', 'ssl_protocols', 'ssl_ciphers', 'ssl_prefer_server_ciphers', 'ssl_session_timeout', 'ssl_session_cache', 'ssl_session_tickets', 'ssl_ecdh_curve', 'http2'];
   P.nginxInstall = function () {
     var etc = this.node('/etc'), www = this.node('/var/www');
     etc.kids.nginx = D({ 'nginx.conf': F('user www-data;\nworker_processes auto;\n\nhttp {\n    include /etc/nginx/mime.types;\n    include /etc/nginx/sites-enabled/*;\n}\n'), 'sites-available': D({ 'default': F(NGINX_SITE) }), 'sites-enabled': D({}) });
@@ -20,9 +21,14 @@
     this.svc.nginx = { active: true, enabled: true, port: 80, bind: '0.0.0.0' };
     this.svc.nginx.cfg = this.nginxRead().cfg;
   };
-  P.nginxRead = function () {                         // -> { cfg: { headers, tokens, root, index }, err: '…' }
-    var f = this.node('/etc/nginx/sites-available/default'), path = '/etc/nginx/sites-enabled/default', cfg = { headers: [], tokens: true, root: '/var/www/html', index: ['index.html'] }, depth = 0, err = null, pending = null;
-    if (!f || f.t !== 'f') return { cfg: cfg, err: 'nginx: [emerg] open() "' + path + '" failed (2: No such file or directory)' };
+  P.nginxRead = function () {                         // -> { cfg: { headers, tokens, root, index, servers }, err: '…' }
+    var self = this, en = this.node('/etc/nginx/sites-enabled'), names = en && en.t === 'd' ? keys(en.kids) : [], cfg = { headers: [], tokens: true, root: '/var/www/html', index: ['index.html'] }, err = null, files = [];
+    if (!names.length) names = ['default'];
+    names.forEach(function (nm) {                       // every site that's enabled, each read in turn as nginx's include does
+      var path = '/etc/nginx/sites-enabled/' + nm, f = nm === 'default' && !(en && en.kids[nm]) ? self.node('/etc/nginx/sites-available/default') : self.node(path), depth = 0, pending = null;
+      if (err) return;
+      if (!f || f.t !== 'f') { err = 'nginx: [emerg] open() "' + path + '" failed (2: No such file or directory)'; return; }
+      files.push({ path: path, data: f.data });
     lines(f.data).forEach(function (raw, i) {
       if (err) return;
       var l = raw.replace(/#.*$/, '').trim(), words, name, n = i + 1;
@@ -45,6 +51,8 @@
     });
     if (!err && pending) err = 'nginx: [emerg] unexpected end of file, expecting ";" or "}" in ' + path + ':' + pending.n;
     if (!err && depth > 0) err = 'nginx: [emerg] unexpected end of file, expecting "}" in ' + path + ':' + lines(f.data).length;
+    });
+    if (!err) { var st = nginxShape(this, files); if (st.err) err = st.err; else if (st.fancy) cfg.servers = st.servers; }      // servers, locations and TLS: in the part for Networking Level 5
     return { cfg: cfg, err: err };
   };
   /* What the local nginx sends back for a path: its headers in force, and a file from its root, or its own 404 page. */

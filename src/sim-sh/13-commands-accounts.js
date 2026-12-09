@@ -116,6 +116,7 @@
         if (found === 'silent') throw new Fail(quiet ? '' : 'curl: (28) Failed to connect to 192.168.1.42 port ' + port + ' after 5000 ms: Timeout was reached', 28);
         if (found === 'refused') throw new Fail(quiet ? '' : 'curl: (7) Failed to connect to 192.168.1.42 port ' + port + ': Connection refused', 7);
         found = this.listening().filter(function (x) { return x.port === port; })[0]; page = this.svc[found.name] && this.svc[found.name].root ? this.node(this.svc[found.name].root + '/index.html') : null;
+        if (found.name === 'nginx' && this.svc.nginx.cfg && this.svc.nginx.cfg.servers) { page = this.nginxReq({ port: port, ssl: false, host: m[1], path: (/^(?:http:\/\/)?[^\/]+(\/.*)?$/.exec(url) || [])[1] || '/', client: r.h.ip }); return page ? page.page : ''; }      // through nginx, as the far machine: the app sees who really called
         return page && page.t === 'f' ? page.data : '<!doctype html>\n<title>' + found.name + '</title>\n<h1>' + found.name + '</h1>\n';
       }
       if (cmd[0] === 'cat') { dir = (cmd[1] || '').replace(/^~\//, ''); if (!has(f, dir)) throw new Fail('cat: ' + (cmd[1] || '') + ': No such file or directory'); return f[dir].indexOf(TAR) === 0 ? '(compressed data)\n' : f[dir]; }

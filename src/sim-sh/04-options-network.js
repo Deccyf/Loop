@@ -117,6 +117,12 @@
     // each server listed is tried in turn, as a real machine does when the first one stays silent
     for (i = 0; i < servers.length; i++) {
       s = servers[i];
+      if (s === '127.0.0.53' && this.net.stub && this.net.stub.on) return this.stubAsk(name);      // systemd-resolved: its cache first, then the router
+      if ((s === '127.0.0.1' || s === '192.168.1.42') && this.svc.dnsmasq && this.svc.dnsmasq.active && this.svc.dnsmasq.cfg) {      // this machine's own dnsmasq: names it knows, and the rest passed on
+        h = this.dnsmasqAnswer(name);
+        if (h) return { ip: h, server: s, aa: true };
+        h = this.resolve(name, this.svc.dnsmasq.cfg.server[0] || '192.168.1.1', true); h.server = s; return h;
+      }
       if (this.reach(s) !== 'ok' || this.net.dns[s] === false || !has(this.net.dns, s)) continue;
       if (s === '192.168.1.1' && !this.net.internet && !(has(this.net.hosts, name) && this.net.hosts[name].lan)) continue;   // the router can't ask anyone else
       if (has(this.net.hosts, name) && (s === '192.168.1.1' || !this.net.hosts[name].lan)) return { ip: this.net.hosts[name].ip, server: s };   // only the router knows the names of things at home
@@ -128,5 +134,7 @@
     var self = this, out = [];
     keys(this.svc).forEach(function (k) { var s = self.svc[k]; if (s.active && s.port) out.push({ port: s.port, bind: s.bind || '0.0.0.0', name: k }); });
     this.procs.forEach(function (p) { if (p.tunnel) out.push({ port: p.tunnel.lport, bind: '127.0.0.1', name: 'ssh', tunnel: p.tunnel }); });      // ssh -L listens here, for the far end
+    var np = this.nginxPorts();                          // nginx listens wherever its settings say, once they say more than port 80
+    if (np.length) { out = out.filter(function (x) { return x.name !== 'nginx'; }); np.forEach(function (pt) { out.push({ port: pt, bind: '0.0.0.0', name: 'nginx' }); }); }
     return out.sort(function (a, b) { return a.port - b.port; });
   };

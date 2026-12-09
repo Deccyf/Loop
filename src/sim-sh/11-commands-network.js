@@ -175,6 +175,9 @@
         else if (a === '--resolve') x.resolve.push(need(a));
         else if (a === '--output') x.out = need(a);
         else if (a === '--write-out') x.w = need(a);
+        else if (a === '--cacert') x.ca = need(a);
+        else if (a === '-6' || a === '--ipv6') x.six = true;
+        else if (a === '-4' || a === '--ipv4') continue;
         else rest.push(a);
       }
       var o = parse(rest, 'curl', 'IsLvkSfi', 'ow', { '--head': 'I', '--silent': 's', '--location': 'L', '--include': 'i', '--fail': 'f', '--insecure': 'k', '--verbose': 'v', '--show-error': 'S' }), url = o.rest[0], m, host, https, port, r, h, state, body, head, status, shown, code, method, heads, api, fwd;
@@ -192,17 +195,28 @@
       https = m[1] === 'https'; host = m[2]; port = m[3] ? +m[3] : https ? 443 : 80;
       x.resolve.forEach(function (t) { var q = /^([^:]+):(\d+):([\d.]+)$/.exec(t); if (!q) throw new Fail('curl: (49) Couldn\'t parse CURLOPT_RESOLVE entry \'' + t + '\'', 49); if (q[1] === host && +q[2] === port) fwd = q[3]; });
       r = fwd ? { ip: fwd } : this.resolve(host);
-      if (r.fail) throw dead('curl: (6) Could not resolve host: ' + host, 6);
+      if (r.fail || (x.six && !V6(host, this))) throw dead('curl: (6) Could not resolve host: ' + host, 6);      // -6: an IPv6 address only, so a name with no AAAA record can't be found
+      if (x.six && this.hostByIp(r.ip) && this.hostByIp(r.ip).v6down) throw dead('curl: (28) Failed to connect to ' + host + ' port ' + (m[3] || (https ? 443 : 80)) + ' after 5000 ms: Timeout was reached', 28);
       state = this.reach(r.ip);
       if (r.ip === '127.0.0.1' || r.ip === '192.168.1.42') {
-        var l = this.listening().filter(function (z) { return z.port === port && (r.ip === '127.0.0.1' || z.bind !== '127.0.0.1'); })[0];
-        if (!l || https) throw dead('curl: (7) Failed to connect to ' + host + ' port ' + port + ': Connection refused', 7);
+        var l = this.listening().filter(function (z) { return z.port === port && (r.ip === '127.0.0.1' || z.bind !== '127.0.0.1'); })[0], tl = https && l && l.name === 'nginx' ? this.localTls(port, host) : null, ck;
+        if (!l || (https && !tl)) throw dead('curl: (7) Failed to connect to ' + host + ' port ' + port + ': Connection refused', 7);
+        if (tl) {                                        // this machine's own nginx, over TLS: the certificate is checked first, as for any site
+          ck = this.verifyChain(tl.chain, x.ca ? unpem(this.read(x.ca, 'curl')).filter(Boolean).map(function (c) { return c.s; }) : []);
+          if (!o.f.k && ck.code) throw dead('curl: (60) ' + CURL60[ck.code], 60);
+          if (!o.f.k && (tl.chain[0].san || []).indexOf(host) < 0) throw dead("curl: (60) SSL: no alternative certificate subject name matches target host name '" + host + "'", 60);
+          h = { web: { served: this.nginxReq({ port: port, ssl: true, host: host, path: m[4] || '/', client: '127.0.0.1', method: method }) } };
+        } else
         if (l.tunnel) {                                  // a tunnel made with ssh -L: the request comes out on the far machine
           var far = l.tunnel.h.local && l.tunnel.h.local[l.tunnel.rport];
           if (!far || l.tunnel.rhost !== 'localhost' && l.tunnel.rhost !== '127.0.0.1') throw dead('curl: (52) Empty reply from server', 52);
           h = { web: far };
         } else if (l.name === 'nginx' && this.node('/etc/nginx')) {
-          h = { web: { served: this.nginxServe(m[4] || '/') } };
+          h = { web: { served: this.svc.nginx.cfg && this.svc.nginx.cfg.servers ? this.nginxReq({ port: port, ssl: false, host: host, path: m[4] || '/', client: '127.0.0.1', method: method }) : this.nginxServe(m[4] || '/') } };
+          if (!h.web.served) throw dead('curl: (7) Failed to connect to ' + host + ' port ' + port + ': Connection refused', 7);
+        } else if (this.svc[l.name] && this.svc[l.name].app) {      // an app of the household's own, asked directly
+          var hh = {}; heads.forEach(function (t) { hh[t.name] = t.value; }); hh.host = host + (m[3] ? ':' + port : '');
+          h = { web: { served: this.appServe(l.name, m[4] || '/', hh) } };
         } else {
           h = { web: { server: l.name, title: l.name === 'nginx' ? 'Welcome to nginx!' : l.name } };
           if (this.svc[l.name] && this.svc[l.name].root) { h.web.server = 'SimpleHTTP/0.6 Python/3.12.3'; h.web.page = this.node(this.svc[l.name].root + '/index.html'); h.web.page = h.web.page && h.web.page.t === 'f' ? h.web.page.data : '<!doctype html>\n<title>Directory listing for /</title>\n<h1>Directory listing for /</h1>\n'; }
@@ -215,6 +229,7 @@
           var cert = CERTS[h.web.cert || 'ok'], named = (has(this.net.hosts, host) && this.net.hosts[host].web === h.web) || (h.web.names || []).indexOf(host) >= 0;
           if (!o.f.k && cert.fault) throw dead('curl: (60) ' + cert.fault, 60);
           if (!o.f.k && !named) throw dead("curl: (60) SSL: no alternative certificate subject name matches target host name '" + host + "'", 60);
+          if (!o.f.k && (h.web.chain === 'broken' || this.clockOff)) throw dead('curl: (60) SSL certificate problem: ' + (this.clockOff ? 'certificate is not yet valid' : 'unable to get local issuer certificate'), 60);      // a chain with a link missing, or a clock that's wrong
           if (o.f.v) ['* Connected to ' + host + ' (' + r.ip + ') port 443', '* Server certificate:', '*  subject: CN=' + (h.web.cert === 'wrongname' ? 'parked.example' : host), '*  start date: ' + cert.from, '*  expire date: ' + cert.to, '*  issuer: ' + cert.by, o.f.k && cert.fault ? '*  SSL certificate verify result: ' + cert.why + ', continuing anyway.' : '*  SSL certificate verify ok.'].forEach(function (t) { res.err.push(t); });
         }
       }
@@ -227,7 +242,7 @@
       }
       else if (h.web.served) {                            // this machine's nginx: a file from its root, with the headers its settings add
         body = h.web.served.page;
-        head = ['HTTP/1.1 ' + h.web.served.code + (h.web.served.code === 200 ? ' OK' : ' Not Found'), 'Server: ' + h.web.served.server, 'Content-Type: ' + h.web.served.type, 'Content-Length: ' + body.length].concat(h.web.served.extra);      // nginx over HTTP/1.1 gives its names capitals
+        head = ['HTTP/1.1 ' + h.web.served.code + ' ' + (h.web.served.code === 200 ? 'OK' : h.web.served.code === 404 ? 'Not Found' : REASON[h.web.served.code] || ''), 'Server: ' + h.web.served.server, 'Content-Type: ' + h.web.served.type, 'Content-Length: ' + body.length].concat(h.web.served.extra);      // nginx over HTTP/1.1 gives its names capitals
       }
       else if (h.web.redirect && !https && !o.f.L) { status = 'HTTP/1.1 301 Moved Permanently'; head = [status, 'location: https://' + host + (m[4] || '/'), 'content-length: 0']; body = ''; }
       else if (h.web.files && has(h.web.files, (m[4] || '/').split('?')[0])) {      // a file the site really has, such as /.well-known/security.txt
