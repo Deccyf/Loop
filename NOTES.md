@@ -1203,7 +1203,7 @@ docs/gallery-card.png: a picture for the app's card in the Claude gallery (1200 
 code, a few minutes a day.", 21 courses, Blink, and two phones (home in light, the Playground after Run in dark). Made from the app's own
 screens and font with Playwright. Set from the Share menu by the owner.
 
-## A splash on every launch (9 December 2026, on the branch, not yet on main)
+## A splash on every launch (9 December 2026, merged to main the same day)
 Blink beside the name while Loop starts, as the owner asked: #splash in index.src.html (in the page itself, so it shows before any script runs),
 styled at the end of style.css (Blink's face, the eyes blinking from 0.35 s, the wordmark as .brand draws it, on var(--bg) in either theme).
 splashOut() (25-start.js) runs once the app is ready: it keeps the splash until about 1.2 s from the first byte, then fades it over 0.3 s and
