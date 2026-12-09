@@ -28,9 +28,9 @@
       home: D({ sam: home }),
       etc: D({ hostname: F(HOST + '\n'), 'os-release': F('PRETTY_NAME="Ubuntu 24.04 LTS"\nNAME="Ubuntu"\nVERSION_ID="24.04"\nID=ubuntu\n'), hosts: F('127.0.0.1 localhost\n127.0.1.1 ' + HOST + '\n'), 'resolv.conf': F('nameserver 192.168.1.1\n'), systemd: D({ system: D({}) }), ssh: D({ sshd_config: F(SSHD), 'sshd_config.d': D({}) }),
         passwd: F('root:x:0:0:root:/root:/bin/bash\ndaemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin\nwww-data:x:33:33:www-data:/var/www:/usr/sbin/nologin\nsshd:x:106:65534::/run/sshd:/usr/sbin/nologin\nsam:x:1000:1000:Sam:/home/sam:/bin/bash\n'),
-        shadow: F('root:!:20000:0:99999:7:::\nsam:$y$j9T$(a long scrambled password hash):20063:0:99999:7:::\n', oct('640'), 'root', 'shadow'), group: F('root:x:0:\nadm:x:4:sam\nsudo:x:27:sam\nsam:x:1000:\n') }),
+        shadow: F('root:!:20000:0:99999:7:::\nsam:$y$j9T$(a long scrambled password hash):20063:0:99999:7:::\n', oct('640'), 'root', 'shadow'), group: F('root:x:0:\nadm:x:4:sam\nsudo:x:27:sam\nsam:x:1000:\n'), sudoers: F(SUDOERS, oct('440')), 'sudoers.d': D({ README: F(SUDOERS_README, oct('440')) }) }),
       'var': D({ log: D({ syslog: F(unlines(SYSLOG), oct('640'), 'root', 'adm'), 'auth.log': F(unlines(AUTHLOG), oct('640'), 'root', 'adm'), 'app.log': F(unlines(APPLOG)) }), www: D({}), spool: D({ cron: D({ crontabs: D({}, oct('1730'), 'root', 'crontab') }) }) }),
-      tmp: D({}, oct('1777')), root: D({}, oct('700')), usr: D({ bin: D(bin) }), dev: D({ 'null': F('', oct('666')) })
+      tmp: D({}, oct('1777')), root: D({}, oct('700')), srv: D({}), opt: D({}), usr: D({ bin: D(bin), local: D({ bin: D({}), etc: D({}), games: D({}), include: D({}), lib: D({}), man: LN('share/man'), sbin: D({}), share: D({ man: D({}) }), src: D({}) }) }), dev: D({ 'null': F('', oct('666')) })
     });
     if (world === 'sec') home.kids.lab = sd({ 'readme.txt': sf('Welcome to the lab.\nEverything in this folder is yours to test.\n') });
     return root;
@@ -65,7 +65,7 @@
   function Sim(world) {
     this.world = world || 'sh'; this.root = tree(this.world); this.cwd = HOME; this.su = false; this.status = 0; this.err = null; this.depth = 0; this.setupMode = false;
     this.args = []; this.flow = null; this.loops = 0; this.steps = 0; this.inScript = false; this.inq = null; this.errSink = null; this.pend = [];
-    this.funcs = {}; this.alias = {}; this.opts = {}; this.cond = 0; this.fdepth = 0; this.locals = null; this.jobs = []; this.journal = []; this.arrays = {}; this.traps = {}; this.optpos = 1; this.tmpn = 0;
+    this.funcs = {}; this.alias = {}; this.opts = {}; this.umask = 18; this.as = null; this.cond = 0; this.fdepth = 0; this.locals = null; this.jobs = []; this.journal = []; this.arrays = {}; this.traps = {}; this.optpos = 1; this.tmpn = 0;
     this.env = { HOME: HOME, USER: USER, SHELL: '/bin/bash', PATH: '/usr/local/bin:/usr/bin:/bin', LANG: 'en_GB.UTF-8', PWD: HOME, OPTIND: '1' };
     this.exported = { HOME: 1, USER: 1, SHELL: 1, PATH: 1, LANG: 1, PWD: 1 }; this.hist = []; this.cleared = false;
     this.procs = [{ pid: 1, user: 'root', cpu: 0.0, mem: 0.3, cmd: '/sbin/init' }, { pid: 412, user: 'root', cpu: 0.0, mem: 0.2, cmd: '/usr/sbin/sshd' }, { pid: 733, user: 'root', cpu: 0.0, mem: 0.1, cmd: '/usr/sbin/cron' }, { pid: 1201, user: USER, cpu: 0.1, mem: 0.4, cmd: 'bash' }];
@@ -84,8 +84,32 @@
   };
   P.can = function (n, what) {
     if (this.su) return true;
-    var b = what === 'r' ? 4 : what === 'w' ? 2 : 1, m = n.own === USER ? (n.mode >> 6) & 7 : GROUPS.indexOf(n.grp) >= 0 ? (n.mode >> 3) & 7 : n.mode & 7;
+    var b = what === 'r' ? 4 : what === 'w' ? 2 : 1, me = this.as ? this.as.u : USER, gs = this.as ? this.as.g : GROUPS, m, a = n.acl, k, hit = false, ok = false;
+    if (a && a.m && n.own !== me) {                      // an access list: a named user first, then every group that matches, each held back by the mask
+      if (has(a.users, me)) return !!(a.users[me] & (n.mode >> 3) & b);
+      if (gs.indexOf(n.grp) >= 0) { hit = true; ok = !!(a.grp & (n.mode >> 3) & b); }
+      for (k in a.groups) if (has(a.groups, k) && gs.indexOf(k) >= 0) { hit = true; if (a.groups[k] & (n.mode >> 3) & b) ok = true; }
+      return hit ? ok : !!(n.mode & 7 & b);
+    }
+    m = n.own === me ? (n.mode >> 6) & 7 : gs.indexOf(n.grp) >= 0 ? (n.mode >> 3) & 7 : n.mode & 7;
     return !!(m & b);
+  };
+  P.me = function () { return this.su ? 'root' : this.as ? this.as.u : USER; };      // who new files belong to: root under sudo, another user under sudo -u
+  /* A new file or folder in the folder d: its permissions come from the umask, or from the folder's default access list,
+     and a folder with its set-group-ID bit passes its group on (and, to a new folder, the bit itself). */
+  P.fresh = function (d, dir) {
+    var own = this.me(), base = dir ? 511 : 438, x = { mode: base & ~this.umask, own: own, grp: own }, df = d && d.acl && d.acl.def, k;
+    if (d && d.t === 'd' && (d.mode & 1024)) { x.grp = d.grp; if (dir) x.mode |= 1024; }
+    if (df) {
+      x.mode = (x.mode & 1024) | (base & (df.user << 6)) | (base & ((df.mask === undefined ? df.grp : df.mask) << 3)) | (base & df.other);
+      x.acl = { users: {}, groups: {}, grp: df.grp, m: df.mask !== undefined };
+      for (k in df.users) if (has(df.users, k)) x.acl.users[k] = df.users[k];
+      for (k in df.groups) if (has(df.groups, k)) x.acl.groups[k] = df.groups[k];
+      if (x.acl.m) x.mode = (x.mode & ~56) | (((x.mode >> 3) & 7) << 3);
+      if (dir) x.acl.def = JSON.parse(JSON.stringify(df));
+      if (!x.acl.m && !x.acl.def) delete x.acl;
+    }
+    return x;
   };
   /* The path with every symbolic link on the way swapped for what it points at. keepLast leaves a link in the final place alone,
      which is what rm, mv and ls -l need: they act on the link itself. Gives null when links lead round in a circle. */
@@ -141,7 +165,7 @@
     if (a === '/dev/null') return;
     d = this.node(at.dir); n = d.kids[at.name];
     if (n) { n.data = append ? n.data + data : data; n.mt = NOW; delete n.age; delete n.size; }
-    else { d.kids[at.name] = F(data, 420, this.su ? 'root' : USER); d.kids[at.name].mt = NOW; }
+    else { n = this.fresh(d, false); d.kids[at.name] = F(data, n.mode, n.own, n.grp); if (n.acl) d.kids[at.name].acl = n.acl; d.kids[at.name].mt = NOW; }
   };
   var SPLIT = '', DOLLAR = '';
   var closer = function (s, i) {                         // where the bracket opened at i is closed, stepping over quotes

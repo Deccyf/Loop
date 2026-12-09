@@ -25,7 +25,9 @@
   function shape(sim) {
     var s = { files: {}, dirs: {}, procs: {}, pkgs: keys(sim.pkgs).join(' '), svc: {}, fw: (sim.fw.on ? 'on ' : 'off ') + sim.fw.rules.map(function (r) { return r.port + (r.proto ? '/' + r.proto : '') + r.act + (r.from || ''); }).join(','), wifi: sim.net.wifi, routes: sim.net.routes.map(function (r) { return r.dst + ' via ' + r.via; }).sort().join(', '), env: {}, up: sim.upgradable.join(' '), cwd: sim.cwd, remote: '' };
     // every file and folder, except the system's own programs (/usr/local is where people put programs of their own)
-    (function walk(n, p) { keys(n.kids).forEach(function (k) { var c = n.kids[k], q = p + '/' + k; if ((p === '/usr' && k !== 'local') || q === '/dev' || q === HOME + '/.gnupg') return; if (c.t === 'd') { s.dirs[q] = c.mode; walk(c, q); } else s.files[q] = [c.t === 'l' ? LINK + c.to : c.data.replace(/\s+$/, ''), c.mode, c.own]; }); })(sim.root, '');
+    var ext = [];                                        // groups and access lists, where they matter: set-group-ID folders, what's in them, and anything with an access list
+    (function walk(n, p) { keys(n.kids).forEach(function (k) { var c = n.kids[k], q = p + '/' + k; if ((p === '/usr' && k !== 'local') || q === '/dev' || q === HOME + '/.gnupg') return; if (c.acl || (c.mode & 1024) || (n.mode & 1024)) ext.push(q + ' ' + c.grp + (c.acl ? ' ' + JSON.stringify(c.acl) : '')); if (c.t === 'd') { s.dirs[q] = c.mode; walk(c, q); } else s.files[q] = [c.t === 'l' ? LINK + c.to : c.data.replace(/\s+$/, ''), c.mode, c.own]; }); })(sim.root, '');
+    s.ext = ext.join('\n');
     sim.procs.forEach(function (p) { s.procs[p.pid] = p.cmd; });
     s.gpg = keys(sim.gpgRing || {}).sort().join(' ');                    // the keys in gpg's keyring
     s.wg = keys(sim.wg || {}).sort().map(function (n) { return n + ':' + sim.wg[n].peers.map(function (p) { return sim.wgPeer(n, p) ? 'on' : 'off'; }).join(','); }).join(' ');
@@ -54,11 +56,20 @@
     for (k in want.files) if (got.files[k][1] !== want.files[k][1]) return 'The permissions on `' + tilde(k) + '` should be `' + rwx(want.files[k][1]) + '`, and they’re `' + rwx(got.files[k][1]) + '`.';
     for (k in want.dirs) if (got.dirs[k] !== want.dirs[k]) return 'The permissions on the folder `' + tilde(k) + '` should be `' + rwx(want.dirs[k]) + '`, and they’re `' + rwx(got.dirs[k]) + '`.';
     for (k in want.files) if (got.files[k][2] !== want.files[k][2]) return 'The file `' + tilde(k) + '` should belong to ' + want.files[k][2] + ', and it belongs to ' + got.files[k][2] + '.';
+    if (got.ext !== want.ext) {
+      w = want.ext.split('\n'); g = got.ext.split('\n');
+      for (k = 0; k < Math.max(w.length, g.length); k++) {
+        var wp = (w[k] || '').split(' '), gp = (g[k] || '').split(' ');
+        if (wp[0] !== gp[0]) { var at = wp[0] && got.ext.indexOf(wp[0] + ' ') < 0 ? wp[0] : gp[0] || wp[0]; return want.ext.indexOf(at + ' ') >= 0 && JSON.stringify(wp.slice(2)) !== '[]' ? 'There should be an access list on `' + tilde(at) + '`. Look with `getfacl ' + tilde(at) + '`.' : 'The group or access list on `' + tilde(at) + '` isn’t as asked. Look with `ls -ld ' + tilde(at) + '` and `getfacl ' + tilde(at) + '`.'; }
+        if (wp[1] !== gp[1]) return '`' + tilde(wp[0]) + '` should belong to the group ' + wp[1] + ', and it belongs to ' + gp[1] + '.';
+        if (wp.slice(2).join(' ') !== gp.slice(2).join(' ')) return wp.length > 2 ? 'The access list on `' + tilde(wp[0]) + '` isn’t as asked. Look at it with `getfacl ' + tilde(wp[0]) + '`.' : 'There’s an access list on `' + tilde(wp[0]) + '` that shouldn’t be there. Look at it with `getfacl ' + tilde(wp[0]) + '`.';
+      }
+    }
     for (k in got.procs) if (!has(want.procs, k)) return 'The process ' + k + ' (`' + got.procs[k] + '`) should have been stopped.';
     for (k in want.procs) if (!has(got.procs, k)) return 'The process ' + k + ' (`' + want.procs[k] + '`) should still be running.';
     for (k in want.procs) if (got.procs[k] !== want.procs[k]) return 'The command running in the background should be `' + want.procs[k] + '`, and it’s `' + got.procs[k] + '`.';
     if (got.pkgs !== want.pkgs) { w = want.pkgs.split(' '); g = got.pkgs.split(' '); for (k = 0; k < w.length; k++) if (g.indexOf(w[k]) < 0) return 'The package `' + w[k] + '` should be installed.'; for (k = 0; k < g.length; k++) if (w.indexOf(g[k]) < 0) return 'The package `' + g[k] + '` shouldn’t be installed at the end.'; }
-    for (k in want.svc) if (got.svc[k] !== want.svc[k]) { g = (got.svc[k] || '').split(' '); w = want.svc[k].split(' '); return g[0] !== w[0] ? 'The service `' + k + '` should be ' + w[0] + ', and it’s ' + (g[0] || 'missing') + '.' : 'The service `' + k + '` should be ' + w[1] + ', so that it ' + (w[1] === 'enabled' ? 'starts' : 'doesn’t start') + ' when the machine boots.'; }
+    for (k in want.svc) if (got.svc[k] !== want.svc[k]) { g = (got.svc[k] || '').split(' '); w = want.svc[k].split(' '); return g[0] !== w[0] ? (/\.timer$/.test(k) ? 'The timer `' : 'The service `') + k + '` should be ' + (/\.timer$/.test(k) ? { running: 'active', stopped: 'inactive' }[w[0]] : w[0]) + ', and it’s ' + (/\.timer$/.test(k) ? { running: 'active', stopped: 'inactive' }[g[0]] || 'missing' : g[0] || 'missing') + '.' : (/\.timer$/.test(k) ? 'The timer `' : 'The service `') + k + '` should be ' + w[1] + ', so that it ' + (w[1] === 'enabled' ? 'starts' : 'doesn’t start') + ' when the machine boots.'; }
     if (got.up !== want.up) { g = got.up.split(' ').filter(Boolean); w = want.up.split(' ').filter(Boolean); k = g.filter(function (x) { return w.indexOf(x) < 0; }); return k.length ? 'There are still updates waiting to be installed: ' + k.join(', ') + '.' : 'Some updates were installed that shouldn’t have been: ' + w.filter(function (x) { return g.indexOf(x) < 0; }).join(', ') + '.'; }
     if (got.fw !== want.fw) return 'The firewall isn’t set up as asked. Check it with `sudo ufw status`.';
     if (got.wg !== want.wg) { g = got.wg.split(' ').map(function (x) { return x.split(':')[0]; }); w = want.wg.split(' ').filter(Boolean); for (k = 0; k < w.length; k++) if (g.indexOf(w[k].split(':')[0]) < 0) return 'The WireGuard interface `' + w[k].split(':')[0] + '` should be up. Bring it up with `sudo wg-quick up ' + w[k].split(':')[0] + '`.'; return want.wg.indexOf(':on') >= 0 ? 'The phone hasn’t connected. Check both keys, the port in its endpoint, and the firewall, then look with `sudo wg show`.' : 'A WireGuard interface is up that shouldn’t be. Look with `sudo wg show`.'; }

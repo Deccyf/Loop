@@ -41,9 +41,10 @@
       });
       return '';
     },
-    whoami: function () { return (this.su ? 'root' : USER) + '\n'; },
+    whoami: function () { return this.me() + '\n'; },
     id: function (args) {
       var a, name = args[0], u, gs, gname = function (gid) { return keys(a.g).filter(function (x) { return a.g[x].gid === gid; })[0] || String(gid); };
+      if (name === undefined && this.as && !this.su) name = this.as.u;
       if (name === undefined) return this.su ? 'uid=0(root) gid=0(root) groups=0(root)\n' : 'uid=1000(sam) gid=1000(sam) groups=1000(sam),4(adm),27(sudo)\n';
       a = this.acct(); u = a.u[name];
       if (!u) throw new Fail('id: ‘' + name + '’: no such user');
@@ -52,6 +53,7 @@
     },
     groups: function (args) {
       var a, name = args[0], u, gid2name;
+      if (name === undefined && this.as && !this.su) return this.as.g.join(' ') + '\n';
       if (name === undefined) return (this.su ? 'root' : GROUPS.join(' ')) + '\n';
       a = this.acct(); u = a.u[name];
       if (!u) throw new Fail('groups: ‘' + name + '’: no such user');

@@ -430,6 +430,8 @@
     var name = argv[0], args = argv.slice(1), was = this.su, fn;
     if (name === 'sudo') {
       if (!args.length) throw new Fail('usage: sudo command');
+      if (/^-/.test(args[0])) return this.sudoOpts(args, stdin, res);      // sudo -u kim …, sudo -l: in the part for Linux Level 5
+      this.sudoWarn(res);
       this.su = true;
       try { return this.run(args, stdin, res); } finally { this.su = was; }
     }
@@ -458,11 +460,12 @@
     return null;
   };
   P.background = function (argv) {                       // command & : it's set going, and the prompt comes straight back
+    var ni = 0, ns; if (argv[0] === 'nice' && argv.length > 1) { ns = niceSplit(argv, this.su); argv = ns.argv; ni = ns.ni; }      // nice -n 10 job &: the job runs with a lower priority
     var id = this.jobs.length ? this.jobs[this.jobs.length - 1].id + 1 : 1, pid = 2294 + id * 7, hup = argv[0] !== 'nohup', cmd = (hup ? argv : argv.slice(1)).join(' ');     // the same job gets the same process ID whatever else has gone on
     if (!cmd) throw new Fail('nohup: missing operand');
     while (this.procs.some(function (p) { return p.pid === pid; })) pid++;
     this.jobs.push({ id: id, pid: pid, cmd: cmd, hup: hup });
-    this.procs.push({ pid: pid, user: this.su ? 'root' : USER, cpu: 0.0, mem: 0.1, cmd: cmd, job: id });
+    this.procs.push({ pid: pid, user: this.me(), cpu: 0.0, mem: 0.1, cmd: cmd, job: id }); if (ni) this.procs[this.procs.length - 1].ni = ni;
     if (!hup) { this.write('nohup.out', '', true, 'nohup'); return '[' + id + '] ' + pid + "\nnohup: ignoring input and appending output to 'nohup.out'"; }
     return '[' + id + '] ' + pid;
   };
@@ -472,7 +475,7 @@
     if (direct && !(n.mode & 73)) throw new Fail('bash: ' + path + ': Permission denied', 126);
     if (!this.can(n, 'r')) throw new Fail('bash: ' + path + ': Permission denied', 126);
     if (++this.depth > 6) { this.depth--; throw new Fail('bash: scripts are calling each other too deeply'); }
-    was = { env: this.env, exported: this.exported, cwd: this.cwd, args: this.args, inScript: this.inScript, loops: this.loops, inq: this.inq, funcs: this.funcs, alias: this.alias, opts: this.opts, cond: this.cond, locals: this.locals, arrays: this.arrays, traps: this.traps, optpos: this.optpos };
+    was = { env: this.env, exported: this.exported, cwd: this.cwd, args: this.args, inScript: this.inScript, loops: this.loops, inq: this.inq, funcs: this.funcs, alias: this.alias, opts: this.opts, cond: this.cond, locals: this.locals, arrays: this.arrays, traps: this.traps, optpos: this.optpos, umask: this.umask };
     this.env = {}; this.exported = {}; this.funcs = {}; this.alias = {}; this.opts = flags || {}; this.cond = 0; this.locals = null; this.arrays = {}; this.traps = {}; this.optpos = 1;
     keys(was.exported).forEach(function (k) { self.exported[k] = 1; if (has(was.env, k)) self.env[k] = was.env[k]; });
     this.env[0] = path; this.env.OPTIND = '1'; args.forEach(function (a, k) { self.env[k + 1] = a; });
@@ -492,7 +495,7 @@
         this.flow = null;
       }
     } finally {
-      this.errSink = was.sink; this.depth--; this.env = was.env; this.exported = was.exported; this.cwd = was.cwd; this.args = was.args; this.inScript = was.inScript; this.loops = was.loops; this.inq = was.inq; this.funcs = was.funcs; this.alias = was.alias; this.opts = was.opts; this.cond = was.cond; this.locals = was.locals; this.arrays = was.arrays; this.traps = was.traps; this.optpos = was.optpos; }
+      this.errSink = was.sink; this.depth--; this.env = was.env; this.exported = was.exported; this.cwd = was.cwd; this.args = was.args; this.inScript = was.inScript; this.loops = was.loops; this.inq = was.inq; this.funcs = was.funcs; this.alias = was.alias; this.opts = was.opts; this.cond = was.cond; this.locals = was.locals; this.arrays = was.arrays; this.traps = was.traps; this.optpos = was.optpos; this.umask = was.umask; }
     if (res) { res.code = code; if (errs.length) res.err = res.err.concat(errs); }
     return out.length ? out.join('\n') + '\n' : '';
   };

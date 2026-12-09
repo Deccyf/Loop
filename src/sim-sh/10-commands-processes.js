@@ -6,17 +6,23 @@
   function loadUnits(sim) {
     var d = sim.node(UNITDIR), seen = {};
     if (d && d.t === 'd') keys(d.kids).forEach(function (k) {
-      var m = /^([\w@.-]+)\.service$/.exec(k), f = d.kids[k], u = { desc: '', exec: '', user: 'root', dir: '', restart: 'no', wanted: false }, part = '';
+      var m = /^([\w@.-]+)\.(service|timer)$/.exec(k), f = d.kids[k], u = { desc: '', exec: '', user: 'root', dir: '', restart: 'no', wanted: false, files: [UNITDIR + '/' + k], set: {}, env: [] }, part = '', name, drop;
       if (!m || f.t !== 'f') return;
-      lines(f.data).forEach(function (l) {
+      drop = d.kids[k + '.d'];                           // drop-in files: name.service.d/*.conf, read after the unit itself, so their settings win
+      var texts = [f.data].concat(drop && drop.t === 'd' ? keys(drop.kids).filter(function (x) { return /\.conf$/.test(x) && drop.kids[x].t === 'f'; }).map(function (x) { u.files.push(UNITDIR + '/' + k + '.d/' + x); return drop.kids[x].data; }) : []);
+      texts.forEach(function (text) { part = ''; lines(text).forEach(function (l) {
         var kv = /^\s*(\w+)\s*=\s*(.*?)\s*$/.exec(l), sec = /^\s*\[(\w+)\]\s*$/.exec(l);
         if (sec) { part = sec[1]; return; }
         if (!kv) return;
         if (kv[1] === 'Description') u.desc = kv[2]; else if (kv[1] === 'ExecStart' && part === 'Service') u.exec = kv[2]; else if (kv[1] === 'User') u.user = kv[2];
         else if (kv[1] === 'WorkingDirectory') u.dir = kv[2]; else if (kv[1] === 'Restart') u.restart = kv[2]; else if (kv[1] === 'WantedBy' && part === 'Install') u.wanted = true;
-      });
-      seen[m[1]] = 1;
-      if (sim.svc[m[1]]) { if (sim.svc[m[1]].unit) sim.svc[m[1]].unit = u; } else sim.svc[m[1]] = { active: false, enabled: false, unit: u };
+        else if (kv[1] === 'Environment' && part === 'Service') u.env.push(kv[2]);
+        u.set[(part ? part + '.' : '') + kv[1]] = kv[2];      // every setting, by section, for the newer parts of systemctl
+      }); });
+      name = m[2] === 'timer' ? m[1] + '.timer' : m[1];
+      if (m[2] === 'timer') u.timer = true;
+      seen[name] = 1;
+      if (sim.svc[name]) { if (sim.svc[name].unit) sim.svc[name].unit = u; } else sim.svc[name] = { active: false, enabled: false, unit: u };
     });
     keys(sim.svc).forEach(function (k) { if (sim.svc[k].unit && !seen[k]) { sim.procs = sim.procs.filter(function (p) { return p.unit !== k; }); delete sim.svc[k]; } });
   }
@@ -33,6 +39,8 @@
   }
   function startUnit(sim, name, s, again) {
     var u = s.unit, port = /\bhttp\.server\s+(\d+)/.exec(u.exec);
+    if (u.timer || u.set['Service.Type'] === 'oneshot') return startOther(sim, name, s);      // a timer waits; a one-shot job runs to the end: in the part for Linux Level 5
+    s.starts = (s.starts || 0) + 1;
     s.active = true; s.failed = false; s.again = again || 0;
     if (port) { s.port = +port[1]; s.bind = (/--bind[ =](\S+)/.exec(u.exec) || [0, '0.0.0.0'])[1]; s.root = u.dir || '/'; } else { delete s.port; delete s.root; }
     sim.procs.push({ pid: unitPid(name, s.again), user: u.user || 'root', cpu: 0.0, mem: 0.5, cmd: u.exec, unit: name });
@@ -75,7 +83,10 @@
             var un = self.procs[i].unit, sv = self.svc[un];
             self.procs.splice(i, 1); sv.active = false;
             note(self, 'systemd[1]: ' + un + '.service: Main process exited, code=killed, status=' + sig + '/' + (sig === 9 ? 'KILL' : 'TERM'));
-            if (/^(always|on-failure|on-abnormal)$/.test(sv.unit.restart)) { note(self, 'systemd[1]: ' + un + '.service: Scheduled restart job, restart counter is at ' + ((sv.again || 0) + 1) + '.'); startUnit(self, un, sv, (sv.again || 0) + 1); }
+            if (sv.unit.restart === 'always' || (/^on-(failure|abnormal)$/.test(sv.unit.restart) && [1, 2, 13, 15].indexOf(sig) < 0)) {      // SIGHUP, SIGINT, SIGPIPE and SIGTERM count as a clean stop
+              if (tooQuick(self, un, sv)) return;
+              note(self, 'systemd[1]: ' + un + '.service: Scheduled restart job, restart counter is at ' + ((sv.again || 0) + 1) + '.'); startUnit(self, un, sv, (sv.again || 0) + 1);
+            }
             return;
           }
           if (j) { self.jobs = self.jobs.filter(function (x) { if (x.id !== j) return true; self.pend.push(jobLine(x, sig === 9 ? 'Killed' : 'Terminated', true)); return false; }); }
@@ -136,20 +147,20 @@
       var failedOnly = args.indexOf('--failed') >= 0 || args.indexOf('--state=failed') >= 0;
       args = args.filter(function (a) { return !/^--/.test(a) && a !== '-q'; }); sub = args[0]; name = (args[1] || '').replace(/\.service$/, ''); s = this.svc[name];
       if (failedOnly && (sub === undefined || sub === 'list-units')) {      // systemctl --failed: only the services that stopped with an error
-        u = keys(this.svc).filter(function (k) { return self.svc[k].failed && !self.svc[k].active; });
+        u = keys(this.svc).filter(function (k) { return self.svc[k].failed && !self.svc[k].active && !/\.timer$/.test(k); });
         return (u.length ? 'UNIT            ACTIVE\n' + unlines(u.map(function (k) { return padR(k + '.service', 16) + 'failed'; })) + '\n' : '') + u.length + ' loaded units listed.\n';
       }
       if (sub === 'daemon-reload') { needRoot(this, 'Failed to reload daemon: Access denied'); loadUnits(this); return ''; }
-      if (sub === 'list-units' || sub === undefined) return 'UNIT            ACTIVE\n' + unlines(keys(this.svc).map(function (k) { return padR(k + '.service', 16) + (self.svc[k].active ? 'active' : self.svc[k].failed ? 'failed' : 'inactive'); }));
+      if (sub === 'list-units' || sub === undefined) return 'UNIT            ACTIVE\n' + unlines(keys(this.svc).filter(function (k) { return !/\.timer$/.test(k); }).map(function (k) { return padR(k + '.service', 16) + (self.svc[k].active ? 'active' : self.svc[k].failed ? 'failed' : 'inactive'); }));
       if (!name) throw new Fail('systemctl: give the name of a service');
       if (!s && sub === 'is-active') { res.code = 3; return quiet ? '' : 'inactive\n'; }      // a unit nobody knows is simply not running
       if (!s) throw new Fail('Unit ' + name + '.service could not be found.' + (this.node(UNITDIR + '/' + name + '.service') ? '\nThere’s a file for it, but systemd hasn’t read it yet: sudo systemctl daemon-reload' : ''), 4);
       u = s.unit;
       if (u && sub === 'status') {
         pid = this.procs.filter(function (p) { return p.unit === name; })[0];
-        return (s.active ? '● ' : s.failed ? '× ' : '○ ') + name + '.service' + (u.desc ? ' - ' + u.desc : '') + '\n     Loaded: loaded (' + UNITDIR + '/' + name + '.service; ' + (s.enabled ? 'enabled' : 'disabled') + ')\n     Active: ' + (s.active ? 'active (running)' : s.failed ? 'failed (Result: exit-code)' : 'inactive (dead)') + '\n' + (pid ? '   Main PID: ' + pid.pid + ' (' + pid.cmd.split(' ')[0].replace(/^.*\//, '') + ')\n' : '');
+        return (s.active ? '● ' : s.failed ? '× ' : '○ ') + name + '.service' + (u.desc ? ' - ' + u.desc : '') + '\n     Loaded: loaded (' + UNITDIR + '/' + name + '.service; ' + (s.enabled ? 'enabled' : 'disabled') + ')\n     Active: ' + (s.active ? 'active (running)' : s.failed ? 'failed (Result: ' + (s.result || 'exit-code') + ')' : 'inactive (dead)') + '\n' + (pid ? '   Main PID: ' + pid.pid + ' (' + pid.cmd.split(' ')[0].replace(/^.*\//, '') + ')\n' : '');
       }
-      if (sub === 'status') return (s.active ? '● ' : s.failed ? '× ' : '○ ') + name + '.service\n     Loaded: loaded (' + (s.enabled ? 'enabled' : 'disabled') + ')\n     Active: ' + (s.active ? 'active (running)' : s.failed ? 'failed (Result: exit-code)' : 'inactive (dead)') + '\n';
+      if (sub === 'status') return (s.active ? '● ' : s.failed ? '× ' : '○ ') + name + '.service\n     Loaded: loaded (' + (s.enabled ? 'enabled' : 'disabled') + ')\n     Active: ' + (s.active ? 'active (running)' : s.failed ? 'failed (Result: ' + (s.result || 'exit-code') + ')' : 'inactive (dead)') + '\n';
       // the answer is printed like any other output, and the exit code says the same thing, so both work after if
       if (sub === 'is-active') { if (!s.active) res.code = 3; return quiet ? '' : (s.active ? 'active' : s.failed ? 'failed' : 'inactive') + '\n'; }
       if (sub === 'is-enabled') { if (!s.enabled) res.code = 1; return quiet ? '' : (s.enabled ? 'enabled' : 'disabled') + '\n'; }

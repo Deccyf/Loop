@@ -62,16 +62,18 @@
       if (f.c) {
         if (!rest.length) throw new Fail('tar: Cowardly refusing to create an empty archive', 2);
         this.writable(file, 'tar');
-        rest.forEach(function (p) {
+        var fileAt = this.abs(file), here = this.cwd;                                    // -C: the names that follow are found in that folder; the archive itself is still named from here
+        if (dir !== null) { var cd = this.get(dir, 'tar', dir + ': Cannot open'); if (cd.t !== 'd') throw new Fail('tar: ' + dir + ': Cannot open: Not a directory', 2); this.cwd = this.abs(dir); }
+        try { rest.forEach(function (p) {
           var shown = p.replace(/\/+$/, '');
           if (shown.charAt(0) === '/') { res.err.push("tar: Removing leading `/' from member names"); shown = shown.replace(/^\/+/, ''); }
           (function walk(node, path, real) {
-            if (real === self.abs(file)) return;                                        // an archive never swallows itself
+            if (real === fileAt) return;                                                // an archive never swallows itself
             if (node.t === 'f' && !self.can(node, 'r')) { res.err.push('tar: ' + path + ': Cannot open: Permission denied'); res.code = 2; return; }
             entries.push(node.t === 'd' ? { p: path, t: 'd', m: node.mode } : { p: path, t: 'f', m: node.mode, d: node.data });
             if (node.t === 'd') keys(node.kids).forEach(function (k) { walk(node.kids[k], path + '/' + k, real + '/' + k); });
           })(self.get(p, 'tar', p + ': Cannot stat'), shown, self.abs(p));
-        });
+        }); } finally { this.cwd = here; }
         this.write(file, TAR + (f.z ? 'z' : '-') + b64enc(JSON.stringify(entries)) + '\n', false, 'tar');
         return f.v ? unlines(entries.map(function (e) { return e.p + (e.t === 'd' ? '/' : ''); })) : '';
       }
@@ -121,14 +123,43 @@
       return '';
     },
     journalctl: function (args) {
-      var o = parse(args, 'journalctl', 'rfxe', 'un', { '--no-pager': 'x' }), unit = (o.f.u || '').replace(/\.service$/, ''), tag = unit === 'ssh' ? 'sshd' : unit, n, ls = [], self = this;
+      var a = args.slice(), since = null, until = null, grep = null, fmt = 'short', kern = false, rest = [], x, i, self = this, n, ls = [];
+      for (i = 0; i < a.length; i++) {                  // the options that take a value, read first: --since, --until, --grep, --output
+        x = a[i];
+        if (x === '--since' || x === '-S') since = a[++i]; else if (/^--since=/.test(x)) since = x.slice(8);
+        else if (x === '--until' || x === '-U') until = a[++i]; else if (/^--until=/.test(x)) until = x.slice(8);
+        else if (x === '--grep' || x === '-g') grep = a[++i]; else if (/^--grep=/.test(x)) grep = x.slice(7);
+        else if (x === '-o' || x === '--output') fmt = a[++i]; else if (/^--output=/.test(x)) fmt = x.slice(9);
+        else if (x === '-k' || x === '--dmesg') kern = true;
+        else if (x === '-b' || x === '--boot') continue;
+        else rest.push(x);
+      }
+      var o = parse(rest, 'journalctl', 'rfxe', 'un', { '--no-pager': 'x' }), unit = (o.f.u || '').replace(/\.service$/, ''), tag = unit === 'ssh' ? 'sshd' : unit;
+      var when = function (l) { var m = /^(\w{3}) ([ \d]\d) (\d\d):(\d\d):(\d\d)/.exec(l); return m ? ((m[1] === 'Dec' ? +m[2] - 6 : -40) * 86400) + +m[3] * 3600 + +m[4] * 60 + +m[5] : null; };
+      var stampOf = function (t) {                       // --since and --until: today, yesterday, a time today, a date and time, or so long ago
+        var m, v = String(t).trim();
+        if (v === 'today') return 0; if (v === 'yesterday') return -86400; if (v === 'now') return 37800; if (v === 'tomorrow') return 86400;
+        if ((m = /^(\d\d?):(\d\d)(?::(\d\d))?$/.exec(v))) return +m[1] * 3600 + +m[2] * 60 + +(m[3] || 0);
+        if ((m = /^(\d{4})-(\d\d)-(\d\d)(?:[ T](\d\d?):(\d\d)(?::(\d\d))?)?$/.exec(v))) return Math.round((Date.UTC(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0)) - Date.UTC(2026, 11, 6)) / 1000);
+        if ((m = /^-?(\d+)\s*(h|hours?|min|minutes?|m|s|sec|seconds?|d|days?)(\s+ago)?$/.exec(v)) && (m[3] || v.charAt(0) === '-')) return 37800 - +m[1] * (/^h/.test(m[2]) ? 3600 : /^d/.test(m[2]) ? 86400 : /^s/.test(m[2]) ? 1 : 60);
+        throw new Fail('Failed to parse timestamp: ' + v, 1);
+      };
+      var msg = function (l) { var m = /^\w{3} [ \d]\d \d\d:\d\d:\d\d \S+ [^:]+: ([\s\S]*)$/.exec(l); return m ? m[1] : l; };
+      var mark = function (l) { var k = l.indexOf('\u0003'); return k < 0 ? null : l.slice(k + 1); }, bare = function (l) { return l.replace(/\u0003.*$/, ''); };
+      var lo = since === null ? null : stampOf(since), hi = until === null ? null : stampOf(until), re = null;
       if (o.f.f) throw new Fail('journalctl: following a log as it grows isn’t available on this practice machine');
+      if (grep !== null) { try { re = new RegExp(grep, /[A-Z]/.test(grep) ? '' : 'i'); } catch (e) { throw new Fail('Failed to compile pattern "' + grep + '"', 1); } }
       ['/var/log/syslog', '/var/log/auth.log'].forEach(function (p) { var node = self.node(p); if (node && self.can(node, 'r')) ls = ls.concat(lines(node.data)); });
       ls.sort(function (a, b) { return a.slice(0, 15) < b.slice(0, 15) ? -1 : a.slice(0, 15) > b.slice(0, 15) ? 1 : 0; });
       ls = ls.concat(this.journal);
-      if (unit) ls = ls.filter(function (l) { return new RegExp(' ' + rx(tag) + '(\\[\\d+\\])?:').test(l) || (l.indexOf(' systemd[1]: ') > 0 && l.indexOf(' ' + unit + '.service') > 0); });
+      if (unit) ls = ls.filter(function (l) { var k = mark(l); if (k !== null) return k === unit; return new RegExp(' ' + rx(tag) + '(\\[\\d+\\])?:').test(l) || (l.indexOf(' systemd[1]: ') > 0 && l.indexOf(' ' + unit + (/\.timer$/.test(unit) ? '' : '.service')) > 0); });
+      if (kern) ls = ls.filter(function (l) { return / kernel: /.test(l); });
+      if (lo !== null || hi !== null) ls = ls.filter(function (l) { var t = when(l); return t !== null && (lo === null || t >= lo) && (hi === null || t <= hi); });
+      if (re) ls = ls.filter(function (l) { return re.test(msg(bare(l))); });
       if (o.f.n !== undefined) { n = parseInt(o.f.n, 10); if (isNaN(n)) throw new Fail('journalctl: -n needs a number of lines'); ls = n > 0 ? ls.slice(-n) : []; }
       if (o.f.r) ls.reverse();
+      ls = ls.map(bare);
+      if (fmt === 'cat') ls = ls.map(msg); else if (fmt !== 'short') throw new Fail('journalctl: on this practice machine, the ways of showing entries are -o short (the usual) and -o cat (the messages alone)', 1);
       return ls.length ? unlines(ls) : '-- No entries --\n';
     },
   });

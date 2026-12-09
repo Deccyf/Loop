@@ -16,8 +16,9 @@
       // columns are as wide as their widest entry, as on a real machine
       var longAll = function (pairs) {
         var size = function (n) { return String(f.h ? human(sizeOf(n)) : sizeOf(n)); }, w = [0, 0, 0], kind = function (n) { return n.t === 'd' ? 'd' : n.t === 'l' ? 'l' : '-'; };
+        var plus = pairs.some(function (x) { return !!x[1].acl; });      // a + after the permissions: this one has an access list. The others get a space, to keep the columns
         pairs.forEach(function (x) { w[0] = Math.max(w[0], x[1].own.length); w[1] = Math.max(w[1], x[1].grp.length); w[2] = Math.max(w[2], size(x[1]).length); });
-        return pairs.map(function (x) { var n = x[1]; return kind(n) + rwx(n.mode) + ' ' + (n.t === 'd' ? 2 : 1) + ' ' + padR(n.own, w[0]) + ' ' + padR(n.grp, w[1]) + ' ' + pad(size(n), w[2]) + ' ' + when(n) + ' ' + x[0] + (n.t === 'l' ? ' -> ' + n.to : ''); });
+        return pairs.map(function (x) { var n = x[1]; return kind(n) + rwx(n.mode) + (plus ? (n.acl ? '+' : ' ') : '') + ' ' + (n.t === 'd' ? 2 : 1) + ' ' + padR(n.own, w[0]) + ' ' + padR(n.grp, w[1]) + ' ' + pad(size(n), w[2]) + ' ' + when(n) + ' ' + x[0] + (n.t === 'l' ? ' -> ' + n.to : ''); });
       };
       var order = function (names, kids) { names = names.slice().sort(function (a, b) { var x = a.replace(/^\./, '').toLowerCase(), y = b.replace(/^\./, '').toLowerCase(); return x < y ? -1 : x > y ? 1 : a < b ? -1 : a > b ? 1 : 0; }); if (f.S) names.sort(function (a, b) { return sizeOf(kids[b]) - sizeOf(kids[a]); }); if (f.t) names.sort(function (a, b) { return ageOf(kids[a]) - ageOf(kids[b]); }); if (f.r) names.reverse(); return names; };
       var list = function (d, path) {
@@ -63,7 +64,8 @@
       return out;
     },
     mkdir: function (args, stdin, res) {
-      var self = this, o = parse(args, 'mkdir', 'pv', '', { '--parents': 'p' });
+      var self = this, o = parse(args, 'mkdir', 'pv', 'm', { '--parents': 'p' });
+      if (o.f.m !== undefined && !/^[0-7]{3,4}$/.test(o.f.m)) throw new Fail("mkdir: invalid mode '" + o.f.m + "'");
       if (!o.rest.length) throw new Fail('mkdir: missing operand');
       o.rest.forEach(function (p) {
         try {
@@ -73,7 +75,7 @@
             if (has(n.kids, parts[i])) { if (i === parts.length - 1 && !o.f.p) throw new Fail("mkdir: cannot create directory '" + p + "': File exists"); n = n.kids[parts[i]]; continue; }
             if (i < parts.length - 1 && !o.f.p) throw new Fail("mkdir: cannot create directory '" + p + "': No such file or directory");
             if (!self.can(n, 'w')) throw new Fail("mkdir: cannot create directory '" + p + "': Permission denied");
-            made = D({}, 493, self.su ? 'root' : USER); made.mt = NOW; n.kids[parts[i]] = made; n = made;
+            made = self.fresh(n, true); made = Object.assign(D({}, made.mode, made.own, made.grp), made.acl ? { acl: made.acl } : {}); made.mt = NOW; if (o.f.m !== undefined && i === parts.length - 1) made.mode = oct(o.f.m); n.kids[parts[i]] = made; n = made;
           }
         } catch (e) { if (!(e instanceof Fail)) throw e; res.err.push(e.msg); res.code = 1; }
       });
@@ -119,7 +121,7 @@
       dst = o.rest[o.rest.length - 1]; srcs = o.rest.slice(0, -1); dn = this.node(dst);
       if (srcs.length > 1 && (!dn || dn.t !== 'd')) throw new Fail(name + ": target '" + dst + "' is not a directory");
       // -p and -a keep each file's time, and its owner too when root copies it
-      var clone = function (n) { var c = n.t === 'd' ? D({}, n.mode, self.su ? 'root' : USER) : n.t === 'l' ? LN(n.to, self.su ? 'root' : USER) : F(n.data, n.mode, self.su ? 'root' : USER); c.mt = NOW; if (o.f.p || o.f.a) { c.mt = n.mt; if (n.age !== undefined) c.age = n.age; if (self.su) c.own = n.own; } if (n.size !== undefined) c.size = n.size; if (n.t === 'd') keys(n.kids).forEach(function (k) { c.kids[k] = clone(n.kids[k]); }); return c; };
+      var um = self.umask === 18 || o.f.p || o.f.a ? 0 : self.umask, clone = function (n) { var c = n.t === 'd' ? D({}, n.mode & ~um, self.me()) : n.t === 'l' ? LN(n.to, self.me()) : F(n.data, n.mode & ~um, self.me()); c.mt = NOW; if (o.f.p || o.f.a) { c.mt = n.mt; if (n.age !== undefined) c.age = n.age; if (self.su) c.own = n.own; } if (n.size !== undefined) c.size = n.size; if (n.t === 'd') keys(n.kids).forEach(function (k) { c.kids[k] = clone(n.kids[k]); }); return c; };
       srcs.forEach(function (src) {
         try {
           var verb = move ? 'cannot move' : 'cannot stat', n = self.get(src, name, verb + " '" + src + "'", move), sat = self.parent(src), sdir = self.node(sat.dir), to, tat, tdir;
