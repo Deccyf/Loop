@@ -17,17 +17,18 @@
     else if (lang === 'cw') { $('.snip-out span', el).textContent = 'Output'; $('.snip-out pre', el).textContent = 'Run the example to see what it does.'; }
     else if (lang === 'xl') { $('.snip-host', el).innerHTML = '<div class="snip-out pvw"><span>Sheet</span><div class="xl-host"></div><div class="xl-note"></div></div>'; xlExample($('.xl-host', el), s, false); }
     const host = $('.snip-host', el), markLine = n => $$('.cl', el).forEach(c => c.classList.toggle('on', +c.dataset.l === n));
-    let shown = '', typeErr = false, drawn = null, cwStop = false;   // a TypeScript example stopped by a type error never ran, so there is nothing to step through; drawn and cwStop: a How computers work circuit's drawing, and whether it stopped with a message
+    let shown = '', typeErr = false, drawn = null, cwStop = false, board = null;   // a TypeScript example stopped by a type error never ran, so there is nothing to step through; drawn and cwStop: a How computers work circuit's drawing, and whether it stopped with a message
+    const withBoard = (b, text) => { const o = $('.snip-out', host), old = $('.brd', host); if (old) old.remove(); if (!o) return; $('pre', o).hidden = !!b && !text; if (!b) return; const d = document.createElement('div'); o.insertBefore(d, $('pre', o)); boardView(d, b); };
     const showOut = () => {
       host.innerHTML = '<div class="snip-out"><span>' + (isSql(lang) ? 'Result' : lang === 'rs' ? 'Console' : isTerm(lang) ? 'Terminal' : lang === 'pc' ? 'Build check' : lang === 'cw' ? 'Output' : lang === 'cf' ? 'Response' : 'Console') + '</span><pre></pre>' + '<div class="snip-acts">' + (s.code.indexOf('\n') > 0 && (lang === 'py' || lang === 'js' || lang === 'lua' || (lang === 'ts' && !typeErr) || (lang === 'cw' && K.cw.isProgram(s.code, s.setup))) ? '<button type="button" class="key sm k2 snip-step">' + ICON.steps + 'Step through it</button>' : '') + '<button type="button" class="key sm k2 snip-edit">Change it</button></div></div>';
-      $('pre', host).textContent = shown;
+      $('pre', host).textContent = shown; withBoard(board, shown);
       if (drawn) $('pre', host).insertAdjacentHTML('afterend', drawHtml(drawn));
       if (lang === 'cw') $('pre', host).classList.toggle('bad', cwStop);
       $('.snip-edit', host).onclick = () => {
         const box = $('.snip > .code', el), eh = document.createElement('div');
         eh.className = 'ed-host tink'; box.replaceWith(eh);
         host.innerHTML = '<div class="snip-out"><span>' + (isSql(lang) ? 'Result' : lang === 'rs' ? 'Console' : isTerm(lang) ? 'Terminal' : lang === 'pc' ? 'Build check' : lang === 'cw' ? 'Output' : lang === 'cf' ? 'Response' : 'Console') + '</span><pre></pre><div class="snip-acts"><button type="button" class="key sm k2 snip-back">Put it back</button></div></div>';
-        $('pre', host).textContent = shown;
+        $('pre', host).textContent = shown; withBoard(board, shown);
         if (drawn) $('pre', host).insertAdjacentHTML('afterend', drawHtml(drawn));
         const ed = Editor(eh, { value: s.code, lang: lang, file: lang === 'rs' ? 'console' : isTerm(lang) ? 'terminal' : lang === 'pc' ? 'parts list' : 'example.' + K.LANG[lang].ext, min: Math.min(10, s.code.split('\n').length + 1), max: 10, onRun: async () => {
           ed.busy(true);
@@ -35,6 +36,7 @@
           ed.busy(false);
           const pre = $('pre', host); if (!pre) return;
           const got = K.norm(r.screen);
+          if (lang === 'mpy') withBoard(boardOf(r), got || r.err);
           if (r.err) { const f = K.friendly(lang, r.err, code); pre.textContent = (got ? got + '\n' : '') + f.name + (f.line ? ' on line ' + f.line : '') + (f.detail ? ': ' + f.detail : '') + '\n' + String(f.tip).replace(/`/g, ''); }
           else pre.textContent = got || 'Nothing was printed.';
           if (lang === 'cw') { const old = $('.cw-fig', host); if (old) old.remove(); if (r.draw && !r.err) pre.insertAdjacentHTML('afterend', drawHtml(r.draw)); }
@@ -85,6 +87,8 @@
       if (lang === 'lua' && r.err && r.err !== 'ENGINE') { const sc = K.norm(r.screen); shown = (sc ? sc + '\n' : '') + 'lua: ' + r.err; }
       // a circuit or program that stops on purpose shows why, and a circuit that runs is drawn
       if (lang === 'cw') { drawn = r.err ? null : r.draw || null; cwStop = !!r.err && r.err !== 'ENGINE'; if (r.err) { const fe = K.friendly(lang, r.err, s.code), sc = K.norm(r.screen); shown = (sc ? sc + '\n\n' : '') + fe.name + (fe.line ? ' on line ' + fe.line : '') + ': ' + fe.detail; } }
+      // the practice Pico: the board plays back what happened, and an error reads as Thonny's Shell would show it
+      if (lang === 'mpy') { const sc = K.norm(r.screen); board = boardOf(r); shown = r.err && r.err !== 'ENGINE' ? (sc ? sc + '\n' : '') + 'Traceback (most recent call last):\n  File "<stdin>", line ' + (r.line || 1) + ', in <module>\n' + String(r.err).replace(/ on line \d+$/, '') : r.err ? s.out || '' : sc; }
       showOut(); peek(host);
       footBtn('Continue', pass);
     });
@@ -130,6 +134,7 @@
           ok = !domFail(page, c.dom.map(d => Object.assign({ msg: 'no' }, d)));
         }
         if (ok && c.rules) ok = K.pc.check({ rules: c.rules }, code).ok;
+        if (ok && c.board) ok = !r.err && !!c.board(K.el.view(r.board));         // the practice Pico: a test of what happened on the board
         if (ok && c.flow) ok = (await (lang === 'next' ? checkNext : checkJsx)({ flow: c.flow, net: s.net, stored: s.stored, env: s.env, cookies: s.cookies, headers: s.headers, css: s.css }, code)).ok;
         if (ok && c.reqs) {
           const w = await runCode('cf', code, cfOf(s, c.reqs)), ex = w.exchanges || [];

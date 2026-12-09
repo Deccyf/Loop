@@ -1,7 +1,7 @@
 {
   "name": "Loop: learn to code",
   "short_name": "Loop",
-  "description": "A daily coding course with a built-in editor. Nineteen courses, from Python to how computers work.",
+  "description": "A daily coding course with a built-in editor. Twenty courses, from Python to electronics.",
   "id": "./",
   "start_url": "./",
   "scope": "./",

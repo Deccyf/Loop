@@ -383,5 +383,30 @@
     { t: 'do', h: 'Where this leads',
       md: 'Much of this course is on the syllabus of school computer science. In England, GCSE Computer Science covers binary, hex, ASCII and Unicode, logic gates and truth tables, and the fetch-execute cycle, and A level goes on to adders, flip-flops and assembly language. Courses elsewhere, such as Scotland’s National 5 and Higher, cover much of it too.\n\nLoop’s certificates aren’t qualifications. But everything here is real, and it sits under every other course in Loop.',
       items: ['Looked up the computer science syllabus of a course I could take'] }
+  if (typeof COURSE_EL !== 'undefined') add(COURSE_EL, { id: 'el4lr', title: 'Now for real: a Pico on your desk', blurb: 'A free simulator first, then a real Pico and a breadboard', steps: [
+    { t: 'learn', h: 'Out of the app', md: OUT.replace('This lesson gets you set up.', 'This lesson takes you to a free simulator first, and then to a real Pico, which costs about as much as a sandwich.') },
+    { t: 'do', h: 'Try it free in Wokwi',
+      md: 'Wokwi is a free electronics simulator that runs in a web browser, at wokwi.com. It has the Raspberry Pi Pico, with MicroPython, and parts to wire to it: LEDs, resistors, buttons, buzzers and more. It’s a good way to try your wiring before you buy anything.\n\nStart a new Pico project with MicroPython. Add an LED and a resistor, and wire them as on the practice board: GP15, then the resistor, then the LED’s long leg, and its short leg to a GND pin. Then paste in a program from this course.',
+      as: 'mpy', code: 'from machine import Pin\nimport time\n\nled = Pin(15, Pin.OUT)\nwhile True:\n    led.toggle()\n    time.sleep(0.5)',
+      items: ['Started a Pico project in MicroPython on wokwi.com', 'Wired an LED and a resistor to GP15 and ground', 'Ran the blink, and saw the LED flash'] },
+    { t: 'do', h: 'Buy a Pico',
+      md: 'In December 2026 a Pico 2 costs about £5 in the UK, and a Pico 2 W, which adds Wi-Fi and Bluetooth, about £7. Raspberry Pi sells them through approved resellers, which in the UK include The Pi Hut and Pimoroni. Check the price on the day.\n\nGet one with headers: the pins come soldered on, for about £1 more, so it plugs straight into a breadboard. You also need a micro USB cable that carries data, not one that only charges. A starter kit with a breadboard, jumper wires, LEDs, 330 Ω resistors, buttons, a buzzer and a light sensor costs about £10 to £30.',
+      items: ['Chose a Pico, with headers', 'Found a micro USB cable that carries data', 'Got a breadboard, wires, LEDs, resistors and a button'] },
+    { t: 'do', h: 'Thonny, and MicroPython on the Pico',
+      md: 'Thonny is a free Python editor, made for learners, which can talk to a Pico. Get it from thonny.org.\n\nA new Pico needs MicroPython put on it once. Hold down its BOOTSEL button while you plug it into the computer, and it shows up as a drive. In Thonny, open Tools, then Options, then Interpreter, choose MicroPython (Raspberry Pi Pico), and follow the link to install or update MicroPython. Pick your exact board, and Thonny does the rest.\n\nThe other way: download the file for your exact board from micropython.org/download, and copy it on to that drive. The Pico restarts by itself when it’s done.',
+      items: ['Installed Thonny', 'Put MicroPython on the Pico', 'Saw the `>>>` prompt in Thonny’s Shell'] },
+    { t: 'do', h: 'The same blink, for real',
+      md: 'Type this into Thonny and press the green Run button. The LED on the Pico itself blinks, and `Pin("LED")` finds it whichever Pico you have. The red Stop button sends the `KeyboardInterrupt` that the practice board sends after 10 seconds.\n\nSave it on the Pico as `main.py`, and it runs by itself whenever the Pico has power, from a computer or a USB battery pack.',
+      as: 'mpy', code: 'from machine import Pin\nimport time\n\nled = Pin("LED", Pin.OUT)\nwhile True:\n    led.toggle()\n    time.sleep(0.5)',
+      items: ['Ran the blink, and saw the Pico’s LED flash', 'Stopped it with the Stop button', 'Saved it on the Pico as main.py'] },
+    { t: 'choice', q: 'You save a program on the Pico as `main.py`. What does that do?',
+      opts: ['It runs by itself whenever the Pico gets power', 'It makes a backup copy on your computer', 'It runs once, and is then deleted', 'It updates MicroPython on the Pico'], a: 0,
+      why: 'When MicroPython starts, it runs `main.py` if there is one. That’s how a gadget works away from a computer.' },
+    { t: 'do', h: 'Wire up the red LED',
+      md: 'With the Pico unplugged, push it into the breadboard across the middle gap. Wire GP15, which is pin 20, to a 330 Ω resistor, the resistor to the LED’s long leg, and the short leg to a GND pin: pin 18 is the nearest. Plug in, and run the blink with `Pin(15)`.\n\nKeep to the rules from Unit 1: 3.3 volts, an LED always with its resistor, and nothing ever connected to the mains.',
+      items: ['Wired GP15 to a resistor and an LED, and back to ground', 'Saw the red LED blink', 'Added a button on GP16 to ground, and made the LED follow it'] },
+    { t: 'do', h: 'Where this leads',
+      md: 'This course covers some of the ground of school electronics, such as Ohm’s law and resistors, which are part of GCSE Electronics. Loop’s certificates aren’t qualifications, but everything here works on a real Pico.\n\nFrom here, the same pins drive motors through a driver board, read temperature and distance sensors, and, on a Pico W or Pico 2 W, talk to the internet.',
+      items: ['Chose a gadget to build next'] }
   ] });
 })();

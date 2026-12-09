@@ -56,6 +56,7 @@ which has no access to the page or the saved data and is tested directly by `nod
 | 07-git | The Git simulator and its checker |
 | 08-cloudflare | The Cloudflare Workers imitation and its checker |
 | 09-sql-server | T-SQL on top of the SQL engine |
+| 12-micropython | The practice Pico for the Electronics course: MicroPython's `machine`, `time` and `random` in front of the Python engine, the pretend clock, judging on the board, and the board and timeline drawn |
 
 ## src/sim-sh: the practice Linux machine (joined as sim-sh.js)
 

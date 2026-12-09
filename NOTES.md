@@ -1088,3 +1088,42 @@ before (check-new --show, 158 lessons), t_sh to t_sh4, t_net4, t_sec4, the new t
 check-spell, check-choice; and Git's tests, whose hooks run on the same practice machine. Walked: the 36 lessons right and wrong (236 wrong
 answers), every third older lesson of the three courses right (54 of 54), and after the merge the 36 again with five older terminal lessons.
 That completes Level 5 in every course that had four levels: all seventeen of the courses from before Routers and switches now have five.
+## Electronics, Level 1 (9 December 2026, in the repository, not yet published)
+A new course, id el, lang mpy (MicroPython), in the Hardware group beside PC hardware and Routers and switches: electricity in a circuit, then
+a Raspberry Pi Pico programmed in MicroPython. Lesson ids el1l1 and on.
+What went in: course-el.js (units el1 to el4, 12 lessons): a complete circuit, voltage, current and resistance, milli and kilo, safety (3.3 V and
+a few mA, never mains, short circuits); Ohm's law worked in Python; an LED and its resistor (forward voltage, why it needs one, the sum, the
+next E12 value up, prices and colour bands); the Pico (RP2040 and RP2350, GPIO against physical pin numbers, 3.3 V logic, the practice board,
+Pin("LED") on every Pico and GP25 on the original Pico and Pico 2 only); blinking and timing (sleep, sleep_ms, while True, for, ticks_ms,
+ticks_diff); build: UK traffic lights; reading a button (floating pins, pull-ups, pull-downs and the RP2350 A2 pull-down erratum, pressed
+reads 0); a light that follows a button, bounce and debouncing; build: a reaction game; ADC (GP26 to GP28, read_u16, twelve bits spread over
+sixteen, a light sensor, a knob, volts, percentages, the chip's temperature sensor); PWM (duty cycle, brightness, a buzzer's pitch, slices
+that share a frequency); build: a night light that fades on as it gets dark. ext-qopen.js: el4lp, Project: a box alarm (open, six checks,
+four of them on the board). ext-rbridge.js: el4lr, Now for real: Wokwi first, then buying a Pico, Thonny and flashing MicroPython, the same
+blink, a breadboard, and GCSE Electronics. Diagrams el-circuit, el-pins, el-pullup and el-pwm. Blink's lines. A running project, A gadget of
+your own. The manifest says nineteen courses.
+Engine: src/core/12-micropython.js (EL, K.el), a thin layer over the Python engine. runPy now takes `files` (modules of a course's own, which hide
+Skulpt's of the same name) and returns the traceback. The board lives in JavaScript (Sk.loopPico), reached through `_pico`, a two-line module,
+so it is as quick under the strict hosts, where Skulpt's modules are interpreted; `time` is the same, and `machine` (Pin, ADC, PWM) is Python
+on top. Names, error messages and printed forms follow MicroPython's rp2 port (checked against its machine_pin.c, machine_adc.c, machine_pwm.c,
+pins.csv and quickref): Pin(25) and "LED", GP and GPIO names, "invalid pin", unknown named pin, no pull unless asked (as rp2 clears it), toggle,
+high, low, value=, repr; ADC by channel, pin or number, "Pin doesn't have ADC capabilities", read_u16 as twelve bits spread over sixteen,
+channel 4 for temperature; PWM freq/duty_u16/duty_ns/invert/deinit, 8 Hz to 62.5 MHz with "freq too small/large", duty clamped, slices sharing a
+frequency, the repr. time: sleep, sleep_ms (a float is a TypeError), sleep_us, ticks_ms/us/add/diff on a 2**30 wrap. random: seeded the same on
+every run. Skulpt has no KeyboardInterrupt, so one is added, from BaseException.
+The practice board's simplifications, each said in a lesson: reading an input costs 1 ms of its clock (so a loop that only reads moves on);
+after `secs` (10) it stops the program with KeyboardInterrupt, as Thonny's Stop does; readings are steady; a floating pin reads noise; no irq or
+Timer; random is the same every run. A step's `setup` scripts the inputs: press, bounce, light, knob, secs.
+Judging: tasks with `expect` go through the usual Python checker (vary works, with the step's setup). The rest are compared with the model
+answer: what it printed (with `near` for numbers from the clock), then every part sampled every 50 ms and between changes, skipping `tol`
+either side of each model change (less beside a short pulse), with `duty` for brightness and 1% for a buzzer's pitch. The message names the
+moment and the part: "At 0.15 s, the Pico's own LED should be off, but yours is on." Open projects can test the board (check `board: fn(view)`).
+App: the language (LANG.mpy, the Python editor's indents, keys and words), the engine loads Skulpt for mpy, the console draws the board and plays
+it back (boardView in 11-console-viewer, reduced motion shows the end), examples show it too, a task's goal box shows the model answer's
+timeline, the Playground's start text and ideas, styles (.brd, .brd-goal), the review upgrade of choice questions, PRE (best after Python).
+Checks: t_el.js (91 tests) and check-el.js (103 steps, 24 tasks, 73 other answers in elcases.json), both in suite.sh; check-all, check-spell,
+check-choice, check-blink and check-new clean. Walked: all 14 lessons right, and wrong (82 wrong answers), console clean. walk.py knows mpy
+and the board; sweep.py axe now looks at a board and a goal timeline.
+Prices checked on 9 December 2026 through web search (the resellers' pages couldn't be fetched here): Pico 2 about £4.80 and Pico 2 W about
+£6.60 to £6.70 (The Pi Hut, Pimoroni), headers about £1 more; starter kits about £10 to £30. MicroPython's newest release was 1.29 (August 2026).
+Next: Level 2 (motors through a driver board, servos, I2C sensors, a display, Wi-Fi on the Pico W).

@@ -194,5 +194,22 @@
       ],
       sol: 'loop: LOAD n\nSUB d\nJUMPC done\nSTORE n\nLOAD q\nADD one\nSTORE q\nJUMP loop\ndone: LOAD q\nOUT\nLOAD n\nOUT\nHALT\nn: DATA 17\nd: DATA 5\nq: DATA 0\none: DATA 1',
       why: 'Even today, dividing takes a CPU many times longer than adding, because the chip works it out a few bits at a time. Your program is in the Playground under Projects.' }
+  if (typeof COURSE_EL !== 'undefined') add(COURSE_EL, 3, { id: 'el4lp', title: 'Project: a box alarm', blurb: 'An open brief: a sensor, a light, a sound and a button', steps: [
+    { t: 'learn', h: 'Your turn to design',
+      md: 'The builds so far told you what to write at each stage. This project gives you a brief and a checklist, and the design is yours: the pins you read, the pattern of the alarm, its note, and what it says.' + HOW },
+    { t: 'open', setup: { light: [[0, 5000], [3, 5000], [3.05, 50000]], press: [[6, 6.4]], secs: 9 },
+      q: 'Make an alarm for a box that sounds when the lid is opened',
+      md: 'The practice Pico sits inside a box, in the dark. When light gets in, so that the light sensor on GP26 reads over 30000, the alarm goes off: the buzzer sounds, the red LED flashes, and a warning is printed. Pressing the button turns it all off.\n\nOn the practice board, the lid is opened 3 seconds in, and the button is pressed at 6 seconds.',
+      starter: 'from machine import Pin, ADC, PWM\nimport time\n\n',
+      checks: [
+        { text: 'It reads the light sensor on GP26', tip: '`light = ADC(26)`, and `light.read_u16()` to read it.', board: function (b) { return b.used.GP26 === 'adc'; } },
+        { text: 'All is quiet while the lid is shut, for the first 3 seconds', tip: 'Wait in a loop until the light reading goes over 30000, with a short `time.sleep_ms()` inside it, before switching anything on.', board: function (b) { return b.changes('GP15') + b.changes('GP18') > 0 && [0.5, 1, 1.5, 2, 2.5].every(function (t) { return !b.on('GP15', t) && !b.hz('GP18', t); }); } },
+        { text: 'Once the lid opens, the buzzer sounds', tip: 'Make the buzzer `PWM(Pin(18))`, give it a `freq()`, and `duty_u16(32768)` to sound it.', board: function (b) { for (var t = 3.1; t < 5.9; t += 0.05) if (b.hz('GP18', t) > 0) return true; return false; } },
+        { text: 'And the red LED flashes', tip: 'Inside a loop, `toggle()` the LED on GP15 with a pause, so it goes on and off at least twice before the button is pressed.', board: function (b) { return b.times('GP15').filter(function (t) { return t > 3 && t < 6; }).length >= 4; } },
+        { text: 'It prints a warning when the alarm goes off', tip: 'A `print()` just after the light is seen.', out: /\S/ },
+        { text: 'Pressing the button turns the alarm off', tip: 'Keep the alarm going in a `while button.value() == 1:` loop. After it, switch the LED off and set the buzzer’s duty to 0.', board: function (b) { return b.changes('GP18') > 0 && [7, 7.5, 8, 8.5].every(function (t) { return !b.hz('GP18', t) && !b.on('GP15', t); }); } }
+      ],
+      sol: 'from machine import Pin, ADC, PWM\nimport time\n\nlight = ADC(26)\nbutton = Pin(16, Pin.IN, Pin.PULL_UP)\nred = Pin(15, Pin.OUT)\nbuzzer = PWM(Pin(18), freq=880)\n\nwhile light.read_u16() < 30000:\n    time.sleep_ms(50)\nprint("Alarm! The box is open")\nwhile button.value() == 1:\n    red.toggle()\n    buzzer.duty_u16(32768 * red.value())\n    time.sleep_ms(200)\nred.off()\nbuzzer.duty_u16(0)\nprint("Alarm off")',
+      why: 'That’s a real gadget: a sensor, two outputs and a button, all working together. It’s in the Playground under Projects. On a real Pico, a battery pack would let it guard a real box.' }
   ] });
 })();

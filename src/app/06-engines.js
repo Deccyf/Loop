@@ -58,7 +58,7 @@
   }));
   const engineSrc = re => { const el = $$('script[src]').find(x => re.test(x.src)); return el ? el.src : ''; };
   async function ensureEngine(lang) {
-    if (lang === 'py') {
+    if (lang === 'py' || lang === 'mpy') {      // MicroPython runs in the same engine, with the practice Pico's modules in front
       if (window.Sk && Sk.misceval && Sk.builtinFiles) return true;
       const a = engineSrc(/skulpt\.min\.js/), b = engineSrc(/skulpt-stdlib\.js/);
       if (!a || !b) return false;
@@ -89,7 +89,7 @@
     if (lang === 'lua') return K.run(lang, code, opts);      // Lua's engine is part of the page
     if (!(await ensureEngine(lang))) return none;
     if (lang === 'ts' && !(await loadTs())) return none;
-    if (lang === 'py') ensureEval();
+    if (lang === 'py' || lang === 'mpy') ensureEval();
     return K.run(lang, code, opts);
   }
 

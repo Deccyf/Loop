@@ -16,6 +16,7 @@
     next: ['⇥', '<', '>', '/', '{', '}', '(', ')', '=', '"', ';', "'", '.', ',', '[', ']', '`', '$', '+', '-', '!', '?', ':', '&', '|', '*', '@']
   };
   KEYS.net = KEYS.sec = KEYS.sh;
+  KEYS.mpy = KEYS.py;
   KEYS.ts = ['⇥', '(', ')', '{', '}', ':', '"', ';', '=', '|', '<', '>', '[', ']', '`', '$', '?', '+', '-', '*', '/', '!', "'", '.', ',', '&', '_'];   // TypeScript: JavaScript's, with the colon and bar of types near the front
   KEYS.lua = ['⇥', '(', ')', '"', '=', '.', ',', '{', '}', '[', ']', '#', '~', '<', '>', '+', '-', '*', '/', '%', '^', ':', "'", '_'];   // Lua: no semicolons or arrows; # for length and ~ for not equal
   const VOID = ['br', 'img', 'hr', 'input', 'meta', 'link'];
@@ -43,6 +44,8 @@
   WORDS.sh = { words: ['ls', 'ls -l', 'ls -a', 'cd ', 'cd ..', 'pwd', 'cat ', 'echo ', 'mkdir ', 'touch ', 'cp ', 'cp -r ', 'mv ', 'rm ', 'rm -r ', 'head -n ', 'tail -n ', 'wc -l', 'grep ', 'grep -c ', 'grep -i ', 'sort', 'sort -n', 'sort -rn', 'uniq -c', 'cut -d', 'find . -name ', 'chmod ', 'chmod +x ', 'sudo ', 'man ', 'history', 'whoami', 'ps aux', 'kill ', 'apt install ', 'apt update', 'systemctl status ', 'systemctl stop ', 'ping -c 2 ', 'ip addr', 'ip route', 'nslookup ', 'dig +short ', 'traceroute ', 'curl -I ', 'curl ', 'ss -tln', 'ufw status', 'ufw allow ', 'ufw enable', 'sha256sum ', 'base64 -d', 'tee ', 'tr ', 'awk ', 'notes.txt', 'todo.txt', 'documents', 'pictures', 'projects', 'report.txt', 'budget.csv', '/var/log/app.log', '/var/log/auth.log', '/etc/', '/etc/resolv.conf', 'loop.example', 'shop.example', '192.168.1.1', '1.1.1.1', 'nameserver '], dot: [], tags: [] };
   WORDS.net = { words: WORDS.sh.words, dot: [], tags: [] }; WORDS.sec = { words: WORDS.sh.words.concat(['lab', 'flag', 'find . -perm ', 'grep "Failed password" ']), dot: [], tags: [] };
   WORDS.pc = { words: K.pc.words(), dot: [], tags: [] };
+  WORDS.mpy = { words: ['from machine import Pin', 'from machine import ', 'import time', 'Pin(', 'ADC(', 'PWM(', 'while True:', 'time.sleep(', 'time.sleep_ms('].concat(WORDS.py.words),
+    dot: ['value(', 'on()', 'off()', 'toggle()', 'OUT', 'IN', 'PULL_UP', 'PULL_DOWN', 'sleep(', 'sleep_ms(', 'ticks_ms()', 'ticks_diff(', 'read_u16()', 'duty_u16(', 'freq('].concat(WORDS.py.dot), tags: [] };
   WORDS.rs = { words: ['enable', 'configure terminal', 'conf t', 'end', 'exit', 'show running-config', 'show ip interface brief', 'show vlan brief', 'interface ', 'interface range ', 'ip address ', '255.255.255.0', 'no shutdown', 'description ', 'hostname ', 'ping ', 'copy running-config startup-config', 'vlan ', 'name ', 'switchport mode access', 'switchport access vlan ', 'line console 0', 'line vty 0 4', 'password ', 'login', 'enable secret ', 'banner motd #', 'ip default-gateway ', 'do '], dot: [], tags: [] };
   WORDS.cw = { words: K.cw.words(), dot: [], tags: [] };
   WORDS.ts = { words: ['console.log(', 'let ', 'const ', 'function ', 'return ', 'type ', 'interface ', ': string', ': number', ': boolean', 'string[]', 'number[]', 'readonly ', 'if (', 'else ', 'for (', 'of ', 'typeof ', 'undefined', 'null', 'true', 'false', 'as const', 'Record<', 'Partial<', 'Promise<', 'async ', 'await ', 'class ', 'new ', 'unknown', 'never', 'void'], dot: WORDS.js.dot, tags: [] };
@@ -57,7 +60,7 @@
     o = Object.assign({ value: '', min: 4, max: 12, file: 'main.py', lang: 'py' }, o);
     // A tall screen has room for more rows than the limit asked for. (The formula bar and other small editors keep their size.)
     const MAXR = o.max > 9 ? Math.max(o.max, Math.min(28, Math.floor(((window.innerHeight || 0) - 430) / 24))) : o.max;
-    const IND = K.LANG[o.lang].indent, opener = o.lang === 'py' ? /:\s*(#.*)?$/ : o.lang === 'lua' ? /(\b(then|do|else|repeat)|^(?!.*\bend\b).*\bfunction\b[^\n]*\)|[{(\[])\s*(--.*)?$/ : /[{(\[]\s*(\/\/.*)?$/;
+    const IND = K.LANG[o.lang].indent, opener = o.lang === 'py' || o.lang === 'mpy' ? /:\s*(#.*)?$/ : o.lang === 'lua' ? /(\b(then|do|else|repeat)|^(?!.*\bend\b).*\bfunction\b[^\n]*\)|[{(\[])\s*(--.*)?$/ : /[{(\[]\s*(\/\/.*)?$/;
     let WRAP = S.wrap !== false;                            // long lines fold on to the next row, unless that was switched off in the settings
     host.innerHTML = '<div class="ed' + (WRAP ? ' wrap' : '') + '"><div class="ed-head"><span class="ed-file"><span>' + esc(o.file) + '</span></span><span class="ed-btns">' +
       (o.onStep ? '<button type="button" class="key sm k2" data-step>' + ICON.steps + 'Step</button>' : '') +
@@ -133,7 +136,7 @@
           const prevs = before.slice(0, before.lastIndexOf('\n') + 1).replace(/\n$/, '').split('\n').filter(l => l.trim()), prev = prevs[prevs.length - 1] || '';
           const body = (prev.match(/^ */) || [''])[0].length + (opener.test(prev) && !/^\s*(end|until)\b/.test(prev) ? IND.length : 0), at = pos - line.length - 1;
           if ((line.match(/^ */) || [''])[0].length >= body && body >= IND.length) { ta.setRangeText('', at, at + IND.length, 'start'); ta.setSelectionRange(pos - IND.length, pos - IND.length); }
-        } else if (o.lang !== 'py' && v[pos - 1] === '}' && /^ +$/.test(line) && line.length >= IND.length) {
+        } else if (o.lang !== 'py' && o.lang !== 'mpy' && v[pos - 1] === '}' && /^ +$/.test(line) && line.length >= IND.length) {
           ta.setRangeText('', pos - 1 - IND.length, pos - 1, 'start'); ta.setSelectionRange(pos - IND.length, pos - IND.length);
         }
       }

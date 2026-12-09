@@ -100,6 +100,9 @@ with sync_playwright() as p:
                     if not step(lid, k): continue
                     run(f'{lid} {k}')
                     if k == 'choice': pg.locator('.opt').first.tap(); pg.locator('#foot .key.wide').last.tap(); run(f'{lid} {k} feedback')
+            # the practice Pico (Electronics): a board played back under an example, and a task's goal as a timeline
+            if step('el2l2', 'learn'): pg.locator('#foot .key.wide').last.tap(); pg.wait_for_timeout(700); run('el2l2 board')
+            if step('el2l2', 'code'): pg.wait_for_timeout(700); run('el2l2 goal timeline')
             ev("window.__loop.state().calm = true"); step('u1l2', 'choice'); run('lesson step (calm)'); ev("window.__loop.state().calm = false")
             e = errs(logs)
             if e: print('  console: ' + ' | '.join(e[:4])[:400])

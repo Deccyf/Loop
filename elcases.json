@@ -1,0 +1,409 @@
+[
+ {
+  "step": "el1l1#9",
+  "code": "amps = 0.012\nprint(int(amps * 1000), \"mA\")",
+  "ok": true
+ },
+ {
+  "step": "el1l1#9",
+  "code": "amps = 0.012\nma = round(amps * 1000)\nprint(str(ma) + \" mA\")",
+  "ok": true
+ },
+ {
+  "step": "el1l1#9",
+  "code": "amps = 0.012\nprint(amps * 1000, \"mA\")",
+  "ok": false,
+  "msg": "prints"
+ },
+ {
+  "step": "el1l1#9",
+  "code": "amps = 0.012\nprint(\"12 mA\")",
+  "ok": false,
+  "msg": "vary"
+ },
+ {
+  "step": "el1l2#9",
+  "code": "ohms = 470\nprint(round(3.3 / ohms * 1000, 1), \"mA\")",
+  "ok": true
+ },
+ {
+  "step": "el1l2#9",
+  "code": "ohms = 470\nma = 3300 / ohms\nprint(round(ma, 1), \"mA\")",
+  "ok": true
+ },
+ {
+  "step": "el1l2#9",
+  "code": "ohms = 470\nprint(round(ohms / 3.3 * 1000, 1), \"mA\")",
+  "ok": false,
+  "msg": "prints"
+ },
+ {
+  "step": "el1l2#9",
+  "code": "ohms = 470\nprint(round(3.3 / ohms, 1), \"mA\")",
+  "ok": false,
+  "msg": "prints"
+ },
+ {
+  "step": "el1l3#9",
+  "code": "forward = 2.0\ne12 = [100, 120, 150, 180, 220, 270,\n       330, 390, 470, 560, 680, 820]\nneed = (3.3 - forward) / 0.004\nprint(min(r for r in e12 if r >= need))",
+  "ok": true
+ },
+ {
+  "step": "el1l3#9",
+  "code": "forward = 2.0\ne12 = [100, 120, 150, 180, 220, 270,\n       330, 390, 470, 560, 680, 820]\nneed = (3.3 - forward) / 0.004\ni = 0\nwhile e12[i] < need:\n    i += 1\nprint(e12[i])",
+  "ok": true
+ },
+ {
+  "step": "el1l3#9",
+  "code": "forward = 2.0\ne12 = [100, 120, 150, 180, 220, 270,\n       330, 390, 470, 560, 680, 820]\nneed = (3.3 - forward) / 0.004\nfor r in e12:\n    if r >= need:\n        print(r)",
+  "ok": false,
+  "msg": "prints"
+ },
+ {
+  "step": "el1l3#9",
+  "code": "forward = 2.0\ne12 = [100, 120, 150, 180, 220, 270,\n       330, 390, 470, 560, 680, 820]\nneed = (3.3 - forward) / 0.004\nprint(round(need))",
+  "ok": false,
+  "msg": "prints"
+ },
+ {
+  "step": "el1l3#9",
+  "code": "forward = 2.0\ne12 = [100, 120, 150, 180, 220, 270,\n       330, 390, 470, 560, 680, 820]\nneed = 3.3 / 0.004\nfor r in e12:\n    if r >= need:\n        print(r)\n        break",
+  "ok": false,
+  "msg": "prints"
+ },
+ {
+  "step": "el2l1#10",
+  "code": "from machine import Pin\nPin(13, Pin.OUT).on()\nPin(14, Pin.OUT).on()",
+  "ok": true
+ },
+ {
+  "step": "el2l1#10",
+  "code": "from machine import Pin\ng = Pin(13, Pin.OUT, value=1)\na = Pin(\"GP14\", Pin.OUT, value=1)",
+  "ok": true
+ },
+ {
+  "step": "el2l1#10",
+  "code": "from machine import Pin\nfor n in [13, 14, 15]:\n    Pin(n, Pin.OUT).on()",
+  "ok": false,
+  "msg": "red LED .GP15. should be off"
+ },
+ {
+  "step": "el2l1#10",
+  "code": "from machine import Pin\nPin(13).on()\nPin(14).on()",
+  "ok": false,
+  "msg": "Nothing changed"
+ },
+ {
+  "step": "el2l1#10",
+  "code": "from machine import Pin\nPin(12, Pin.OUT).on()\nPin(14, Pin.OUT).on()",
+  "ok": false,
+  "msg": "green LED .GP13. should be on"
+ },
+ {
+  "step": "el2l1#11",
+  "code": "from machine import Pin\nPin(\"LED\", Pin.OUT).value(1)",
+  "ok": true
+ },
+ {
+  "step": "el2l1#11",
+  "code": "from machine import Pin\nPin(25, Pin.OUT).on()",
+  "ok": false,
+  "msg": "Use the name"
+ },
+ {
+  "step": "el2l2#8",
+  "code": "from machine import Pin\nimport time\nled = Pin(\"LED\", Pin.OUT)\nwhile True:\n    led.on()\n    time.sleep_ms(100)\n    led.off()\n    time.sleep_ms(100)\n    led.on()\n    time.sleep_ms(100)\n    led.off()\n    time.sleep_ms(700)",
+  "ok": true
+ },
+ {
+  "step": "el2l2#8",
+  "code": "from machine import Pin\nimport time\nled = Pin(\"LED\", Pin.OUT)\nwhile True:\n    for wait in [0.1, 0.1, 0.1, 0.7]:\n        led.toggle()\n        time.sleep(wait)",
+  "ok": true
+ },
+ {
+  "step": "el2l2#8",
+  "code": "from machine import Pin\nimport time\nled = Pin(\"LED\", Pin.OUT)\nwhile True:\n    led.toggle()\n    time.sleep(0.5)",
+  "ok": false,
+  "msg": "At 0.15 s"
+ },
+ {
+  "step": "el2l2#8",
+  "code": "from machine import Pin\nimport time\nled = Pin(\"LED\", Pin.OUT)\nwhile True:\n    led.on()\n    time.sleep(0.1)\n    led.off()\n    time.sleep(0.1)\n    led.on()\n    time.sleep(0.1)\n    led.off()\n    time.sleep(0.8)",
+  "ok": false,
+  "msg": "should be on"
+ },
+ {
+  "step": "el2l2#9",
+  "code": "from machine import Pin\nimport time\n\nred = Pin(15, Pin.OUT)\nn = 0\nwhile n < 5:\n    red.value(1)\n    time.sleep(0.3)\n    red.value(0)\n    time.sleep(0.3)\n    n += 1\nprint(\"Done\")",
+  "ok": true
+ },
+ {
+  "step": "el2l2#9",
+  "code": "from machine import Pin\nimport time\n\nred = Pin(15, Pin.OUT)\nfor i in range(4):\n    red.on()\n    time.sleep(0.3)\n    red.off()\n    time.sleep(0.3)\nprint(\"Done\")",
+  "ok": false,
+  "msg": "should be on"
+ },
+ {
+  "step": "el2l2#9",
+  "code": "from machine import Pin\nimport time\n\nred = Pin(15, Pin.OUT)\nfor i in range(5):\n    red.on()\n    time.sleep(0.3)\n    red.off()\n    time.sleep(0.3)",
+  "ok": false,
+  "msg": "prints \"\""
+ },
+ {
+  "step": "el2l3#2",
+  "code": "from machine import Pin\nimport time\n\nred = Pin(15, Pin.OUT)\namber = Pin(14, Pin.OUT)\ngreen = Pin(13, Pin.OUT)\n\nred.value(1)\ntime.sleep_ms(3000)\namber.value(1)\ntime.sleep_ms(1000)",
+  "ok": true
+ },
+ {
+  "step": "el2l3#2",
+  "code": "from machine import Pin\nimport time\n\nred = Pin(15, Pin.OUT)\namber = Pin(14, Pin.OUT)\ngreen = Pin(13, Pin.OUT)\n\nred.on()\ntime.sleep(3)\nred.off()\namber.on()\ntime.sleep(1)",
+  "ok": false,
+  "msg": "red LED .GP15. should be on"
+ },
+ {
+  "step": "el2l3#3",
+  "code": "from machine import Pin\nimport time\n\nred = Pin(15, Pin.OUT)\namber = Pin(14, Pin.OUT)\ngreen = Pin(13, Pin.OUT)\n\nred.on()\ntime.sleep(3)\namber.on()\ntime.sleep(1)\ngreen.on()\ntime.sleep(3)\ngreen.off()\namber.on()\ntime.sleep(1)",
+  "ok": false,
+  "msg": "should be off"
+ },
+ {
+  "step": "el2l3#4",
+  "code": "from machine import Pin\nimport time\n\nred = Pin(15, Pin.OUT)\namber = Pin(14, Pin.OUT)\ngreen = Pin(13, Pin.OUT)\n\nwhile True:\n    amber.off()\n    red.on()\n    time.sleep(3)\n    amber.on()\n    time.sleep(1)\n    red.off()\n    amber.off()\n    green.on()\n    time.sleep(3)\n    green.off()\n    amber.on()\n    time.sleep(1)",
+  "ok": true
+ },
+ {
+  "step": "el2l3#4",
+  "code": "from machine import Pin\nimport time\n\nred = Pin(15, Pin.OUT)\namber = Pin(14, Pin.OUT)\ngreen = Pin(13, Pin.OUT)\n\nred.on()\ntime.sleep(3)\namber.on()\ntime.sleep(1)\nred.off()\namber.off()\ngreen.on()\ntime.sleep(3)\ngreen.off()\namber.on()\ntime.sleep(1)",
+  "ok": false,
+  "msg": "At 8"
+ },
+ {
+  "step": "el3l1#8",
+  "code": "from machine import Pin\nimport time\n\nbutton = Pin(16, Pin.IN, Pin.PULL_UP)\nfor i in range(4):\n    print(\"pressed\" if button.value() == 0 else \"up\")\n    time.sleep(1)",
+  "ok": true
+ },
+ {
+  "step": "el3l1#8",
+  "code": "from machine import Pin\nimport time\n\nbutton = Pin(16, Pin.IN, Pin.PULL_UP)\nfor i in range(4):\n    if not button.value():\n        print(\"pressed\")\n    else:\n        print(\"up\")\n    time.sleep(1)",
+  "ok": true
+ },
+ {
+  "step": "el3l1#8",
+  "code": "from machine import Pin\nimport time\n\nbutton = Pin(16, Pin.IN)\nfor i in range(4):\n    if button.value() == 0:\n        print(\"pressed\")\n    else:\n        print(\"up\")\n    time.sleep(1)",
+  "ok": false,
+  "msg": "prints"
+ },
+ {
+  "step": "el3l1#8",
+  "code": "from machine import Pin\nimport time\n\nbutton = Pin(16, Pin.IN, Pin.PULL_UP)\nfor i in range(4):\n    if button.value() == 1:\n        print(\"pressed\")\n    else:\n        print(\"up\")\n    time.sleep(1)",
+  "ok": false,
+  "msg": "prints"
+ },
+ {
+  "step": "el3l2#7",
+  "code": "from machine import Pin\nimport time\n\namber = Pin(14, Pin.OUT)\nbutton = Pin(16, Pin.IN, Pin.PULL_UP)\nwhile True:\n    if button.value() == 0:\n        amber.on()\n    else:\n        amber.off()",
+  "ok": true
+ },
+ {
+  "step": "el3l2#7",
+  "code": "from machine import Pin\nimport time\n\namber = Pin(14, Pin.OUT)\nbutton = Pin(16, Pin.IN, Pin.PULL_UP)\nwhile True:\n    amber.value(not button.value())\n    time.sleep_ms(20)",
+  "ok": true
+ },
+ {
+  "step": "el3l2#7",
+  "code": "from machine import Pin\nimport time\n\namber = Pin(14, Pin.OUT)\nbutton = Pin(16, Pin.IN, Pin.PULL_UP)\nwhile True:\n    amber.value(button.value())\n    time.sleep_ms(10)",
+  "ok": false,
+  "msg": "amber LED .GP14. should be off"
+ },
+ {
+  "step": "el3l2#7",
+  "code": "from machine import Pin\nimport time\n\nred = Pin(15, Pin.OUT)\nbutton = Pin(16, Pin.IN, Pin.PULL_UP)\nwhile True:\n    red.value(button.value() == 0)\n    time.sleep_ms(10)",
+  "ok": false,
+  "msg": "amber LED .GP14. should be on"
+ },
+ {
+  "step": "el3l2#7",
+  "code": "from machine import Pin\nimport time\n\namber = Pin(14, Pin.OUT)\nbutton = Pin(16, Pin.IN, Pin.PULL_UP)\nwhile True:\n    amber.value(button.value() == 0)\n    time.sleep(0.5)",
+  "ok": false,
+  "msg": "should be"
+ },
+ {
+  "step": "el3l2#8",
+  "code": "from machine import Pin\nimport time\n\nbutton = Pin(16, Pin.IN, Pin.PULL_UP)\ncount = 0\nlast = 1\nwhile True:\n    if button.value() == 0:\n        count += 1\n        print(\"Press\", count)\n        time.sleep_ms(20)\n        while button.value() == 0:\n            pass\n        time.sleep_ms(20)",
+  "ok": true
+ },
+ {
+  "step": "el3l2#8",
+  "code": "from machine import Pin\nimport time\n\nbutton = Pin(16, Pin.IN, Pin.PULL_UP)\ncount = 0\nlast = 1\nwhile True:\n    now = button.value()\n    if now == 0 and last == 1:\n        count += 1\n        print(\"Press\", count)\n    last = now",
+  "ok": false,
+  "msg": "prints"
+ },
+ {
+  "step": "el3l3#2",
+  "code": "from machine import Pin\nimport time\nimport random\n\nled = Pin(15, Pin.OUT)\nbutton = Pin(16, Pin.IN, Pin.PULL_UP)\n\ntime.sleep(random.randint(1000, 3000) / 1000)\nled.on()\nstart = time.ticks_ms()",
+  "ok": true
+ },
+ {
+  "step": "el3l3#2",
+  "code": "from machine import Pin\nimport time\nimport random\n\nled = Pin(15, Pin.OUT)\nbutton = Pin(16, Pin.IN, Pin.PULL_UP)\n\ntime.sleep_ms(2000)\nled.on()\nstart = time.ticks_ms()",
+  "ok": false,
+  "msg": "should be on"
+ },
+ {
+  "step": "el3l3#2",
+  "code": "from machine import Pin\nimport time\nimport random\n\nled = Pin(15, Pin.OUT)\nbutton = Pin(16, Pin.IN, Pin.PULL_UP)\n\ntime.sleep(random.randint(1, 3))\nled.on()\nstart = time.ticks_ms()",
+  "ok": false,
+  "msg": "should be"
+ },
+ {
+  "step": "el3l3#3",
+  "code": "from machine import Pin\nimport time\nimport random\n\nled = Pin(15, Pin.OUT)\nbutton = Pin(16, Pin.IN, Pin.PULL_UP)\n\ntime.sleep_ms(random.randint(1000, 3000))\nled.on()\nstart = time.ticks_ms()\n\nwhile button.value():\n    time.sleep_ms(1)\nled.off()\nprint(\"Reaction:\", time.ticks_diff(time.ticks_ms(), start), \"ms\")",
+  "ok": true
+ },
+ {
+  "step": "el3l3#3",
+  "code": "from machine import Pin\nimport time\nimport random\n\nled = Pin(15, Pin.OUT)\nbutton = Pin(16, Pin.IN, Pin.PULL_UP)\n\ntime.sleep_ms(random.randint(1000, 3000))\nled.on()\nstart = time.ticks_ms()\n\nwhile button.value() == 1:\n    pass\nms = time.ticks_diff(time.ticks_ms(), start)\nprint(\"Reaction:\", ms, \"ms\")",
+  "ok": false,
+  "msg": "should be off"
+ },
+ {
+  "step": "el3l3#3",
+  "code": "from machine import Pin\nimport time\nimport random\n\nled = Pin(15, Pin.OUT)\nbutton = Pin(16, Pin.IN, Pin.PULL_UP)\n\ntime.sleep_ms(random.randint(1000, 3000))\nled.on()\nstart = time.ticks_ms()\n\nwhile button.value() == 1:\n    pass\nms = time.ticks_diff(time.ticks_ms(), start)\nled.off()\nprint(ms)",
+  "ok": false,
+  "msg": "prints"
+ },
+ {
+  "step": "el3l3#4",
+  "code": "from machine import Pin\nimport time\nimport random\n\nled = Pin(15, Pin.OUT)\nbutton = Pin(16, Pin.IN, Pin.PULL_UP)\n\nbest = 99999\nn = 0\nwhile n < 3:\n    time.sleep_ms(random.randint(1000, 3000))\n    led.on()\n    start = time.ticks_ms()\n    while button.value() == 1:\n        pass\n    ms = time.ticks_diff(time.ticks_ms(), start)\n    led.off()\n    print(\"Reaction:\", ms, \"ms\")\n    best = min(best, ms)\n    n += 1\nprint(\"Best:\", best, \"ms\")",
+  "ok": true
+ },
+ {
+  "step": "el3l3#4",
+  "code": "from machine import Pin\nimport time\nimport random\n\nled = Pin(15, Pin.OUT)\nbutton = Pin(16, Pin.IN, Pin.PULL_UP)\n\ntimes = []\nfor turn in range(3):\n    time.sleep_ms(random.randint(1000, 3000))\n    led.on()\n    start = time.ticks_ms()\n    while button.value() == 1:\n        pass\n    ms = time.ticks_diff(time.ticks_ms(), start)\n    led.off()\n    print(\"Reaction:\", ms, \"ms\")\n    times.append(ms)\nprint(\"Best:\", max(times), \"ms\")",
+  "ok": false,
+  "msg": "prints"
+ },
+ {
+  "step": "el4l1#8",
+  "code": "from machine import ADC\nimport time\n\nlight = ADC(26)\nfor i in range(5):\n    print(round(light.read_u16() / 65535 * 100))\n    time.sleep(2)",
+  "ok": true
+ },
+ {
+  "step": "el4l1#8",
+  "code": "from machine import ADC\nimport time\n\nlight = ADC(26)\nfor i in range(5):\n    print(light.read_u16())\n    time.sleep(2)",
+  "ok": false,
+  "msg": "prints"
+ },
+ {
+  "step": "el4l1#9",
+  "code": "from machine import Pin, ADC\nimport time\n\nknob = ADC(27)\nred = Pin(15, Pin.OUT)\nwhile True:\n    if knob.read_u16() > 32768:\n        red.on()\n    else:\n        red.off()\n    time.sleep_ms(100)",
+  "ok": true
+ },
+ {
+  "step": "el4l1#9",
+  "code": "from machine import Pin, ADC\nimport time\n\nknob = ADC(27)\nred = Pin(15, Pin.OUT)\nwhile True:\n    red.value(knob.read_u16() < 32768)\n    time.sleep(0.1)",
+  "ok": false,
+  "msg": "should be off"
+ },
+ {
+  "step": "el4l2#8",
+  "code": "from machine import Pin, PWM\nimport time\n\nled = PWM(Pin(15), freq=1000)\nfor i in range(5):\n    led.duty_u16(65535 * i // 4)\n    time.sleep(0.25)",
+  "ok": true
+ },
+ {
+  "step": "el4l2#8",
+  "code": "from machine import Pin, PWM\nimport time\n\nled = PWM(Pin(15))\nled.freq(1000)\nfor i in range(5):\n    led.duty_u16(min(65535, i * 16384))\n    time.sleep_ms(250)",
+  "ok": true
+ },
+ {
+  "step": "el4l2#8",
+  "code": "from machine import Pin, PWM\nimport time\n\nled = PWM(Pin(15), freq=1000)\nfor duty in [0, 16384, 32768, 49152, 65535]:\n    led.duty_u16(duty)\n    time.sleep(0.5)",
+  "ok": false,
+  "msg": "should be"
+ },
+ {
+  "step": "el4l2#8",
+  "code": "from machine import Pin\nimport time\n\nled = Pin(15, Pin.OUT)\nfor i in range(5):\n    led.value(i)\n    time.sleep(0.25)",
+  "ok": false,
+  "msg": "brightness"
+ },
+ {
+  "step": "el4l2#9",
+  "code": "from machine import Pin, PWM\nimport time\n\nbuzzer = PWM(Pin(18))\nbuzzer.duty_u16(32768)\nbuzzer.freq(262)\ntime.sleep(0.5)\nbuzzer.freq(330)\ntime.sleep(0.5)\nbuzzer.freq(392)\ntime.sleep(0.5)\nbuzzer.deinit()",
+  "ok": true
+ },
+ {
+  "step": "el4l2#9",
+  "code": "from machine import Pin, PWM\nimport time\n\nbuzzer = PWM(Pin(18))\nfor hz in [262, 330, 392]:\n    buzzer.freq(hz)\n    buzzer.duty_u16(32768)\n    time.sleep(0.5)",
+  "ok": false,
+  "msg": "should be silent"
+ },
+ {
+  "step": "el4l2#9",
+  "code": "from machine import Pin, PWM\nimport time\n\nbuzzer = PWM(Pin(18))\nfor hz in [262, 330, 400]:\n    buzzer.freq(hz)\n    buzzer.duty_u16(32768)\n    time.sleep(0.5)\nbuzzer.duty_u16(0)",
+  "ok": false,
+  "msg": "at 392 Hz, but yours is sounding at 400 Hz"
+ },
+ {
+  "step": "el4l2#9",
+  "code": "from machine import Pin, PWM\nimport time\n\nbuzzer = PWM(Pin(18))\nfor hz in [262, 330, 392]:\n    buzzer.freq(hz)\n    time.sleep(0.5)\nbuzzer.duty_u16(0)",
+  "ok": false,
+  "msg": "silent"
+ },
+ {
+  "step": "el4l3#2",
+  "code": "from machine import Pin, ADC\nimport time\n\nlight = ADC(26)\nwhile True:\n    print(light.read_u16())\n    time.sleep_ms(500)",
+  "ok": true
+ },
+ {
+  "step": "el4l3#2",
+  "code": "from machine import Pin, ADC\nimport time\n\nlight = ADC(26)\nwhile True:\n    print(light.read_u16())\n    time.sleep(1)",
+  "ok": false,
+  "msg": "prints"
+ },
+ {
+  "step": "el4l3#3",
+  "code": "from machine import Pin, ADC\nimport time\n\nlight = ADC(26)\nled = Pin(15, Pin.OUT)\nwhile True:\n    reading = light.read_u16()\n    print(reading)\n    led.value(reading < 20000)\n    time.sleep(0.5)",
+  "ok": true
+ },
+ {
+  "step": "el4l3#3",
+  "code": "from machine import Pin, ADC\nimport time\n\nlight = ADC(26)\nled = Pin(15, Pin.OUT)\nwhile True:\n    reading = light.read_u16()\n    print(reading)\n    led.value(reading > 20000)\n    time.sleep(0.5)",
+  "ok": false,
+  "msg": "should be off"
+ },
+ {
+  "step": "el4l3#4",
+  "code": "from machine import Pin, ADC, PWM\nimport time\n\nlight = ADC(26)\nled = PWM(Pin(15))\nled.freq(1000)\nwhile True:\n    reading = light.read_u16()\n    print(reading)\n    led.duty_u16(65535 - light.read_u16())\n    time.sleep(0.5)",
+  "ok": true
+ },
+ {
+  "step": "el4l3#4",
+  "code": "from machine import Pin, ADC, PWM\nimport time\n\nlight = ADC(26)\nled = PWM(Pin(15), freq=1000)\nwhile True:\n    reading = light.read_u16()\n    print(reading)\n    led.duty_u16(reading)\n    time.sleep(0.5)",
+  "ok": false,
+  "msg": "brightness"
+ },
+ {
+  "step": "el4l3#4",
+  "code": "from machine import Pin, ADC\nimport time\n\nlight = ADC(26)\nled = Pin(15, Pin.OUT)\nwhile True:\n    reading = light.read_u16()\n    print(reading)\n    if reading < 20000:\n        led.on()\n    else:\n        led.off()\n    time.sleep(0.5)",
+  "ok": false,
+  "msg": "brightness"
+ },
+ {
+  "step": "el4lp#2",
+  "code": "from machine import Pin, ADC, PWM\nimport time\n\nlight = ADC(26)\nbutton = Pin(16, Pin.IN, Pin.PULL_UP)\nred = Pin(15, Pin.OUT)\nbuzzer = PWM(Pin(18), freq=440)\nwhile light.read_u16() <= 30000:\n    time.sleep(0.1)\nprint(\"Someone opened the box\")\nbuzzer.duty_u16(32768)\nwhile button.value():\n    red.toggle()\n    time.sleep(0.25)\nbuzzer.duty_u16(0)\nred.off()",
+  "ok": true
+ },
+ {
+  "step": "el4lp#2",
+  "code": "from machine import Pin, ADC, PWM\nimport time\n\nbutton = Pin(16, Pin.IN, Pin.PULL_UP)\nred = Pin(15, Pin.OUT)\nbuzzer = PWM(Pin(18), freq=440)\nbuzzer.duty_u16(32768)\nprint(\"Alarm\")\nwhile button.value():\n    red.toggle()\n    time.sleep(0.25)\nbuzzer.duty_u16(0)\nred.off()",
+  "ok": false,
+  "msg": "checks nn"
+ },
+ {
+  "step": "el4lp#2",
+  "code": "from machine import Pin, ADC, PWM\nimport time\n\nlight = ADC(26)\nbutton = Pin(16, Pin.IN, Pin.PULL_UP)\nred = Pin(15, Pin.OUT)\nbuzzer = PWM(Pin(18), freq=440)\nwhile light.read_u16() <= 30000:\n    time.sleep(0.1)\nprint(\"Open\")\nbuzzer.duty_u16(32768)\nwhile True:\n    red.toggle()\n    time.sleep(0.25)",
+  "ok": false,
+  "msg": "checks YYYYYn"
+ }
+]

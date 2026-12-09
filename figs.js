@@ -817,5 +817,32 @@ var LOOP_FIGS = (function () {
     'Fetch, decode, execute: the loop every CPU runs, billions of times a second.',
     B(100, 8, 120, 44, 'Fetch', 'k', 'the two bytes at PC') + B(192, 112, 120, 44, 'Decode', 'r', 'what does it mean?') + B(8, 112, 120, 44, 'Execute', 'r', 'do it') +
     A(222, 40, 262, 108) + A(190, 134, 132, 134) + A(58, 108, 98, 40) + T(250, 66, 'PC + 2', 's m l') + T(160, 176, 'and round again, until HALT', 's m'));
+  /* ── Electronics ── */
+  F['el-circuit'] = fig(320, 168, 'A circuit drawn as a loop. From the 3.3 volt supply on the left, a wire goes up and across to a switch, on to a 330 ohm resistor on the right, down and back along the bottom through an LED, and returns to the other side of the supply. Arrows show the current going round.',
+    'A circuit is one loop. Break it anywhere, at the switch or at any other point, and the flow stops everywhere.',
+    L(46, 64, 46, 28) + A(46, 28, 126, 28) + L(192, 28, 276, 28) + A(276, 28, 276, 62) + L(276, 104, 276, 140) + A(276, 140, 194, 140) + L(128, 140, 46, 140) + A(46, 140, 46, 106) +
+    B(14, 64, 64, 40, '3.3 V', 'k', 'supply') + B(128, 12, 64, 32, 'switch', 'r') + B(244, 64, 64, 40, '330 Ω', 'r', 'resistor') + B(128, 124, 64, 32, 'LED', 'r') +
+    T(88, 58, '+', 'b') + T(88, 112, '−', 'b') + T(160, 78, 'current flows', 'm s') + T(160, 92, 'round the loop', 'm s'));
+  F['el-pins'] = fig(320, 196, 'A Pico seen from above, with its USB socket at the top. Its pins are counted from 1 at the top left, down to 20 at the bottom left, then from 21 at the bottom right up to 40 at the top right. A table beside it pairs pin numbers with names: pin 1 is GP0, pin 3 is ground, pin 19 is GP14, pin 20 is GP15, pin 21 is GP16, pin 31 is GP26, pin 36 is the 3.3 volt output and pin 38 is ground.',
+    'Programs use GPIO numbers. The pins are counted round the board, with grounds in between, so the two numbers don’t match.',
+    B(30, 22, 60, 156, 'Pico', 'r') + B(48, 10, 24, 16, '', 'dash') + T(60, 18, 'USB', 's m') +
+    T(18, 32, '1', 'b s') + A(18, 44, 18, 156) + T(18, 168, '20', 'b s') + T(102, 168, '21', 'b s') + A(102, 156, 102, 44) + T(102, 32, '40', 'b s') +
+    T(130, 14, 'pin', 'b s l') + T(176, 14, 'in your program', 'b s l') + L(126, 24, 312, 24) +
+    [['1', 'GP0'], ['3', 'GND (ground)'], ['19', 'GP14'], ['20', 'GP15'], ['21', 'GP16'], ['31', 'GP26'], ['36', '3V3 (3.3 V out)'], ['38', 'GND (ground)']].map(function (r, i) {
+      return T(130, 40 + i * 20, r[0], 'mono s l') + T(176, 40 + i * 20, r[1], 'mono s l');
+    }).join(''));
+  F['el-pullup'] = fig(320, 168, 'A pull-up resistor runs from 3.3 volts to the wire from GP16. The button runs from that same wire to ground. With the button up, the resistor holds the pin at 3.3 volts and it reads 1. When the button is pressed, it joins the pin to ground and it reads 0.',
+    'A pull-up holds the pin at 1 until the button joins it to ground.',
+    B(110, 6, 60, 24, '3.3 V', 'r') + L(140, 30, 140, 40) + B(98, 40, 84, 36, 'pull-up', 'k', 'inside the Pico') + L(140, 76, 140, 104) + L(140, 92, 222, 92) +
+    B(222, 78, 70, 28, 'GP16', 'r') + B(104, 104, 72, 28, 'button', '') + L(140, 132, 140, 142) + B(110, 142, 60, 22, 'ground', 'dash') +
+    T(14, 52, 'button up:', 'b s l') + T(14, 66, 'the pin reads 1', 'm s l') + T(14, 114, 'pressed:', 'b s l') + T(14, 128, 'the pin reads 0', 'm s l'));
+  F['el-pwm'] = fig(320, 156, 'Three square waves. At 25 percent duty the pin is high for a quarter of each cycle, at 50 percent for half, and at 75 percent for three quarters. Beside each, a circle shows how bright the LED looks, dimmest at 25 percent and brightest at 75.',
+    'PWM switches the pin on for a share of each cycle. The eye sees the average.',
+    T(156, 10, 'each cycle: a thousandth of a second', 'm s') + T(290, 10, 'looks', 'm s') +
+    [0.25, 0.5, 0.75].map(function (d, r) {
+      var top = 24 + r * 44, yb = top + 30, yh = top + 8, out = T(8, top + 13, (d * 100) + '%', 'b s l') + T(8, top + 27, 'on', 'm s l');
+      for (var k = 0; k < 5; k++) { var x = 56 + k * 40; out += L(x, yb, x, yh, 'cool') + L(x, yh, x + 40 * d, yh, 'cool') + L(x + 40 * d, yh, x + 40 * d, yb, 'cool') + L(x + 40 * d, yb, x + 40, yb, 'cool'); }
+      return out + '<circle class="fn" cx="290" cy="' + (top + 19) + '" r="12" style="opacity:' + (0.15 + 0.85 * d).toFixed(2) + '"/>';
+    }).join(''));
   return F;
 })();

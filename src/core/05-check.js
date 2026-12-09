@@ -8,6 +8,7 @@
     if (lang === 'html') return Promise.resolve({ out: '', screen: ' ', err: null, line: null, steps: [], html: true });
     if (lang === 'tsql') return TSQL.run(code, opts);
     if (lang === 'cf') return CF.run(code, opts).then(function (r) { if (opts && opts.onOut && r.screen) opts.onOut(r.screen + '\n'); return r; });
+    if (lang === 'mpy') return EL.run(code, opts);
     if (lang === 'git') { var g = GIT.run(code, opts); if (opts && opts.onOut) opts.onOut(g.screen + '\n'); return Promise.resolve({ out: g.screen + '\n', screen: g.screen, err: g.err ? 'Git: ' + g.err : null, line: null, steps: [] }); }
     return lang === 'js' ? runJs(code, opts) : lang === 'ts' ? runTs(code, opts) : lang === 'lua' ? runLua(code, opts) : lang === 'sql' ? runSql(code, opts) : runPy(code, opts);
   }
@@ -25,6 +26,7 @@
     if (lang === 'tsql') return TSQL.friendly(err, code);
     if (lang === 'ts') return friendlyTs(err, code);
     if (lang === 'lua') return friendlyLua(err, code);
+    if (lang === 'mpy') return EL.friendly(err, code);
     return lang === 'js' || lang === 'jsx' || lang === 'next' ? friendlyJs(err, code) : lang === 'sql' ? friendlySql(err) : friendlyPy(err, code);
   }
 
@@ -45,6 +47,10 @@
     if (lang === 'cf') return limited(CF.check(step, code));
     if (lang === 'tsql') return limited(TSQL.check(step, code, runFn || function (c, o) { return run(lang, c, o); }));
     runFn = runFn || function (c, o) { return run(lang, c, o); };
+    if (lang === 'mpy') {      // the practice Pico: every run gets the step's script for the inputs, and tasks without `expect` are judged on the board
+      var base = runFn; runFn = function (c, o) { return base(c, Object.assign({ setup: step.setup }, o)); };
+      if (EL.judged(step)) return limited(EL.check(step, code, first, runFn));
+    }
     var src = stripComments(code, lang);
     var withIns = function (ins) { return ins ? { inputs: ins.slice() } : {}; };
     var sql = lang === 'sql';

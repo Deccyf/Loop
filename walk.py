@@ -12,7 +12,7 @@ async ([id, mode]) => {
   const waitFor = async (fn, what) => { for (let i = 0; i < 800; i++) { const v = fn(); if (v) return v; await sleep(25); } throw new Error('timeout waiting for ' + what); };
   const set = (el, v) => { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); };
   const WRONG = { py: 'print("zzz")', js: 'console.log("zzz");', sql: 'SELECT 1;', tsql: "SELECT 'zzz' AS zzz;", html: '<p>zzz</p>', jsx: 'export default function App() {\n  return <p>zzz</p>;\n}',
-    next: '// app/page.js\nexport default function Home() {\n  return <p>zzz</p>;\n}', cf: 'export default {\n  async fetch(request, env) {\n    return new Response("zzz");\n  },\n};', xl: '=1', git: 'git status', sh: 'echo zzz', net: 'echo zzz', sec: 'echo zzz', pc: 'cpu: am4-6', rs: 'show version' };
+    next: '// app/page.js\nexport default function Home() {\n  return <p>zzz</p>;\n}', cf: 'export default {\n  async fetch(request, env) {\n    return new Response("zzz");\n  },\n};', xl: '=1', git: 'git status', sh: 'echo zzz', net: 'echo zzz', sec: 'echo zzz', pc: 'cpu: am4-6', rs: 'show version', mpy: 'print("zzz")' };
   const tried = {}, notes = []; let wrongs = 0, guard = 0;
   if ($('#sheet [data-begin]')) { $('#sheet [data-begin]').click(); await sleep(30); }
   window.__loop.start(id); await sleep(30);
@@ -28,7 +28,7 @@ async ([id, mode]) => {
           foot().click(); await waitFor(() => /Continue/.test(foot().textContent), 'example run');
           const o = $('.snip-out'), pre = o && o.querySelector('pre'), text = pre ? pre.textContent.trim() : '';
           if (s.out !== undefined) { if (text !== s.out.trim()) throw new Error('example output ' + JSON.stringify(text.slice(0, 200))); }
-          else if (!(o && (o.querySelector('.pv-frame') || o.querySelector('.xl-host td.new') || (text && !/^(Run the example|Running)/.test(text))))) throw new Error('example showed nothing');
+          else if (!(o && (o.querySelector('.pv-frame') || o.querySelector('.xl-host td.new') || o.querySelector('.brd') || (text && !/^(Run the example|Running)/.test(text))))) throw new Error('example showed nothing');
           if (/Error|Traceback/.test(text) && !/Error|Traceback/.test((s.out || '') + s.code + (s.md || ''))) notes.push('example prints an error: ' + where + ' ' + text.slice(0, 80));
           const sb = $('.snip-step');
           if (sb && mode !== 'wrong') { sb.click(); await waitFor(() => $('.stp-now'), 'stepper'); let n = 0; while ($('.stp [data-f]') && !$('.stp [data-f]').disabled && n++ < 400) $('.stp [data-f]').click();

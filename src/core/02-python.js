@@ -55,7 +55,7 @@
     compile.loopPauses = true;
     Skx.compile = compile;
   }
-  /* opts: onOut(text), input(prompt)->Promise<string>, inputs[] (preset answers), limit ms, trace bool */
+  /* opts: onOut(text), input(prompt)->Promise<string>, inputs[] (preset answers), limit ms, trace bool, files { path: source } (modules of a course's own) */
   function runPy(code, opts) {
     opts = opts || {};
     return new Promise(function (resolve) {
@@ -71,6 +71,9 @@
           out += t; show(t);
         },
         read: function (f) {
+          // modules of a course's own (opts.files, such as the practice Pico's machine and time) come first, and hide Skulpt's of the same name
+          if (opts.files && opts.files[f] !== undefined) return opts.files[f];
+          if (opts.files && opts.files[f.replace(/\.js$/, '.py')] !== undefined) throw "File not found: '" + f + "'";
           if (!Skx.builtinFiles || Skx.builtinFiles.files[f] === undefined) throw "File not found: '" + f + "'";
           return Skx.builtinFiles.files[f];
         },
@@ -103,6 +106,7 @@
           line = m ? +m[1] : (err.traceback && err.traceback[0] && err.traceback[0].lineno) || null;
         }
         var res = { out: out, screen: screen, err: err ? String(err) : null, line: line, steps: steps };
+        if (err && err.traceback) res.tb = err.traceback;
         if (opts.trace) {
           res.more = steps.length >= TRACE_CAP;
           steps.push({ line: err ? line : null, vars: pySnap(null, gbl), out: screen.length, end: true, err: res.err });

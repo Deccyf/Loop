@@ -15,14 +15,14 @@
   async function upgrade(x, lang) {
     const s = x.s;
     if (x.str < 2) return s;
-    if (s.t === 'choice' && s.code && s.opts[s.a].indexOf('\n') < 0 && (lang === 'py' || lang === 'js' || lang === 'ts' || lang === 'lua' || lang === 'sql')) {
+    if (s.t === 'choice' && s.code && s.opts[s.a].indexOf('\n') < 0 && (lang === 'py' || lang === 'mpy' || lang === 'js' || lang === 'ts' || lang === 'lua' || lang === 'sql')) {
       const r = await runCode(lang, s.code, { limit: 800 });
       if (!r.err && K.norm(r.out) === s.opts[s.a]) return { t: 'type', sid: s.sid, tag: 'Harder version: no options this time', q: 'Type exactly what this prints', code: s.code, answers: [s.opts[s.a]], why: s.why };
     }
     if (s.t === 'blank' && s.gaps.length === 1) return { t: 'type', sid: s.sid, tag: 'Harder version: type the missing piece', q: s.q, gap: s.code, answers: [s.gaps[0]], why: s.why };
     if (s.t === 'order' && !s.inline && s.out) {
-      const kws = lang === 'py' ? ['if', 'elif', 'else', 'for', 'while', 'def', 'return'] : lang === 'lua' ? ['if', 'elseif', 'else', 'for', 'while', 'repeat', 'function', 'return'] : ['if', 'else', 'for', 'while', 'function', 'return'];
-      const sol = s.lines.join('\n'), given = (lang === 'py' ? /^\w+\s*=[^=]/ : lang === 'lua' ? /^(local\s|\w+\s*=[^=])/ : /^(let|const)\s/).test(s.lines[0]) ? s.lines[0] + '\n' : '';
+      const kws = lang === 'py' || lang === 'mpy' ? ['if', 'elif', 'else', 'for', 'while', 'def', 'return'] : lang === 'lua' ? ['if', 'elseif', 'else', 'for', 'while', 'repeat', 'function', 'return'] : ['if', 'else', 'for', 'while', 'function', 'return'];
+      const sol = s.lines.join('\n'), given = (lang === 'py' || lang === 'mpy' ? /^\w+\s*=[^=]/ : lang === 'lua' ? /^(local\s|\w+\s*=[^=])/ : /^(let|const)\s/).test(s.lines[0]) ? s.lines[0] + '\n' : '';
       return { t: 'code', sid: s.sid, tag: 'Harder version: write it from scratch', q: s.q, starter: given, expect: s.out,
         must: kws.filter(k => new RegExp('\\b' + k + '\\b').test(sol)).map(k => [new RegExp('\\b' + k + '\\b'), 'Use `' + k + '` here, the way the original did.']),
         hint: 'It ' + (given ? 'carries on' : 'starts') + ' with `' + s.lines[given ? 1 : 0].trim() + '`.', sol: sol, why: s.why };
@@ -112,10 +112,10 @@
     if (!pool.length) { toast('No weak spots right now'); return; }
     startSet('Weak spots', pool);
   }
-  const PRE = { react: 'JavaScript', next: 'React', tsql: 'SQL', cf: 'JavaScript', sec: 'Linux', ai: 'Python', ts: 'JavaScript' };   // courses that build on another
+  const PRE = { react: 'JavaScript', next: 'React', tsql: 'SQL', cf: 'JavaScript', sec: 'Linux', ai: 'Python', ts: 'JavaScript', el: 'Python' };   // courses that build on another
   const COURSE_SAYS = { tsql: 'T-SQL, variables and stored procedures', cf: 'Run your code close to every visitor', next: 'Turn React into a full website', git: 'Save, share and undo your work', excel: 'Formulas that do the sums for you', python: 'Programs, automation and data', js: 'Web pages that do things', sql: 'Ask questions of a database', web: 'How web pages are built and styled', react: 'Build interfaces from components' };
   /* Fourteen courses are too many for one flat list, so they are shown in groups wherever a course is chosen. */
-  const GROUPS = [['Programming', ['python', 'js', 'ts', 'lua']], ['Web', ['web', 'react', 'next', 'cf']], ['Data', ['sql', 'tsql', 'excel']], ['AI', ['ai']], ['Systems and security', ['git', 'linux', 'net', 'sec']], ['Hardware', ['pc', 'rs', 'cw']]];
+  const GROUPS = [['Programming', ['python', 'js', 'ts', 'lua']], ['Web', ['web', 'react', 'next', 'cf']], ['Data', ['sql', 'tsql', 'excel']], ['AI', ['ai']], ['Systems and security', ['git', 'linux', 'net', 'sec']], ['Hardware', ['pc', 'rs', 'cw', 'el']]];
   const grouped = () => { const seen = {}, out = GROUPS.map(g => [g[0], g[1].filter(id => BY[id]).map(id => (seen[id] = 1, BY[id]))]).filter(g => g[1].length), rest = COURSES.filter(c => !seen[c.id]); if (rest.length) out.push(['More', rest]); return out; };
   function firstThing() { const l = cur().lang; return l === 'pc' ? 'we’ll look inside a PC' : l === 'cw' ? 'we’ll switch on your first bits' : isTerm(l) ? 'we’ll type your first command' : l === 'xl' ? 'we’ll write your first formula' : 'we’ll write your first line of code'; }
   /* Every course, grouped. From the home screen it switches course. Practise and the Playground pass `pick`, to choose what they are showing

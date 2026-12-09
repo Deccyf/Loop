@@ -272,6 +272,23 @@ var LOOP_BLINK = {
     miss: ['Off by one bit is still a near miss.',
       'Even chip designers test every row, because a slip is easy.',
       'The workbench says which row went wrong. That’s half the fix.']
+  el: {
+    first: 'Electricity, a few parts and a tiny computer. You’re about to make things light up.',
+    early: ['Long leg to positive. Everyone checks it twice at first.',
+      'Every LED gets its resistor. It’s the one rule worth never breaking.'],
+    go: ['The board plays back exactly what your program did, moment by moment.',
+      'A pin is only ever high or low. Everything clever is built from that.',
+      'If nothing lights up, check for Pin.OUT before anything else.',
+      'With a pull-up, pressed means 0. It catches everyone out once.',
+      'Real gadgets are mostly a loop, a reading and a short sleep.',
+      'Ohm’s law is three numbers. Know two, and the third is a sum away.'],
+    far: ['You could wire and program a real Pico from scratch now.',
+      'Buttons, sensors, lights and sound. That’s most of what gadgets do.',
+      'You read a timeline the way an engineer reads a scope.'],
+    win: ['Every light on time.', 'Lit, timed and checked.', 'The board did just what you meant.'],
+    miss: ['Even the professionals light the wrong LED now and then.',
+      'Better a wrong pin here than a hot one on the bench.',
+      'The timeline shows the moment it went wrong. That’s half the fix.']
   },
   sec: {
     first: 'Learning how attacks work is how you learn to stop them, safely and within the law.',

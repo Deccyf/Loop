@@ -51,6 +51,12 @@
       ['A bit that remembers', 'Two NOR gates feeding each other: a latch', 'inputs s r\ntry 10 00 01 00\nq = NOR r qn\nqn = NOR s q\n'],
       ['Count down', 'A program for the CPU, with a loop', 'loop: LOAD n\nJUMPZ done\nOUT\nSUB one\nSTORE n\nJUMP loop\ndone: HALT\nn: DATA 5\none: DATA 1\n'],
       ['Inside the CPU', 'The program as numbers in memory, and the registers after each step', 'listing\ntrace\nLOAD x\nADD y\nOUT\nHALT\nx: DATA 7\ny: DATA 5\n']
+    mpy: [
+      ['Blink', 'The Pico’s own LED, on and off for ever', 'from machine import Pin\nimport time\n\nled = Pin("LED", Pin.OUT)\nwhile True:\n    led.toggle()\n    time.sleep(0.5)\n'],
+      ['Follow the button', 'The red LED is on while the button is held', 'from machine import Pin\nimport time\n\nled = Pin(15, Pin.OUT)\nbutton = Pin(16, Pin.IN, Pin.PULL_UP)\nwhile True:\n    led.value(button.value() == 0)\n    time.sleep_ms(10)\n'],
+      ['Read the light', 'Print the light sensor once a second', 'from machine import ADC\nimport time\n\nlight = ADC(26)\nwhile True:\n    print(light.read_u16())\n    time.sleep(1)\n'],
+      ['Turn the knob', 'The knob sets how bright the red LED is', 'from machine import Pin, ADC, PWM\nimport time\n\nknob = ADC(27)\nled = PWM(Pin(15), freq=1000)\nwhile True:\n    led.duty_u16(knob.read_u16())\n    time.sleep_ms(100)\n'],
+      ['A tune', 'Three notes on the buzzer', 'from machine import Pin, PWM\nimport time\n\nbuzzer = PWM(Pin(18))\nfor hz in [262, 330, 392]:\n    buzzer.freq(hz)\n    buzzer.duty_u16(32768)\n    time.sleep(0.4)\nbuzzer.duty_u16(0)\n']
     ],
     rs: [
       ['Wake the router up', 'Give it a name and an address, and switch its interface on', 'enable\nconfigure terminal\nhostname R1\ninterface g0/0\nip address 192.168.1.1 255.255.255.0\nno shutdown\nend\nshow ip interface brief\nping 192.168.1.10\n'],
