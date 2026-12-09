@@ -844,3 +844,21 @@ line of code over 46 characters. Stages and real cards for a17 to a20 in ext-zzy
 Checks: check-py ai (61 lessons, 355 steps, 116 tasks, 0 failures), cases-ai5 all as expected, check-all, check-spell, check-choice.
 Walked: the 12 lessons right and wrong (51 wrong answers), console clean. Both levels were written by helpers in their own working
 copies and brought in here; the 24 lessons were walked again together after the merge.
+
+## After Version 58: PC hardware Level 5 (9 December 2026, in the repository, not yet published)
+What went in: ext-pc5.js, units pc17 to pc20, Expert: servers and a home lab. Pools of disks (RAID 0, 1, 5, 6 and 10 worked out: usable
+space and how many disks may fail; desktop disks refused in a pool, NAS disks; mixed sizes counted as the smallest; long rebuilds and
+why big disks go in RAID 6; build: a family NAS that grows from RAID 5 of three to RAID 6 of six, which needs the server board's SATA
+ports, then a quieter cooler); backups that work (a plan written as copy: lines, 3-2-1, a mirror as one copy, old versions, a USB disk
+kept offline against ransomware, a tried restore; build: an office's backups, then a day at most, then ransomware); a host for virtual
+machines (guest: lines checked against threads, memory with about 4 GB for the host, and SSD space; ECC memory and a board that uses it;
+build: a home lab host with four guests, a RAID 10 pool, ECC, remote management and a UPS); running a server properly (the BMC and
+keeping it off the internet, a loud 2U rack case against the study, heat in a cupboard, a care plan, the order of a disk replacement;
+build: an office server with a RAID 6 pool, ECC, remote management, two guests, a UPS and its backup plan).
+Parts checker (sim-pc.js): raid:, guest:, copy: and restore: lines, each inert until a list has one; NAS disks, ECC kits, an AM5 server
+board with ECC, 8 SATA ports and remote management, an eight-bay tower and a 2U rack case; rules pool, ecc, bmc, guests and plan.
+Every older PC example, model answer and starter was run by the old and the new checker: identical, but for catalogues that gained the
+new parts. Stages and real cards for pc17 to pc20 in ext-zzyours2.js. t_pc5.js (93 tests, in suite.sh), pccases-pc5.json (80).
+Checks: check-all, check-spell, check-choice and check-new clean; t_pc4 and pccases-pc4 unchanged. Walked: the 12 lessons right and
+wrong (58 wrong answers), and eight older PC lessons right, console clean.
+Also: check-new.js asks every build stage for a first step of help; Routers and switches' nine build stages now have a nudge each.
