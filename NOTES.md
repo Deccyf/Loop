@@ -813,3 +813,34 @@ Stages and real cards for ts17 to ts20 in ext-zzyours2.js. cases-ts5.json (35 ot
 Checks: check-py ts (61 lessons, 345 steps, 127 tasks, 0 failures), cases-ts5 all as expected, check-all, check-spell, check-choice.
 Walked: the 12 lessons right and wrong (52 wrong answers), console clean.
 Note: a task's must patterns run on the code with comments taken out, so a pattern can't look for // @ts-expect-error.
+
+## After Version 58: Lua Level 5 (9 December 2026, in the repository, not yet published)
+What went in: ext-lua5.js, units lu17 to lu20, Expert. Data with a shape (sets as tables of trues, with keys sorted before printing because
+pairs promises no order; a queue with first and last, so nothing shifts; a binary heap with children at i * 2 and i * 2 + 1, and a count
+of its swaps; build: a waiting room, most urgent first and then in order of arrival, with before() deciding); iterators of your own
+(closures that a for loop calls until nil, the stateless kind with a function, a value and a start, as ipairs does; map, filter and take
+written by hand, lazy enough to take from an endless count; build: reading a log, with entries() over gmatch, only() and a count of each
+level); doing less work (memoisation, shown by counting calls rather than timing them, a memoise() for any function and when it's unsafe,
+table.concat against .. in a loop; build: a word counter with its top words and a report); code that lasts (assert, a runner that keeps
+going with pcall, error tables with a code, error(msg, 2) to blame the caller, __tostring on an error, nil and a reason; build: a test
+runner of your own, with eq() raising error(msg, 0), testing a real slug()).
+Stages and real cards for lu17 to lu20 in ext-zzyours2.js. cases-lua5.json (39 other answers).
+Checks: check-py lua (61 lessons, 345 steps, 131 tasks, 0 failures), cases-lua5 all as expected, check-all, check-spell, check-choice.
+Walked: the 12 lessons right and wrong (50 wrong answers), console clean.
+Note: Fengari's assert adds the line number to its message, as real Lua 5.3 does, so expected output avoids printing assert messages;
+eq() uses error(msg, 0) to leave the line number out.
+
+## After Version 58: AI from scratch Level 5 (9 December 2026, in the repository, not yet published)
+What went in: ext-ai5.js, units a17 to a20, Expert. Smaller models (8-bit storage by scale and rounding, 4 and 2 bits with the worst
+error measured, pruning the smallest weights and how far is too far; build: a smaller classifier, counted right at 8, 4 and 2 bits and
+after pruning, where dropping even -0.06 cost a borderline answer); teaching a small model (soft labels and what hard labels throw
+away, temperature to soften a teacher, cross-entropy, the slope student minus teacher, a student stepped to match; build: soft labels
+or hard, where the soft-label student ends 2.84 from the teacher against 4.79); faster answers (keys worked out again or kept, the
+KV cache's memory, greedy against beam search, the best pair by trying everything; build: speculative decoding, a small model drafting
+and the big one checking, the same sentence in 2 or 3 passes instead of 7); changing a model cheaply (low-rank updates as LoRA makes
+them, counted and multiplied by hand, an adapter that starts at nought and trains while the weight stays frozen; build: a rank-1
+adapter for a new job on a 2 by 2 model, with the old job still there without it). Plain Python, exact outputs, nothing random, no
+line of code over 46 characters. Stages and real cards for a17 to a20 in ext-zzyours2.js. cases-ai5.json (39 other answers).
+Checks: check-py ai (61 lessons, 355 steps, 116 tasks, 0 failures), cases-ai5 all as expected, check-all, check-spell, check-choice.
+Walked: the 12 lessons right and wrong (51 wrong answers), console clean. Both levels were written by helpers in their own working
+copies and brought in here; the 24 lessons were walked again together after the merge.
