@@ -98,6 +98,7 @@
   PG.sec = '# A practice lab. Everything on this machine is yours to test.\nss -tln\necho -n "password123" | sha256sum\n';
   PG.rs = '! A practice office: a router, two switches and five PCs.\n! Lines starting with ! are notes, as in a real device\'s settings.\nenable\nshow ip interface brief\n';
   PG.cw = '# A circuit: name the inputs, then one line for each gate\ninputs a b\nc = AND a b\ns = XOR a b\n\n# Or write a program for the CPU instead, such as:\n# LOAD x\n# OUT\n# HALT\n# x: DATA 7\n';
+  PG.mpy = '# A practice Pico. Its parts are on these pins:\n# LEDs: green GP13, amber GP14, red GP15\n# button GP16, buzzer GP18\n# light sensor GP26, knob GP27\nfrom machine import Pin\nimport time\n\nled = Pin(15, Pin.OUT)\nfor i in range(6):\n    led.toggle()\n    time.sleep(0.5)\n';
   PG.pc = '# Write a parts list, then press Run to check it\ncpu: am5-6\nboard: am5-matx\nram: ddr5-16\nstorage: nvme-1000\npsu: 450\ncase: matx\n';
   const fresh = () => ({ calm: false, exp: 0, proj: {}, rb: {}, v: 4, days: {}, done: {}, mem: {}, cp: {}, fz: {}, pz: {}, sr: {}, theme: 'classic', frz: 1, frzAt: 0, sg: 0, ob: 0, q: null, goal: 20, sound: true, course: COURSES[0].id, pg: Object.assign({}, PG), pgLang: 'py', at: 0, pj: {}, real: {}, fit: 'none', size: 0, hc: false, name: '', wk: null, rec: [], hi: 0, nohello: false });
   /* Saved data can come back damaged or from an older version, so every part is checked before it's trusted. */
@@ -521,7 +522,7 @@
   }));
   const engineSrc = re => { const el = $$('script[src]').find(x => re.test(x.src)); return el ? el.src : ''; };
   async function ensureEngine(lang) {
-    if (lang === 'py') {
+    if (lang === 'py' || lang === 'mpy') {      // MicroPython runs in the same engine, with the practice Pico's modules in front
       if (window.Sk && Sk.misceval && Sk.builtinFiles) return true;
       const a = engineSrc(/skulpt\.min\.js/), b = engineSrc(/skulpt-stdlib\.js/);
       if (!a || !b) return false;
@@ -552,7 +553,7 @@
     if (lang === 'lua') return K.run(lang, code, opts);      // Lua's engine is part of the page
     if (!(await ensureEngine(lang))) return none;
     if (lang === 'ts' && !(await loadTs())) return none;
-    if (lang === 'py') ensureEval();
+    if (lang === 'py' || lang === 'mpy') ensureEval();
     return K.run(lang, code, opts);
   }
 
@@ -1744,6 +1745,7 @@
     next: ['⇥', '<', '>', '/', '{', '}', '(', ')', '=', '"', ';', "'", '.', ',', '[', ']', '`', '$', '+', '-', '!', '?', ':', '&', '|', '*', '@']
   };
   KEYS.net = KEYS.sec = KEYS.sh;
+  KEYS.mpy = KEYS.py;
   KEYS.ts = ['⇥', '(', ')', '{', '}', ':', '"', ';', '=', '|', '<', '>', '[', ']', '`', '$', '?', '+', '-', '*', '/', '!', "'", '.', ',', '&', '_'];   // TypeScript: JavaScript's, with the colon and bar of types near the front
   KEYS.lua = ['⇥', '(', ')', '"', '=', '.', ',', '{', '}', '[', ']', '#', '~', '<', '>', '+', '-', '*', '/', '%', '^', ':', "'", '_'];   // Lua: no semicolons or arrows; # for length and ~ for not equal
   const VOID = ['br', 'img', 'hr', 'input', 'meta', 'link'];
@@ -1771,6 +1773,8 @@
   WORDS.sh = { words: ['ls', 'ls -l', 'ls -a', 'cd ', 'cd ..', 'pwd', 'cat ', 'echo ', 'mkdir ', 'touch ', 'cp ', 'cp -r ', 'mv ', 'rm ', 'rm -r ', 'head -n ', 'tail -n ', 'wc -l', 'grep ', 'grep -c ', 'grep -i ', 'sort', 'sort -n', 'sort -rn', 'uniq -c', 'cut -d', 'find . -name ', 'chmod ', 'chmod +x ', 'sudo ', 'man ', 'history', 'whoami', 'ps aux', 'kill ', 'apt install ', 'apt update', 'systemctl status ', 'systemctl stop ', 'ping -c 2 ', 'ip addr', 'ip route', 'nslookup ', 'dig +short ', 'traceroute ', 'curl -I ', 'curl ', 'ss -tln', 'ufw status', 'ufw allow ', 'ufw enable', 'sha256sum ', 'base64 -d', 'tee ', 'tr ', 'awk ', 'notes.txt', 'todo.txt', 'documents', 'pictures', 'projects', 'report.txt', 'budget.csv', '/var/log/app.log', '/var/log/auth.log', '/etc/', '/etc/resolv.conf', 'loop.example', 'shop.example', '192.168.1.1', '1.1.1.1', 'nameserver '], dot: [], tags: [] };
   WORDS.net = { words: WORDS.sh.words, dot: [], tags: [] }; WORDS.sec = { words: WORDS.sh.words.concat(['lab', 'flag', 'find . -perm ', 'grep "Failed password" ']), dot: [], tags: [] };
   WORDS.pc = { words: K.pc.words(), dot: [], tags: [] };
+  WORDS.mpy = { words: ['from machine import Pin', 'from machine import ', 'import time', 'Pin(', 'ADC(', 'PWM(', 'while True:', 'time.sleep(', 'time.sleep_ms('].concat(WORDS.py.words),
+    dot: ['value(', 'on()', 'off()', 'toggle()', 'OUT', 'IN', 'PULL_UP', 'PULL_DOWN', 'sleep(', 'sleep_ms(', 'ticks_ms()', 'ticks_diff(', 'read_u16()', 'duty_u16(', 'freq('].concat(WORDS.py.dot), tags: [] };
   WORDS.rs = { words: ['enable', 'configure terminal', 'conf t', 'end', 'exit', 'show running-config', 'show ip interface brief', 'show vlan brief', 'interface ', 'interface range ', 'ip address ', '255.255.255.0', 'no shutdown', 'description ', 'hostname ', 'ping ', 'copy running-config startup-config', 'vlan ', 'name ', 'switchport mode access', 'switchport access vlan ', 'line console 0', 'line vty 0 4', 'password ', 'login', 'enable secret ', 'banner motd #', 'ip default-gateway ', 'do '], dot: [], tags: [] };
   WORDS.cw = { words: K.cw.words(), dot: [], tags: [] };
   WORDS.ts = { words: ['console.log(', 'let ', 'const ', 'function ', 'return ', 'type ', 'interface ', ': string', ': number', ': boolean', 'string[]', 'number[]', 'readonly ', 'if (', 'else ', 'for (', 'of ', 'typeof ', 'undefined', 'null', 'true', 'false', 'as const', 'Record<', 'Partial<', 'Promise<', 'async ', 'await ', 'class ', 'new ', 'unknown', 'never', 'void'], dot: WORDS.js.dot, tags: [] };
@@ -1785,7 +1789,7 @@
     o = Object.assign({ value: '', min: 4, max: 12, file: 'main.py', lang: 'py' }, o);
     // A tall screen has room for more rows than the limit asked for. (The formula bar and other small editors keep their size.)
     const MAXR = o.max > 9 ? Math.max(o.max, Math.min(28, Math.floor(((window.innerHeight || 0) - 430) / 24))) : o.max;
-    const IND = K.LANG[o.lang].indent, opener = o.lang === 'py' ? /:\s*(#.*)?$/ : o.lang === 'lua' ? /(\b(then|do|else|repeat)|^(?!.*\bend\b).*\bfunction\b[^\n]*\)|[{(\[])\s*(--.*)?$/ : /[{(\[]\s*(\/\/.*)?$/;
+    const IND = K.LANG[o.lang].indent, opener = o.lang === 'py' || o.lang === 'mpy' ? /:\s*(#.*)?$/ : o.lang === 'lua' ? /(\b(then|do|else|repeat)|^(?!.*\bend\b).*\bfunction\b[^\n]*\)|[{(\[])\s*(--.*)?$/ : /[{(\[]\s*(\/\/.*)?$/;
     let WRAP = S.wrap !== false;                            // long lines fold on to the next row, unless that was switched off in the settings
     host.innerHTML = '<div class="ed' + (WRAP ? ' wrap' : '') + '"><div class="ed-head"><span class="ed-file"><span>' + esc(o.file) + '</span></span><span class="ed-btns">' +
       (o.onStep ? '<button type="button" class="key sm k2" data-step>' + ICON.steps + 'Step</button>' : '') +
@@ -1861,7 +1865,7 @@
           const prevs = before.slice(0, before.lastIndexOf('\n') + 1).replace(/\n$/, '').split('\n').filter(l => l.trim()), prev = prevs[prevs.length - 1] || '';
           const body = (prev.match(/^ */) || [''])[0].length + (opener.test(prev) && !/^\s*(end|until)\b/.test(prev) ? IND.length : 0), at = pos - line.length - 1;
           if ((line.match(/^ */) || [''])[0].length >= body && body >= IND.length) { ta.setRangeText('', at, at + IND.length, 'start'); ta.setSelectionRange(pos - IND.length, pos - IND.length); }
-        } else if (o.lang !== 'py' && v[pos - 1] === '}' && /^ +$/.test(line) && line.length >= IND.length) {
+        } else if (o.lang !== 'py' && o.lang !== 'mpy' && v[pos - 1] === '}' && /^ +$/.test(line) && line.length >= IND.length) {
           ta.setRangeText('', pos - 1 - IND.length, pos - 1, 'start'); ta.setSelectionRange(pos - IND.length, pos - IND.length);
         }
       }
@@ -1957,6 +1961,7 @@
           i.focus();
         });
       },
+      board(b) { api.flush(); const d = document.createElement('div'); body.insertBefore(d, body.firstChild); boardView(d, b); },
       action(label, fn) { act.innerHTML = '<button type="button" class="key sm k2" data-tutor>' + label + '</button>'; act.firstChild.onclick = fn; },
       reveal() { peek(host); }
     };
@@ -1986,10 +1991,35 @@
     const r = await runCode(lang, code, opts);
     unwait(); con.flush();
     if (r.draw && !r.err) con.add(drawHtml(r.draw));
+    const board = lang === 'mpy' && boardOf(r);
+    if (board) con.board(board);
     if (r.err) con.error(K.friendly(lang, r.err, code));
-    else if (!r.screen) con.add('<p class="con-note">' + (isSql(lang) ? 'It ran, but there was nothing to show.' : 'Your code ran, but nothing was printed.') + '</p>');
+    else if (!r.screen && !board) con.add('<p class="con-note">' + (isSql(lang) ? 'It ran, but there was nothing to show.' : 'Your code ran, but nothing was printed.') + '</p>');
     con.reveal();
     return r;
+  }
+
+  /* ───────── the practice Pico (Electronics) ─────────
+     The board as it was at each moment of the run, played back at the speed it ran (faster for a long run), with the whole run as a
+     timeline underneath. The pictures are drawn by K.el; this only moves through time. With reduced motion it shows the end at once. */
+  const boardOf = r => { const b = r && r.board; return b && (b.log.length || Object.keys(b.used).length) ? b : null; };
+  function boardView(host, b) {
+    const E = K.el, T = E.span(b), speed = T > 12 ? T / 12 : 1, moves = b.log.length > 0, strip = E.strip(b, { head: true });
+    host.className = 'brd';
+    host.innerHTML = '<div class="brd-pic" role="img"></div>' + (strip ? '<div class="brd-strip" role="img" aria-label="' + esc(E.tell(b)) + '">' + strip + '</div>' : '') +
+      (moves ? '<div class="brd-bar"><span class="brd-t" aria-hidden="true"></span><button type="button" class="key sm k2" data-replay>Play it again</button></div>' : '');
+    const pic = $('.brd-pic', host), clock = $('.brd-t', host), head = $('[data-ph]', host);
+    let shown = '', t0 = 0, raf = 0;
+    const draw = t => {
+      const svg = E.pic(b, t); if (svg !== shown) { pic.innerHTML = svg; shown = svg; }
+      if (head) { const x = E.headX(b, t); head.setAttribute('x1', x); head.setAttribute('x2', x); }
+      if (clock) clock.textContent = (Math.floor(t * 10) / 10).toFixed(1) + ' s';
+    };
+    const frame = now => { if (!host.isConnected) return; const t = (now - t0) / 1000 * speed; if (t >= T) { draw(T); raf = 0; return; } draw(t); raf = requestAnimationFrame(frame); };
+    const play = () => { cancelAnimationFrame(raf); if (!moves || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) { draw(T); return; } t0 = performance.now(); raf = requestAnimationFrame(frame); };
+    pic.setAttribute('aria-label', E.now(b, T));
+    if (moves) $('[data-replay]', host).onclick = play;
+    draw(0); play();
   }
 
   /* ───────── step-through viewer ───────── */
@@ -2392,14 +2422,14 @@
   async function upgrade(x, lang) {
     const s = x.s;
     if (x.str < 2) return s;
-    if (s.t === 'choice' && s.code && s.opts[s.a].indexOf('\n') < 0 && (lang === 'py' || lang === 'js' || lang === 'ts' || lang === 'lua' || lang === 'sql')) {
+    if (s.t === 'choice' && s.code && s.opts[s.a].indexOf('\n') < 0 && (lang === 'py' || lang === 'mpy' || lang === 'js' || lang === 'ts' || lang === 'lua' || lang === 'sql')) {
       const r = await runCode(lang, s.code, { limit: 800 });
       if (!r.err && K.norm(r.out) === s.opts[s.a]) return { t: 'type', sid: s.sid, tag: 'Harder version: no options this time', q: 'Type exactly what this prints', code: s.code, answers: [s.opts[s.a]], why: s.why };
     }
     if (s.t === 'blank' && s.gaps.length === 1) return { t: 'type', sid: s.sid, tag: 'Harder version: type the missing piece', q: s.q, gap: s.code, answers: [s.gaps[0]], why: s.why };
     if (s.t === 'order' && !s.inline && s.out) {
-      const kws = lang === 'py' ? ['if', 'elif', 'else', 'for', 'while', 'def', 'return'] : lang === 'lua' ? ['if', 'elseif', 'else', 'for', 'while', 'repeat', 'function', 'return'] : ['if', 'else', 'for', 'while', 'function', 'return'];
-      const sol = s.lines.join('\n'), given = (lang === 'py' ? /^\w+\s*=[^=]/ : lang === 'lua' ? /^(local\s|\w+\s*=[^=])/ : /^(let|const)\s/).test(s.lines[0]) ? s.lines[0] + '\n' : '';
+      const kws = lang === 'py' || lang === 'mpy' ? ['if', 'elif', 'else', 'for', 'while', 'def', 'return'] : lang === 'lua' ? ['if', 'elseif', 'else', 'for', 'while', 'repeat', 'function', 'return'] : ['if', 'else', 'for', 'while', 'function', 'return'];
+      const sol = s.lines.join('\n'), given = (lang === 'py' || lang === 'mpy' ? /^\w+\s*=[^=]/ : lang === 'lua' ? /^(local\s|\w+\s*=[^=])/ : /^(let|const)\s/).test(s.lines[0]) ? s.lines[0] + '\n' : '';
       return { t: 'code', sid: s.sid, tag: 'Harder version: write it from scratch', q: s.q, starter: given, expect: s.out,
         must: kws.filter(k => new RegExp('\\b' + k + '\\b').test(sol)).map(k => [new RegExp('\\b' + k + '\\b'), 'Use `' + k + '` here, the way the original did.']),
         hint: 'It ' + (given ? 'carries on' : 'starts') + ' with `' + s.lines[given ? 1 : 0].trim() + '`.', sol: sol, why: s.why };
@@ -2489,10 +2519,10 @@
     if (!pool.length) { toast('No weak spots right now'); return; }
     startSet('Weak spots', pool);
   }
-  const PRE = { react: 'JavaScript', next: 'React', tsql: 'SQL', cf: 'JavaScript', sec: 'Linux', ai: 'Python', ts: 'JavaScript' };   // courses that build on another
+  const PRE = { react: 'JavaScript', next: 'React', tsql: 'SQL', cf: 'JavaScript', sec: 'Linux', ai: 'Python', ts: 'JavaScript', el: 'Python' };   // courses that build on another
   const COURSE_SAYS = { tsql: 'T-SQL, variables and stored procedures', cf: 'Run your code close to every visitor', next: 'Turn React into a full website', git: 'Save, share and undo your work', excel: 'Formulas that do the sums for you', python: 'Programs, automation and data', js: 'Web pages that do things', sql: 'Ask questions of a database', web: 'How web pages are built and styled', react: 'Build interfaces from components' };
   /* Fourteen courses are too many for one flat list, so they are shown in groups wherever a course is chosen. */
-  const GROUPS = [['Programming', ['python', 'js', 'ts', 'lua']], ['Web', ['web', 'react', 'next', 'cf']], ['Data', ['sql', 'tsql', 'excel']], ['AI', ['ai']], ['Systems and security', ['git', 'linux', 'net', 'sec']], ['Hardware', ['pc', 'rs', 'cw']]];
+  const GROUPS = [['Programming', ['python', 'js', 'ts', 'lua']], ['Web', ['web', 'react', 'next', 'cf']], ['Data', ['sql', 'tsql', 'excel']], ['AI', ['ai']], ['Systems and security', ['git', 'linux', 'net', 'sec']], ['Hardware', ['pc', 'rs', 'cw', 'el']]];
   const grouped = () => { const seen = {}, out = GROUPS.map(g => [g[0], g[1].filter(id => BY[id]).map(id => (seen[id] = 1, BY[id]))]).filter(g => g[1].length), rest = COURSES.filter(c => !seen[c.id]); if (rest.length) out.push(['More', rest]); return out; };
   function firstThing() { const l = cur().lang; return l === 'pc' ? 'we’ll look inside a PC' : l === 'cw' ? 'we’ll switch on your first bits' : isTerm(l) ? 'we’ll type your first command' : l === 'xl' ? 'we’ll write your first formula' : 'we’ll write your first line of code'; }
   /* Every course, grouped. From the home screen it switches course. Practise and the Playground pass `pick`, to choose what they are showing
@@ -2721,17 +2751,18 @@
     else if (lang === 'cw') { $('.snip-out span', el).textContent = 'Output'; $('.snip-out pre', el).textContent = 'Run the example to see what it does.'; }
     else if (lang === 'xl') { $('.snip-host', el).innerHTML = '<div class="snip-out pvw"><span>Sheet</span><div class="xl-host"></div><div class="xl-note"></div></div>'; xlExample($('.xl-host', el), s, false); }
     const host = $('.snip-host', el), markLine = n => $$('.cl', el).forEach(c => c.classList.toggle('on', +c.dataset.l === n));
-    let shown = '', typeErr = false, drawn = null, cwStop = false;   // a TypeScript example stopped by a type error never ran, so there is nothing to step through; drawn and cwStop: a How computers work circuit's drawing, and whether it stopped with a message
+    let shown = '', typeErr = false, drawn = null, cwStop = false, board = null;   // a TypeScript example stopped by a type error never ran, so there is nothing to step through; drawn and cwStop: a How computers work circuit's drawing, and whether it stopped with a message
+    const withBoard = (b, text) => { const o = $('.snip-out', host), old = $('.brd', host); if (old) old.remove(); if (!o) return; $('pre', o).hidden = !!b && !text; if (!b) return; const d = document.createElement('div'); o.insertBefore(d, $('pre', o)); boardView(d, b); };
     const showOut = () => {
       host.innerHTML = '<div class="snip-out"><span>' + (isSql(lang) ? 'Result' : lang === 'rs' ? 'Console' : isTerm(lang) ? 'Terminal' : lang === 'pc' ? 'Build check' : lang === 'cw' ? 'Output' : lang === 'cf' ? 'Response' : 'Console') + '</span><pre></pre>' + '<div class="snip-acts">' + (s.code.indexOf('\n') > 0 && (lang === 'py' || lang === 'js' || lang === 'lua' || (lang === 'ts' && !typeErr) || (lang === 'cw' && K.cw.isProgram(s.code, s.setup))) ? '<button type="button" class="key sm k2 snip-step">' + ICON.steps + 'Step through it</button>' : '') + '<button type="button" class="key sm k2 snip-edit">Change it</button></div></div>';
-      $('pre', host).textContent = shown;
+      $('pre', host).textContent = shown; withBoard(board, shown);
       if (drawn) $('pre', host).insertAdjacentHTML('afterend', drawHtml(drawn));
       if (lang === 'cw') $('pre', host).classList.toggle('bad', cwStop);
       $('.snip-edit', host).onclick = () => {
         const box = $('.snip > .code', el), eh = document.createElement('div');
         eh.className = 'ed-host tink'; box.replaceWith(eh);
         host.innerHTML = '<div class="snip-out"><span>' + (isSql(lang) ? 'Result' : lang === 'rs' ? 'Console' : isTerm(lang) ? 'Terminal' : lang === 'pc' ? 'Build check' : lang === 'cw' ? 'Output' : lang === 'cf' ? 'Response' : 'Console') + '</span><pre></pre><div class="snip-acts"><button type="button" class="key sm k2 snip-back">Put it back</button></div></div>';
-        $('pre', host).textContent = shown;
+        $('pre', host).textContent = shown; withBoard(board, shown);
         if (drawn) $('pre', host).insertAdjacentHTML('afterend', drawHtml(drawn));
         const ed = Editor(eh, { value: s.code, lang: lang, file: lang === 'rs' ? 'console' : isTerm(lang) ? 'terminal' : lang === 'pc' ? 'parts list' : 'example.' + K.LANG[lang].ext, min: Math.min(10, s.code.split('\n').length + 1), max: 10, onRun: async () => {
           ed.busy(true);
@@ -2739,6 +2770,7 @@
           ed.busy(false);
           const pre = $('pre', host); if (!pre) return;
           const got = K.norm(r.screen);
+          if (lang === 'mpy') withBoard(boardOf(r), got || r.err);
           if (r.err) { const f = K.friendly(lang, r.err, code); pre.textContent = (got ? got + '\n' : '') + f.name + (f.line ? ' on line ' + f.line : '') + (f.detail ? ': ' + f.detail : '') + '\n' + String(f.tip).replace(/`/g, ''); }
           else pre.textContent = got || 'Nothing was printed.';
           if (lang === 'cw') { const old = $('.cw-fig', host); if (old) old.remove(); if (r.draw && !r.err) pre.insertAdjacentHTML('afterend', drawHtml(r.draw)); }
@@ -2789,6 +2821,8 @@
       if (lang === 'lua' && r.err && r.err !== 'ENGINE') { const sc = K.norm(r.screen); shown = (sc ? sc + '\n' : '') + 'lua: ' + r.err; }
       // a circuit or program that stops on purpose shows why, and a circuit that runs is drawn
       if (lang === 'cw') { drawn = r.err ? null : r.draw || null; cwStop = !!r.err && r.err !== 'ENGINE'; if (r.err) { const fe = K.friendly(lang, r.err, s.code), sc = K.norm(r.screen); shown = (sc ? sc + '\n\n' : '') + fe.name + (fe.line ? ' on line ' + fe.line : '') + ': ' + fe.detail; } }
+      // the practice Pico: the board plays back what happened, and an error reads as Thonny's Shell would show it
+      if (lang === 'mpy') { const sc = K.norm(r.screen); board = boardOf(r); shown = r.err && r.err !== 'ENGINE' ? (sc ? sc + '\n' : '') + 'Traceback (most recent call last):\n  File "<stdin>", line ' + (r.line || 1) + ', in <module>\n' + String(r.err).replace(/ on line \d+$/, '') : r.err ? s.out || '' : sc; }
       showOut(); peek(host);
       footBtn('Continue', pass);
     });
@@ -2834,6 +2868,7 @@
           ok = !domFail(page, c.dom.map(d => Object.assign({ msg: 'no' }, d)));
         }
         if (ok && c.rules) ok = K.pc.check({ rules: c.rules }, code).ok;
+        if (ok && c.board) ok = !r.err && !!c.board(K.el.view(r.board));         // the practice Pico: a test of what happened on the board
         if (ok && c.flow) ok = (await (lang === 'next' ? checkNext : checkJsx)({ flow: c.flow, net: s.net, stored: s.stored, env: s.env, cookies: s.cookies, headers: s.headers, css: s.css }, code)).ok;
         if (ok && c.reqs) {
           const w = await runCode('cf', code, cfOf(s, c.reqs)), ex = w.exchanges || [];
@@ -3022,6 +3057,11 @@
     el.innerHTML = '<div class="pane-l"><h2 class="q">' + inline(s.q) + '</h2>' + (s.md ? '<details class="op-fold" open><summary><span>What it has to do</span></summary><div class="prose">' + rich(s.md) + '</div></details>' : '') + (web ? (s.sol && !s.hideGoal ? '<div class="goal-box"><span>' + esc(s.goalNote || (rx ? 'It should work like this. Try it.' : 'It should look like this')) + '</span><div class="pv-frame"></div></div>' : '')
       : goal ? goalBox(s.goalNote || (isSql(lang) || xl ? 'It should show' : 'It should print'), goal) : '') + '</div><div class="pane-r"><div class="ed-host"></div><div class="con-host"></div></div>';
     if ((isSh(lang) || lang === 'git' || lang === 'rs' || lang === 'cw') && !s.hideGoal && !s.goal && s.sol) { const want = lang === 'git' ? K.git.goal(s) : lang === 'rs' ? K.rs.goal(s) : lang === 'cw' ? K.cw.goal(s) : K.sh.goal(s, lang); if (want) $('.pane-l', el).insertAdjacentHTML('beforeend', goalBox(s.goalNote || 'It should show', want)); }
+    // the practice Pico: the goal is what the model answer does on the board, as a timeline, and what it prints
+    if (lang === 'mpy' && !s.hideGoal && !s.goal && s.expect === undefined && s.sol) runCode(lang, s.sol, { setup: s.setup }).then(r => {
+      const pl = $('.pane-l', el); if (!L || !pl || !pl.isConnected || r.err) return;
+      const g = K.el.goal(r); if (g) pl.insertAdjacentHTML('beforeend', '<div class="goal-box brd-goal"><span>' + esc(s.goalNote || (r.board && r.board.log.length ? 'It should do this' : 'It should print')) + '</span>' + g + '</div>');
+    });
     if (lang === 'tsql' && !s.hideGoal && s.sol) runCode(lang, s.sol + (s.verify ? '\n;\n' + s.verify : '')).then(r => {
       const eh = $('.ed-host', el); if (!L || !eh || !eh.isConnected || r.err) return;
       const shown = s.verify || s.last ? ((r.parts || []).slice(-1)[0] || {}) : null, text = K.norm(shown ? (shown.table || shown.text || '') : r.out);
@@ -3350,6 +3390,13 @@
       ['A bit that remembers', 'Two NOR gates feeding each other: a latch', 'inputs s r\ntry 10 00 01 00\nq = NOR r qn\nqn = NOR s q\n'],
       ['Count down', 'A program for the CPU, with a loop', 'loop: LOAD n\nJUMPZ done\nOUT\nSUB one\nSTORE n\nJUMP loop\ndone: HALT\nn: DATA 5\none: DATA 1\n'],
       ['Inside the CPU', 'The program as numbers in memory, and the registers after each step', 'listing\ntrace\nLOAD x\nADD y\nOUT\nHALT\nx: DATA 7\ny: DATA 5\n']
+    ],
+    mpy: [
+      ['Blink', 'The Pico’s own LED, on and off for ever', 'from machine import Pin\nimport time\n\nled = Pin("LED", Pin.OUT)\nwhile True:\n    led.toggle()\n    time.sleep(0.5)\n'],
+      ['Follow the button', 'The red LED is on while the button is held', 'from machine import Pin\nimport time\n\nled = Pin(15, Pin.OUT)\nbutton = Pin(16, Pin.IN, Pin.PULL_UP)\nwhile True:\n    led.value(button.value() == 0)\n    time.sleep_ms(10)\n'],
+      ['Read the light', 'Print the light sensor once a second', 'from machine import ADC\nimport time\n\nlight = ADC(26)\nwhile True:\n    print(light.read_u16())\n    time.sleep(1)\n'],
+      ['Turn the knob', 'The knob sets how bright the red LED is', 'from machine import Pin, ADC, PWM\nimport time\n\nknob = ADC(27)\nled = PWM(Pin(15), freq=1000)\nwhile True:\n    led.duty_u16(knob.read_u16())\n    time.sleep_ms(100)\n'],
+      ['A tune', 'Three notes on the buzzer', 'from machine import Pin, PWM\nimport time\n\nbuzzer = PWM(Pin(18))\nfor hz in [262, 330, 392]:\n    buzzer.freq(hz)\n    buzzer.duty_u16(32768)\n    time.sleep(0.4)\nbuzzer.duty_u16(0)\n']
     ],
     rs: [
       ['Wake the router up', 'Give it a name and an address, and switch its interface on', 'enable\nconfigure terminal\nhostname R1\ninterface g0/0\nip address 192.168.1.1 255.255.255.0\nno shutdown\nend\nshow ip interface brief\nping 192.168.1.10\n'],

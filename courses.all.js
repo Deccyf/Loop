@@ -9061,7 +9061,7 @@ var COURSES = [COURSE_PY, COURSE_JS, COURSE_SQL, COURSE_TSQL, COURSE_WEB, COURSE
   .concat(typeof COURSE_LINUX !== 'undefined' ? [COURSE_LINUX] : [], typeof COURSE_NET !== 'undefined' ? [COURSE_NET] : [], typeof COURSE_SEC !== 'undefined' ? [COURSE_SEC] : [], typeof COURSE_PC !== 'undefined' ? [COURSE_PC] : [])
   .concat(typeof COURSE_AI !== 'undefined' ? [COURSE_AI] : [], typeof COURSE_TS !== 'undefined' ? [COURSE_TS] : [], typeof COURSE_LUA !== 'undefined' ? [COURSE_LUA] : [])
   .concat(typeof COURSE_RS !== 'undefined' ? [COURSE_RS] : [])
-  .concat(typeof COURSE_CW !== 'undefined' ? [COURSE_CW] : []);
+  .concat(typeof COURSE_CW !== 'undefined' ? [COURSE_CW] : [])
   .concat(typeof COURSE_EL !== 'undefined' ? [COURSE_EL] : []);
 
 /* Daily puzzles. The same puzzle works in either language, because it is judged on what it prints.

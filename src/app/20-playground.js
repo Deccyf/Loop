@@ -51,6 +51,7 @@
       ['A bit that remembers', 'Two NOR gates feeding each other: a latch', 'inputs s r\ntry 10 00 01 00\nq = NOR r qn\nqn = NOR s q\n'],
       ['Count down', 'A program for the CPU, with a loop', 'loop: LOAD n\nJUMPZ done\nOUT\nSUB one\nSTORE n\nJUMP loop\ndone: HALT\nn: DATA 5\none: DATA 1\n'],
       ['Inside the CPU', 'The program as numbers in memory, and the registers after each step', 'listing\ntrace\nLOAD x\nADD y\nOUT\nHALT\nx: DATA 7\ny: DATA 5\n']
+    ],
     mpy: [
       ['Blink', 'The Pico’s own LED, on and off for ever', 'from machine import Pin\nimport time\n\nled = Pin("LED", Pin.OUT)\nwhile True:\n    led.toggle()\n    time.sleep(0.5)\n'],
       ['Follow the button', 'The red LED is on while the button is held', 'from machine import Pin\nimport time\n\nled = Pin(15, Pin.OUT)\nbutton = Pin(16, Pin.IN, Pin.PULL_UP)\nwhile True:\n    led.value(button.value() == 0)\n    time.sleep_ms(10)\n'],

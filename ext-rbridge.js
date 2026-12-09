@@ -383,6 +383,8 @@
     { t: 'do', h: 'Where this leads',
       md: 'Much of this course is on the syllabus of school computer science. In England, GCSE Computer Science covers binary, hex, ASCII and Unicode, logic gates and truth tables, and the fetch-execute cycle, and A level goes on to adders, flip-flops and assembly language. Courses elsewhere, such as Scotland’s National 5 and Higher, cover much of it too.\n\nLoop’s certificates aren’t qualifications. But everything here is real, and it sits under every other course in Loop.',
       items: ['Looked up the computer science syllabus of a course I could take'] }
+  ] });
+
   if (typeof COURSE_EL !== 'undefined') add(COURSE_EL, { id: 'el4lr', title: 'Now for real: a Pico on your desk', blurb: 'A free simulator first, then a real Pico and a breadboard', steps: [
     { t: 'learn', h: 'Out of the app', md: OUT.replace('This lesson gets you set up.', 'This lesson takes you to a free simulator first, and then to a real Pico, which costs about as much as a sandwich.') },
     { t: 'do', h: 'Try it free in Wokwi',

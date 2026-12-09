@@ -272,6 +272,7 @@ var LOOP_BLINK = {
     miss: ['Off by one bit is still a near miss.',
       'Even chip designers test every row, because a slip is easy.',
       'The workbench says which row went wrong. That’s half the fix.']
+  },
   el: {
     first: 'Electricity, a few parts and a tiny computer. You’re about to make things light up.',
     early: ['Long leg to positive. Everyone checks it twice at first.',

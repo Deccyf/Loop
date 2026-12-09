@@ -194,6 +194,8 @@
       ],
       sol: 'loop: LOAD n\nSUB d\nJUMPC done\nSTORE n\nLOAD q\nADD one\nSTORE q\nJUMP loop\ndone: LOAD q\nOUT\nLOAD n\nOUT\nHALT\nn: DATA 17\nd: DATA 5\nq: DATA 0\none: DATA 1',
       why: 'Even today, dividing takes a CPU many times longer than adding, because the chip works it out a few bits at a time. Your program is in the Playground under Projects.' }
+  ] });
+
   if (typeof COURSE_EL !== 'undefined') add(COURSE_EL, 3, { id: 'el4lp', title: 'Project: a box alarm', blurb: 'An open brief: a sensor, a light, a sound and a button', steps: [
     { t: 'learn', h: 'Your turn to design',
       md: 'The builds so far told you what to write at each stage. This project gives you a brief and a checklist, and the design is yours: the pins you read, the pattern of the alarm, its note, and what it says.' + HOW },
