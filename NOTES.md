@@ -940,3 +940,28 @@ Stages and real cards for t17 to t20 in ext-zzyours2.js. t_tsql5.js (84 tests, i
 Checks: check-tsql --all 0 failures, tsqlcases-tsql4 73 and tsqlcases-tsql5 60 as expected, check-all, check-spell, check-choice,
 check-new. Walked: the 12 lessons right and wrong (69 wrong answers), and 21 older ones right, console clean; after the merge, the 12
 again with older SQL Server, Routers and switches, Cloudflare and Python lessons.
+
+## After Version 58: Git & GitHub Level 5 (9 December 2026, in the repository, not yet published)
+What went in: ext-git5.js, units g17 to g20, Expert. Rewriting history precisely (rebase --onto for a branch started in the wrong
+place and for dropping a commit, commit --fixup and rebase --autosquash, which works without -i from Git 2.44, and the to-do list of
+an interactive rebase; build: a branch made ready for review, moved, mended and pushed with a lease); several things at once (switching
+with work in progress, stashes with names, -u, show and stash@{n}, worktrees beside the project; build: an interruption, handled, with a
+worktree for the urgent fix and a named stash while the branch catches up); how a team works (a protected main that turns pushes away,
+gh pr create, view and merge, CODEOWNERS and the last match winning, merge, squash or rebase, Conventional Commits and a changelog from
+log --grep; build: a change through the front door, squashed once the code owner approves); hooks and signed work (pre-commit and
+commit-msg, chmod +x, --no-verify, sharing them with core.hooksPath, signing with an SSH key, commit.gpgsign, %G?, and what Verified
+needs on GitHub; build: guard rails for a project).
+Practice Git (src/core/07-git.js): rebase --onto and a branch to rebase, commit --fixup, --autosquash; switching carries uncommitted
+changes and lists them as Git does, and refuses only for files it would overwrite; stash -m, -u, show, clear, stash@{n}, and
+"Dropped refs/stash@{0} (id)" as Git prints it (the one change older lessons show); git worktree add, list, remove and prune,
+cd ../name, "already used by worktree", + in git branch; git add with a folder; log --grep as a basic regular expression (-E, -F,
+several patterns), %G? and --show-signature; hooks in .git/hooks or core.hooksPath, run on the practice Linux machine; chmod; an SSH key
+in ~/.ssh, gpg.format, user.signingkey, commit.gpgsign and -S; on the pretend GitHub, !protect URL BRANCH [N] and !approves URL NAME,
+GH006 for a push to a protected branch, and gh pr create, view and merge (--merge, --squash, --rebase, --delete-branch) with reviews
+asked of the code owners. A task's verify lists situations tried on both answers, so hooks are judged by what they do.
+Two departures from real output: a GPG failure leaves out GPG's own status lines, and GitHub's GH006 refusal uses its widely reported
+wording (GitHub's documentation confirms its first line only; docs.github.com couldn't be reached from that workspace).
+Stages and real cards for g17 to g20 in ext-zzyours2.js. t_git5.js (97 tests, in suite.sh); gitcases-git5.json (62 other answers).
+Checks: check-git (48 lessons, 342 steps, 101 tasks, 0 failures), t_git, t_git4, t_git5, gitcases git4 and git5 all as expected,
+check-all, check-spell, check-choice. Walked: the 12 lessons right and wrong (77 wrong answers), and 23 older Git lessons right, console
+clean; after the merge, the 12 again with four older ones.
