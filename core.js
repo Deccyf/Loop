@@ -773,7 +773,7 @@ var CORE = (function () {
     if (lang === 'pc') return PC.friendly(m.replace(/^Parts: /, ''));
     if (lang === 'rs') return RS.friendly(m.replace(/^Device: /, ''));
     if (lang === 'cf') return CF.friendly(err, code);
-    if (lang === 'tsql') return TSQL.friendly(err);
+    if (lang === 'tsql') return TSQL.friendly(err, code);
     if (lang === 'ts') return friendlyTs(err, code);
     if (lang === 'lua') return friendlyLua(err, code);
     return lang === 'js' || lang === 'jsx' || lang === 'next' ? friendlyJs(err, code) : lang === 'sql' ? friendlySql(err) : friendlyPy(err, code);
@@ -3442,9 +3442,9 @@ var CORE = (function () {
       return out;
     }
     var words = function (list) { var o = {}; list.split(' ').forEach(function (w) { o[w] = true; }); return o; };
-    var BODY = words('BEGIN SELECT INSERT UPDATE DELETE SET PRINT EXEC EXECUTE RETURN DECLARE IF WHILE BREAK CONTINUE THROW RAISERROR DROP CREATE TRUNCATE ALTER COMMIT ROLLBACK WITH');
-    var ALWAYS = words('DECLARE PRINT WHILE EXEC EXECUTE RETURN GO TRUNCATE BEGIN END ELSE COMMIT ROLLBACK BREAK CONTINUE THROW RAISERROR USE');
-    var SHORT = words('DECLARE SET PRINT EXEC EXECUTE RETURN');
+    var BODY = words('BEGIN SELECT INSERT UPDATE DELETE SET PRINT EXEC EXECUTE RETURN DECLARE IF WHILE BREAK CONTINUE THROW RAISERROR DROP CREATE TRUNCATE ALTER COMMIT ROLLBACK WITH SAVE WAITFOR');
+    var ALWAYS = words('DECLARE PRINT WHILE EXEC EXECUTE RETURN GO TRUNCATE BEGIN END ELSE COMMIT ROLLBACK BREAK CONTINUE THROW RAISERROR USE SAVE WAITFOR');
+    var SHORT = words('DECLARE SET PRINT EXEC EXECUTE RETURN BEGIN COMMIT ROLLBACK SAVE WAITFOR');      // statements that end where the next one starts, semicolon or not
     var QUERY = words('SELECT INSERT UPDATE DELETE');
     function boundary(kind, u, prev) {                    // does the word u start a new statement, given the one in hand?
       var pu = prev && prev.u;
@@ -3662,8 +3662,9 @@ var CORE = (function () {
         var d = 0, k, at = -1;
         for (k = 0; k < inner.length; k++) { if (isOp(inner[k], '(')) d++; else if (isOp(inner[k], ')')) d--; else if (d === 0 && inner[k].u === 'AS') at = k; }
         if (at < 0) throw E("Incorrect syntax near 'CAST'. It’s written CAST(value AS type).");
-        return typed(text(inner.slice(at + 1)), text(fx(inner.slice(0, at))));
+        return typed(text(inner.slice(at + 1)), text(plus(fx(inner.slice(0, at)))));      // a + between pieces of text inside joins them, as anywhere else
       },
+      REPLICATE: function (a) { need('REPLICATE', a, 2); return "(CASE WHEN (" + a[1] + ") < 0 THEN NULL ELSE REPLACE(HEX(ZEROBLOB(" + a[1] + ")), '00', " + a[0] + ') END)'; },
       STRING_AGG: function (a) { need('STRING_AGG', a, 2); return 'GROUP_CONCAT(' + a[0] + ', ' + a[1] + ')'; },
       CONCAT: function (a) { need('CONCAT', a, 2); return '(' + a.map(function (x) { return 'IFNULL(' + x + ", '')"; }).join(' || ') + ')'; },
       SCOPE_IDENTITY: function () { return 'LAST_INSERT_ROWID()'; },
@@ -3744,10 +3745,12 @@ var CORE = (function () {
       var out = [], i = 0, t, j, inner, args;
       while (i < ts.length) {
         t = ts[i];
+        if (t.u === 'XACT_STATE' && isOp(ts[i + 1], '(') && isOp(ts[i + 2], ')')) { out.push({ t: 'raw', raw: String(!ctx || !ctx.tran ? 0 : ctx.doomed ? -1 : 1) }); i += 3; continue; }     // 1: a transaction that can commit, -1: one that can only be rolled back, 0: none
+        if (ctx && ctx.clock && CLOCK[t.u] && isOp(ts[i + 1], '(') && isOp(ts[i + 2], ')') && !isOp(ts[i - 1], '.') && (t.u === 'SYSUTCDATETIME' || ctx.offset)) { out.push({ t: 'raw', raw: CLOCK[t.u](ctx) }); i += 3; continue; }
         if (t.u && FN[t.u] && isOp(ts[i + 1], '(') && !isOp(ts[i - 1], '.')) {
           j = close(ts, i + 1); inner = ts.slice(i + 2, j);
           args = inner.length ? split(inner).map(function (a) { return text(plus(fx(a, ctx))); }) : [];
-          out.push({ t: 'raw', raw: FN[t.u](args, inner) }); i = j + 1; continue;
+          out.push({ t: 'raw', raw: FN[t.u](args, inner), str: t.u === 'REPLICATE' || toText(t.u, inner) }); i = j + 1; continue;
         }
         if (t.t === 'var' && t.v === '@@trancount') { out.push({ t: 'raw', raw: String(ctx ? ctx.tran : 0) }); i++; continue; }
         if (t.t === 'var' && t.v === '@@rowcount') { out.push({ t: 'raw', raw: String(ctx ? ctx.rowcount : 0) }); i++; continue; }
@@ -3757,6 +3760,27 @@ var CORE = (function () {
       }
       return out;
     }
+    var toText = function (u, inner) {                    // CAST(… AS VARCHAR(n)) or CONVERT(VARCHAR(n), …): text, so a + beside it joins
+      var d = 0, k, at = -1, ty;
+      if (u === 'CAST') { for (k = 0; k < inner.length; k++) { if (isOp(inner[k], '(')) d++; else if (isOp(inner[k], ')')) d--; else if (d === 0 && inner[k].u === 'AS') at = k; } ty = at < 0 ? null : inner[at + 1]; }
+      else if (u === 'CONVERT') ty = inner[0];
+      return !!ty && /^N?(VAR)?CHAR$/.test(ty.u || '');
+    };
+    /* The practice clock, for SYSUTCDATETIME() and the times a temporal table keeps. It starts at the real time, to the whole second,
+       moves on a millisecond with each statement, and jumps when the script says WAITFOR DELAY, which doesn't really wait.
+       GETDATE() and the others keep reading the real clock unless a WAITFOR has moved it. */
+    var pad = function (n, w) { n = String(n); while (n.length < w) n = '0' + n; return n; };
+    var stamp = function (ms, p) {                        // datetime2(p) as SQL Server shows it: 2026-12-09 14:31:05.0030000
+      var d = new Date(ms), s = d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1, 2) + '-' + pad(d.getUTCDate(), 2) + ' ' + pad(d.getUTCHours(), 2) + ':' + pad(d.getUTCMinutes(), 2) + ':' + pad(d.getUTCSeconds(), 2);
+      p = p === undefined ? 7 : p;
+      return p ? s + '.' + (pad(d.getUTCMilliseconds(), 3) + '0000').slice(0, p) : s;
+    };
+    var CLOCK = {
+      SYSUTCDATETIME: function (m) { return "'" + stamp(m.clock()) + "'"; },
+      GETUTCDATE: function (m) { return "DATETIME('now', '+" + Math.round(m.offset / 1000) + " seconds')"; },
+      GETDATE: function (m) { return "DATETIME('now', 'localtime', '+" + Math.round(m.offset / 1000) + " seconds')"; },
+      SYSDATETIME: function (m) { return "DATETIME('now', 'localtime', '+" + Math.round(m.offset / 1000) + " seconds')"; }
+    };
     var NOT_TSQL = { IFNULL: 'ISNULL', LENGTH: 'LEN', SUBSTR: 'SUBSTRING', STRFTIME: 'YEAR, MONTH or DATEPART', GROUP_CONCAT: 'STRING_AGG', JULIANDAY: 'DATEDIFF' };
     var STOP = words('SELECT FROM WHERE AND OR AS THEN ELSE WHEN END ON BY HAVING SET VALUES IN LIKE BETWEEN IS NOT INTO TOP ORDER GROUP JOIN UNION CASE');
     function plus(ts) {                                   // T-SQL joins text with +, and the engine with ||
@@ -3765,7 +3789,7 @@ var CORE = (function () {
         var seg = stack[stack.length - 1], was;
         if (isOp(t, '(')) stack.push({ plus: [], str: false });
         else if (isOp(t, ')')) { if (stack.length > 1) { was = done(stack.pop()); if (was) stack[stack.length - 1].str = true; } }
-        else if (t.t === 'str') seg.str = true;
+        else if (t.t === 'str' || t.str) seg.str = true;
         else if (isOp(t, '+')) seg.plus.push(i);
         else if ((t.t === 'op' && /^(,|;|=|<>|!=|<|>|<=|>=)$/.test(t.v)) || (t.u && STOP[t.u])) { done(seg); stack[stack.length - 1] = { plus: [], str: false }; }
       });
@@ -3916,6 +3940,198 @@ var CORE = (function () {
       a.ret = [RAW('RETURNING')].concat(cols);              // kept aside: it goes on the very end, once the statement has its final shape
       return Object.assign(a.slice(0, at).concat(a.slice(end)), { ret: a.ret });
     }
+    /* OPTION (MAXRECURSION n) at the end of a statement: the limit is kept, and the hint taken off. Other hints are ignored. */
+    function option(a, ctx) {
+      var at = topLevel(a, 'OPTION'), j, k, n;
+      if (ctx) ctx.maxrec = 100;
+      if (at < 0 || !isOp(a[at + 1], '(')) return a;
+      j = close(a, at + 1);
+      for (k = at + 2; k < j; k++) if (a[k].u === 'MAXRECURSION') {
+        if (!a[k + 1] || a[k + 1].t !== 'num') throw E("Incorrect syntax near 'MAXRECURSION'. It needs a whole number after it, such as MAXRECURSION 500.");
+        n = Number(a[k + 1].v);
+        if (n > 32767) throw Object.assign(E('The value ' + n + ' specified for the MAXRECURSION option exceeds the allowed maximum of 32767.'), { num: 310 });
+        if (ctx) ctx.maxrec = n;
+      }
+      return a.slice(0, at).concat(a.slice(j + 1));
+    }
+    /* A window frame: SQL Server's RANGE only goes as far as UNBOUNDED or the CURRENT ROW. A number of rows needs ROWS. */
+    function frames(a) {
+      a.forEach(function (t, k) {
+        if (t.u !== 'RANGE' || !a[k + 1] || !/^(BETWEEN|UNBOUNDED|CURRENT)$/.test(a[k + 1].u || '') && a[k + 1].t !== 'num') return;
+        for (var q = k + 1; q < a.length && !isOp(a[q], ')'); q++) if ((a[q].t === 'num' || a[q].t === 'var') && a[q + 1] && (a[q + 1].u === 'PRECEDING' || a[q + 1].u === 'FOLLOWING')) throw Object.assign(E('RANGE is only supported with UNBOUNDED and CURRENT ROW window frame delimiters.'), { num: 4194 });
+      });
+    }
+    /* GENERATE_SERIES(start, stop [, step]) in a FROM (SQL Server 2022): a column called value, made by a recursive query */
+    function series(a) {
+      var out = [], i = 0, j, args, step;
+      while (i < a.length) {
+        if (a[i].u === 'GENERATE_SERIES' && isOp(a[i + 1], '(') && !isOp(a[i - 1], '.')) {
+          j = close(a, i + 1); args = split(a.slice(i + 2, j)).map(function (x) { return '(' + text(plus(fx(x))) + ')'; });
+          if (args.length < 2) throw E('The generate_series function requires 2 to 3 arguments.');
+          step = args[2] || '(CASE WHEN ' + args[0] + ' <= ' + args[1] + ' THEN 1 ELSE -1 END)';
+          out.push({ t: 'raw', raw: '(WITH RECURSIVE __series(value) AS (SELECT ' + args[0] + ' WHERE ' + step + ' <> 0 AND ((' + step + ' > 0 AND ' + args[0] + ' <= ' + args[1] + ') OR (' + step + ' < 0 AND ' + args[0] + ' >= ' + args[1] + ')) UNION ALL SELECT value + ' + step +
+            ' FROM __series WHERE (' + step + ' > 0 AND value + ' + step + ' <= ' + args[1] + ') OR (' + step + ' < 0 AND value + ' + step + ' >= ' + args[1] + ')) SELECT value FROM __series)' });
+          i = j + 1;
+          if (!(a[i] && (a[i].u === 'AS' || (a[i].t === 'id' && !/^(WHERE|JOIN|INNER|LEFT|RIGHT|FULL|CROSS|ORDER|GROUP|ON|UNION|OPTION)$/.test(a[i].u || ''))))) out.push({ t: 'raw', raw: 'AS generate_series' });
+          continue;
+        }
+        out.push(a[i]); i++;
+      }
+      return out;
+    }
+    /* Recursive common table expressions. SQL Server has no word RECURSIVE: a CTE that names itself is recursive. It stops with an error
+       after 100 levels (or OPTION (MAXRECURSION n)), and insists on its own rules: UNION ALL between the parts, no outer join, grouping,
+       DISTINCT or TOP in the recursive part, and columns of exactly the same type in both parts.
+       To count the levels, the CTE is given a hidden column, __lvl, in a copy of itself; the CTE the query sees leaves it out. */
+    var RKEYS = /^(WHERE|JOIN|INNER|LEFT|RIGHT|FULL|CROSS|ON|GROUP|ORDER|UNION|OPTION|HAVING|OUTER|APPLY)$/;
+    var memberEnd = function (m) { var d = 0, k; for (k = 1; k < m.length; k++) { if (isOp(m[k], '(')) d++; else if (isOp(m[k], ')')) d--; else if (d === 0 && /^(FROM|WHERE|GROUP|HAVING|ORDER|WINDOW)$/.test(m[k].u || '')) return k; } return m.length; };
+    var selectItems = function (m) { var k = 1; if (m[k] && (m[k].u === 'DISTINCT' || m[k].u === 'ALL')) k++; if (m[k] && m[k].u === 'TOP') k += isOp(m[k + 1], '(') ? close(m, k + 1) - k + 1 : 2; return split(m.slice(k, memberEnd(m))); };
+    var itemName = function (it) {                       // the name a select item gives its column, or null
+      var n = it.length, last = it[n - 1];
+      if (!last || last.t !== 'id' || last.u === 'END') return null;
+      if (n === 1) return last.v;
+      if (it[n - 2] && it[n - 2].u === 'AS') return last.v;
+      if (isOp(it[n - 2], '.') && n === 3) return last.v;
+      if (n >= 2 && !isOp(it[n - 2], '.') && it[n - 2].t !== 'op') return last.v;
+      if (n >= 2 && isOp(it[n - 2], ')')) return last.v;
+      return null;
+    };
+    var exprOf = function (it) { var n = it.length; if (n > 2 && it[n - 2].u === 'AS') return it.slice(0, n - 2); if (n > 1 && it[n - 1].t === 'id' && it[n - 1].u !== 'END' && !isOp(it[n - 2], '.') && (it[n - 2].t !== 'op' || isOp(it[n - 2], ')'))) return it.slice(0, n - 1); return it; };
+    function kindOf(e) {                                  // enough of a column's type to see SQL Server's "Types don't match"
+      var k, d = 0, plusTop = false, textTop = false, ty;
+      if (e.length === 1 && e[0].t === 'str') return { k: 'str', len: e[0].v.length };
+      if (e[0] && (e[0].u === 'CAST' || e[0].u === 'CONVERT') && isOp(e[1], '(') && close(e, 1) === e.length - 1) {
+        var inner = e.slice(2, -1), at = -1;
+        if (e[0].u === 'CAST') { for (k = 0; k < inner.length; k++) { if (isOp(inner[k], '(')) d++; else if (isOp(inner[k], ')')) d--; else if (d === 0 && inner[k].u === 'AS') at = k; } ty = inner.slice(at + 1); }
+        else ty = split(inner)[0];
+        ty = text(ty).replace(/\s+/g, '').toUpperCase();
+        return { k: 'cast', ty: ty, text: /^N?(VAR)?CHAR/.test(ty), max: /\(MAX\)$/.test(ty) };
+      }
+      if (e[0] && e[0].u === 'CONCAT' && isOp(e[1], '(') && close(e, 1) === e.length - 1) return { k: 'concat' };
+      for (k = 0, d = 0; k < e.length; k++) {
+        if (isOp(e[k], '(')) {
+          var fn = d === 0 && e[k - 1] ? e[k - 1].u || '' : '';
+          if (/^(REPLICATE|LEFT|RIGHT|CONCAT|UPPER|LOWER)$/.test(fn) || ((fn === 'CAST' || fn === 'CONVERT') && toText(fn, e.slice(k + 1, close(e, k))))) textTop = true;     // a function that gives text
+          d++;
+        }
+        else if (isOp(e[k], ')')) d--;
+        else if (d === 0 && isOp(e[k], '+')) plusTop = true;
+        else if (d === 0 && e[k].t === 'str') textTop = true;
+      }
+      return plusTop && textTop ? { k: 'concat' } : { k: 'other' };
+    }
+    var clash = function (A, R) {
+      if (A.k === 'str') return !(R.k === 'str' && R.len === A.len) && !(R.k === 'cast' && R.ty === 'VARCHAR(' + A.len + ')');
+      if (A.k === 'cast' && A.text) return R.k === 'cast' ? R.ty !== A.ty : R.k === 'concat' ? !A.max : R.k === 'str';
+      if (A.k === 'cast') return R.k === 'cast' && R.ty !== A.ty;
+      return R.k === 'concat';
+    };
+    function recursive(a, ctx) {
+      var i = 1, ctes = [], name, cols, j, cj, bj;
+      if (a[1] && a[1].u === 'RECURSIVE' && a[2] && a[2].t === 'id') throw Object.assign(E("Incorrect syntax near '" + a[2].v + "'."), { num: 102, rec: true });
+      while (i < a.length) {
+        name = a[i]; if (!name || name.t !== 'id') return a;
+        j = i + 1; cols = null;
+        if (isOp(a[j], '(')) { cj = close(a, j); cols = split(a.slice(j + 1, cj)).map(function (c) { return c[0]; }); j = cj + 1; }
+        if (!a[j] || a[j].u !== 'AS' || !isOp(a[j + 1], '(')) return a;
+        bj = close(a, j + 1);
+        ctes.push({ name: name, cols: cols, body: a.slice(j + 2, bj), from: i, to: bj });
+        var ob = topLevel(ctes[ctes.length - 1].body, 'ORDER');                 // as in a view: a CTE can't promise an order
+        if (ob >= 0 && topLevel(ctes[ctes.length - 1].body, 'TOP') < 0 && topLevel(ctes[ctes.length - 1].body, 'OFFSET') < 0) throw Object.assign(E('The ORDER BY clause is invalid in views, inline functions, derived tables, subqueries, and common table expressions, unless TOP, OFFSET or FOR XML is also specified.'), { num: 1033 });
+        i = bj + 1;
+        if (isOp(a[i], ',')) { i++; continue; }
+        break;
+      }
+      var res = [a[0]];
+      ctes.forEach(function (c, n) {
+        if (n) res.push(COMMA);
+        var self = function (t, k, list) { return t.t === 'id' && same(t, c.name) && !isOp(list[k - 1], '.') && !isOp(list[k + 1], '(') && !isOp(list[k + 1], '.'); };
+        if (!c.body.some(self)) { res = res.concat(a.slice(c.from, c.to + 1)); return; }
+        res = res.concat(loopCte(c, self, ctx));
+      });
+      return res.concat(a.slice(i));
+    }
+    function loopCte(c, self, ctx) {
+      var members = [], ops = [], cur = [], d = 0, k, b = c.body, nm = c.name.v, refs, r0, names, anchorItems, max = ctx && ctx.maxrec !== undefined ? ctx.maxrec : 100;
+      var fail = function (msg, num) { return Object.assign(E(msg), { num: num }); };
+      for (k = 0; k < b.length; k++) {
+        if (isOp(b[k], '(')) d++; else if (isOp(b[k], ')')) d--;
+        if (d === 0 && (b[k].u === 'UNION' || b[k].u === 'EXCEPT' || b[k].u === 'INTERSECT')) { members.push(cur); cur = []; if (b[k].u === 'UNION' && b[k + 1] && b[k + 1].u === 'ALL') { ops.push('UNION ALL'); k++; } else ops.push(b[k].u); continue; }
+        cur.push(b[k]);
+      }
+      members.push(cur);
+      refs = members.map(function (m) { return m.filter(self).length; });
+      for (r0 = 0; r0 < members.length && !refs[r0]; r0++);
+      if (r0 === 0) throw fail('No anchor member was found in recursive query "' + nm + '".', 246);
+      if (ops[r0 - 1] !== 'UNION ALL') throw fail("Recursive common table expression '" + nm + "' does not contain a top-level UNION ALL operator.", 252);
+      members.slice(r0).forEach(function (m, n) {
+        if (refs[r0 + n] > 1) throw fail("Recursive member of a common table expression '" + nm + "' has multiple recursive references.", 253);
+        m.forEach(function (t, q) {
+          if ((t.u === 'LEFT' || t.u === 'RIGHT' || t.u === 'FULL') && m[q + 1] && (m[q + 1].u === 'JOIN' || m[q + 1].u === 'OUTER')) throw fail("Outer join is not allowed in the recursive part of a recursive common table expression '" + nm + "'.", 462);
+          if (t.u === 'DISTINCT' && m[q - 1] && m[q - 1].u === 'SELECT') throw fail("DISTINCT operator is not allowed in the recursive part of a recursive common table expression '" + nm + "'.", 460);
+          if (t.u === 'TOP' && m[q - 1] && m[q - 1].u === 'SELECT') throw fail("TOP operator is not allowed in the recursive part of a recursive common table expression '" + nm + "'.", 461);
+          if ((t.u === 'GROUP' && m[q + 1] && m[q + 1].u === 'BY') || t.u === 'HAVING' || (/^(COUNT|SUM|AVG|MIN|MAX)$/.test(t.u || '') && isOp(m[q + 1], '(') && !(m[close(m, q + 1) + 1] && m[close(m, q + 1) + 1].u === 'OVER'))) throw fail("GROUP BY, HAVING, or aggregate functions are not allowed in the recursive part of a recursive common table expression '" + nm + "'.", 467);
+        });
+      });
+      anchorItems = selectItems(members[0]);
+      members.forEach(function (m) { if (selectItems(m).length !== anchorItems.length) throw fail('All queries combined using a UNION, INTERSECT or EXCEPT operator must have an equal number of expressions in their target lists.', 205); });
+      if (c.cols) {
+        if (anchorItems.length > c.cols.length) throw fail("'" + nm + "' has more columns than were specified in the column list.", 8158);
+        if (anchorItems.length < c.cols.length) throw fail("'" + nm + "' has fewer columns than were specified in the column list.", 8159);
+        names = c.cols.map(function (t) { return t.v; });
+      } else names = anchorItems.map(function (it, n) {
+        if (it.length === 1 && isOp(it[0], '*') || isOp(it[it.length - 1], '*')) throw E('On this practice server, a recursive query needs its columns named, rather than *: list them after SELECT, or in brackets after ' + nm + '.');
+        var x = itemName(it); if (x === null) throw fail('No column name was specified for column ' + (n + 1) + " of '" + nm + "'.", 8155);
+        return x;
+      });
+      members.slice(r0).forEach(function (m) {
+        selectItems(m).forEach(function (it, n) { if (clash(kindOf(exprOf(anchorItems[n])), kindOf(exprOf(it)))) throw fail("Types don't match between the anchor and the recursive part in column \"" + names[n] + '" of recursive query "' + nm + '".', 240); });
+      });
+      var Q = function (x) { return { t: 'id', v: x, raw: '"' + x.replace(/"/g, '""') + '"' }; }, rn = nm + '__loop', list = [], out;
+      names.forEach(function (x, n) { if (n) list.push(COMMA); list.push(Q(x)); });
+      out = [Q(rn), OPEN].concat(list, [COMMA, Q('__lvl'), SHUT, RAW('AS'), OPEN]);
+      members.forEach(function (m, n) {
+        if (n) out = out.concat(RAWS(ops[n - 1]));
+        m = m.slice(); var e = memberEnd(m), at, alias;
+        if (n < r0) { m.splice(e, 0, COMMA, { t: 'num', v: '0', raw: '0' }); out = out.concat(m); return; }
+        for (at = 0; at < m.length && !self(m[at], at, m); at++);
+        if (m[at + 1] && m[at + 1].u === 'AS' && m[at + 2]) alias = m[at + 2];
+        else if (m[at + 1] && m[at + 1].t === 'id' && !RKEYS.test(m[at + 1].u || '')) alias = m[at + 1];
+        else { alias = c.name; m.splice(at + 1, 0, RAW('AS'), c.name); }
+        m[at] = Q(rn);
+        m.splice(memberEnd(m), 0, COMMA, { t: 'raw', raw: '__loop_guard(' + alias.raw + '.__lvl + 1, ' + max + ')' });
+        out = out.concat(m);
+      });
+      return out.concat([SHUT, COMMA, c.name, OPEN], list, [SHUT, RAW('AS'), OPEN, RAW('SELECT')], list, [RAW('FROM'), Q(rn), SHUT]);
+    }
+    /* System-versioned temporal tables: FROM t FOR SYSTEM_TIME AS OF … | FROM … TO … | BETWEEN … AND … | CONTAINED IN (…, …) | ALL
+       reads the table and its history together, keeping the versions that were current in that time. Versions that lasted no time at all
+       (changed twice in one transaction) are left out, as SQL Server leaves them out. */
+    function sysTime(a, ctx) {
+      var out = [], i = 0, tm, spec, j, e1, e2, cond, alias, cols, vf, vt;
+      var one = function (k) { var s = k; if (!a[k]) throw E("Incorrect syntax near 'SYSTEM_TIME'."); if (isOp(a[k], '(')) return [s, close(a, k) + 1]; if (a[k].t === 'id' && isOp(a[k + 1], '(')) return [s, close(a, k + 1) + 1]; return [s, k + 1]; };
+      while (i < a.length) {
+        if (a[i].u === 'FOR' && a[i + 1] && a[i + 1].u === 'SYSTEM_TIME' && i > 0 && a[i - 1].t === 'id') {
+          var tok = out.pop(), low = String(tok.v).toLowerCase(); tm = ctx.temporals && ctx.temporals[low];
+          if (!tm || !tm.on) throw Object.assign(E("Temporal FOR SYSTEM_TIME clause can only be used with system-versioned tables. '" + DBNAME + '.dbo.' + tok.v + "' is not a system-versioned table."), { num: 13544 });
+          vf = '"' + tm.start + '"'; vt = '"' + tm.end + '"'; j = i + 2; spec = a[j] && a[j].u;
+          if (spec === 'ALL') { cond = '1 = 1'; j++; }
+          else if (spec === 'AS' && a[j + 1] && a[j + 1].u === 'OF') { e1 = one(j + 2); j = e1[1]; e1 = text(plus(fx(a.slice(e1[0], e1[1]), ctx))); cond = vf + ' <= ' + e1 + ' AND ' + vt + ' > ' + e1; }
+          else if (spec === 'FROM' || spec === 'BETWEEN') { e1 = one(j + 1); var mid = a[e1[1]]; if (!mid || mid.u !== (spec === 'FROM' ? 'TO' : 'AND')) throw E("Incorrect syntax near '" + (mid ? mid.raw : spec) + "'. It reads FOR SYSTEM_TIME " + (spec === 'FROM' ? 'FROM start TO end.' : 'BETWEEN start AND end.')); e2 = one(e1[1] + 1); j = e2[1];
+            e1 = text(plus(fx(a.slice(e1[0], e1[1]), ctx))); e2 = text(plus(fx(a.slice(e2[0], e2[1]), ctx))); cond = vf + (spec === 'FROM' ? ' < ' : ' <= ') + e2 + ' AND ' + vt + ' > ' + e1; }
+          else if (spec === 'CONTAINED' && a[j + 1] && a[j + 1].u === 'IN' && isOp(a[j + 2], '(')) { var cl = close(a, j + 2), pr = split(a.slice(j + 3, cl)); if (pr.length !== 2) throw E("Incorrect syntax near 'IN'. It reads FOR SYSTEM_TIME CONTAINED IN (start, end)."); e1 = text(plus(fx(pr[0], ctx))); e2 = text(plus(fx(pr[1], ctx))); cond = vf + ' >= ' + e1 + ' AND ' + vt + ' <= ' + e2; j = cl + 1; }
+          else throw E("Incorrect syntax near 'SYSTEM_TIME'. It’s followed by AS OF, FROM … TO, BETWEEN … AND, CONTAINED IN (…) or ALL.");
+          cols = tm.cols.map(function (x) { return '"' + x + '"'; }).join(', ');
+          out.push({ t: 'raw', raw: '(SELECT * FROM (SELECT ' + cols + ' FROM main."' + tm.table + '" UNION ALL SELECT ' + cols + ' FROM main."' + tm.hist + '") WHERE ' + vf + ' <> ' + vt + ' AND ' + cond + ')' });
+          alias = a[j] && (a[j].u === 'AS' || (a[j].t === 'id' && !RKEYS.test(a[j].u || '')));
+          if (!alias) out.push({ t: 'raw', raw: 'AS ' + tok.raw });
+          i = j; continue;
+        }
+        out.push(a[i]); i++;
+      }
+      return out;
+    }
+    var DBNAME = 'Shop';
     function xlate(ts, ctx) {
       var a = [], i, t, u = ts[0] && ts[0].u, d, into = -1, from = -1, name;
       ts.forEach(function (x, k) {                        // words from other dialects are turned away, as SQL Server would
@@ -3930,6 +4146,10 @@ var CORE = (function () {
         if (t.u === 'WITH' && isOp(ts[i + 1], '(') && ts[i + 2] && ts[i + 2].u === 'NOLOCK' && isOp(ts[i + 3], ')')) { i += 3; continue; }
         a.push(t);
       }
+      a = option(a, ctx); frames(a);
+      if (ctx && a.some(function (x) { return x.u === 'SYSTEM_TIME'; })) a = sysTime(a, ctx);
+      if (a.some(function (x) { return x.u === 'GENERATE_SERIES'; })) a = series(a);
+      if (u === 'WITH') a = recursive(a, ctx);
       if (u === 'TRUNCATE' && a[1] && a[1].u === 'TABLE') a.splice(0, 2, { t: 'raw', raw: 'DELETE FROM' });
       if (u === 'BEGIN' && a[1] && (a[1].u === 'TRAN' || a[1].u === 'TRANSACTION')) return 'BEGIN';
       if ((u === 'COMMIT' || u === 'ROLLBACK') && (!a[1] || a[1].u === 'TRAN' || a[1].u === 'TRANSACTION')) return u;
@@ -3964,13 +4184,31 @@ var CORE = (function () {
       if (t === 'BIT') return v ? 1 : 0;
       if (/^(VARCHAR|NVARCHAR|CHAR|NCHAR|TEXT|NTEXT)$/.test(t)) return show(v);
       if (t === 'DATE') return String(v).slice(0, 10);
+      if ((n = /^DATETIME2(?:\((\d)\))?$/.exec(t))) {      // datetime2(p): to p places of a second, 7 unless it says
+        var dm = /^(\d{4}-\d\d-\d\d)(?:[ T](\d\d:\d\d(?::\d\d)?)(?:\.(\d+))?)?$/.exec(String(v).trim()), p = n[1] === undefined ? 7 : +n[1];
+        if (!dm) throw E('Conversion failed when converting date and/or time from character string.');
+        return dm[1] + ' ' + ((dm[2] || '00:00:00') + (dm[2] && dm[2].length === 5 ? ':00' : '')) + (p ? '.' + ((dm[3] || '') + '0000000').slice(0, p) : '');
+      }
       return v;
     }
     function Machine(SQL, opts) {
       this.db = new SQL.Database(); if (opts.setup) this.db.run(opts.setup);
       this.db.run('PRAGMA foreign_keys = ON');            // a REFERENCES is a rule here, as it is on SQL Server
       this.scope = { vars: {}, types: {} }; this.procs = {}; this.parts = []; this.nocount = false; this.rowcount = 0; this.tran = 0; this.showplan = false; this.error = null; this.depth = 0; this.began = Date.now(); this.ticks = 0;
+      this.saves = []; this.tname = null; this.doomed = false; this.xabort = false;              // savepoints, the outer transaction's name, and whether it can still commit
+      this.base = Math.floor(Date.now() / 1000) * 1000; this.offset = 0; this.msteps = 0;     // the practice clock
+      var self = this;
+      this.db.create_function('__loop_guard', function (lvl, max) { if (max > 0 && lvl > max) { self.fnError = fail('The statement terminated. The maximum recursion ' + max + ' has been exhausted before statement completion.', 530); throw new Error(self.fnError.tsql); } return lvl; });
+      this.db.create_function('__ttime', function (p) { return stamp(self.tran > 0 && self.ttime ? self.ttime : self.clock(), p); });
     }
+    Machine.prototype.clock = function () { return this.base + this.offset + this.msteps; };
+    Machine.prototype.endBatch = function () {              // a doomed transaction can't outlive its batch
+      if (!this.doomed) return;
+      try { this.db.run('ROLLBACK'); } catch (e) { }
+      this.tran = 0; this.doomed = false; this.saves = []; this.tname = null;
+      throw fail('Uncommittable transaction is detected at the end of the batch. The transaction is rolled back.', 3998);
+    };
+    var fail = function (msg, num) { return Object.assign(E(msg), { num: num }); };
     Machine.prototype.tick = function () { if (++this.ticks > 20000 || (this.ticks % 50 === 0 && Date.now() - this.began > 4000)) throw E('STOPPED'); };
     Machine.prototype.binds = function (ts) {
       var b = {}, self = this, any = false;
@@ -4020,11 +4258,13 @@ var CORE = (function () {
       if (/@__errnum\b/.test(sql)) { bound.b['@__errnum'] = this.errnum === undefined ? null : this.errnum; bound.any = true; }
       this.tick();
       st = this.db.prepare(sql);
+      this.fnError = null;
       try {
         if (bound.any) st.bind(bound.b);
         cols = st.getColumnNames();
         while (st.step()) { if (rows.length < 200) rows.push(st.get()); if (++seen > 5000) throw E('STOPPED'); }
-      } finally { st.free(); }
+      } catch (e) { if (this.fnError) { var fe = this.fnError; this.fnError = null; throw fe; } throw e; }      // the engine loses the words of an error raised in one of our functions, so they're kept aside
+      finally { st.free(); }
       return { cols: cols, rows: rows, seen: seen };
     };
     Machine.prototype.value = function (ts) {             // works out one expression
@@ -4040,6 +4280,8 @@ var CORE = (function () {
     Machine.prototype.sql = function (node) {
       var ts = node.toks, u = node.kind, self = this, r, i, d, t, list, from, name, args, proc, scope, named, n, k;
       if (!ts.length) return;
+      this.msteps++;                                      // the practice clock moves on a millisecond with each statement
+      if (u === 'GO') this.endBatch();
       if (u === 'GO' || u === 'USE') return;
       if (u === 'DECLARE') {
         split(ts.slice(1)).forEach(function (one) {
@@ -4049,7 +4291,8 @@ var CORE = (function () {
           type = one.slice(1, eq < 0 ? one.length : eq).filter(function (x) { return x.u && x.u !== 'AS'; })[0];
           if (!type) throw E('The variable ' + v.raw + ' needs a type, such as INT or NVARCHAR(50).');
           if (type.u === 'TABLE') throw E('Table variables aren’t available on this practice server. Use a temporary table instead.');
-          self.scope.types[v.v] = type.u; self.scope.vars[v.v] = null;
+          var at2 = one.indexOf(type);
+          self.scope.types[v.v] = type.u === 'DATETIME2' && isOp(one[at2 + 1], '(') && one[at2 + 2] && one[at2 + 2].t === 'num' ? 'DATETIME2(' + one[at2 + 2].v + ')' : type.u; self.scope.vars[v.v] = null;
           if (eq >= 0) self.assign(v, self.value(one.slice(eq + 1)));
         });
         return;
@@ -4062,13 +4305,55 @@ var CORE = (function () {
           return;
         }
         if (ts[1] && ts[1].u === 'NOCOUNT') this.nocount = !!(ts[2] && ts[2].u === 'ON');
+        if (ts[1] && ts[1].u === 'XACT_ABORT') this.xabort = !!(ts[2] && ts[2].u === 'ON');
         if (ts[1] && (ts[1].u === 'SHOWPLAN_TEXT' || ts[1].u === 'SHOWPLAN_ALL')) this.showplan = !!(ts[2] && ts[2].u === 'ON');
         return;
       }
-      if (u === 'BEGIN' && ts[1] && (ts[1].u === 'TRAN' || ts[1].u === 'TRANSACTION')) { if (this.tran++ === 0) this.db.run('BEGIN'); return; }
-      if (u === 'COMMIT') { if (!this.tran) throw E('The COMMIT TRANSACTION request has no corresponding BEGIN TRANSACTION.'); if (--this.tran === 0) this.db.run('COMMIT'); return; }
+      /* Transactions. Only the outermost BEGIN and COMMIT count: an inner COMMIT just counts down, and ROLLBACK undoes everything, unless it
+         names a savepoint. A transaction that an error has doomed (XACT_STATE() = -1) can only be rolled back. */
+      var tname = function (k) { return ts[k] && (ts[k].t === 'id' || ts[k].t === 'var') && !isOp(ts[k], ';') ? (ts[k].t === 'var' ? String(self.value([ts[k]])) : ts[k].v) : null; };
+      if (u === 'BEGIN' && ts[1] && (ts[1].u === 'TRAN' || ts[1].u === 'TRANSACTION')) {
+        if (this.tran++ === 0) { this.db.run('BEGIN'); this.tname = tname(2); this.saves = []; this.ttime = this.clock(); }
+        return;
+      }
+      if (u === 'SAVE') {
+        name = tname(2);
+        if (!ts[1] || (ts[1].u !== 'TRAN' && ts[1].u !== 'TRANSACTION') || !name) throw E("Incorrect syntax near 'SAVE'. It reads SAVE TRANSACTION and a name.");
+        if (!this.tran) throw fail('Cannot issue SAVE TRANSACTION when there is no active transaction.', 628);
+        if (this.doomed) throw fail('The current transaction cannot be committed and cannot support operations that write to the log file. Roll back the transaction.', 3930);
+        this.db.run('SAVEPOINT ' + qn(name)); this.saves.push(name);
+        return;
+      }
+      if (u === 'COMMIT') {
+        if (!this.tran) throw fail('The COMMIT TRANSACTION request has no corresponding BEGIN TRANSACTION.', 3902);
+        if (this.doomed) throw fail('The current transaction cannot be committed and cannot support operations that write to the log file. Roll back the transaction.', 3930);
+        if (--this.tran === 0) { this.db.run('COMMIT'); this.saves = []; this.tname = null; }
+        return;
+      }
       if (u === 'ROLLBACK' && this.inTrigger) throw { signal: 'trigrollback', trigRollback: true };
-      if (u === 'ROLLBACK') { if (!this.tran) throw E('The ROLLBACK TRANSACTION request has no corresponding BEGIN TRANSACTION.'); this.tran = 0; this.db.run('ROLLBACK'); return; }
+      if (u === 'ROLLBACK') {
+        name = ts[1] && (ts[1].u === 'TRAN' || ts[1].u === 'TRANSACTION') ? tname(2) : null;
+        if (!this.tran) throw fail('The ROLLBACK TRANSACTION request has no corresponding BEGIN TRANSACTION.', 3903);
+        if (name !== null && name !== this.tname) {                       // names are matched exactly, capitals and all, as SQL Server matches them
+          if (this.saves.indexOf(name) < 0) throw fail('Cannot roll back ' + name + '. No transaction or savepoint of that name was found.', 6401);
+          if (this.doomed) throw fail('The current transaction cannot be committed and cannot be rolled back to a savepoint. Roll back the entire transaction.', 3931);
+          this.db.run('ROLLBACK TO ' + qn(name)); this.saves = this.saves.slice(0, this.saves.lastIndexOf(name) + 1);
+          return;
+        }
+        this.tran = 0; this.doomed = false; this.saves = []; this.tname = null; this.db.run('ROLLBACK');
+        return;
+      }
+      if (u === 'WAITFOR') {                              // the practice server doesn't wait: its clock jumps on instead
+        if (!ts[1] || (ts[1].u !== 'DELAY' && ts[1].u !== 'TIME') || !ts[2]) throw E("Incorrect syntax near 'WAITFOR'. It reads WAITFOR DELAY '00:10:00', for ten minutes.");
+        var span = String(this.value([ts[2]])), hm = /^\s*(\d{1,2}):(\d{1,2})(?::(\d{1,2})(?:\.(\d{1,3}))?)?\s*$/.exec(span);
+        if (!hm) throw fail("Incorrect time syntax in time string '" + span + "' used with WAITFOR.", 148);
+        if (ts[1].u === 'DELAY') this.offset += ((+hm[1] * 60 + +hm[2]) * 60 + +(hm[3] || 0)) * 1000 + +((hm[4] || '0') + '00').slice(0, 3);
+        return;
+      }
+      if (this.doomed && /^(INSERT|UPDATE|DELETE|MERGE|TRUNCATE|CREATE|DROP|ALTER)$/.test(u)) throw fail('The current transaction cannot be committed and cannot support operations that write to the log file. Roll back the transaction.', 3930);
+      if (u === 'CREATE' && ts[1] && ts[1].u === 'TABLE' && ts.some(function (x) { return x.u === 'SYSTEM_TIME' || x.u === 'SYSTEM_VERSIONING' || x.u === 'GENERATED'; })) { this.temporal(ts); return; }
+      if (u === 'ALTER' && ts[1] && ts[1].u === 'TABLE' && ts.some(function (x) { return x.u === 'SYSTEM_VERSIONING'; })) { this.versioning(ts); return; }
+      if (this.temporals) ts = this.guardTemporal(ts, u) || ts;
       if (u === 'PRINT') { this.parts.push({ text: show(this.value(ts.slice(1))) + '\n' }); return; }
       if (u === 'RETURN') throw { signal: 'return', value: ts.length > 1 && !isOp(ts[1], ';') ? this.value(ts.slice(1)) : null, has: ts.length > 1 };
       if (u === 'BREAK') throw { signal: 'break' };
@@ -4124,6 +4409,7 @@ var CORE = (function () {
         });
         if (++this.depth > 32) throw E('Maximum stored procedure nesting level exceeded (limit 32).');
         k = this.scope; this.scope = scope;
+        var trans = this.tran;                            // a procedure must leave @@TRANCOUNT as it found it
         try {
           proc.params.forEach(function (p) {
             scope.types[p.name] = p.type; scope.vars[p.name] = null;
@@ -4133,6 +4419,7 @@ var CORE = (function () {
           });
           try { this.run(proc.body); } catch (e) { if (!(e && e.signal === 'return')) throw e; }
         } finally { this.scope = k; this.depth--; }
+        if (this.tran !== trans) throw fail('Transaction count after EXECUTE indicates a mismatching number of BEGIN and COMMIT statements. Previous count = ' + trans + ', current count = ' + this.tran + '.', 266);
         outs.forEach(function (o) {                       // hand each OUTPUT value back to the caller's variable
           var par = o.a.length === 3 ? proc.params.filter(function (x) { return x.name === o.a[0].v; })[0] : proc.params[args.indexOf(args.filter(function (x) { return x[0] === o.a[0] || x[x.length - 2] === o.tok; })[0])];
           if (!par) return;
@@ -4286,7 +4573,7 @@ var CORE = (function () {
           list.forEach(function (t) {
             var k = self.scope, nc = self.nocount;
             self.scope = { vars: {}, types: {} }; self.inTrigger = (self.inTrigger || 0) + 1;
-            try { try { self.run(t.body); } catch (e) { if (!(e && e.signal === 'return')) throw e; } }
+            try { try { self.run(t.body); } catch (e) { if (!(e && e.signal === 'return')) { if (e && typeof e === 'object' && !e.signal) e.fromTrigger = true; throw e; } } }
             finally { self.scope = k; self.nocount = nc; self.inTrigger--; }
           });
         } finally { this.depth--; delete this.firing[low]; }
@@ -4306,6 +4593,110 @@ var CORE = (function () {
           throw E('The transaction ended in the trigger. The batch has been aborted.');
         }
         throw e;
+      }
+    };
+    /* System-versioned temporal tables (SQL Server 2016 and later). The period columns are filled by the engine: the row start gets the
+       time of the transaction, by default; the row end is the largest datetime2. Changing or deleting a row copies the old version into
+       the history table, its row end set to the time of the change, and gives the new version that time as its start. */
+    var maxStamp = function (p) { return '9999-12-31 23:59:59' + (p ? '.' + '9999999'.slice(0, p) : ''); };
+    var full = function (n) { return DBNAME + '.dbo.' + n; };
+    Machine.prototype.temporal = function (ts) {
+      var k = 2, tbl, open, end, items, keep = [], start = null, stop = null, period = null, pk = false, on = false, hist = null, w, out, cols, self = this;
+      if (isDbo(ts[k]) && isOp(ts[k + 1], '.')) k += 2;
+      tbl = ts[k]; open = k + 1;
+      if (!tbl || tbl.t !== 'id' || !isOp(ts[open], '(')) throw E('A table needs a name after CREATE TABLE, and then its columns in brackets.');
+      end = close(ts, open); items = split(ts.slice(open + 1, end));
+      items.forEach(function (it) {
+        var g = -1, q, p = 7, se;
+        if (it[0] && it[0].u === 'PERIOD') {
+          q = 0; while (q < it.length && !isOp(it[q], '(')) q++;
+          var two = q < it.length ? split(it.slice(q + 1, close(it, q))) : [];
+          if (!(it[1] && it[1].u === 'FOR' && it[2] && it[2].u === 'SYSTEM_TIME') || two.length !== 2) throw E("Incorrect syntax near 'PERIOD'. It reads PERIOD FOR SYSTEM_TIME (start_column, end_column).");
+          period = [two[0][0].v, two[1][0].v]; return;
+        }
+        if (it.some(function (x) { return x.u === 'PRIMARY'; })) pk = true;
+        for (q = 0; q < it.length; q++) if (it[q].u === 'GENERATED') g = q;
+        if (g < 0) { keep.push(it); return; }
+        se = it.slice(g).filter(function (x) { return x.u === 'START' || x.u === 'END'; })[0];
+        if (!(it[g + 1] && it[g + 1].u === 'ALWAYS') || !se) throw E("Incorrect syntax near 'GENERATED'. A period column reads: valid_from DATETIME2 GENERATED ALWAYS AS ROW START.");
+        if (it.some(function (x) { return x.u === 'HIDDEN'; })) throw E('HIDDEN period columns aren’t available on this practice server. Leave out HIDDEN, and name the columns you want in each SELECT.');
+        if (!it[1] || it[1].u !== 'DATETIME2') throw fail("Period column '" + it[0].v + "' in a system-versioned temporal table must be datetime2.", 13502);
+        if (isOp(it[2], '(') && it[3] && it[3].t === 'num') p = Number(it[3].v);
+        if (se.u === 'START') start = { name: it[0].v, p: p }; else stop = { name: it[0].v, p: p };
+        keep.push([it[0], RAW('TEXT'), RAW('DEFAULT'), { t: 'raw', raw: se.u === 'START' ? '(__ttime(' + p + '))' : "'" + maxStamp(p) + "'" }]);
+      });
+      w = end + 1;
+      if (ts[w] && ts[w].u === 'WITH' && isOp(ts[w + 1], '(')) {
+        var inner = ts.slice(w + 2, close(ts, w + 1));
+        inner.forEach(function (x, q) {
+          if (x.u === 'SYSTEM_VERSIONING') on = !!(inner[q + 2] && inner[q + 2].u === 'ON');
+          if (x.u === 'HISTORY_TABLE') { var h = q + 2; if (isDbo(inner[h]) && isOp(inner[h + 1], '.')) h += 2; if (!inner[h] || inner[h].t !== 'id') throw E('HISTORY_TABLE needs a name: HISTORY_TABLE = dbo.prices_history.'); hist = inner[h].v; }
+        });
+      }
+      if ((start || stop || on) && !period) throw fail(on ? 'Cannot set SYSTEM_VERSIONING to ON when SYSTEM_TIME period is not defined.' : 'A SYSTEM_TIME period needs both its columns named: PERIOD FOR SYSTEM_TIME (valid_from, valid_to).', 13510);
+      if (period && (!start || !stop || start.name.toLowerCase() !== period[0].toLowerCase() || stop.name.toLowerCase() !== period[1].toLowerCase())) throw E('PERIOD FOR SYSTEM_TIME names the ROW START column first and the ROW END column second, and both must be GENERATED ALWAYS.');
+      if (on && !pk) throw fail("System versioned temporal table '" + full(tbl.v) + "' must have primary key defined.", 13553);
+      out = ts.slice(0, open + 1); keep.forEach(function (it, n) { if (n) out.push(COMMA); out = out.concat(it); }); out.push(SHUT);
+      this.query(out);
+      cols = this.db.exec('PRAGMA main.table_info(' + qn(tbl.v) + ')')[0].values.map(function (r) { return r[1]; });
+      this.temporals = this.temporals || {};
+      var tm = { table: tbl.v, hist: hist || 'MSSQL_TemporalHistoryFor_' + (901578250 + Object.keys(this.temporals).length * 16), start: start.name, end: stop.name, p: start.p, cols: cols, on: false };
+      this.temporals[tbl.v.toLowerCase()] = tm;
+      if (on) this.version(tm, true);
+    };
+    Machine.prototype.version = function (tm, on) {           // switches the copying into history on or off
+      var t = qn(tm.table), cols = tm.cols, hist = this.db.exec('PRAGMA main.table_info(' + qn(tm.hist) + ')');
+      var old = cols.map(function (c) { return c === tm.end ? '__ttime(' + tm.p + ')' : 'OLD.' + qn(c); }).join(', ');
+      ['u', 'd'].forEach(function (x) { this.db.run('DROP TRIGGER IF EXISTS ' + qn('__tv' + x + '_' + tm.table.toLowerCase())); }, this);
+      if (on && !hist.length) this.db.run('CREATE TABLE ' + qn(tm.hist) + ' (' + cols.map(function (c) { return qn(c); }).join(', ') + ')');
+      this.db.run('CREATE TRIGGER ' + qn('__tvu_' + tm.table.toLowerCase()) + ' AFTER UPDATE ON main.' + t + ' BEGIN ' + (on ? 'INSERT INTO ' + qn(tm.hist) + ' (' + cols.map(qn).join(', ') + ') VALUES (' + old + '); ' : '') +
+        'UPDATE ' + t + ' SET ' + qn(tm.start) + ' = __ttime(' + tm.p + ') WHERE rowid = NEW.rowid; END');
+      if (on) this.db.run('CREATE TRIGGER ' + qn('__tvd_' + tm.table.toLowerCase()) + ' AFTER DELETE ON main.' + t + ' BEGIN INSERT INTO ' + qn(tm.hist) + ' (' + cols.map(qn).join(', ') + ') VALUES (' + old + '); END');
+      tm.on = on;
+    };
+    Machine.prototype.versioning = function (ts) {           // ALTER TABLE t SET (SYSTEM_VERSIONING = OFF | ON (HISTORY_TABLE = …))
+      var k = 2, tm, on, q, h;
+      if (isDbo(ts[k]) && isOp(ts[k + 1], '.')) k += 2;
+      tm = ts[k] && this.temporals && this.temporals[String(ts[k].v).toLowerCase()];
+      for (q = k; q < ts.length && ts[q].u !== 'SYSTEM_VERSIONING'; q++);
+      on = !!(ts[q + 2] && ts[q + 2].u === 'ON');
+      if (!tm) { if (on) throw fail('Cannot set SYSTEM_VERSIONING to ON when SYSTEM_TIME period is not defined.', 13510); return; }
+      for (; q < ts.length; q++) if (ts[q].u === 'HISTORY_TABLE') { h = q + 2; if (isDbo(ts[h]) && isOp(ts[h + 1], '.')) h += 2; if (ts[h]) tm.hist = ts[h].v; }
+      this.version(tm, on);
+    };
+    Machine.prototype.guardTemporal = function (ts, u) {       // what SQL Server refuses to do to a temporal table, or to its history
+      var a = ts.filter(function (x, k) { return !(isDbo(x) && isOp(ts[k + 1], '.')) && !(isOp(x, '.') && isDbo(ts[k - 1])); }), k = 1, name, tm = null, hist = null, low, self = this;
+      if (u === 'DROP' && a[1] && a[1].u === 'TABLE') { k = 2; if (a[k] && a[k].u === 'IF') k += 2; }
+      else if (u === 'INSERT' || u === 'DELETE') { if (a[1] && (a[1].u === 'INTO' || a[1].u === 'FROM')) k = 2; }
+      else if (u !== 'UPDATE') return;
+      name = a[k]; if (!name || name.t !== 'id') return;
+      low = String(name.v).toLowerCase();
+      Object.keys(this.temporals).forEach(function (x) { var t = self.temporals[x]; if (!t.on) return; if (x === low) tm = t; if (t.hist.toLowerCase() === low) hist = t; });
+      if (u === 'DROP' && !tm && !hist && this.temporals[low]) delete this.temporals[low];          // versioning was switched off first, as it has to be
+      if (u === 'DROP' && (tm || hist)) throw fail("Drop table operation failed on table '" + full(name.v) + "' because it is not a supported operation on system-versioned temporal tables.", 13552);
+      if (hist) throw fail(u === 'INSERT' ? "Cannot insert rows in a temporal history table '" + full(name.v) + "'." : u === 'UPDATE' ? "Cannot update rows in a temporal history table '" + full(name.v) + "'." : "Cannot delete rows from a temporal history table '" + full(name.v) + "'.", u === 'INSERT' ? 13559 : u === 'UPDATE' ? 13561 : 13560);
+      if (!tm) return;
+      var mine = function (x) { return x && x.t === 'id' && (same(x, { v: tm.start }) || same(x, { v: tm.end })); };
+      if (u === 'UPDATE') {
+        var set = topLevel(a, 'SET'), d = 0, q;
+        for (q = set + 1; set > 0 && q < a.length; q++) { if (isOp(a[q], '(')) d++; else if (isOp(a[q], ')')) d--; else if (d === 0 && /^(FROM|WHERE|OUTPUT)$/.test(a[q].u || '')) break; else if (d === 0 && mine(a[q]) && (isOp(a[q + 1], '=') || /^[-+*\/]=$/.test(a[q + 1] && a[q + 1].v || '')) && (q === set + 1 || isOp(a[q - 1], ',') || isOp(a[q - 1], '.'))) throw fail("Cannot update GENERATED ALWAYS columns in table '" + full(tm.table) + "'.", 13537); }
+      }
+      if (u === 'INSERT') {
+        if (isOp(a[k + 1], '(')) { if (a.slice(k + 2, close(a, k + 1)).some(mine)) throw fail("Cannot insert an explicit value into a GENERATED ALWAYS column in table '" + full(tm.table) + "'. Use INSERT with a column list to exclude the GENERATED ALWAYS column, or insert a DEFAULT into GENERATED ALWAYS column.", 13536); }
+        else if (a[k + 1] && a[k + 1].u === 'VALUES' && isOp(a[k + 2], '(')) {
+          /* With no column list, every column needs a value, and DEFAULT is the only one a period column takes. The engine has no DEFAULT
+             in VALUES, so the statement is written again with a column list that leaves the period columns out. */
+          var q = k + 1, rows = [], c2, keep2 = [], cl = [], out = a.slice(0, k + 1);
+          while (a[q] && (a[q].u === 'VALUES' || isOp(a[q], ',')) && isOp(a[q + 1], '(')) { c2 = close(a, q + 1); rows.push(split(a.slice(q + 2, c2))); q = c2 + 1; }
+          rows.forEach(function (r) {
+            if (r.length !== tm.cols.length) throw fail('Column name or number of supplied values does not match table definition.', 213);
+            tm.cols.forEach(function (c, n) { if ((c === tm.start || c === tm.end) && !(r[n].length === 1 && r[n][0].u === 'DEFAULT')) throw fail("Cannot insert an explicit value into a GENERATED ALWAYS column in table '" + full(tm.table) + "'. Use INSERT with a column list to exclude the GENERATED ALWAYS column, or insert a DEFAULT into GENERATED ALWAYS column.", 13536); });
+          });
+          tm.cols.forEach(function (c, n) { if (c !== tm.start && c !== tm.end) { keep2.push(n); if (cl.length) cl.push(COMMA); cl.push({ t: 'id', v: c, raw: qn(c) }); } });
+          out = out.concat([OPEN], cl, [SHUT, RAW('VALUES')]);
+          rows.forEach(function (r, m) { if (m) out.push(COMMA); out.push(OPEN); keep2.forEach(function (n, j) { if (j) out.push(COMMA); out = out.concat(r[n]); }); out.push(SHUT); });
+          return out.concat(a.slice(q));
+        }
       }
     };
         /* Functions. A scalar function becomes one of the engine's own functions, which runs its T-SQL body when a query calls it. An inline
@@ -4363,6 +4754,9 @@ var CORE = (function () {
           this.error = e instanceof Oops ? e.tsql : mssql(String((e && e.message) || e), this.doing);
           if (this.error === 'STOPPED') throw e;
           this.errnum = e && e.num ? e.num : errNumber(this.error);
+          /* Inside TRY, an error dooms an open transaction (XACT_STATE() = -1) when XACT_ABORT is ON, or when it would have ended the
+             batch anyway (a failed conversion, or an error inside a trigger). Otherwise only the statement that failed is undone. */
+          if (this.tran > 0 && (this.xabort || (e && e.fromTrigger) || /^(245|8114)$/.test(String(this.errnum)))) this.doomed = true;
           for (i = 0; i < node.handler.length; i++) this.run(node.handler[i]);
         }
       }
@@ -4384,7 +4778,7 @@ var CORE = (function () {
     var RULES = /^(UNIQUE|NOT NULL|CHECK|FOREIGN KEY) constraint failed/;
     /* ERROR_NUMBER() for an error that wasn't thrown with a number of its own: SQL Server's numbers for the common ones */
     var errNumber = function (msg) {
-      var nums = [[/duplicate key/, 2627], [/does not allow nulls/, 515], [/Invalid object name/, 208], [/Invalid column name/, 207], [/CHECK constraint|FOREIGN KEY|REFERENCE constraint/, 547], [/Divide by zero/i, 8134], [/Conversion failed/, 245]], i;
+      var nums = [[/duplicate key/, 2627], [/does not allow nulls/, 515], [/Invalid object name/, 208], [/Invalid column name/, 207], [/CHECK constraint|FOREIGN KEY|REFERENCE constraint/, 547], [/Divide by zero/i, 8134], [/date and\/or time/, 241], [/Conversion failed/, 245], [/maximum recursion/, 530]], i;
       for (i = 0; i < nums.length; i++) if (nums[i][0].test(msg || '')) return nums[i][1];
       return 50000;
     };
@@ -4403,6 +4797,7 @@ var CORE = (function () {
             if ((nd.k === 'trigger' || nd.k === 'func') && !isGo(tree[i - 1])) throw E("'CREATE " + (nd.k === 'trigger' ? 'TRIGGER' : 'FUNCTION') + "' must be the first statement in a query batch.");
             m.run(nd);
           }
+          m.endBatch();
         } catch (e) {
           err = e instanceof Oops ? 'TSql: ' + e.tsql : e && e.signal ? null : RULES.test(String((e && e.message) || e)) ? 'TSql: ' + mssql(String(e.message), m && m.doing) : 'SqlError: ' + ((e && e.message) || e);
         }
@@ -4437,6 +4832,21 @@ var CORE = (function () {
     }
     var TIPS = [
       [/near 'LIMIT'|not a recognized built-in function name/, function (m, s2) { return s2; }],
+      [/maximum recursion (\d+) has been exhausted/, function (m) { return 'The recursive query went more than ' + m[1] + ' levels deep. If the data has a loop, the second half never runs out of rows: stop it with a test on the level. If the depth is real, raise the limit with `OPTION (MAXRECURSION n)` at the end of the statement.'; }],
+      [/Types don't match between the anchor and the recursive part/, function () { return 'Both halves of a recursive query must give exactly the same type, length and all. `CAST` the column to the same type in both halves, such as `CAST(… AS VARCHAR(200))`.'; }],
+      [/does not contain a top-level UNION ALL/, function () { return 'The two halves of a recursive query are joined with `UNION ALL`, never `UNION`.'; }],
+      [/not allowed in the recursive part/, function (m, s) { return 'The recursive half of the query can only use inner joins, with no grouping, `DISTINCT` or `TOP`. Do that work in the query that reads the CTE instead.'; }],
+      [/No column name was specified for column/, function () { return 'Every column of a CTE needs a name. Give the calculated ones an alias with `AS`.'; }],
+      [/cannot be committed and cannot support operations/, function () { return 'An error has doomed the transaction: `XACT_STATE()` is -1, so it can only be rolled back. In `CATCH`, roll back first, before writing anything.'; }],
+      [/cannot be rolled back to a savepoint/, function () { return 'A doomed transaction can’t go back to a savepoint. Roll back the whole transaction with `ROLLBACK`.'; }],
+      [/No transaction or savepoint of that name/, function () { return 'A `ROLLBACK TRANSACTION` name has to be a savepoint made with `SAVE TRANSACTION`, or the name of the outermost transaction. Check the spelling, capitals included.'; }],
+      [/SAVE TRANSACTION when there is no active transaction/, function () { return 'A savepoint marks a place inside a transaction, so `BEGIN TRANSACTION` has to come first.'; }],
+      [/Transaction count after EXECUTE/, function () { return 'The procedure ended with a different number of open transactions than it started with. A procedure that rolls back its caller’s transaction, or leaves one open, upsets the caller.'; }],
+      [/Uncommittable transaction is detected/, function () { return 'A doomed transaction reached the end of its batch, so SQL Server rolled it back. In `CATCH`, test `XACT_STATE()` and roll back yourself.'; }],
+      [/GENERATED ALWAYS column/, function () { return 'SQL Server fills in the period columns itself. Name the other columns in the `INSERT` or `UPDATE`, and leave those two out.'; }],
+      [/temporal history table/, function () { return 'The history belongs to SQL Server while versioning is on. Change the main table, and the history follows by itself.'; }],
+      [/not a supported operation on system-versioned/, function () { return 'Switch versioning off first: `ALTER TABLE … SET (SYSTEM_VERSIONING = OFF);`, then drop the table and its history.'; }],
+      [/RANGE is only supported with UNBOUNDED/, function () { return 'For a number of rows before or after, use `ROWS BETWEEN 2 PRECEDING AND CURRENT ROW`. `RANGE` only goes to `UNBOUNDED` or `CURRENT ROW`.'; }],
       [/Must declare the scalar variable "(@\w+)"/, function (m) { return 'The variable `' + m[1] + '` is used before it’s declared. Add `DECLARE ' + m[1] + '` with a type, above this line.'; }],
       [/must be the first statement in a query batch/, function () { return 'Put `GO` on a line of its own just above it. Everything after it, up to the next `GO`, becomes part of it, so put a `GO` after it as well.'; }],
       [/A function of your own is called with its schema/, function () { return 'Put `dbo.` in front of the function’s name where you call it. SQL Server only looks among your own functions when the name has its schema.'; }],
@@ -4467,8 +4877,9 @@ var CORE = (function () {
       [/needs an equals sign|variable’s name starts with @/, function (m, s) { return s; }],
       [/STOPPED/, function () { return 'The script ran for too long and was stopped. Check that the `WHILE` loop changes something that makes its test false in the end.'; }]
     ];
-    function friendly(err) {
+    function friendly(err, code) {
       var m = String(err), body = m.replace(/^TSql:\s*/, '').replace(/^SqlError:\s*/, ''), i, x, f;
+      if (/^Incorrect syntax near/.test(body) && /\bwith\s+recursive\b/i.test(stripComments(String(code || ''), 'sql'))) return { name: 'SQL Server', line: null, detail: body, tip: 'SQL Server has no word `RECURSIVE`. A CTE that names itself is recursive already: write `WITH org AS (`.' };
       for (i = 0; i < TIPS.length; i++) if ((x = TIPS[i][0].exec(body))) return { name: 'SQL Server', line: null, detail: body === 'STOPPED' ? 'Stopped' : body, tip: TIPS[i][1](x, body) };
       if (/^TSql:/.test(m)) return { name: 'SQL Server', line: null, detail: body, tip: 'Check the statement against the examples in this lesson.' };
       f = friendlySql(m);

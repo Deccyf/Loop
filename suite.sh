@@ -34,5 +34,5 @@ for c in xlcases-*.json; do [ -f "$c" ] && echo "xlcases.js $c: $(node xlcases.j
 for c in shcases-*.json; do [ -f "$c" ] && echo "shcases.js $c: $(node shcases.js $c 2>&1 | tail -1 | cut -c1-120)" >> "$L"; done
 for c in pccases-*.json; do [ -f "$c" ] && echo "pctry.js $c: $(node pctry.js $c 2>&1 | tail -1 | cut -c1-120)" >> "$L"; done
 for c in rxcases-*.json; do [ -f "$c" ] && echo "rxcases.py $c: $(python3 rxcases.py $c 2>&1 | tail -1 | cut -c1-120)" >> "$L"; done
-for t in check-all.js t_logic.js t_sh.js t_sh2.js t_sh3.js t_sh4.js t_net4.js t_sec4.js t_pc4.js t_pc5.js t_cf5.js t_rs.js check-rs.js t_xl2.js t_xl4.js t_xl5.js t_git.js t_git4.js check-new.js check-git.js check-xl.js check-tsql.js check-cf.js check-blink.js check-spell.js check-choice.js; do [ -f "$t" ] && echo "$t: $(node $t 2>&1 | tail -1 | cut -c1-140)" >> "$L"; done
+for t in check-all.js t_logic.js t_sh.js t_sh2.js t_sh3.js t_sh4.js t_net4.js t_sec4.js t_pc4.js t_pc5.js t_cf5.js t_tsql5.js t_rs.js check-rs.js t_xl2.js t_xl4.js t_xl5.js t_git.js t_git4.js check-new.js check-git.js check-xl.js check-tsql.js check-cf.js check-blink.js check-spell.js check-choice.js; do [ -f "$t" ] && echo "$t: $(node $t 2>&1 | tail -1 | cut -c1-140)" >> "$L"; done
 echo finished >> "$L"

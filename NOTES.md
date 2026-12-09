@@ -913,3 +913,30 @@ the same result with the old and new engine (431 compared). t_cf5.js (63 tests, 
 Checks: check-cf --all 0 failures, cfcases-cf4 and cfcases-cf5 as expected, check-all, check-spell, check-choice, check-blink, check-new.
 Walked: the 12 lessons right and wrong (71 wrong answers), every third Cloudflare lesson of Levels 1 to 4, and after the merge the 12 new
 lessons again with lessons from Routers and switches and PC hardware that share the merged 17-steps.js, console clean.
+
+## After Version 58: SQL Server Level 5 (9 December 2026, in the repository, not yet published)
+What went in: ext-tsql5.js, units t17 to t20, Expert. Transactions in depth (by default a failed statement leaves the transaction
+going, shown not run, since the practice server stops at the first error; XACT_STATE() at 1 and at -1, SET XACT_ABORT ON, a doomed
+transaction refusing COMMIT, the pattern with IF XACT_STATE() <> 0 ROLLBACK; nested BEGIN TRAN only counting, SAVE TRANSACTION and
+ROLLBACK TRANSACTION to a savepoint, refused once doomed; READ COMMITTED blocking, NOLOCK's dirty reads and SNAPSHOT with
+READ_COMMITTED_SNAPSHOT, on two cards shown, not run, as the practice server has one session; build: a basket that keeps what it can,
+one savepoint a line), trees with recursive CTEs (an org chart with no word RECURSIVE, paths and REPLICATE, types that must match, the
+100-level limit and OPTION (MAXRECURSION n), a loop in the data stopped by its ids or its level, GENERATE_SERIES from SQL Server 2022;
+build: a bill of materials, quantities multiplied down and costs added up), windows further (the default RANGE frame against ROWS,
+RANGE refusing a number, LAST_VALUE and UNBOUNDED FOLLOWING, LAG in DATEDIFF, LEAD with a default, gaps and islands, SUM(SUM()), the
+WINDOW clause; build: a daily report ending in record days, with a frame that ends at 1 PRECEDING) and keeping history (system-versioned
+temporal tables, WAITFOR DELAY, FOR SYSTEM_TIME AS OF, ALL and CONTAINED IN, a deleted row put back, versioning switched off to drop;
+build: prices with a memory, a sale, and a report of every change made with LAG over FOR SYSTEM_TIME ALL, ending the course).
+Engine (09-sql-server.js): XACT_ABORT, XACT_STATE() and doomed transactions (3930, 3931, 3998), named transactions and savepoints
+(628, 6401), error 266, recursive CTEs with SQL Server's limit and rules (530, 310, 240, 246, 252, 253, 460 to 467, 8155), ORDER BY
+refused in a CTE (1033), GENERATE_SERIES, REPLICATE, the RANGE rule (4194), temporal tables with FOR SYSTEM_TIME and their refusals
+(13536, 13537, 13552, 13559 to 13561), and a practice clock for SYSUTCDATETIME() that WAITFOR DELAY moves on. Fixed: statements after
+BEGIN TRAN, COMMIT or ROLLBACK with no semicolon were swallowed, and + inside CAST added text as numbers. 05-check.js hands the error
+code to the T-SQL error helper. Every older SQL Server step and case shows exactly what it showed before.
+Facts were checked by web search only (Microsoft Learn couldn't be fetched from that workspace): GENERATE_SERIES and the WINDOW clause
+(SQL Server 2022), FOR SYSTEM_TIME leaving out versions that lasted no time, and the wording of errors 530, 240, 252, 3931 and 13537.
+Other messages follow SQL Server's patterns from memory, and constraint messages are kept out of the new lessons' expected output.
+Stages and real cards for t17 to t20 in ext-zzyours2.js. t_tsql5.js (84 tests, in suite.sh), tsqlcases-tsql5.json (60 other answers).
+Checks: check-tsql --all 0 failures, tsqlcases-tsql4 73 and tsqlcases-tsql5 60 as expected, check-all, check-spell, check-choice,
+check-new. Walked: the 12 lessons right and wrong (69 wrong answers), and 21 older ones right, console clean; after the merge, the 12
+again with older SQL Server, Routers and switches, Cloudflare and Python lessons.
