@@ -123,7 +123,7 @@
       return '';
     },
     journalctl: function (args) {
-      var a = args.slice(), since = null, until = null, grep = null, fmt = 'short', kern = false, rest = [], x, i, self = this, n, ls = [];
+      var a = args.slice(), since = null, until = null, grep = null, fmt = 'short', kern = false, ident = null, rest = [], x, i, self = this, n, ls = [];
       for (i = 0; i < a.length; i++) {                  // the options that take a value, read first: --since, --until, --grep, --output
         x = a[i];
         if (x === '--since' || x === '-S') since = a[++i]; else if (/^--since=/.test(x)) since = x.slice(8);
@@ -131,6 +131,7 @@
         else if (x === '--grep' || x === '-g') grep = a[++i]; else if (/^--grep=/.test(x)) grep = x.slice(7);
         else if (x === '-o' || x === '--output') fmt = a[++i]; else if (/^--output=/.test(x)) fmt = x.slice(9);
         else if (x === '-k' || x === '--dmesg') kern = true;
+        else if (x === '-t' || x === '--identifier') ident = a[++i];
         else if (x === '-b' || x === '--boot') continue;
         else rest.push(x);
       }
@@ -154,6 +155,7 @@
       ls = ls.concat(this.journal);
       if (unit) ls = ls.filter(function (l) { var k = mark(l); if (k !== null) return k === unit; return new RegExp(' ' + rx(tag) + '(\\[\\d+\\])?:').test(l) || (l.indexOf(' systemd[1]: ') > 0 && l.indexOf(' ' + unit + (/\.timer$/.test(unit) ? '' : '.service')) > 0); });
       if (kern) ls = ls.filter(function (l) { return / kernel: /.test(l); });
+      if (ident !== null) ls = ls.filter(function (l) { return new RegExp('^\\w{3} [ \\d]\\d \\S+ \\S+ ' + rx(ident) + '(\\[\\d+\\])?:').test(l); });
       if (lo !== null || hi !== null) ls = ls.filter(function (l) { var t = when(l); return t !== null && (lo === null || t >= lo) && (hi === null || t <= hi); });
       if (re) ls = ls.filter(function (l) { return re.test(msg(bare(l))); });
       if (o.f.n !== undefined) { n = parseInt(o.f.n, 10); if (isNaN(n)) throw new Fail('journalctl: -n needs a number of lines'); ls = n > 0 ? ls.slice(-n) : []; }

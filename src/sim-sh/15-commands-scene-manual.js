@@ -16,6 +16,9 @@
       else if (a[0] === 'mtu') { h = this.net.hosts[a[1]]; if (h) h.pmtu = { mtu: +a[2], silent: a[3] === 'silent' }; }      // sim mtu shop.example 1420 [silent]: a link on the way takes smaller packets, and may not say so
       else if (a[0] === 'resolved') { this.net.stub = { on: true, cache: {} }; this.net.dns['127.0.0.53'] = true; this.write('/etc/resolv.conf', '# This is /run/systemd/resolve/stub-resolv.conf managed by man:systemd-resolved(8).\n# Do not edit.\nnameserver 127.0.0.53\noptions edns0 trust-ad\nsearch home\n', false, 'sim'); }      // sim resolved: names are looked up through systemd-resolved and its cache, as on a desktop
       else if (a[0] === 'aaaa') { h = this.net.hosts[a[1]]; if (h) { h.rec = h.rec || {}; h.rec.AAAA = [a[2]]; h.v6down = a[3] === 'dead'; } }      // sim aaaa news.example 2001:db8:25::25 dead: an IPv6 address that nothing answers on
+      else if (a[0] === 'authlogs') this.authLogs();      // sim authlogs: four weeks of logins, the older ones rotated and compressed
+      else if (a[0] === 'incident') this.incident();      // sim incident: a root login from outside at 03:12, an export, and an account added
+      else if (a[0] === 'keyleak') this.apiLeak();      // sim keyleak: the shop API key was used at 03:12 from an address that isn't this house's
       else if (a[0] === 'dnsmasq') { this.pkgs.dnsmasq = CATALOGUE.dnsmasq; this.dnsmasqInstall(); }      // sim clock wrong: the machine's clock is years out
       else if (a[0] === 'load') this.load = a.slice(1, 4).map(Number);                                    // sim load 3.92 3.10 2.04: the load averages uptime and top show
       else if (a[0] === 'memory') { h = function (x) { return Math.round(+x * 1024); }; this.mem = { total: h(a[1]), used: h(a[2]), buff: h(a[3]), shared: Math.min(h(a[3]) / 3 | 0, 217088), swap: 2097148, swapUsed: h(a[4] || 0) }; this.mem.avail = Math.max(0, this.mem.total - this.mem.used - this.mem.buff) + Math.round(this.mem.buff * 0.55); }      // sim memory 7851 7120 410 1650: total, used, cache and swap used, in MiB
@@ -155,6 +158,10 @@
     resolvectl: 'resolvectl: systemd-resolved, the resolver in front of the router\n  resolvectl query name          look a name up, and say where the answer came from\n  sudo resolvectl flush-caches   forget every answer it kept\n  resolvectl status              the DNS servers it asks',
     dnsmasq: 'dnsmasq: names and addresses for a small network, run as a service\n  Its settings: /etc/dnsmasq.conf and /etc/dnsmasq.d/*.conf\n  sudo dnsmasq --test --conf-dir=/etc/dnsmasq.d   check them\n  address=/nas.home/192.168.1.30                  a name it answers itself\n  dhcp-range=192.168.1.100,192.168.1.199,12h      addresses it hands out\n  dhcp-host=MAC,name,192.168.1.30                 always this address for this device\n  The leases it has given: /var/lib/misc/dnsmasq.leases',
     timedatectl: 'timedatectl: the clock\n  timedatectl                  the time, and whether it is kept right\n  timedatectl timesync-status  the time server, and how far out the clock was\n  sudo timedatectl set-ntp true   keep it right from now on',
-    sysctl: 'sysctl: the kernel\u2019s settings\n  sysctl net.ipv6.conf.wlan0.use_tempaddr            show one\n  sudo sysctl -w net.ipv6.conf.wlan0.use_tempaddr=2   change it until the next restart'
+    sysctl: 'sysctl: the kernel\u2019s settings\n  sysctl net.ipv6.conf.wlan0.use_tempaddr            show one\n  sudo sysctl -w net.ipv6.conf.wlan0.use_tempaddr=2   change it until the next restart',
+    gzip: 'gzip: compress a file, as file.gz\n  gzip big.log        replaces it with big.log.gz\n  gzip -k big.log     keeps the original too\n  gunzip big.log.gz   back again',
+    zcat: 'zcat: print a compressed file, without unpacking it on disk\n  zcat auth.log.2.gz | head',
+    zgrep: 'zgrep: grep that reads compressed files too\n  zgrep -h "Failed password" /var/log/auth.log*   every week of the log, without file names',
+    logger: 'logger: write a line in the system\u2019s log\n  logger -t authwatch "ALERT: 17 failed logins from 192.0.2.77"\n  journalctl -t authwatch   read them back'
   };
 

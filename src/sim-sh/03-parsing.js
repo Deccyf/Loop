@@ -377,6 +377,8 @@
       if (bg && argv.length) { this.pend.push(this.background(argv)); argv = []; }      // the job's number and process ID go to the screen, never down a pipe
       redirs.forEach(function (r) { if (r.op === '<') stdin = self.read(r.to, 'bash'); else if (r.op === '>&2') res.piped = true; else if (r.op !== '2>&1') { self.writable(r.to, 'bash'); if (r.op !== '2>' && r.op !== '2>>') res.piped = true; if (r.op !== '>' && r.op !== '>>') res.errTo = true; } });
       if (doc) stdin = doc.raw ? (doc.doc || '') : self.vars((doc.doc || '').replace(/\\\$/g, DOLLAR)).split(DOLLAR).join('$');
+      // > empties a file before the command starts, as the shell does: so sort list > list leaves list empty
+      redirs.forEach(function (r) { var n; if ((r.op === '>' || r.op === '&>') && argv.length && (n = self.node(r.to)) && n.t === 'f' && r.to !== '/dev/null') { if (r.op === '>' && stdin === null && argv.slice(1).some(function (a) { return self.node(a) === n; })) n.data = ''; } });
       ran = true;
       if (argv.length) res.out = this.run(argv, stdin, res) || '';
       else if (this.subCode !== null) res.code = this.subCode;                 // x=$(cmd): the assignment fails if the command did

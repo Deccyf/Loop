@@ -65,7 +65,7 @@
     if (!cands.length) return null;
     sv = cands.filter(function (s) { return s.names.indexOf(q.host) >= 0; })[0] || cands.filter(function (s) { return s.listen.some(function (x) { return x.dflt; }); })[0] || cands[0];
     sv.locs.forEach(function (x) { if (x.exact ? path === x.path : path.indexOf(x.path) === 0) { if (!loc || x.exact || (!loc.exact && x.path.length > loc.path.length)) loc = x; } });
-    var adds = function (code) { return (loc && loc.add ? loc.add : sv.add || []).filter(function (h) { return h.always || [200, 201, 204, 206, 301, 302, 303, 304, 307, 308].indexOf(code) >= 0; }).map(function (h) { return h.name + ': ' + h.value; }).concat(c.headers.length && !sv.add && !(loc && loc.add) ? c.headers.map(function (h) { return h.name + ': ' + h.value; }) : []); };
+    var adds = function (code) { return (loc && loc.add ? loc.add : sv.add || []).filter(function (h) { return h.always || [200, 201, 204, 206, 301, 302, 303, 304, 307, 308].indexOf(code) >= 0; }).map(function (h) { return h.name + ': ' + h.value; }); };      // each server's own headers, or a location's in place of them, as nginx inherits them
     var ret = (loc && loc.ret) || sv.ret;
     if (ret) {
       var to = ret.to.replace(/\$host/g, q.host).replace(/\$request_uri/g, q.path || '/').replace(/\$scheme/g, q.ssl ? 'https' : 'http'), page = nginxPage(ret.code, tokens);
@@ -87,7 +87,8 @@
       return { code: sent.code, page: sent.page, server: tokens, type: sent.type, extra: adds(sent.code) };
     }
     out = this.nginxServe(path);
-    out.server = tokens; out.extra = out.code === 200 ? adds(200) : [];
+    out.server = tokens; out.extra = adds(out.code);      // headers marked always go on error pages too
+    if (out.code === 404) out.page = nginxPage(404, tokens);
     return out;
   };
   P.nginxLog = function (msg) {                          // nginx's own error log
