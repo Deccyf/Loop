@@ -1101,7 +1101,7 @@ sixteen, a light sensor, a knob, volts, percentages, the chip's temperature sens
 that share a frequency); build: a night light that fades on as it gets dark. ext-qopen.js: el4lp, Project: a box alarm (open, six checks,
 four of them on the board). ext-rbridge.js: el4lr, Now for real: Wokwi first, then buying a Pico, Thonny and flashing MicroPython, the same
 blink, a breadboard, and GCSE Electronics. Diagrams el-circuit, el-pins, el-pullup and el-pwm. Blink's lines. A running project, A gadget of
-your own. The manifest says nineteen courses.
+your own. The manifest says twenty courses, since this was merged after How computers work.
 Engine: src/core/12-micropython.js (EL, K.el), a thin layer over the Python engine. runPy now takes `files` (modules of a course's own, which hide
 Skulpt's of the same name) and returns the traceback. The board lives in JavaScript (Sk.loopPico), reached through `_pico`, a two-line module,
 so it is as quick under the strict hosts, where Skulpt's modules are interpreted; `time` is the same, and `machine` (Pin, ADC, PWM) is Python
@@ -1127,3 +1127,7 @@ and the board; sweep.py axe now looks at a board and a goal timeline.
 Prices checked on 9 December 2026 through web search (the resellers' pages couldn't be fetched here): Pico 2 about £4.80 and Pico 2 W about
 £6.60 to £6.70 (The Pi Hut, Pimoroni), headers about £1 more; starter kits about £10 to £30. MicroPython's newest release was 1.29 (August 2026).
 Next: Level 2 (motors through a driver board, servos, I2C sensors, a display, Wi-Fi on the Pico W).
+
+Merging Electronics after How computers work: both courses add entries in the same places (the course list, project and real-world
+cards, blink's lines, the Playground's examples, the lesson screen's output box). Where the two sides met, a closing bracket was lost four
+times; each is back. Every check passes, both courses play through right and wrong, and a sample of every other course plays through.
