@@ -1,0 +1,351 @@
+[
+ {
+  "step": "cw1l1#8",
+  "code": "b0 = 1\nb1 = 0\nb2 = 1\nb3 = 1",
+  "ok": true
+ },
+ {
+  "step": "cw1l1#8",
+  "code": "# 8 + 4 + 1\nb3 = 1\nb2 = 1\nb1 = 0\nb0 = 1",
+  "ok": true
+ },
+ {
+  "step": "cw1l1#8",
+  "code": "b3 = 1\nb2 = 0\nb1 = 1\nb0 = 1",
+  "ok": false,
+  "msg": "which is 11. They should show 13"
+ },
+ {
+  "step": "cw1l1#8",
+  "code": "b3 = 1\nb2 = 1\nb0 = 1",
+  "ok": false,
+  "msg": "no output called b1"
+ },
+ {
+  "step": "cw1l2#8",
+  "code": "b7 = 1\nb6 = 1\nb3 = 1\nb5 = 0\nb4 = 0\nb2 = 0\nb1 = 0\nb0 = 0",
+  "ok": true
+ },
+ {
+  "step": "cw1l2#8",
+  "code": "b7 = 1\nb6 = 1\nb5 = 0\nb4 = 0\nb3 = 1\nb2 = 0\nb1 = 0\nb0 = 1",
+  "ok": false,
+  "msg": "They should show 200"
+ },
+ {
+  "step": "cw1l2#8",
+  "code": "b7 = 0\nb6 = 0\nb5 = 0\nb4 = 1\nb3 = 0\nb2 = 0\nb1 = 1\nb0 = 1",
+  "ok": false,
+  "msg": "which is 19"
+ },
+ {
+  "step": "cw1l3#9",
+  "code": "on = 1\noff = 0\nb7 = off\nb6 = on\nb5 = off\nb4 = off\nb3 = on\nb2 = off\nb1 = on\nb0 = on",
+  "ok": true
+ },
+ {
+  "step": "cw1l3#9",
+  "code": "b7 = 1\nb6 = 0\nb5 = 1\nb4 = 1\nb3 = 0\nb2 = 1\nb1 = 0\nb0 = 0",
+  "ok": false,
+  "msg": "They should show 75"
+ },
+ {
+  "step": "cw1l3#9",
+  "code": "b7 = 2\nb6 = 1\nb5 = 0\nb4 = 0\nb3 = 1\nb2 = 0\nb1 = 1\nb0 = 1",
+  "ok": false,
+  "msg": "either 1 or 0"
+ },
+ {
+  "step": "cw2l1#8",
+  "code": "x = AND armed door\ny = AND armed window\nalarm = OR x y",
+  "ok": true
+ },
+ {
+  "step": "cw2l1#8",
+  "code": "alarm = AND armed open\nopen = OR door window",
+  "ok": true
+ },
+ {
+  "step": "cw2l1#8",
+  "code": "alarm = OR armed door window",
+  "ok": false,
+  "msg": "When armed is 0, door is 0 and window is 1, alarm should be 0"
+ },
+ {
+  "step": "cw2l1#8",
+  "code": "alarm = AND armed door window",
+  "ok": false,
+  "msg": "alarm should be 1, and yours gives 0"
+ },
+ {
+  "step": "cw2l2#3",
+  "code": "same = NOT d\nd = XOR b a",
+  "ok": true
+ },
+ {
+  "step": "cw2l2#3",
+  "code": "same = XNOR a b",
+  "ok": false,
+  "msg": "XOR and NOT gates only, and line 1 uses XNOR"
+ },
+ {
+  "step": "cw2l2#3",
+  "code": "same = XOR a b",
+  "ok": false,
+  "msg": "same should be 1"
+ },
+ {
+  "step": "cw2l2#9",
+  "code": "x = NAND a a\ny = NAND b b\nz = NAND x y\nc = NAND z z",
+  "ok": true
+ },
+ {
+  "step": "cw2l2#9",
+  "code": "c = NOR a b",
+  "ok": false,
+  "msg": "NAND gates only, and line 1 uses NOR"
+ },
+ {
+  "step": "cw2l2#9",
+  "code": "na = NAND a a\nnb = NAND b b\no = NAND na nb\nx = NAND o o\ny = NAND x x\nc = NAND y y",
+  "ok": false,
+  "msg": "uses 6 gates, and the aim is 4 or fewer"
+ },
+ {
+  "step": "cw2l2#9",
+  "code": "na = NAND a a\nnb = NAND b b\nc = NAND na nb",
+  "ok": false,
+  "msg": "c should be 1, and yours gives 0"
+ },
+ {
+  "step": "cw2l3#2",
+  "code": "n = NAND a b\nu = NAND a n\nv = NAND b n\ns = NAND u v\nc = NAND n n",
+  "ok": true
+ },
+ {
+  "step": "cw2l3#2",
+  "code": "s = OR a b\nc = AND a b",
+  "ok": false,
+  "msg": "When a is 1 and b is 1, s should be 0"
+ },
+ {
+  "step": "cw2l3#3",
+  "code": "cout = OR x y z\nx = AND a b\ny = AND a cin\nz = AND b cin\nt = XOR a b\ns = XOR t cin",
+  "ok": true
+ },
+ {
+  "step": "cw2l3#3",
+  "code": "s = XOR a b\nc = AND a b",
+  "ok": false,
+  "msg": "no output called cout"
+ },
+ {
+  "step": "cw2l3#3",
+  "code": "t = XOR a b\nc = AND a b\ns = XOR t cin\nd = AND t cin\ncout = AND c d",
+  "ok": false,
+  "msg": "cout should be 1"
+ },
+ {
+  "step": "cw2l3#4",
+  "code": "s0 = XOR a0 b0\nc0 = AND a0 b0\nt = XOR a1 b1\ns1 = XOR t c0\ns2 = OR x y z\nx = AND a1 b1\ny = AND a1 c0\nz = AND b1 c0",
+  "ok": true
+ },
+ {
+  "step": "cw2l3#4",
+  "code": "s0 = XOR a0 b0\ns1 = XOR a1 b1\ns2 = AND a1 b1",
+  "ok": false,
+  "msg": "When a is 1 and b is 1, s should be 010"
+ },
+ {
+  "step": "cw2l3#4",
+  "code": "t = XOR a b\nc = AND a b\ns = XOR t cin\nd = AND t cin\ncout = OR c d",
+  "ok": false,
+  "msg": "isn’t an input"
+ },
+ {
+  "step": "cw3l1#8",
+  "code": "q = NOR r qn\nqn = NOR s q",
+  "ok": true
+ },
+ {
+  "step": "cw3l1#8",
+  "code": "q = OR s x\nx = AND q nr\nnr = NOT r",
+  "ok": true
+ },
+ {
+  "step": "cw3l1#8",
+  "code": "q = OR s q",
+  "ok": false,
+  "msg": "At step 3, when s is 0 and r is 1, q should be 0"
+ },
+ {
+  "step": "cw3l1#8",
+  "code": "q = AND s nr\nnr = NOT r",
+  "ok": false,
+  "msg": "At step 2, when s is 0 and r is 0, q should be 1"
+ },
+ {
+  "step": "cw3l2#8",
+  "code": "LOAD b\nSTORE spare\nLOAD a\nSTORE b\nLOAD spare\nSTORE a\nHALT\na: DATA 3\nb: DATA 8\nspare: DATA 0",
+  "ok": true
+ },
+ {
+  "step": "cw3l2#8",
+  "code": "LOAD a\nSTORE b\nHALT\na: DATA 3\nb: DATA 8\nspare: DATA 0",
+  "ok": false,
+  "msg": "`a` should hold 8, and yours holds 3"
+ },
+ {
+  "step": "cw3l2#8",
+  "code": "HALT\na: DATA 8\nb: DATA 3\nspare: DATA 0",
+  "ok": false,
+  "msg": "not for others. With a = 5 and b = 1"
+ },
+ {
+  "step": "cw3l2#8",
+  "code": "LOAD a\nSTORE spare\nLOAD b\nSTORE a\nLOAD spare\nSTORE b\na: DATA 3\nb: DATA 8\nspare: DATA 0",
+  "ok": false,
+  "msg": "reached the data"
+ },
+ {
+  "step": "cw3l3#2",
+  "code": "qn = NOR s q\nq = NOR r qn",
+  "ok": true
+ },
+ {
+  "step": "cw3l3#2",
+  "code": "q = NOR s qn\nqn = NOR r q",
+  "ok": false,
+  "msg": "At step 1, when s is 1 and r is 0, q should be 1"
+ },
+ {
+  "step": "cw3l3#3",
+  "code": "sb = NAND s e\nrb = NAND r e\nq = NAND sb qn\nqn = NAND rb q",
+  "ok": true
+ },
+ {
+  "step": "cw3l3#3",
+  "code": "q = NOR r qn\nqn = NOR s q",
+  "ok": false,
+  "msg": "when s is 1, r is 0 and e is 0, q should be 0"
+ },
+ {
+  "step": "cw3l3#4",
+  "code": "nd = NOT d\nsb = NAND d e\nrb = NAND nd e\nq = NAND sb qn\nqn = NAND rb q",
+  "ok": true
+ },
+ {
+  "step": "cw3l3#4",
+  "code": "sg = AND d e\nrg = AND d e\nq = NOR rg qn\nqn = NOR sg q",
+  "ok": false,
+  "msg": "should be"
+ },
+ {
+  "step": "cw3l3#4",
+  "code": "sg = AND s e\nrg = AND r e\nq = NOR rg qn\nqn = NOR sg q",
+  "ok": false,
+  "msg": "isn’t an input"
+ },
+ {
+  "step": "cw4l1#8",
+  "code": "LOAD x\nADD y\nSTORE sum\nLOAD sum\nOUT\nHALT\nx: DATA 12\ny: DATA 30\nsum: DATA 0",
+  "ok": true
+ },
+ {
+  "step": "cw4l1#8",
+  "code": "LOAD sum\nOUT\nHALT\nx: DATA 12\ny: DATA 30\nsum: DATA 42",
+  "ok": false,
+  "msg": "not for others"
+ },
+ {
+  "step": "cw4l1#8",
+  "code": "LOAD x\nADD y\nSTORE sum\nHALT\nx: DATA 12\ny: DATA 30\nsum: DATA 0",
+  "ok": false,
+  "msg": "didn’t print anything"
+ },
+ {
+  "step": "cw4l1#8",
+  "code": "LOAD x\nADD y\nOUT\nHALT\nx: DATA 12\ny: DATA 30\nsum: DATA 0",
+  "ok": false,
+  "msg": "`sum` should hold 42"
+ },
+ {
+  "step": "cw4l2#5",
+  "code": "loop: LOAD i\nADD one\nSTORE i\nOUT\nSUB n\nJUMPZ done\nJUMP loop\ndone: HALT\nn: DATA 4\ni: DATA 0\none: DATA 1",
+  "ok": true
+ },
+ {
+  "step": "cw4l2#5",
+  "code": "loop: LOAD n\nJUMPZ done\nOUT\nSUB one\nSTORE n\nJUMP loop\ndone: HALT\nn: DATA 4\ni: DATA 0\none: DATA 1",
+  "ok": false,
+  "msg": "It should print 1, 2, 3, 4, and yours printed 4, 3, 2, 1"
+ },
+ {
+  "step": "cw4l2#5",
+  "code": "loop: LOAD i\nOUT\nADD one\nSTORE i\nLOAD n\nSUB i\nJUMPZ done\nJUMP loop\ndone: HALT\nn: DATA 4\ni: DATA 0\none: DATA 1",
+  "ok": false,
+  "msg": "yours printed 0, 1, 2, 3"
+ },
+ {
+  "step": "cw4l2#8",
+  "code": "LOAD y\nSUB x\nJUMPC xbig\nLOAD y\nOUT\nHALT\nxbig: LOAD x\nOUT\nHALT\nx: DATA 9\ny: DATA 14",
+  "ok": true
+ },
+ {
+  "step": "cw4l2#8",
+  "code": "LOAD x\nOUT\nHALT\nx: DATA 9\ny: DATA 14",
+  "ok": false,
+  "msg": "should print 14, and yours printed 9"
+ },
+ {
+  "step": "cw4l2#8",
+  "code": "LOAD x\nSUB y\nJUMPC ybig\nLOAD y\nOUT\nHALT\nybig: LOAD x\nOUT\nHALT\nx: DATA 9\ny: DATA 14",
+  "ok": false,
+  "msg": "should print 14, and yours printed 9"
+ },
+ {
+  "step": "cw4l3#2",
+  "code": "loop: LOAD n\nJUMPZ done\nLOAD x\nOUT\nLOAD n\nSUB one\nSTORE n\nJUMP loop\ndone: HALT\nx: DATA 6\nn: DATA 4\none: DATA 1\ntotal: DATA 0",
+  "ok": true
+ },
+ {
+  "step": "cw4l3#2",
+  "code": "loop: LOAD x\nOUT\nLOAD n\nSUB one\nSTORE n\nJUMPZ done\nJUMP loop\ndone: HALT\nx: DATA 6\nn: DATA 4\none: DATA 1\ntotal: DATA 0",
+  "ok": false,
+  "msg": "With x = 5 and n = 0"
+ },
+ {
+  "step": "cw4l3#3",
+  "code": "loop: LOAD n\nJUMPZ done\nLOAD total\nADD x\nSTORE total\nLOAD n\nSUB one\nSTORE n\nJUMP loop\ndone: LOAD total\nOUT\nHALT\nx: DATA 6\nn: DATA 4\none: DATA 1\ntotal: DATA 0",
+  "ok": true
+ },
+ {
+  "step": "cw4l3#3",
+  "code": "loop: LOAD n\nJUMPZ done\nSUB one\nSTORE n\nLOAD x\nOUT\nJUMP loop\ndone: HALT\nx: DATA 6\nn: DATA 4\none: DATA 1\ntotal: DATA 0",
+  "ok": false,
+  "msg": "It should print 24, and yours printed 6, 6, 6, 6"
+ },
+ {
+  "step": "cw4l3#3",
+  "code": "loop: LOAD n\nJUMPZ done\nSUB one\nSTORE n\nLOAD total\nADD x\nJUMP loop\ndone: HALT\nx: DATA 6\nn: DATA 4\none: DATA 1\ntotal: DATA 0",
+  "ok": false,
+  "msg": "It should print 24, and yours didn’t print anything"
+ },
+ {
+  "step": "cw4l3#4",
+  "code": "loop: LOAD n\nJUMPZ done\nSUB one\nSTORE n\nLOAD total\nADD x\nJUMPC big\nSTORE total\nJUMP loop\ndone: LOAD total\nOUT\nHALT\nbig: LOAD top\nOUT\nHALT\nx: DATA 6\nn: DATA 4\none: DATA 1\ntotal: DATA 0\ntop: DATA 255",
+  "ok": true
+ },
+ {
+  "step": "cw4l3#4",
+  "code": "loop: LOAD n\nJUMPZ done\nSUB one\nSTORE n\nLOAD total\nADD x\nSTORE total\nJUMP loop\ndone: LOAD total\nOUT\nHALT\nx: DATA 6\nn: DATA 4\none: DATA 1\ntotal: DATA 0",
+  "ok": false,
+  "msg": "With x = 20 and n = 15, it should print 255, and yours prints 44"
+ },
+ {
+  "step": "cw4l3#4",
+  "code": "loop: LOAD n\nJUMPZ done\nSUB one\nJUMPC big\nSTORE n\nLOAD total\nADD x\nSTORE total\nJUMP loop\ndone: LOAD total\nOUT\nHALT\nbig: LOAD max\nOUT\nHALT\nx: DATA 6\nn: DATA 4\none: DATA 1\ntotal: DATA 0\nmax: DATA 255",
+  "ok": false,
+  "msg": "should print 255"
+ }
+]

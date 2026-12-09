@@ -45,6 +45,13 @@
     };
   }
   const IDEAS = {
+    cw: [
+      ['A half adder', 'Add two bits, and see the sum and the carry', 'inputs a b\ns = XOR a b\nc = AND a b\n'],
+      ['A letter in lights', 'Eight lights make a byte, and a byte can be a letter', 'b7 = 0\nb6 = 1\nb5 = 0\nb4 = 0\nb3 = 1\nb2 = 0\nb1 = 1\nb0 = 1\n'],
+      ['A bit that remembers', 'Two NOR gates feeding each other: a latch', 'inputs s r\ntry 10 00 01 00\nq = NOR r qn\nqn = NOR s q\n'],
+      ['Count down', 'A program for the CPU, with a loop', 'loop: LOAD n\nJUMPZ done\nOUT\nSUB one\nSTORE n\nJUMP loop\ndone: HALT\nn: DATA 5\none: DATA 1\n'],
+      ['Inside the CPU', 'The program as numbers in memory, and the registers after each step', 'listing\ntrace\nLOAD x\nADD y\nOUT\nHALT\nx: DATA 7\ny: DATA 5\n']
+    ],
     rs: [
       ['Wake the router up', 'Give it a name and an address, and switch its interface on', 'enable\nconfigure terminal\nhostname R1\ninterface g0/0\nip address 192.168.1.1 255.255.255.0\nno shutdown\nend\nshow ip interface brief\nping 192.168.1.10\n'],
       ['Ask for help', 'Put ? after anything to see what can come next', 'enable\n?\nshow ?\nconfigure terminal\ninterface ?\n'],

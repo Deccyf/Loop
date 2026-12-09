@@ -15,6 +15,7 @@
   PG.net = '# A practice network: this machine, a router and a pretend internet\nip addr\nping -c 2 192.168.1.1\nnslookup loop.example\n';
   PG.sec = '# A practice lab. Everything on this machine is yours to test.\nss -tln\necho -n "password123" | sha256sum\n';
   PG.rs = '! A practice office: a router, two switches and five PCs.\n! Lines starting with ! are notes, as in a real device\'s settings.\nenable\nshow ip interface brief\n';
+  PG.cw = '# A circuit: name the inputs, then one line for each gate\ninputs a b\nc = AND a b\ns = XOR a b\n\n# Or write a program for the CPU instead, such as:\n# LOAD x\n# OUT\n# HALT\n# x: DATA 7\n';
   PG.pc = '# Write a parts list, then press Run to check it\ncpu: am5-6\nboard: am5-matx\nram: ddr5-16\nstorage: nvme-1000\npsu: 450\ncase: matx\n';
   const fresh = () => ({ calm: false, exp: 0, proj: {}, rb: {}, v: 4, days: {}, done: {}, mem: {}, cp: {}, fz: {}, pz: {}, sr: {}, theme: 'classic', frz: 1, frzAt: 0, sg: 0, ob: 0, q: null, goal: 20, sound: true, course: COURSES[0].id, pg: Object.assign({}, PG), pgLang: 'py', at: 0, pj: {}, real: {}, fit: 'none', size: 0, hc: false, name: '', wk: null, rec: [], hi: 0, nohello: false });
   /* Saved data can come back damaged or from an older version, so every part is checked before it's trusted. */

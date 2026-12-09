@@ -14,17 +14,21 @@
     else if (lang === 'cf') { $('.snip-out span', el).textContent = 'Response'; $('.snip-out pre', el).textContent = 'Run the example to send the request.'; }
     else if (isSh(lang)) { $('.snip-out span', el).textContent = 'Terminal'; $('.snip-out pre', el).textContent = 'Run the example to see what the terminal says.'; }
     else if (lang === 'pc') { $('.snip-out span', el).textContent = 'Build check'; $('.snip-out pre', el).textContent = 'Run the example to check the build.'; }
+    else if (lang === 'cw') { $('.snip-out span', el).textContent = 'Output'; $('.snip-out pre', el).textContent = 'Run the example to see what it does.'; }
     else if (lang === 'xl') { $('.snip-host', el).innerHTML = '<div class="snip-out pvw"><span>Sheet</span><div class="xl-host"></div><div class="xl-note"></div></div>'; xlExample($('.xl-host', el), s, false); }
     const host = $('.snip-host', el), markLine = n => $$('.cl', el).forEach(c => c.classList.toggle('on', +c.dataset.l === n));
-    let shown = '', typeErr = false;   // a TypeScript example stopped by a type error never ran, so there is nothing to step through
+    let shown = '', typeErr = false, drawn = null, cwStop = false;   // a TypeScript example stopped by a type error never ran, so there is nothing to step through; drawn and cwStop: a How computers work circuit's drawing, and whether it stopped with a message
     const showOut = () => {
-      host.innerHTML = '<div class="snip-out"><span>' + (isSql(lang) ? 'Result' : lang === 'rs' ? 'Console' : isTerm(lang) ? 'Terminal' : lang === 'pc' ? 'Build check' : lang === 'cf' ? 'Response' : 'Console') + '</span><pre></pre>' + '<div class="snip-acts">' + (s.code.indexOf('\n') > 0 && (lang === 'py' || lang === 'js' || lang === 'lua' || (lang === 'ts' && !typeErr)) ? '<button type="button" class="key sm k2 snip-step">' + ICON.steps + 'Step through it</button>' : '') + '<button type="button" class="key sm k2 snip-edit">Change it</button></div></div>';
+      host.innerHTML = '<div class="snip-out"><span>' + (isSql(lang) ? 'Result' : lang === 'rs' ? 'Console' : isTerm(lang) ? 'Terminal' : lang === 'pc' ? 'Build check' : lang === 'cw' ? 'Output' : lang === 'cf' ? 'Response' : 'Console') + '</span><pre></pre>' + '<div class="snip-acts">' + (s.code.indexOf('\n') > 0 && (lang === 'py' || lang === 'js' || lang === 'lua' || (lang === 'ts' && !typeErr) || (lang === 'cw' && K.cw.isProgram(s.code, s.setup))) ? '<button type="button" class="key sm k2 snip-step">' + ICON.steps + 'Step through it</button>' : '') + '<button type="button" class="key sm k2 snip-edit">Change it</button></div></div>';
       $('pre', host).textContent = shown;
+      if (drawn) $('pre', host).insertAdjacentHTML('afterend', drawHtml(drawn));
+      if (lang === 'cw') $('pre', host).classList.toggle('bad', cwStop);
       $('.snip-edit', host).onclick = () => {
         const box = $('.snip > .code', el), eh = document.createElement('div');
         eh.className = 'ed-host tink'; box.replaceWith(eh);
-        host.innerHTML = '<div class="snip-out"><span>' + (isSql(lang) ? 'Result' : lang === 'rs' ? 'Console' : isTerm(lang) ? 'Terminal' : lang === 'pc' ? 'Build check' : lang === 'cf' ? 'Response' : 'Console') + '</span><pre></pre><div class="snip-acts"><button type="button" class="key sm k2 snip-back">Put it back</button></div></div>';
+        host.innerHTML = '<div class="snip-out"><span>' + (isSql(lang) ? 'Result' : lang === 'rs' ? 'Console' : isTerm(lang) ? 'Terminal' : lang === 'pc' ? 'Build check' : lang === 'cw' ? 'Output' : lang === 'cf' ? 'Response' : 'Console') + '</span><pre></pre><div class="snip-acts"><button type="button" class="key sm k2 snip-back">Put it back</button></div></div>';
         $('pre', host).textContent = shown;
+        if (drawn) $('pre', host).insertAdjacentHTML('afterend', drawHtml(drawn));
         const ed = Editor(eh, { value: s.code, lang: lang, file: lang === 'rs' ? 'console' : isTerm(lang) ? 'terminal' : lang === 'pc' ? 'parts list' : 'example.' + K.LANG[lang].ext, min: Math.min(10, s.code.split('\n').length + 1), max: 10, onRun: async () => {
           ed.busy(true);
           const code = ed.value, r = await runCode(lang, code, Object.assign({ inputs: s.ins || [] }, s.setup ? { setup: s.setup } : {}, lang === 'cf' ? cfOf(s, s.req) : {}));
@@ -33,6 +37,7 @@
           const got = K.norm(r.screen);
           if (r.err) { const f = K.friendly(lang, r.err, code); pre.textContent = (got ? got + '\n' : '') + f.name + (f.line ? ' on line ' + f.line : '') + (f.detail ? ': ' + f.detail : '') + '\n' + String(f.tip).replace(/`/g, ''); }
           else pre.textContent = got || 'Nothing was printed.';
+          if (lang === 'cw') { const old = $('.cw-fig', host); if (old) old.remove(); if (r.draw && !r.err) pre.insertAdjacentHTML('afterend', drawHtml(r.draw)); }
           pre.classList.toggle('bad', !!r.err); peek(host);
         } });
         $('.snip-back', host).onclick = () => { eh.outerHTML = '<div class="code lines" tabindex="0" role="group" aria-label="Example code">' + codeLines(s.code, lang) + '</div>'; showOut(); };
@@ -41,7 +46,7 @@
       const sb = $('.snip-step', host);
       if (sb) sb.onclick = async () => {
         sb.disabled = true;
-        const tr = await runCode(lang, s.code, { trace: true, inputs: s.ins || [] });
+        const tr = await runCode(lang, s.code, Object.assign({ trace: true, inputs: s.ins || [] }, lang === 'cw' && s.setup ? { setup: s.setup } : {}));
         if (tr.steps.length < 2) { sb.disabled = false; toast('This one can’t be stepped through'); return; }
         Stepper(host, tr, { lang: lang, code: s.code, onLine: markLine, onDone: showOut });
         peek(host);
@@ -71,13 +76,15 @@
       }
       $('.snip-out pre', el).textContent = 'Running…';
       const r = await runCode(lang, s.code, Object.assign({ inputs: s.ins || [] }, s.setup ? { setup: s.setup } : {}, lang === 'cf' ? cfOf(s, s.req) : {}));
-      shown = isTerm(lang) || lang === 'pc' || lang === 'cf' || lang === 'tsql' ? K.norm(r.screen) : (r.err || !r.screen) ? s.out : K.norm(r.screen);
+      shown = isTerm(lang) || lang === 'pc' || lang === 'cf' || lang === 'tsql' || lang === 'cw' ? K.norm(r.screen) : (r.err || !r.screen) ? s.out : K.norm(r.screen);
       if (lang === 'tsql' && r.err && r.err !== 'ENGINE') shown = (shown ? shown.replace(/\s+$/, '') + '\n\n' : '') + 'Error: ' + K.friendly(lang, r.err).detail;      // an example that is stopped on purpose shows what SQL Server said
       if (lang === 'cf' && r.err && r.err !== 'ENGINE' && /^[A-Za-z]*Error:/.test(String(r.err))) { const fe = K.friendly(lang, r.err, s.code); shown = (shown ? shown.replace(/\s+$/, '') + '\n' : '') + 'The Worker threw an error:\n' + fe.name + ': ' + fe.detail; }      // and a Worker that falls over shows what it threw
       // a TypeScript example that stops on purpose shows what the compiler said, as tsc would print it, or what stopped it running
       if (lang === 'ts' && r.err && r.err !== 'ENGINE') { const fe = K.friendly(lang, r.err, s.code), sc = K.norm(r.screen); typeErr = /^error TS/.test(r.err); shown = /^error TS/.test(r.err) ? sc : (sc ? sc + '\n' : '') + fe.name + ': ' + fe.detail + (fe.line ? ' on line ' + fe.line : ''); }
       // a Lua example that stops on purpose shows what the lua command would print
       if (lang === 'lua' && r.err && r.err !== 'ENGINE') { const sc = K.norm(r.screen); shown = (sc ? sc + '\n' : '') + 'lua: ' + r.err; }
+      // a circuit or program that stops on purpose shows why, and a circuit that runs is drawn
+      if (lang === 'cw') { drawn = r.err ? null : r.draw || null; cwStop = !!r.err && r.err !== 'ENGINE'; if (r.err) { const fe = K.friendly(lang, r.err, s.code), sc = K.norm(r.screen); shown = (sc ? sc + '\n\n' : '') + fe.name + (fe.line ? ' on line ' + fe.line : '') + ': ' + fe.detail; } }
       showOut(); peek(host);
       footBtn('Continue', pass);
     });
@@ -95,6 +102,7 @@
      Nothing is marked wrong along the way: the list just fills in. */
   const PROBE = '@@PROBE@@';
   async function openProbe(lang, s, code, probe) {
+    if (lang === 'cw') { const got = K.cw.probe(code, s.setup, probe); return got === null ? null : K.norm(got).trim(); }
     if (lang === 'rs') { const sim = K.rs.run(code, { setup: s.setup }).sim; return K.norm(probe.split('\n').map(l => sim.probe(l)).join('\n')).trim(); }
     if (isSh(lang) || lang === 'git') {
       const sim = (lang === 'git' ? K.git.run(code, { setup: s.setup }) : K.sh.run(code, { world: lang, setup: s.setup })).sim;

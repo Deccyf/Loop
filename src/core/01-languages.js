@@ -82,6 +82,10 @@
     });
     return out;
   };
+  /* How computers work: circuits (`c = AND a b`) and programs for a tiny CPU (`LOAD x`), with # for notes. Gates and instructions are keywords. */
+  LANG.cw = { name: 'How computers work', ext: 'txt', indent: '', ci: true, cmt: function (t) { return '# ' + t; }, CONST: {},
+    KW: set('AND OR NOT XOR NAND NOR XNOR LOAD STORE ADD SUB JUMP JUMPZ JUMPC OUT HALT'), BI: set('INPUTS OUTPUTS TRY DATA TRACE LISTING'),
+    re: /(#[^\n]*)|(\u0000)|(\b0[bB][01]+\b|\b0[xX][0-9a-fA-F]+\b|\b\d+\b)|([A-Za-z_]\w*)|(\s+)|([^\sA-Za-z_0-9#]+)/g };
   LANG.pc = { name: 'PC hardware', ext: 'txt', indent: '', CONST: {}, BI: {}, KW: set('cpu board ram gpu storage psu case cooler ups expo xmp tpm secureboot virtualisation svm firmware bios'), cmt: LANG.git.cmt, re: LANG.git.re };
   // Excel formulas: function names are coloured as built-ins
   LANG.xl = { name: 'Excel', ext: 'xlsx', indent: '', CONST: set('TRUE FALSE'), KW: {},

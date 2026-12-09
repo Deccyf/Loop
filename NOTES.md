@@ -1009,3 +1009,34 @@ be reached from that workspace). Stages and real cards for n17 to n20 in ext-zzy
 Checks for both: check-rx react and next (36 lessons each, 0 failures), cases react4 56, next4 33, react5 45 and next5 54 all as
 expected, check-all, check-spell, check-choice, check-new. Walked: the 24 lessons right and wrong (135 wrong answers), every third older
 React and Next.js lesson right (35 of 35), and after the merge the 24 again with lessons from seven other courses, console clean.
+## After Version 58: How computers work, Level 1 (9 December 2026, in the repository, not yet published)
+A new course, id cw, lang cw, in the Hardware group beside PC hardware and Routers and switches: from switches and binary to logic gates,
+an adder, memory and a tiny CPU that runs its own machine code. It's the foundation under every other course, so it's kept plain and exact.
+What went in: course-cw.js (units cw1 to cw4, 12 lessons): binary (bits as switches, place values, bytes and 255, kilobytes and kibibytes,
+overflow and Pac-Man's level 256, hex as four bits a digit, ASCII, Unicode and UTF-8 in outline); logic gates (AND, OR, NOT, truth tables,
+XOR, gates from gates, NAND as the gate that makes the rest, NOR and the Apollo computer; build: a half adder, a full adder, then two 2-bit
+numbers added); memory and the clock (feedback, the OR loop, the SR latch from two NORs, a NOT loop that never settles and the clock, GHz,
+registers, memory cells and addresses, LOAD, STORE, why there's a cache, with the PC hardware course's desk and filing cabinet; build:
+an SR latch, an enable, then a D latch); a tiny CPU (a program as numbers, fetch, decode, execute and PC, ADD and SUB, the carry flag,
+JUMP and JUMPZ, testing for equal by taking away, JUMPC to compare; build: multiplying by repeated addition, then saturating at 255).
+ext-qopen.js: cw4lp, Project: dividing (open, five checks by probe, each run with other numbers in the cells). ext-rbridge.js: cw4lr,
+Now for real: Logisim Evolution (free, GPL, installers with Java included, from GitHub), Nand to Tetris (free projects and online IDE at
+nand2tetris.org, the book by Nisan and Schocken, and Coursera with a certificate for a fee), Ben Eater's 8-bit breadboard computer
+(free videos, kits sold at eater.net), and where this sits in GCSE and A level Computer Science. Checked on 9 December 2026.
+Engine: sim-cw.js (LOOP_CW, loaded in the page after sim-rs.js). Circuits: one line a gate or wire in any order (AND, OR, NAND, NOR with
+two to eight inputs; XOR, XNOR; NOT; wires; 1 and 0), `inputs`, `outputs`, `try` for chosen rows in order. Settles by passes in line
+order, so feedback works: latches hold, and a loop that never settles is stopped with a message. Names ending in numbers make binary
+numbers (with hex and ASCII when there are no inputs: lights). Prints the truth table and draws the circuit as theme-aware SVG (gate
+symbols, feedback loops, lit wires for a single row; lights with their place values). The CPU: A, C, PC, 256 bytes; two-byte instructions
+HALT 0, LOAD 1, STORE 2, ADD 3, SUB 4, JUMP 5, JUMPZ 6, JUMPC 7, OUT 8; labels, DATA, binary and hex numbers; `listing` and `trace`;
+stops after 5,000 instructions, on running into data, or on a jump into the middle of an instruction. Steps for the step-through viewer.
+Judging: circuits on every row of the table (step: only, most); programs on what they print and the cells they store into (cells, regs),
+then again with other numbers in the cells (alt), so typed-in answers fail. A probe runs a program with other numbers, for open projects.
+App: K.cw; the language with gates and instructions coloured; run, friendly and checkCode; the Output label; drawings under the output in
+examples, tasks and the Playground (drawHtml); Step through it for programs, in examples and tasks; the goal box (K.cw.goal; hideGoal on
+the light tasks); the probe for open projects; the Playground's start text, keys, words and ideas; styles for tables and drawings.
+Diagrams cw-places and cw-cycle. Blink's lines. A running project, A machine of your own. The manifest says nineteen courses.
+check-spell.js now reads sim-cw.js's own strings too.
+Checks: t_cw.js (177 tests) and check-cw.js (94 steps, 26 examples, 21 tasks, and 62 other answers in cwcases.json), both in suite.sh.
+Next: Level 2 (a bigger CPU with more registers and indirect addressing, an ALU built from gates, and how a compiler turns code into these
+instructions).

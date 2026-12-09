@@ -805,5 +805,17 @@ var LOOP_FIGS = (function () {
     L(50, 70, 50, 102) + L(116, 70, 116, 102) + L(204, 70, 204, 102) + L(270, 70, 270, 102) +
     B(22, 102, 56, 30, 'PC1', '', 'fa0/1') + B(88, 102, 56, 30, 'PC2', '', 'fa0/2') + B(176, 102, 56, 30, 'PC3', '', 'fa0/3') + B(242, 102, 56, 30, 'PC4', '', 'fa0/4') +
     T(160, 145, 'nothing crosses from one VLAN to the other', 's m'));
+  /* ── How computers work ── */
+  F['cw-places'] = fig(320, 150, 'Four boxes in a row, holding the binary digits 1, 0, 1 and 1. Above them, from the left, is what each place is worth: 8, 4, 2 and 1, each twice the one to its right. Underneath, 1011 is worked out as 8 + 0 + 2 + 1, which is 11.',
+    'In binary, each place is worth twice the one to its right, so 1011 is 8 + 2 + 1 = 11.',
+    [['8', '1'], ['4', '0'], ['2', '1'], ['1', '1']].map(function (p, i) {
+      var x = 22 + i * 76;
+      return T(x + 28, 24, 'worth ' + p[0], 's b') + B(x, 36, 56, 40, p[1], p[1] === '1' ? 'k' : '') + (i < 3 ? T(x + 66, 48, '\u00d72', 's m') + A(x + 73, 62, x + 59, 62) : '');
+    }).join('') +
+    T(160, 104, '1011 = 8 + 0 + 2 + 1 = 11', 'b mono') + T(160, 128, 'a 1 adds what its place is worth, and a 0 adds nothing', 's m'));
+  F['cw-cycle'] = fig(320, 186, 'Three boxes in a loop. Fetch, at the top: read the two bytes at the address in PC, and add 2 to PC. An arrow leads to Decode, at the bottom right: work out what the opcode means. An arrow leads to Execute, at the bottom left: do it. An arrow leads back to Fetch, and round it goes until HALT.',
+    'Fetch, decode, execute: the loop every CPU runs, billions of times a second.',
+    B(100, 8, 120, 44, 'Fetch', 'k', 'the two bytes at PC') + B(192, 112, 120, 44, 'Decode', 'r', 'what does it mean?') + B(8, 112, 120, 44, 'Execute', 'r', 'do it') +
+    A(222, 40, 262, 108) + A(190, 134, 132, 134) + A(58, 108, 98, 40) + T(250, 66, 'PC + 2', 's m l') + T(160, 176, 'and round again, until HALT', 's m'));
   return F;
 })();

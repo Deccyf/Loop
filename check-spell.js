@@ -63,7 +63,7 @@ courses.forEach(C => {
 /* the tables beside the lessons: nudges, Blink's lines, figures, projects and anything else the course files leave as LOOP_ globals */
 Object.keys(c).filter(k => /^LOOP_/.test(k)).forEach(k => walk(c[k], k === 'LOOP_NUDGE' ? 'nudge' : k === 'LOOP_BLINK' ? 'say' : 'text', k, 0));
 /* ── the screens: every string in the app's own source ── */
-const SRC = ['logic.js', 'sim-pc.js', 'figs.js', 'index.src.html', 'template.html', 'shell.html'].filter(f => fs.existsSync(dir + f))
+const SRC = ['logic.js', 'sim-pc.js', 'sim-cw.js', 'figs.js', 'index.src.html', 'template.html', 'shell.html'].filter(f => fs.existsSync(dir + f))
   .concat(['src/app', 'src/core', 'src/sim-sh'].reduce((a, d) => a.concat(fs.readdirSync(dir + d).filter(f => /\.js$/.test(f)).sort().map(f => d + '/' + f)), []));
 SRC.forEach(f => {
   const src = fs.readFileSync(dir + f, 'utf8');

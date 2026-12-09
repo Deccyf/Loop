@@ -35,6 +35,8 @@
     };
     return api;
   }
+  /* A circuit drawn by the How computers work engine (sim-cw.js), with words for screen readers. */
+  const drawHtml = d => '<figure class="fig cw-fig"><div role="img" aria-label="' + esc(d.alt).replace(/"/g, '&quot;') + '">' + d.svg + '</div><figcaption>' + esc(d.cap) + '</figcaption></figure>';
   /* mode: 'live' (the learner types any input), or an array of preset inputs */
   async function runInto(con, lang, code, mode, trace) {
     if (lang === 'html') { con.clear(); con.render(code); con.reveal(); return K.run(lang, code); }
@@ -56,6 +58,7 @@
     if (Array.isArray(mode)) opts.inputs = mode; else if (mode === 'live') opts.input = p => { unwait(); return con.input(p); };
     const r = await runCode(lang, code, opts);
     unwait(); con.flush();
+    if (r.draw && !r.err) con.add(drawHtml(r.draw));
     if (r.err) con.error(K.friendly(lang, r.err, code));
     else if (!r.screen) con.add('<p class="con-note">' + (isSql(lang) ? 'It ran, but there was nothing to show.' : 'Your code ran, but nothing was printed.') + '</p>');
     con.reveal();

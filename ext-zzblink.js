@@ -255,6 +255,24 @@ var LOOP_BLINK = {
       'Better a refused command here than on the office’s only router.',
       'The device said exactly what it wanted. That’s half the fix.']
   },
+  cw: {
+    first: 'Every computer is billions of tiny switches, and you’re about to see how they add up.',
+    early: ['Two values, 0 and 1. Everything else is built from those.',
+      'Count the places from the right: 1, 2, 4, 8. The rest is adding.'],
+    go: ['A truth table never lies. Read it row by row.',
+      'Every chip you have ever used is gates like these, by the billion.',
+      'When a circuit misbehaves, find the first row that’s wrong.',
+      'A loop of gates that holds its value is all that memory is.',
+      'Step through a program, and watch PC move. That’s the CPU thinking.',
+      'Machine code is just numbers in memory. You can read them now.'],
+    far: ['You built an adder from gates. That’s the heart of every CPU.',
+      'Bits, gates, memory, a CPU. You know what’s under every program now.',
+      'You can follow a program the way the CPU does, one fetch at a time.'],
+    win: ['Every row of the table, right.', 'The CPU halted with the right answer.', 'Clean, exact, and it settles.'],
+    miss: ['Off by one bit is still a near miss.',
+      'Even chip designers test every row, because a slip is easy.',
+      'The workbench says which row went wrong. That’s half the fix.']
+  },
   sec: {
     first: 'Learning how attacks work is how you learn to stop them, safely and within the law.',
     early: ['Good security starts with curiosity and permission. You’ve brought the first already.',

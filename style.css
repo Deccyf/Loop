@@ -1176,3 +1176,13 @@ table.xl td.spill { background: color-mix(in srgb, var(--ok) 8%, transparent); b
 .sheet .th-cmds, .sheet .th-ex code { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .sheet .th-note { margin-top: 10px; color: var(--muted); }
 .sheet .th-acts { margin-top: 14px; }
+
+/* ── How computers work: truth tables and programs keep their columns, and circuits are drawn below the output ── */
+[data-lang="cw"] .goal-box pre, [data-lang="cw"] .con-out, [data-lang="cw"] .snip-out pre, [data-lang="cw"] .con-diff pre { white-space: pre; overflow-x: auto; font-size: 14px; }
+[data-lang="cw"] .snip-out pre.bad { white-space: pre-wrap; }
+.cw-fig { margin: 10px 0 4px; }
+.fig.cw-fig svg { width: auto; max-width: 100%; height: auto; }
+.fig .cwg { fill: var(--surface); stroke: var(--text); stroke-width: 1.5; stroke-linejoin: round; }
+.fig .cwg.cwo { fill: none; }
+.fig .cwd { fill: var(--text); }
+.fig .ft.cwk { font-size: 8px; font-weight: 800; fill: var(--muted); }

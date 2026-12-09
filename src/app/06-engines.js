@@ -83,7 +83,7 @@
   async function runCode(lang, code, opts) {
     await loaded;
     const none = { out: '', screen: '', err: 'ENGINE', line: null, steps: [] };
-    if (lang === 'html' || isTerm(lang) || lang === 'pc') return K.run(lang, code, opts);
+    if (lang === 'html' || isTerm(lang) || lang === 'pc' || lang === 'cw') return K.run(lang, code, opts);
     if (lang === 'cf') { if (opts && (opts.d1 || opts.dos) && !(await loadSql())) return none; return K.run(lang, code, opts); }
     if (isSql(lang)) return (await loadSql()) ? K.run(lang, code, Object.assign({ setup: SETUP.sql }, opts)) : none;
     if (lang === 'lua') return K.run(lang, code, opts);      // Lua's engine is part of the page

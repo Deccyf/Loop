@@ -178,4 +178,21 @@
       sol: 'enable\nconfigure terminal\nhostname Office1\ninterface g0/0\ndescription Room 1\nip address 192.168.1.1 255.255.255.0\nno shutdown\ninterface g0/1\ndescription Room 2\nip address 192.168.2.1 255.255.255.0\nno shutdown\nexit\nenable secret Teal4Door\nline console 0\npassword Pine2Gate\nlogin\nexit\nbanner motd #Authorised staff only#\nip domain-name office.example\ncrypto key generate rsa modulus 2048\nip ssh version 2\nusername admin secret Blue7Kite\nline vty 0 4\nlogin local\ntransport input ssh\nend\nping 192.168.1.10\nping 192.168.2.10\ncopy running-config startup-config',
       why: 'That’s a router you could put in a real office. People who run networks keep a checklist like this one, and run it on every new device. It’s in the Playground under Projects.' }
   ] });
+
+  if (typeof COURSE_CW !== 'undefined') add(COURSE_CW, 3, { id: 'cw4lp', title: 'Project: dividing', blurb: 'An open brief: division, your way', steps: [
+    { t: 'learn', h: 'Your turn to plan',
+      md: 'The builds told you what to write at each stage. This project gives you a brief and a checklist, and the program is yours to design: its labels, its cells and the shape of its loop.' + HOW },
+    { t: 'open', q: 'Write a program that divides, by taking away again and again',
+      md: 'The tiny CPU can’t divide either. 17 ÷ 5 is 3, with 2 left over: 5 can be taken from 17 three times, and then 2 is left.\n\nKeep the number to divide in a cell `n`, and the number to divide by in a cell `d`, which is never 0. Print how many times `d` goes into `n`, then what’s left over. The checklist tries your program with other numbers in `n` and `d`, so work from the cells.',
+      starter: 'HALT\nn: DATA 17\nd: DATA 5',
+      checks: [
+        { text: 'It runs, stops and prints two numbers', tip: 'Print the answer, then what’s left over, with an `OUT` for each. End with `HALT`, before the data.', probe: 'n=17 d=5', want: /^\d+\n\d+$/ },
+        { text: '17 ÷ 5 prints 3, then 2', tip: 'Take `d` from `n` again and again, counting each time, until taking it once more would go below 0. `SUB` and then `JUMPC` tells you when.', probe: 'n=17 d=5', want: '3\n2' },
+        { text: '20 ÷ 4 prints 5, then 0: nothing is left over', tip: 'When `n` is used up exactly, that last time still counts. Check what happens when the subtraction gives exactly 0.', probe: 'n=20 d=4', want: '5\n0' },
+        { text: '3 ÷ 7 prints 0, then 3: it doesn’t go at all', tip: 'Test before you count: if `d` won’t come out of `n` even once, the answer is 0, and all of `n` is left over.', probe: 'n=3 d=7', want: '0\n3' },
+        { text: 'It loops, so big numbers work too: 200 ÷ 9 prints 22, then 2', tip: 'Use a loop with `JUMP`, rather than a line for each subtraction.', re: /\bJUMP\b/i, probe: 'n=200 d=9', want: '22\n2' }
+      ],
+      sol: 'loop: LOAD n\nSUB d\nJUMPC done\nSTORE n\nLOAD q\nADD one\nSTORE q\nJUMP loop\ndone: LOAD q\nOUT\nLOAD n\nOUT\nHALT\nn: DATA 17\nd: DATA 5\nq: DATA 0\none: DATA 1',
+      why: 'Even today, dividing takes a CPU many times longer than adding, because the chip works it out a few bits at a time. Your program is in the Playground under Projects.' }
+  ] });
 })();

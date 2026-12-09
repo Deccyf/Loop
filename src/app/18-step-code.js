@@ -6,14 +6,14 @@
     const ed = Editor(edHost, {
       value: o.value, file: o.file, lang: o.lang, min: o.min || 4, max: o.max || 12, typeOnly: !!o.typeOnly,
       onRun: () => api.run('live'),
-      onStep: o.lang !== 'py' && o.lang !== 'js' && o.lang !== 'ts' && o.lang !== 'lua' ? null : async () => {
+      onStep: o.lang !== 'py' && o.lang !== 'js' && o.lang !== 'ts' && o.lang !== 'lua' && o.lang !== 'cw' ? null : async () => {
         if (busy) return;
         const code = ed.value;
         if (!code.trim()) { toast(lang === 'pc' ? 'Write a parts list first' : isTerm(lang) ? 'Type a command first' : 'Write some code first'); return; }
         closeStep(); busy = true; ed.busy(true);
         const tr = await runInto(con, o.lang, code, o.ins || 'live', true);
         busy = false; ed.busy(false);
-        if (tr.steps.length < 2) return;
+        if (tr.steps.length < 2) { if (o.lang === 'cw' && !tr.err) toast('Only a program for the CPU can be stepped through'); return; }
         stepping = true;
         Stepper(conHost, tr, { lang: o.lang, code: code, onLine: n => ed.mark(n), onDone: closeStep });
         peek(conHost);
@@ -41,7 +41,7 @@
     el.classList.add('two');
     el.innerHTML = '<div class="pane-l"><h2 class="q">' + inline(s.q) + '</h2>' + (s.md ? '<details class="op-fold" open><summary><span>What it has to do</span></summary><div class="prose">' + rich(s.md) + '</div></details>' : '') + (web ? (s.sol && !s.hideGoal ? '<div class="goal-box"><span>' + esc(s.goalNote || (rx ? 'It should work like this. Try it.' : 'It should look like this')) + '</span><div class="pv-frame"></div></div>' : '')
       : goal ? goalBox(s.goalNote || (isSql(lang) || xl ? 'It should show' : 'It should print'), goal) : '') + '</div><div class="pane-r"><div class="ed-host"></div><div class="con-host"></div></div>';
-    if ((isSh(lang) || lang === 'git' || lang === 'rs') && !s.hideGoal && !s.goal && s.sol) { const want = lang === 'git' ? K.git.goal(s) : lang === 'rs' ? K.rs.goal(s) : K.sh.goal(s, lang); if (want) $('.pane-l', el).insertAdjacentHTML('beforeend', goalBox(s.goalNote || 'It should show', want)); }
+    if ((isSh(lang) || lang === 'git' || lang === 'rs' || lang === 'cw') && !s.hideGoal && !s.goal && s.sol) { const want = lang === 'git' ? K.git.goal(s) : lang === 'rs' ? K.rs.goal(s) : lang === 'cw' ? K.cw.goal(s) : K.sh.goal(s, lang); if (want) $('.pane-l', el).insertAdjacentHTML('beforeend', goalBox(s.goalNote || 'It should show', want)); }
     if (lang === 'tsql' && !s.hideGoal && s.sol) runCode(lang, s.sol + (s.verify ? '\n;\n' + s.verify : '')).then(r => {
       const eh = $('.ed-host', el); if (!L || !eh || !eh.isConnected || r.err) return;
       const shown = s.verify || s.last ? ((r.parts || []).slice(-1)[0] || {}) : null, text = K.norm(shown ? (shown.table || shown.text || '') : r.out);

@@ -10,6 +10,7 @@
     sh: ['-', '|', '>', '/', '.', '~', '"', '*', '_', '$', "'", '=', ':', '&', ';', '<', '+', '%', '(', ')'],
     pc: [':', '-', '?', '#'],
     rs: ['?', '.', '/', '-', '|', '#', '!', '_'],
+    cw: ['=', ':', '#', '_', '0', '1'],
     tsql: ["'", ',', '(', ')', '@', '=', '*', ';', '.', '<', '>', '+', '-', '_', '#', '%', '[', ']'],
     cf: ['⇥', '(', ')', '{', '}', '"', ';', '=', '.', ',', ':', '/', '?', '!', '+', '-', '[', ']', '`', '$', "'", '<', '>', '&', '|', '*', '_'],
     next: ['⇥', '<', '>', '/', '{', '}', '(', ')', '=', '"', ';', "'", '.', ',', '[', ']', '`', '$', '+', '-', '!', '?', ':', '&', '|', '*', '@']
@@ -43,6 +44,7 @@
   WORDS.net = { words: WORDS.sh.words, dot: [], tags: [] }; WORDS.sec = { words: WORDS.sh.words.concat(['lab', 'flag', 'find . -perm ', 'grep "Failed password" ']), dot: [], tags: [] };
   WORDS.pc = { words: K.pc.words(), dot: [], tags: [] };
   WORDS.rs = { words: ['enable', 'configure terminal', 'conf t', 'end', 'exit', 'show running-config', 'show ip interface brief', 'show vlan brief', 'interface ', 'interface range ', 'ip address ', '255.255.255.0', 'no shutdown', 'description ', 'hostname ', 'ping ', 'copy running-config startup-config', 'vlan ', 'name ', 'switchport mode access', 'switchport access vlan ', 'line console 0', 'line vty 0 4', 'password ', 'login', 'enable secret ', 'banner motd #', 'ip default-gateway ', 'do '], dot: [], tags: [] };
+  WORDS.cw = { words: K.cw.words(), dot: [], tags: [] };
   WORDS.ts = { words: ['console.log(', 'let ', 'const ', 'function ', 'return ', 'type ', 'interface ', ': string', ': number', ': boolean', 'string[]', 'number[]', 'readonly ', 'if (', 'else ', 'for (', 'of ', 'typeof ', 'undefined', 'null', 'true', 'false', 'as const', 'Record<', 'Partial<', 'Promise<', 'async ', 'await ', 'class ', 'new ', 'unknown', 'never', 'void'], dot: WORDS.js.dot, tags: [] };
   WORDS.lua = { words: ['print(', 'local ', 'function ', 'return ', 'end', 'if ', 'then', 'elseif ', 'else', 'for ', 'do', 'while ', 'repeat', 'until ', 'in ', 'pairs(', 'ipairs(', 'break', 'nil', 'true', 'false', 'and ', 'or ', 'not ', 'tostring(', 'tonumber(', 'type(', 'table.', 'string.', 'math.', 'io.write(', 'io.read()', 'error(', 'pcall('],
     dot: ['insert(', 'remove(', 'concat(', 'sort(', 'format(', 'rep(', 'sub(', 'upper(', 'lower(', 'len(', 'find(', 'gsub(', 'floor(', 'ceil(', 'max(', 'min(', 'random(', 'abs(', 'sqrt(', 'huge', 'pi', 'write(', 'read()'], tags: [] };

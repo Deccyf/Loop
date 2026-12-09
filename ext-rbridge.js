@@ -365,4 +365,23 @@
       md: 'This course covers ground from the start of Cisco’s CCNA exam, the best-known first certificate in networking. Loop isn’t connected to Cisco, and its certificates aren’t qualifications. But everything here is real, and Packet Tracer is where most people practise for it.',
       items: ['Looked up the CCNA exam topics on Cisco’s site'] }
   ] });
+
+  if (typeof COURSE_CW !== 'undefined') add(COURSE_CW, { id: 'cw4lr', title: 'Now for real: build one yourself', blurb: 'Free tools, a famous course, and a computer on a breadboard', steps: [
+    { t: 'learn', h: 'Out of the app', md: OUT.replace('This lesson gets you set up.', 'This lesson points you to free tools and courses that take this further, as far as a computer you build yourself.') },
+    { t: 'do', h: 'Logisim Evolution: circuits you can click',
+      md: 'Logisim Evolution is a free, open-source program for drawing logic circuits and watching them work: click an input, and the wires light up. Download it from its page on GitHub, github.com/logisim-evolution/logisim-evolution, under Releases. The installers for Windows, macOS and Linux include everything it needs.\n\nRebuild the adders from Unit 2 with real gate symbols, and click through every input.',
+      items: ['Installed Logisim Evolution', 'Built a half adder, and clicked through all four rows', 'Built the 2-bit adder from the build'] },
+    { t: 'do', h: 'Nand to Tetris: a whole computer from NAND',
+      md: 'Nand to Tetris is a famous course that starts where Unit 2 did, with the NAND gate, and ends with a computer that runs a game you write for it. At nand2tetris.org, the projects and the software are free, including an online IDE that runs in a browser.\n\nThe book that goes with it is The Elements of Computing Systems, by Noam Nisan and Shimon Schocken. The course is also on Coursera, in two parts, with a certificate for a fee.',
+      items: ['Opened nand2tetris.org, and found Project 1', 'Built Not, And and Or from Nand in the online IDE'] },
+    { t: 'do', h: 'A computer on a breadboard',
+      md: 'Ben Eater’s video series on YouTube builds an 8-bit computer on breadboards from simple logic chips: a clock, registers, an adder, memory and a program counter, much like this course’s tiny CPU. The videos are free to watch.\n\nKits of the parts are sold on his site, eater.net, for anyone who wants to build it. Watching alone teaches a lot.',
+      items: ['Watched the first video in the 8-bit computer series', 'Watched the clock being built'] },
+    { t: 'choice', q: 'In Logisim, your half adder gives a carry of 0 when both inputs are 1. Which mistake would do that?',
+      opts: ['The carry gate is an XOR, not an AND', 'The inputs need more power', 'A half adder can’t add 1 and 1', 'The sum gate is an XOR'], a: 0,
+      why: '1 + 1 is 10: a sum of 0 and a carry of 1. An XOR gives 0 when both inputs are 1, so as the carry gate it loses the carry. The sum gate should be an XOR.' },
+    { t: 'do', h: 'Where this leads',
+      md: 'Much of this course is on the syllabus of school computer science. In England, GCSE Computer Science covers binary, hex, ASCII and Unicode, logic gates and truth tables, and the fetch-execute cycle, and A level goes on to adders, flip-flops and assembly language. Courses elsewhere, such as Scotland’s National 5 and Higher, cover much of it too.\n\nLoop’s certificates aren’t qualifications. But everything here is real, and it sits under every other course in Loop.',
+      items: ['Looked up the computer science syllabus of a course I could take'] }
+  ] });
 })();
