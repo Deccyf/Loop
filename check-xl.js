@@ -5,11 +5,12 @@ const fs = require('fs'), vm = require('vm'); const c = { console, window: {} };
 const X = vm.runInContext('CORE.xl', c), course = vm.runInContext('COURSE_XL', c);
 const at = process.argv.indexOf('--show'), SHOW = at > 0 ? process.argv[at + 1] || '' : null, ALL = process.argv.indexOf('--all') > 0;
 let bad = 0, n = 0, tasks = 0, lessons = 0; const fail = (w, m) => { bad++; console.log('FAIL ' + w + ': ' + m); };
+['ext-excel5.js'].filter(f => fs.existsSync(__dirname + '/' + f)).forEach(f => vm.runInContext(fs.readFileSync(__dirname + '/' + f, 'utf8'), c, { filename: f }));      // Level 5, units 17 to 20, which the default checks too
 const prose = (w, t, f) => { if (typeof t !== 'string') return; const o = t.replace(/`[^`]*`/g, 'x'); if (/["']/.test(o)) fail(w, f + ' has a straight quote: ' + o.slice(Math.max(0, o.search(/["']/) - 25), o.search(/["']/) + 15)); if (/[—–]/.test(t)) fail(w, f + ' has a long dash'); if ((t.match(/`/g) || []).length % 2) fail(w, f + ' has an unpaired backtick'); };
 const grid = ev => { const keys = Object.keys(ev.vals).filter(k => ev.vals[k] !== '' && ev.vals[k] !== undefined && /^[A-Z]+\d+$/.test(k)); if (!keys.length) return '(empty)'; const maxR = Math.max(...keys.map(k => +k.replace(/\D/g, ''))), cols = [...new Set(keys.map(k => k.replace(/\d/g, '')))].sort((a, b) => a.length - b.length || (a < b ? -1 : 1)); let out = '     ' + cols.map(x => x.padEnd(13)).join(''); for (let r = 1; r <= maxR; r++) out += '\n' + String(r).padStart(3) + '  ' + cols.map(x => String(ev.vals[x + r] === undefined ? '' : ev.vals[x + r]).slice(0, 12).padEnd(13)).join(''); return out; };
 course.units.slice(ALL ? 0 : 8).forEach(u => u.lessons.forEach(l => {
   const show = SHOW !== null && l.id.indexOf(SHOW) === 0; if (show) console.log('\n══ ' + l.id + ' ' + l.title);
-  const l3 = /^x(9|1[0-6])l/.test(l.id); lessons++;
+  const l3 = /^x(9|1\d|20)l/.test(l.id); lessons++;
   prose(l.id, l.title, 'title'); prose(l.id, l.blurb, 'blurb');
   l.steps.forEach((s, i) => {
     const w = l.id + ' #' + (i + 1) + ' ' + s.t; n++;
@@ -20,7 +21,7 @@ course.units.slice(ALL ? 0 : 8).forEach(u => u.lessons.forEach(l => {
       if (show) console.log('\n── #' + (i + 1) + ' ' + s.h + '\n' + s.code.split('\n').map(x => '   ' + x).join('\n') + '\n' + grid(ev) + (errs.length ? '\n   [shows an error in ' + errs.join(', ') + ']' : ''));
       if (!sc.order.length) fail(w, 'the example has no cell: formula lines');
       if (errs.length && !s.oops) fail(w, 'the example shows ' + ev.vals[errs[0]] + ' in ' + errs[0] + ' (mark the step oops: true if that is the point)');
-      if (s.oops && !errs.length && s.oops !== 'quiet') fail(w, 'marked oops, and shows no error');
+      if (s.oops && !errs.length && !(ev.spilled || []).some(k => ev.kinds[k] === 'e') && s.oops !== 'quiet') fail(w, 'marked oops, and shows no error');      // the error may be in a cell a list spills into
       sc.order.forEach(k => { if ((ev.vals[k] === '' || ev.vals[k] === undefined) && String(sc.cells[k]).indexOf('""') < 0 && !/PIVOTBY/i.test(sc.cells[k])) fail(w, k + ' shows nothing'); });      // PIVOTBY leaves its own top-left cell blank, as in Excel
     }
     if (s.t === 'choice' && (!(s.a >= 0 && s.a < s.opts.length) || new Set(s.opts).size !== s.opts.length || !s.why)) fail(w, 'bad choice');
@@ -42,5 +43,5 @@ course.units.slice(ALL ? 0 : 8).forEach(u => u.lessons.forEach(l => {
     }
   });
 }));
-console.log('\nexcel' + (ALL ? ', every level: ' : ' levels 3 and 4: ') + lessons + ' lessons, ' + n + ' steps, ' + tasks + ' tasks, ' + bad + ' failures');
+console.log('\nexcel' + (ALL ? ', every level: ' : ' levels 3 to 5: ') + lessons + ' lessons, ' + n + ' steps, ' + tasks + ' tasks, ' + bad + ' failures');
 process.exit(bad ? 1 : 0);

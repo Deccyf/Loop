@@ -1,0 +1,882 @@
+[
+ {
+  "lesson": "x17l1",
+  "step": 7,
+  "name": "headings dropped",
+  "code": "=VSTACK(DROP(A1:C4, 1), DROP(E1:G4, 1))",
+  "want": "ok"
+ },
+ {
+  "lesson": "x17l1",
+  "step": 7,
+  "name": "small letters",
+  "code": "=vstack(a2:c4, e2:g4)",
+  "want": "ok"
+ },
+ {
+  "lesson": "x17l1",
+  "step": 7,
+  "name": "South first",
+  "code": "=VSTACK(E2:G4, A2:C4)",
+  "want": "no",
+  "has": "B7 shows 22"
+ },
+ {
+  "lesson": "x17l1",
+  "step": 7,
+  "name": "side by side",
+  "code": "=HSTACK(A2:C4, E2:G4)",
+  "want": "no",
+  "has": "VSTACK"
+ },
+ {
+  "lesson": "x17l1",
+  "step": 7,
+  "name": "headings left in",
+  "code": "=VSTACK(A1:C4, E1:G4)",
+  "want": "no",
+  "has": "A7 shows Item"
+ },
+ {
+  "lesson": "x17l1",
+  "step": 8,
+  "name": "second list from row 2",
+  "code": "=VSTACK(A1:C4, E2:G4)",
+  "want": "ok"
+ },
+ {
+  "lesson": "x17l1",
+  "step": 8,
+  "name": "both rows of headings",
+  "code": "=VSTACK(A1:C4, E1:G4)",
+  "want": "no",
+  "has": "A11 shows Item"
+ },
+ {
+  "lesson": "x17l1",
+  "step": 9,
+  "name": "chosen, then stacked",
+  "code": "=VSTACK(CHOOSECOLS(A2:C4, 1, 3), CHOOSECOLS(E2:G4, 1, 3))",
+  "want": "ok"
+ },
+ {
+  "lesson": "x17l1",
+  "step": 9,
+  "name": "last column by -1",
+  "code": "=CHOOSECOLS(VSTACK(A2:C4, E2:G4), 1, -1)",
+  "want": "ok"
+ },
+ {
+  "lesson": "x17l1",
+  "step": 9,
+  "name": "price first",
+  "code": "=CHOOSECOLS(VSTACK(A2:C4, E2:G4), 3, 1)",
+  "want": "no",
+  "has": "A7 shows 4"
+ },
+ {
+  "lesson": "x17l1",
+  "step": 9,
+  "name": "numbers sold kept",
+  "code": "=CHOOSECOLS(VSTACK(A2:C4, E2:G4), 1, 2, 3)",
+  "want": "no",
+  "has": "B7 shows 30"
+ },
+ {
+  "lesson": "x17l2",
+  "step": 9,
+  "name": "blanks and errors left out",
+  "code": "=SORT(UNIQUE(TOCOL(B2:D5, 3)))",
+  "want": "ok"
+ },
+ {
+  "lesson": "x17l2",
+  "step": 9,
+  "name": "sorted first",
+  "code": "=UNIQUE(SORT(TOCOL(B2:D5, 1)))",
+  "want": "ok"
+ },
+ {
+  "lesson": "x17l2",
+  "step": 9,
+  "name": "read down the columns",
+  "code": "=SORT(UNIQUE(TOCOL(B2:D5, 1, TRUE)))",
+  "want": "ok"
+ },
+ {
+  "lesson": "x17l2",
+  "step": 9,
+  "name": "gaps left in",
+  "code": "=SORT(UNIQUE(TOCOL(B2:D5)))",
+  "want": "no",
+  "has": "F2 shows 0"
+ },
+ {
+  "lesson": "x17l2",
+  "step": 9,
+  "name": "not sorted",
+  "code": "=UNIQUE(TOCOL(B2:D5, 1))",
+  "want": "no",
+  "has": "F2 shows Di"
+ },
+ {
+  "lesson": "x17l2",
+  "step": 9,
+  "name": "one column only",
+  "code": "=SORT(UNIQUE(B2:B5))",
+  "want": "no",
+  "has": "TOCOL"
+ },
+ {
+  "lesson": "x17l2",
+  "step": 10,
+  "name": "small letters",
+  "code": "=wraprows(a2:a11, 4, \"\")",
+  "want": "ok"
+ },
+ {
+  "lesson": "x17l2",
+  "step": 10,
+  "name": "gaps show #N/A",
+  "code": "=WRAPROWS(A2:A11, 4)",
+  "want": "no",
+  "has": "#N/A"
+ },
+ {
+  "lesson": "x17l2",
+  "step": 10,
+  "name": "teams in columns",
+  "code": "=WRAPCOLS(A2:A11, 4, \"\")",
+  "want": "no",
+  "has": "WRAPROWS"
+ },
+ {
+  "lesson": "x17l2",
+  "step": 10,
+  "name": "teams of five",
+  "code": "=WRAPROWS(A2:A11, 5, \"\")",
+  "want": "no",
+  "has": "C3 shows Fay"
+ },
+ {
+  "lesson": "x17l2",
+  "step": 11,
+  "name": "markers swapped",
+  "code": "=TEXTSPLIT(A2, \";\", \",\")",
+  "want": "no",
+  "has": "D2 shows #N/A"
+ },
+ {
+  "lesson": "x17l2",
+  "step": 11,
+  "name": "across only",
+  "code": "=TEXTSPLIT(A2, \",\")",
+  "want": "no",
+  "has": "D2 shows 2;Rice"
+ },
+ {
+  "lesson": "x17l3",
+  "step": 2,
+  "name": "headings dropped",
+  "code": "=VSTACK(DROP(A1:B5, 1), DROP(D1:E6, 1))",
+  "want": "ok"
+ },
+ {
+  "lesson": "x17l3",
+  "step": 2,
+  "name": "Summer first",
+  "code": "=VSTACK(D2:E6, A2:B5)",
+  "want": "no",
+  "has": "G2 shows Eve Stone"
+ },
+ {
+  "lesson": "x17l3",
+  "step": 3,
+  "name": "TAKE for the columns",
+  "code": "=GROUPBY(TAKE(G2#, , 1), TAKE(G2#, , -1), SUM, , 0)",
+  "want": "ok"
+ },
+ {
+  "lesson": "x17l3",
+  "step": 3,
+  "name": "total row left in",
+  "code": "=GROUPBY(CHOOSECOLS(G2#, 1), CHOOSECOLS(G2#, 2), SUM)",
+  "want": "no",
+  "has": "J9 shows Total"
+ },
+ {
+  "lesson": "x17l3",
+  "step": 3,
+  "name": "from the two lists",
+  "code": "=GROUPBY(VSTACK(A2:A5, D2:D6), VSTACK(B2:B5, E2:E6), SUM, , 0)",
+  "want": "no",
+  "has": "G2#"
+ },
+ {
+  "lesson": "x17l3",
+  "step": 3,
+  "name": "counted, not added",
+  "code": "=GROUPBY(CHOOSECOLS(G2#, 1), CHOOSECOLS(G2#, 2), COUNT, , 0)",
+  "want": "no",
+  "has": "K2 shows 2"
+ },
+ {
+  "lesson": "x17l3",
+  "step": 4,
+  "name": "TAKE for the names",
+  "code": "=WRAPROWS(TAKE(J2#, , 1), 3, \"\")",
+  "want": "ok"
+ },
+ {
+  "lesson": "x17l3",
+  "step": 4,
+  "name": "gaps show #N/A",
+  "code": "=WRAPROWS(CHOOSECOLS(J2#, 1), 3)",
+  "want": "no",
+  "has": "#N/A"
+ },
+ {
+  "lesson": "x17l3",
+  "step": 4,
+  "name": "a badge for each sign-up",
+  "code": "=WRAPROWS(CHOOSECOLS(G2#, 1), 3, \"\")",
+  "want": "no",
+  "has": "J2#"
+ },
+ {
+  "lesson": "x18l1",
+  "step": 7,
+  "name": "each payment named",
+  "code": "=ROUND(NPV(B1, B4, B5, B6, B7, B8), 2)",
+  "want": "ok"
+ },
+ {
+  "lesson": "x18l1",
+  "step": 7,
+  "name": "not rounded",
+  "code": "=NPV(B1, B4:B8)",
+  "want": "no",
+  "has": "B10 shows 13803.175"
+ },
+ {
+  "lesson": "x18l1",
+  "step": 7,
+  "name": "just added up",
+  "code": "=SUM(B4:B8)",
+  "want": "no",
+  "has": "NPV"
+ },
+ {
+  "lesson": "x18l1",
+  "step": 8,
+  "name": "today added after",
+  "code": "=ROUND(NPV(B1, B5:B9)+B4, 2)",
+  "want": "ok"
+ },
+ {
+  "lesson": "x18l1",
+  "step": 8,
+  "name": "today inside",
+  "code": "=ROUND(NPV(B1, B4:B9), 2)",
+  "want": "no",
+  "has": "B11 shows"
+ },
+ {
+  "lesson": "x18l1",
+  "step": 8,
+  "name": "today taken away",
+  "code": "=ROUND(NPV(B1, B5:B9)-B4, 2)",
+  "want": "no",
+  "has": "B11 shows"
+ },
+ {
+  "lesson": "x18l1",
+  "step": 9,
+  "name": "with a guess",
+  "code": "=ROUND(IRR(B4:B9, 0.1), 4)",
+  "want": "ok"
+ },
+ {
+  "lesson": "x18l1",
+  "step": 9,
+  "name": "today left out",
+  "code": "=ROUND(IRR(B5:B9), 4)",
+  "want": "no",
+  "has": "#NUM!"
+ },
+ {
+  "lesson": "x18l1",
+  "step": 9,
+  "name": "as a percentage",
+  "code": "=ROUND(IRR(B4:B9)*100, 2)",
+  "want": "no",
+  "has": "B12 shows 10.27"
+ },
+ {
+  "lesson": "x18l2",
+  "step": 7,
+  "name": "minus outside the rounding",
+  "code": "=-ROUND(IPMT(B2/12, A6#, B3, B1), 2)",
+  "want": "ok"
+ },
+ {
+  "lesson": "x18l2",
+  "step": 7,
+  "name": "months made again",
+  "code": "=ROUND(-IPMT(B2/12, SEQUENCE(B3), B3, B1), 2)",
+  "want": "ok"
+ },
+ {
+  "lesson": "x18l2",
+  "step": 7,
+  "name": "yearly rate",
+  "code": "=ROUND(-IPMT(B2, A6#, B3, B1), 2)",
+  "want": "no",
+  "has": "B6 shows 288"
+ },
+ {
+  "lesson": "x18l2",
+  "step": 7,
+  "name": "negative amounts",
+  "code": "=ROUND(IPMT(B2/12, A6#, B3, B1), 2)",
+  "want": "no",
+  "has": "B6 shows -24"
+ },
+ {
+  "lesson": "x18l2",
+  "step": 7,
+  "name": "first month only",
+  "code": "=ROUND(-IPMT(B2/12, 1, B3, B1), 2)",
+  "want": "no",
+  "has": "B7 shows nothing"
+ },
+ {
+  "lesson": "x18l2",
+  "step": 8,
+  "name": "the interest part",
+  "code": "=ROUND(-IPMT(B2/12, B5, B3, B1), 2)",
+  "want": "no",
+  "has": "PPMT"
+ },
+ {
+  "lesson": "x18l2",
+  "step": 8,
+  "name": "the first payment",
+  "code": "=ROUND(-PPMT(B2/12, 1, B3, B1), 2)",
+  "want": "no",
+  "has": "B7 shows"
+ },
+ {
+  "lesson": "x18l2",
+  "step": 9,
+  "name": "CEILING",
+  "code": "=CEILING(NPER(B2/12, -B3, B1), 1)",
+  "want": "ok"
+ },
+ {
+  "lesson": "x18l2",
+  "step": 9,
+  "name": "rounded down",
+  "code": "=ROUNDDOWN(NPER(B2/12, -B3, B1), 0)",
+  "want": "no",
+  "has": "B5 shows 23"
+ },
+ {
+  "lesson": "x18l2",
+  "step": 9,
+  "name": "payment the wrong way round",
+  "code": "=ROUNDUP(NPER(B2/12, B3, B1), 0)",
+  "want": "no",
+  "has": "B5 shows -"
+ },
+ {
+  "lesson": "x18l3",
+  "step": 2,
+  "name": "minus outside the rounding",
+  "code": "=-ROUND(IPMT(B2/12, A7#, B3, B1), 2)",
+  "want": "ok"
+ },
+ {
+  "lesson": "x18l3",
+  "step": 2,
+  "name": "first month only",
+  "code": "=ROUND(-IPMT(B2/12, 1, B3, B1), 2)",
+  "want": "no",
+  "has": "B8 shows nothing"
+ },
+ {
+  "lesson": "x18l3",
+  "step": 3,
+  "name": "times -1",
+  "code": "=ROUND(PPMT(B2/12, A7#, B3, B1)*-1, 2)",
+  "want": "ok"
+ },
+ {
+  "lesson": "x18l3",
+  "step": 3,
+  "name": "payment less interest",
+  "code": "=B4-B7#",
+  "want": "no",
+  "has": "PPMT"
+ },
+ {
+  "lesson": "x18l3",
+  "step": 4,
+  "name": "other names",
+  "code": "=SCAN(B1, C7#, LAMBDA(a, b, a-b))",
+  "want": "ok"
+ },
+ {
+  "lesson": "x18l3",
+  "step": 4,
+  "name": "loan less a running total",
+  "code": "=B1-SCAN(0, C7#, LAMBDA(t, x, t+x))",
+  "want": "ok"
+ },
+ {
+  "lesson": "x18l3",
+  "step": 4,
+  "name": "running total of capital",
+  "code": "=SCAN(0, C7#, LAMBDA(t, x, t+x))",
+  "want": "no",
+  "has": "D7 shows 399.76"
+ },
+ {
+  "lesson": "x18l3",
+  "step": 4,
+  "name": "interest taken off",
+  "code": "=SCAN(B1, B7#, LAMBDA(owed, part, owed-part))",
+  "want": "no",
+  "has": "D7 shows 4962.5"
+ },
+ {
+  "lesson": "x19l1",
+  "step": 7,
+  "name": "CHOOSECOLS and XMATCH",
+  "code": "=CHOOSECOLS(B2:D4, XMATCH(B6, B1:D1))",
+  "want": "ok"
+ },
+ {
+  "lesson": "x19l1",
+  "step": 7,
+  "name": "INDEX and MATCH",
+  "code": "=INDEX(B2:D4, , MATCH(B6, B1:D1, 0))",
+  "want": "ok"
+ },
+ {
+  "lesson": "x19l1",
+  "step": 7,
+  "name": "FILTER along the headings",
+  "code": "=FILTER(B2:D4, B1:D1=B6)",
+  "want": "ok"
+ },
+ {
+  "lesson": "x19l1",
+  "step": 7,
+  "name": "the base column typed in",
+  "code": "=C2:C4",
+  "want": "no",
+  "has": "wouldn’t if they changed"
+ },
+ {
+  "lesson": "x19l1",
+  "step": 7,
+  "name": "the price only",
+  "code": "=XLOOKUP(B6, B1:D1, B2:D2)",
+  "want": "no",
+  "has": "B9 shows nothing"
+ },
+ {
+  "lesson": "x19l1",
+  "step": 7,
+  "name": "the whole table",
+  "code": "=B2:D4",
+  "want": "no",
+  "has": "B8 shows 2.8"
+ },
+ {
+  "lesson": "x19l1",
+  "step": 8,
+  "name": "INDEX and MATCH inside",
+  "code": "=LET(n, MATCH(B6, B1:D1, 0), price, INDEX(B2:D2, n), cups, INDEX(B3:D3, n), cost, INDEX(B4:D4, n), (price-cost)*cups)",
+  "want": "ok"
+ },
+ {
+  "lesson": "x19l1",
+  "step": 8,
+  "name": "no LET",
+  "code": "=(XLOOKUP(B6, B1:D1, B2:D2)-XLOOKUP(B6, B1:D1, B4:D4))*XLOOKUP(B6, B1:D1, B3:D3)",
+  "want": "no",
+  "has": "LET"
+ },
+ {
+  "lesson": "x19l1",
+  "step": 8,
+  "name": "the base case typed in",
+  "code": "=LET(price, C2, cups, C3, cost, C4, (price-cost)*cups)",
+  "want": "no",
+  "has": "wouldn’t if they changed"
+ },
+ {
+  "lesson": "x19l1",
+  "step": 8,
+  "name": "cost not taken off",
+  "code": "=LET(col, XLOOKUP(B6, B1:D1, B2:D4), INDEX(col, 1)*INDEX(col, 2))",
+  "want": "no",
+  "has": "B12 shows 300"
+ },
+ {
+  "lesson": "x19l2",
+  "step": 6,
+  "name": "cups first",
+  "code": "=A5:A9*(B4:F4-B1)-B2",
+  "want": "ok"
+ },
+ {
+  "lesson": "x19l2",
+  "step": 6,
+  "name": "MAKEARRAY",
+  "code": "=MAKEARRAY(5, 5, LAMBDA(r, c, (INDEX(B4:F4, c)-B1)*INDEX(A5:A9, r)-B2))",
+  "want": "ok"
+ },
+ {
+  "lesson": "x19l2",
+  "step": 6,
+  "name": "one cell only",
+  "code": "=(B4-$B$1)*$A5-$B$2",
+  "want": "no",
+  "has": "C5 shows nothing"
+ },
+ {
+  "lesson": "x19l2",
+  "step": 6,
+  "name": "fixed costs on each cup",
+  "code": "=(B4:F4-B1-B2)*A5:A9",
+  "want": "no",
+  "has": "B5 shows"
+ },
+ {
+  "lesson": "x19l2",
+  "step": 6,
+  "name": "two lists the same way",
+  "code": "=(A5:A9-B1)*B4:F4-B2",
+  "want": "no",
+  "has": "B5 shows"
+ },
+ {
+  "lesson": "x19l2",
+  "step": 7,
+  "name": "MINIFS",
+  "code": "=MINIFS(A6:A12, B6:B12, \">=0\")",
+  "want": "ok"
+ },
+ {
+  "lesson": "x19l2",
+  "step": 7,
+  "name": "first of a FILTER",
+  "code": "=INDEX(FILTER(A6:A12, B6#>=0), 1)",
+  "want": "ok"
+ },
+ {
+  "lesson": "x19l2",
+  "step": 7,
+  "name": "the dearest price",
+  "code": "=MAX(A6:A12)",
+  "want": "no",
+  "has": "D6 shows 4"
+ },
+ {
+  "lesson": "x19l2",
+  "step": 7,
+  "name": "the first loss",
+  "code": "=XLOOKUP(TRUE, B6#<0, A6:A12)",
+  "want": "no",
+  "has": "D6 shows 2.5"
+ },
+ {
+  "lesson": "x19l3",
+  "step": 2,
+  "name": "columns left out",
+  "code": "=SEQUENCE(13, , 2, 0.25)",
+  "want": "ok"
+ },
+ {
+  "lesson": "x19l3",
+  "step": 2,
+  "name": "worked from 1 to 13",
+  "code": "=SEQUENCE(13)*0.25+1.75",
+  "want": "ok"
+ },
+ {
+  "lesson": "x19l3",
+  "step": 2,
+  "name": "one price short",
+  "code": "=SEQUENCE(12, 1, 2, 0.25)",
+  "want": "no",
+  "has": "A21 shows nothing"
+ },
+ {
+  "lesson": "x19l3",
+  "step": 2,
+  "name": "steps of £1",
+  "code": "=SEQUENCE(13, 1, 2)",
+  "want": "no",
+  "has": "A10 shows 3"
+ },
+ {
+  "lesson": "x19l3",
+  "step": 3,
+  "name": "one name only",
+  "code": "=LET(p, A9#, (p-B1)*(B2-B3*p)-B4)",
+  "want": "ok"
+ },
+ {
+  "lesson": "x19l3",
+  "step": 3,
+  "name": "no LET",
+  "code": "=(A9#-B1)*(B2-B3*A9#)-B4",
+  "want": "no",
+  "has": "LET"
+ },
+ {
+  "lesson": "x19l3",
+  "step": 3,
+  "name": "fixed costs on each cake",
+  "code": "=LET(price, A9#, sold, B2-B3*price, (price-B1-B4)*sold)",
+  "want": "no",
+  "has": "B9 shows"
+ },
+ {
+  "lesson": "x19l3",
+  "step": 4,
+  "name": "INDEX and XMATCH",
+  "code": "=INDEX(A9#, XMATCH(MAX(B9#), B9#))",
+  "want": "ok"
+ },
+ {
+  "lesson": "x19l3",
+  "step": 4,
+  "name": "sorted by profit",
+  "code": "=TAKE(SORTBY(A9#, B9#, -1), 1)",
+  "want": "ok"
+ },
+ {
+  "lesson": "x19l3",
+  "step": 4,
+  "name": "the profit, not the price",
+  "code": "=MAX(B9#)",
+  "want": "no",
+  "has": "B6 shows 124.5"
+ },
+ {
+  "lesson": "x19l3",
+  "step": 4,
+  "name": "typed in",
+  "code": "=3.25",
+  "want": "no",
+  "has": "wouldn’t if they changed"
+ },
+ {
+  "lesson": "x20l1",
+  "step": 8,
+  "name": "NOT first",
+  "code": "=IF(NOT(ISFORMULA(D2)), \"Typed\", \"OK\")",
+  "want": "ok"
+ },
+ {
+  "lesson": "x20l1",
+  "step": 8,
+  "name": "FORMULATEXT and IFNA",
+  "code": "=IFNA(IF(LEN(FORMULATEXT(D2))>0, \"OK\"), \"Typed\")",
+  "want": "ok"
+ },
+ {
+  "lesson": "x20l1",
+  "step": 8,
+  "name": "numbers",
+  "code": "=IF(ISNUMBER(D2), \"OK\", \"Typed\")",
+  "want": "no",
+  "has": "ISFORMULA"
+ },
+ {
+  "lesson": "x20l1",
+  "step": 8,
+  "name": "words swapped",
+  "code": "=IF(ISFORMULA(D2), \"Typed\", \"OK\")",
+  "want": "no",
+  "has": "E2 shows Typed"
+ },
+ {
+  "lesson": "x20l1",
+  "step": 9,
+  "name": "SUMPRODUCT",
+  "code": "=SUMPRODUCT(--NOT(ISFORMULA(D2:D9)))",
+  "want": "ok"
+ },
+ {
+  "lesson": "x20l1",
+  "step": 9,
+  "name": "rows less formulas",
+  "code": "=ROWS(D2:D9)-SUM(--ISFORMULA(D2:D9))",
+  "want": "ok"
+ },
+ {
+  "lesson": "x20l1",
+  "step": 9,
+  "name": "one less each",
+  "code": "=SUM(1-ISFORMULA(D2:D9))",
+  "want": "ok"
+ },
+ {
+  "lesson": "x20l1",
+  "step": 9,
+  "name": "typed in",
+  "code": "=2",
+  "want": "no",
+  "has": "ISFORMULA"
+ },
+ {
+  "lesson": "x20l1",
+  "step": 9,
+  "name": "counts the formulas",
+  "code": "=SUM(--ISFORMULA(D2:D9))",
+  "want": "no",
+  "has": "B11 shows 6"
+ },
+ {
+  "lesson": "x20l2",
+  "step": 8,
+  "name": "the other way round",
+  "code": "=IF(ABS(B2*C2-D2)<0.005, \"OK\", \"Wrong\")",
+  "want": "ok"
+ },
+ {
+  "lesson": "x20l2",
+  "step": 8,
+  "name": "rounded to the penny",
+  "code": "=IF(ROUND(D2-B2*C2, 2)=0, \"OK\", \"Wrong\")",
+  "want": "ok"
+ },
+ {
+  "lesson": "x20l2",
+  "step": 8,
+  "name": "words swapped",
+  "code": "=IF(ABS(D2-B2*C2)<0.005, \"Wrong\", \"OK\")",
+  "want": "no",
+  "has": "E2 shows Wrong"
+ },
+ {
+  "lesson": "x20l2",
+  "step": 8,
+  "name": "formula or not",
+  "code": "=IF(ISFORMULA(D2), \"OK\", \"Wrong\")",
+  "want": "no",
+  "has": "E4 shows OK"
+ },
+ {
+  "lesson": "x20l2",
+  "step": 9,
+  "name": "FIND, with IFNA",
+  "code": "=IFNA(ISNUMBER(FIND(\"IFERROR\", FORMULATEXT(C2))), FALSE)",
+  "want": "ok"
+ },
+ {
+  "lesson": "x20l2",
+  "step": 9,
+  "name": "small letters searched for",
+  "code": "=ISNUMBER(SEARCH(\"iferror\", FORMULATEXT(C2)))",
+  "want": "ok"
+ },
+ {
+  "lesson": "x20l2",
+  "step": 9,
+  "name": "IFERROR to catch the missing formula",
+  "code": "=IFERROR(SEARCH(\"IFERROR\", FORMULATEXT(C2))>0, FALSE)",
+  "want": "ok"
+ },
+ {
+  "lesson": "x20l2",
+  "step": 9,
+  "name": "formula or not",
+  "code": "=ISFORMULA(C2)",
+  "want": "no",
+  "has": "FORMULATEXT"
+ },
+ {
+  "lesson": "x20l2",
+  "step": 9,
+  "name": "any lookup",
+  "code": "=ISNUMBER(SEARCH(\"XLOOKUP\", FORMULATEXT(C2)))",
+  "want": "no",
+  "has": "D2 shows TRUE"
+ },
+ {
+  "lesson": "x20l3",
+  "step": 2,
+  "name": "NOT first",
+  "code": "=IF(NOT(ISFORMULA(D2)), \"Typed\", \"OK\")",
+  "want": "ok"
+ },
+ {
+  "lesson": "x20l3",
+  "step": 2,
+  "name": "words swapped",
+  "code": "=IF(ISFORMULA(D2), \"Typed\", \"OK\")",
+  "want": "no",
+  "has": "E2 shows Typed"
+ },
+ {
+  "lesson": "x20l3",
+  "step": 3,
+  "name": "not rounded first",
+  "code": "=IF(ABS(D2-B2*C2)<0.005, \"OK\", \"Wrong\")",
+  "want": "ok"
+ },
+ {
+  "lesson": "x20l3",
+  "step": 3,
+  "name": "no tolerance",
+  "code": "=IF(D2=ROUND(B2*C2, 2), \"OK\", \"Wrong\")",
+  "want": "no",
+  "has": "ABS"
+ },
+ {
+  "lesson": "x20l3",
+  "step": 3,
+  "name": "rate from the row above",
+  "code": "=IF(ABS(D2-ROUND(B2*C1, 2))<0.005, \"OK\", \"Wrong\")",
+  "want": "no",
+  "has": "F2 shows"
+ },
+ {
+  "lesson": "x20l3",
+  "step": 4,
+  "name": "anything but OK",
+  "code": "=FILTER(A2:A9, (E2:E9<>\"OK\")+(F2:F9<>\"OK\"))",
+  "want": "ok"
+ },
+ {
+  "lesson": "x20l3",
+  "step": 4,
+  "name": "both at once",
+  "code": "=FILTER(A2:A9, (E2:E9=\"Typed\")*(F2:F9=\"Wrong\"))",
+  "want": "no",
+  "has": "H2 shows Fay"
+ },
+ {
+  "lesson": "x20l3",
+  "step": 4,
+  "name": "OR boils it down to one answer",
+  "code": "=FILTER(A2:A9, OR(E2:E9=\"Typed\", F2:F9=\"Wrong\"))",
+  "want": "no",
+  "has": "#VALUE!"
+ },
+ {
+  "lesson": "x20l3",
+  "step": 4,
+  "name": "typed only",
+  "code": "=FILTER(A2:A9, E2:E9=\"Typed\")",
+  "want": "no",
+  "has": "H3 shows Fay"
+ }
+]

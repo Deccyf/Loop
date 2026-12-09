@@ -4,6 +4,7 @@ const fs = require('fs'), vm = require('vm'); const c = { console, window: {} };
 ['logic.js', 'sim-sh.js', 'sim-pc.js', 'sim-rs.js', 'core.js', 'figs.js', 'courses.all.js', 'ext-excel.js', 'ext-excel3.js', 'ext-excel4.js'].filter(f => fs.existsSync(__dirname + '/' + f)).forEach(f => vm.runInContext(fs.readFileSync(__dirname + '/' + f, 'utf8'), c, { filename: f }));
 const X = vm.runInContext('CORE.xl', c), course = vm.runInContext('COURSE_XL', c), cases = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
 let bad = 0;
+['ext-excel5.js'].filter(f => fs.existsSync(__dirname + '/' + f)).forEach(f => vm.runInContext(fs.readFileSync(__dirname + '/' + f, 'utf8'), c, { filename: f }));      // Level 5, units 17 to 20, which the default checks too
 cases.forEach(k => {
   let s = null; course.units.forEach(u => u.lessons.forEach(l => { if (l.id === k.lesson) s = l.steps[k.step - 1]; }));
   const tag = k.lesson + '#' + k.step + ' ' + k.name;
