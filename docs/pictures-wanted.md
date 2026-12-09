@@ -11,6 +11,9 @@ Eleven of these came from Wikimedia Commons, found and checked from the workspac
 Each is credited by name in `LOOP_PHOTO_CREDITS`. Still wanted: `ph-fpanel`, `ph-debug`, `ph-airflow`, `ph-bays`, `ph-upsback` and
 `ph-ont`, where Commons had nothing that showed the part clearly, and the two screenshots. A photo of your own would suit each of them.
 
+The screens that are better drawn are drawn too: `win-taskman` (Task Manager's Performance tab, on `pc4l2#1` and `pc11l3#1`),
+`uefi-screen` (`pc3l3#3`), `router-devices` (`sc7l1#5`), `router-forward` (`nw5l2#4`) and `router-reserve` (`nw9l1#5`), in `figs.js`.
+
 ## What to send
 
 For each picture:

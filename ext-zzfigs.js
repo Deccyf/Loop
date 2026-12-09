@@ -25,7 +25,8 @@ var LOOP_FIGMAP = {
   'ts13l1#1': 'ts-mapped', 'lu14l3#1': 'lua-bfs', 'a14l2#1': 'ai-heads', 'a16l2#2': 'ai-agent',
   'r13l1#3': 'react-memo', 'r14l1#2': 'react-boundary', 'r15l2#1': 'react-history',
   'n13l1#2': 'next-stream', 'n13l2#2': 'next-waterfall', 'n16l1#1': 'next-groups',
-  'c13l1#1': 'cf-do', 'c15l1#1': 'cf-queue'
+  'c13l1#1': 'cf-do', 'c15l1#1': 'cf-queue',
+  'pc4l2#1': 'win-taskman', 'pc11l3#1': 'win-taskman', 'pc3l3#3': 'uefi-screen', 'sc7l1#5': 'router-devices', 'nw5l2#4': 'router-forward', 'nw9l1#5': 'router-reserve'
 };
 (function () {
   COURSES.forEach(function (c) {

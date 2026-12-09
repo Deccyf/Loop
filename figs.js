@@ -760,6 +760,37 @@ var LOOP_FIGS = (function () {
     B(6, 10, 92, 40, 'fetch()', 'r', 'answers 202') + A(98, 30, 120, 30) + B(122, 10, 80, 40, 'queue', '', 'messages') + A(202, 30, 222, 30) + B(224, 10, 90, 40, 'queue()', 'k', 'a batch') +
     P('M269 50 C 269 84, 162 84, 162 52', 'r', true) + T(216, 88, 'retry, later', 's m') +
     A(269, 50, 269, 104) + B(214, 106, 100, 36, 'dead letters', 'dash') + T(208, 128, 'after too many tries', 's m e'));
+  /* ── Windows, firmware and routers: maps of screens that look different on every machine, drawn rather than photographed ── */
+  F['win-taskman'] = fig(320, 196, 'A map of the Performance tab of Task Manager on Windows. Down the left, marked 1, each part with how busy it is: CPU 35%, Memory 48%, Disk 6%, and GPU 100%, which is chosen. On the right, marked 2, a graph of the GPU over the last minute, climbing to the top and staying there.',
+    'Task Manager’s Performance tab: how busy each part is (1), and the last minute of the one chosen (2). Here the graphics card is flat out, so it’s the bottleneck.',
+    T(8, 14, 'Task Manager', 'b l') + B(150, 4, 76, 20, 'Processes') + B(230, 4, 82, 20, 'Performance', 'k') +
+    [['CPU', '35%'], ['Memory', '48%'], ['Disk', '6%'], ['GPU', '100%']].map(function (r, i) { return B(8, 34 + i * 38, 96, 32, r[0], i === 3 ? 'k' : 'r', r[1]); }).join('') + N(112, 50, '1') +
+    B(124, 34, 188, 146, '', 'dash') + T(132, 48, 'GPU', 'b l') + T(304, 48, '100%', 'b e') + T(132, 62, 'busy, over the last minute', 's l m') +
+    P('M132 168 L160 162 L180 140 L196 104 L214 80 L236 76 L304 76', 'k') + N(296, 150, '2'));
+  F['uefi-screen'] = fig(320, 190, 'A map of a motherboard’s settings screen. A bar across the top says Firmware settings. Below it, marked 1, the memory: 32 GB in two sticks, running at 4800 MT/s, with its profile off. Marked 2, the storage: one NVMe drive of 1 TB. Marked 3, the CPU’s temperature: 41 °C. At the bottom, the boot order, and the keys to save or to leave without saving.',
+    'A motherboard’s settings screen. Every maker’s looks different, but the same three things are there to check: the memory (1), the drive (2) and the CPU’s temperature (3).',
+    B(8, 6, 304, 24, 'Firmware settings', 'k') +
+    B(8, 38, 196, 48, '', 'r') + N(22, 52, '1') + T(36, 52, 'Memory: 32 GB, 2 sticks', 'b l s') + T(36, 70, '4800 MT/s · profile: off', 's l m') +
+    B(8, 92, 196, 40, '', 'r') + N(22, 106, '2') + T(36, 106, 'Storage', 'b l s') + T(36, 122, 'NVMe drive, 1 TB', 's l m') +
+    B(212, 38, 100, 94, '', 'r') + N(226, 52, '3') + T(262, 76, 'CPU', 's m') + T(262, 100, '41 °C', 'b') + T(262, 118, 'temperature', 's m') +
+    T(8, 150, 'Boot order: Windows Boot Manager, USB', 's l') + T(8, 172, 'F10  save and exit', 's l mono') + T(312, 172, 'Esc  leave', 's e mono'));
+  F['router-devices'] = fig(320, 178, 'A map of a home router’s settings page. Down the left are its sections: Status, Wi-Fi, Devices, which is chosen, and Port forwarding. On the right, a list of connected devices with their addresses: a phone at 192.168.1.23, a laptop at .24, a TV at .40, a printer at .30, and, marked 1, a device with no name at 192.168.1.77.',
+    'A router’s list of connected devices. Every router’s page looks different, but most have this list somewhere. A device you can’t account for (1) is worth looking into.',
+    [['Status', ''], ['Wi-Fi', ''], ['Devices', 'k'], ['Port fwd', '']].map(function (r, i) { return B(8, 8 + i * 30, 72, 24, r[0], r[1] || 'r'); }).join('') +
+    B(88, 8, 224, 160, '', 'dash') + T(98, 22, 'Name', 's l b') + T(196, 22, 'Address', 's l b') +
+    [['Phone', '192.168.1.23'], ['Laptop', '192.168.1.24'], ['TV', '192.168.1.40'], ['Printer', '192.168.1.30']].map(function (r, i) { return T(98, 46 + i * 24, r[0], 's l') + T(196, 46 + i * 24, r[1], 's l mono'); }).join('') +
+    B(92, 134, 216, 26, '', 'bad') + T(98, 147, '(no name)', 's l b') + T(196, 147, '192.168.1.77', 's l mono') + N(300, 128, '1'));
+  F['router-forward'] = fig(320, 132, 'A map of a port forwarding rule on a router’s settings page. Its name is Home server. Marked 1, the outside port, 443, over TCP. An arrow leads to, marked 2, the device inside: 192.168.1.30, port 443. A switch shows the rule is on.',
+    'A port forward: whatever arrives from the internet on the outside port (1) goes to that device and port inside (2).',
+    T(8, 14, 'Port forwarding', 'b l') + B(232, 4, 80, 20, 'Rule on', 'ok') +
+    B(8, 34, 304, 22, 'Home server', 'r') +
+    B(8, 66, 124, 48, '', 'dash') + N(22, 80, '1') + T(36, 80, 'Outside', 's l m') + T(36, 100, '443 TCP', 'b l mono') + A(134, 90, 172, 90) +
+    B(174, 66, 138, 48, '', 'k') + N(188, 80, '2') + T(202, 80, 'Inside', 's l on') + T(202, 100, '192.168.1.30:443', 's l mono on'));
+  F['router-reserve'] = fig(320, 112, 'A map of a DHCP reservation on a router’s settings page. A network card’s MAC address, 00:1a:2b:3c:4d:5e, labelled NAS, has an arrow to the address it always gets: 192.168.1.30.',
+    'A reservation: the router always lends this card (by its MAC address) the same IP address.',
+    T(8, 14, 'DHCP reservations', 'b l') + B(8, 28, 156, 48, 'NAS', 'r', '00:1a:2b:3c:4d:5e') + A(166, 52, 190, 52) + B(192, 28, 120, 48, '192.168.1.30', 'k', 'always') +
+    T(160, 98, 'the device still asks; the answer never changes', 's m'));
+
   /* ── Routers and switches ── */
   F['rs-office'] = fig(320, 186, 'The practice office. The router R1 is at the top. Its interface g0/0 is cabled to switch S1, which has PC1 to PC4 plugged in, at 192.168.1.10 to .13. Its interface g0/1 is cabled to switch S2, with PC5 at 192.168.2.10.',
     'The practice office: one router between two networks, each on a switch of its own.',
