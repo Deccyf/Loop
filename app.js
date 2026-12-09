@@ -97,6 +97,7 @@
   PG.net = '# A practice network: this machine, a router and a pretend internet\nip addr\nping -c 2 192.168.1.1\nnslookup loop.example\n';
   PG.sec = '# A practice lab. Everything on this machine is yours to test.\nss -tln\necho -n "password123" | sha256sum\n';
   PG.rs = '! A practice office: a router, two switches and five PCs.\n! Lines starting with ! are notes, as in a real device\'s settings.\nenable\nshow ip interface brief\n';
+  PG.cw = '# A circuit: name the inputs, then one line for each gate\ninputs a b\nc = AND a b\ns = XOR a b\n\n# Or write a program for the CPU instead, such as:\n# LOAD x\n# OUT\n# HALT\n# x: DATA 7\n';
   PG.pc = '# Write a parts list, then press Run to check it\ncpu: am5-6\nboard: am5-matx\nram: ddr5-16\nstorage: nvme-1000\npsu: 450\ncase: matx\n';
   const fresh = () => ({ calm: false, exp: 0, proj: {}, rb: {}, v: 4, days: {}, done: {}, mem: {}, cp: {}, fz: {}, pz: {}, sr: {}, theme: 'classic', frz: 1, frzAt: 0, sg: 0, ob: 0, q: null, goal: 20, sound: true, course: COURSES[0].id, pg: Object.assign({}, PG), pgLang: 'py', at: 0, pj: {}, real: {}, fit: 'none', size: 0, hc: false, name: '', wk: null, rec: [], hi: 0, nohello: false });
   /* Saved data can come back damaged or from an older version, so every part is checked before it's trusted. */
@@ -545,7 +546,7 @@
   async function runCode(lang, code, opts) {
     await loaded;
     const none = { out: '', screen: '', err: 'ENGINE', line: null, steps: [] };
-    if (lang === 'html' || isTerm(lang) || lang === 'pc') return K.run(lang, code, opts);
+    if (lang === 'html' || isTerm(lang) || lang === 'pc' || lang === 'cw') return K.run(lang, code, opts);
     if (lang === 'cf') { if (opts && (opts.d1 || opts.dos) && !(await loadSql())) return none; return K.run(lang, code, opts); }
     if (isSql(lang)) return (await loadSql()) ? K.run(lang, code, Object.assign({ setup: SETUP.sql }, opts)) : none;
     if (lang === 'lua') return K.run(lang, code, opts);      // Lua's engine is part of the page
@@ -1723,7 +1724,7 @@
     };
     return api;
   }
-  const makeOut = (host, idle, lang, ctx) => lang === 'xl' ? XlOut(host, ctx) : lang === 'html' || isRx(lang) ? Preview(host, lang) : Console(host, idle || (isSql(lang) ? 'Press Run to see the answer.' : lang === 'git' ? 'Press Run to see what Git says.' : lang === 'rs' ? 'Press Run to send your commands to the device.' : isSh(lang) ? 'Press Run to send your commands to the practice machine.' : lang === 'pc' ? 'Press Run to check the build.' : lang === 'cf' ? 'Press Run to send the request.' : ''), isSql(lang) ? 'Result' : lang === 'rs' ? 'Console' : isTerm(lang) ? 'Terminal' : lang === 'pc' ? 'Build check' : lang === 'cf' ? 'Response' : 'Console');
+  const makeOut = (host, idle, lang, ctx) => lang === 'xl' ? XlOut(host, ctx) : lang === 'html' || isRx(lang) ? Preview(host, lang) : Console(host, idle || (isSql(lang) ? 'Press Run to see the answer.' : lang === 'git' ? 'Press Run to see what Git says.' : lang === 'rs' ? 'Press Run to send your commands to the device.' : isSh(lang) ? 'Press Run to send your commands to the practice machine.' : lang === 'pc' ? 'Press Run to check the build.' : lang === 'cw' ? 'Press Run to see what it does.' : lang === 'cf' ? 'Press Run to send the request.' : ''), isSql(lang) ? 'Result' : lang === 'rs' ? 'Console' : isTerm(lang) ? 'Terminal' : lang === 'pc' ? 'Build check' : lang === 'cw' ? 'Output' : lang === 'cf' ? 'Response' : 'Console');
 
   /* ───────── editor ───────── */
   const KEYS = {
@@ -1737,6 +1738,7 @@
     sh: ['-', '|', '>', '/', '.', '~', '"', '*', '_', '$', "'", '=', ':', '&', ';', '<', '+', '%', '(', ')'],
     pc: [':', '-', '?', '#'],
     rs: ['?', '.', '/', '-', '|', '#', '!', '_'],
+    cw: ['=', ':', '#', '_', '0', '1'],
     tsql: ["'", ',', '(', ')', '@', '=', '*', ';', '.', '<', '>', '+', '-', '_', '#', '%', '[', ']'],
     cf: ['⇥', '(', ')', '{', '}', '"', ';', '=', '.', ',', ':', '/', '?', '!', '+', '-', '[', ']', '`', '$', "'", '<', '>', '&', '|', '*', '_'],
     next: ['⇥', '<', '>', '/', '{', '}', '(', ')', '=', '"', ';', "'", '.', ',', '[', ']', '`', '$', '+', '-', '!', '?', ':', '&', '|', '*', '@']
@@ -1770,6 +1772,7 @@
   WORDS.net = { words: WORDS.sh.words, dot: [], tags: [] }; WORDS.sec = { words: WORDS.sh.words.concat(['lab', 'flag', 'find . -perm ', 'grep "Failed password" ']), dot: [], tags: [] };
   WORDS.pc = { words: K.pc.words(), dot: [], tags: [] };
   WORDS.rs = { words: ['enable', 'configure terminal', 'conf t', 'end', 'exit', 'show running-config', 'show ip interface brief', 'show vlan brief', 'interface ', 'interface range ', 'ip address ', '255.255.255.0', 'no shutdown', 'description ', 'hostname ', 'ping ', 'copy running-config startup-config', 'vlan ', 'name ', 'switchport mode access', 'switchport access vlan ', 'line console 0', 'line vty 0 4', 'password ', 'login', 'enable secret ', 'banner motd #', 'ip default-gateway ', 'do '], dot: [], tags: [] };
+  WORDS.cw = { words: K.cw.words(), dot: [], tags: [] };
   WORDS.ts = { words: ['console.log(', 'let ', 'const ', 'function ', 'return ', 'type ', 'interface ', ': string', ': number', ': boolean', 'string[]', 'number[]', 'readonly ', 'if (', 'else ', 'for (', 'of ', 'typeof ', 'undefined', 'null', 'true', 'false', 'as const', 'Record<', 'Partial<', 'Promise<', 'async ', 'await ', 'class ', 'new ', 'unknown', 'never', 'void'], dot: WORDS.js.dot, tags: [] };
   WORDS.lua = { words: ['print(', 'local ', 'function ', 'return ', 'end', 'if ', 'then', 'elseif ', 'else', 'for ', 'do', 'while ', 'repeat', 'until ', 'in ', 'pairs(', 'ipairs(', 'break', 'nil', 'true', 'false', 'and ', 'or ', 'not ', 'tostring(', 'tonumber(', 'type(', 'table.', 'string.', 'math.', 'io.write(', 'io.read()', 'error(', 'pcall('],
     dot: ['insert(', 'remove(', 'concat(', 'sort(', 'format(', 'rep(', 'sub(', 'upper(', 'lower(', 'len(', 'find(', 'gsub(', 'floor(', 'ceil(', 'max(', 'min(', 'random(', 'abs(', 'sqrt(', 'huge', 'pi', 'write(', 'read()'], tags: [] };
@@ -1959,6 +1962,8 @@
     };
     return api;
   }
+  /* A circuit drawn by the How computers work engine (sim-cw.js), with words for screen readers. */
+  const drawHtml = d => '<figure class="fig cw-fig"><div role="img" aria-label="' + esc(d.alt).replace(/"/g, '&quot;') + '">' + d.svg + '</div><figcaption>' + esc(d.cap) + '</figcaption></figure>';
   /* mode: 'live' (the learner types any input), or an array of preset inputs */
   async function runInto(con, lang, code, mode, trace) {
     if (lang === 'html') { con.clear(); con.render(code); con.reveal(); return K.run(lang, code); }
@@ -1980,6 +1985,7 @@
     if (Array.isArray(mode)) opts.inputs = mode; else if (mode === 'live') opts.input = p => { unwait(); return con.input(p); };
     const r = await runCode(lang, code, opts);
     unwait(); con.flush();
+    if (r.draw && !r.err) con.add(drawHtml(r.draw));
     if (r.err) con.error(K.friendly(lang, r.err, code));
     else if (!r.screen) con.add('<p class="con-note">' + (isSql(lang) ? 'It ran, but there was nothing to show.' : 'Your code ran, but nothing was printed.') + '</p>');
     con.reveal();
@@ -2486,9 +2492,9 @@
   const PRE = { react: 'JavaScript', next: 'React', tsql: 'SQL', cf: 'JavaScript', sec: 'Linux', ai: 'Python', ts: 'JavaScript' };   // courses that build on another
   const COURSE_SAYS = { tsql: 'T-SQL, variables and stored procedures', cf: 'Run your code close to every visitor', next: 'Turn React into a full website', git: 'Save, share and undo your work', excel: 'Formulas that do the sums for you', python: 'Programs, automation and data', js: 'Web pages that do things', sql: 'Ask questions of a database', web: 'How web pages are built and styled', react: 'Build interfaces from components' };
   /* Fourteen courses are too many for one flat list, so they are shown in groups wherever a course is chosen. */
-  const GROUPS = [['Programming', ['python', 'js', 'ts', 'lua']], ['Web', ['web', 'react', 'next', 'cf']], ['Data', ['sql', 'tsql', 'excel']], ['AI', ['ai']], ['Systems and security', ['git', 'linux', 'net', 'sec']], ['Hardware', ['pc', 'rs']]];
+  const GROUPS = [['Programming', ['python', 'js', 'ts', 'lua']], ['Web', ['web', 'react', 'next', 'cf']], ['Data', ['sql', 'tsql', 'excel']], ['AI', ['ai']], ['Systems and security', ['git', 'linux', 'net', 'sec']], ['Hardware', ['pc', 'rs', 'cw']]];
   const grouped = () => { const seen = {}, out = GROUPS.map(g => [g[0], g[1].filter(id => BY[id]).map(id => (seen[id] = 1, BY[id]))]).filter(g => g[1].length), rest = COURSES.filter(c => !seen[c.id]); if (rest.length) out.push(['More', rest]); return out; };
-  function firstThing() { const l = cur().lang; return l === 'pc' ? 'we’ll look inside a PC' : isTerm(l) ? 'we’ll type your first command' : l === 'xl' ? 'we’ll write your first formula' : 'we’ll write your first line of code'; }
+  function firstThing() { const l = cur().lang; return l === 'pc' ? 'we’ll look inside a PC' : l === 'cw' ? 'we’ll switch on your first bits' : isTerm(l) ? 'we’ll type your first command' : l === 'xl' ? 'we’ll write your first formula' : 'we’ll write your first line of code'; }
   /* Every course, grouped. From the home screen it switches course. Practise and the Playground pass `pick`, to choose what they are showing
      without leaving, and the Playground passes its own heading and the course whose language is in the editor. */
   function courseSheet(o) {
@@ -2712,17 +2718,21 @@
     else if (lang === 'cf') { $('.snip-out span', el).textContent = 'Response'; $('.snip-out pre', el).textContent = 'Run the example to send the request.'; }
     else if (isSh(lang)) { $('.snip-out span', el).textContent = 'Terminal'; $('.snip-out pre', el).textContent = 'Run the example to see what the terminal says.'; }
     else if (lang === 'pc') { $('.snip-out span', el).textContent = 'Build check'; $('.snip-out pre', el).textContent = 'Run the example to check the build.'; }
+    else if (lang === 'cw') { $('.snip-out span', el).textContent = 'Output'; $('.snip-out pre', el).textContent = 'Run the example to see what it does.'; }
     else if (lang === 'xl') { $('.snip-host', el).innerHTML = '<div class="snip-out pvw"><span>Sheet</span><div class="xl-host"></div><div class="xl-note"></div></div>'; xlExample($('.xl-host', el), s, false); }
     const host = $('.snip-host', el), markLine = n => $$('.cl', el).forEach(c => c.classList.toggle('on', +c.dataset.l === n));
-    let shown = '', typeErr = false;   // a TypeScript example stopped by a type error never ran, so there is nothing to step through
+    let shown = '', typeErr = false, drawn = null, cwStop = false;   // a TypeScript example stopped by a type error never ran, so there is nothing to step through; drawn and cwStop: a How computers work circuit's drawing, and whether it stopped with a message
     const showOut = () => {
-      host.innerHTML = '<div class="snip-out"><span>' + (isSql(lang) ? 'Result' : lang === 'rs' ? 'Console' : isTerm(lang) ? 'Terminal' : lang === 'pc' ? 'Build check' : lang === 'cf' ? 'Response' : 'Console') + '</span><pre></pre>' + '<div class="snip-acts">' + (s.code.indexOf('\n') > 0 && (lang === 'py' || lang === 'js' || lang === 'lua' || (lang === 'ts' && !typeErr)) ? '<button type="button" class="key sm k2 snip-step">' + ICON.steps + 'Step through it</button>' : '') + '<button type="button" class="key sm k2 snip-edit">Change it</button></div></div>';
+      host.innerHTML = '<div class="snip-out"><span>' + (isSql(lang) ? 'Result' : lang === 'rs' ? 'Console' : isTerm(lang) ? 'Terminal' : lang === 'pc' ? 'Build check' : lang === 'cw' ? 'Output' : lang === 'cf' ? 'Response' : 'Console') + '</span><pre></pre>' + '<div class="snip-acts">' + (s.code.indexOf('\n') > 0 && (lang === 'py' || lang === 'js' || lang === 'lua' || (lang === 'ts' && !typeErr) || (lang === 'cw' && K.cw.isProgram(s.code, s.setup))) ? '<button type="button" class="key sm k2 snip-step">' + ICON.steps + 'Step through it</button>' : '') + '<button type="button" class="key sm k2 snip-edit">Change it</button></div></div>';
       $('pre', host).textContent = shown;
+      if (drawn) $('pre', host).insertAdjacentHTML('afterend', drawHtml(drawn));
+      if (lang === 'cw') $('pre', host).classList.toggle('bad', cwStop);
       $('.snip-edit', host).onclick = () => {
         const box = $('.snip > .code', el), eh = document.createElement('div');
         eh.className = 'ed-host tink'; box.replaceWith(eh);
-        host.innerHTML = '<div class="snip-out"><span>' + (isSql(lang) ? 'Result' : lang === 'rs' ? 'Console' : isTerm(lang) ? 'Terminal' : lang === 'pc' ? 'Build check' : lang === 'cf' ? 'Response' : 'Console') + '</span><pre></pre><div class="snip-acts"><button type="button" class="key sm k2 snip-back">Put it back</button></div></div>';
+        host.innerHTML = '<div class="snip-out"><span>' + (isSql(lang) ? 'Result' : lang === 'rs' ? 'Console' : isTerm(lang) ? 'Terminal' : lang === 'pc' ? 'Build check' : lang === 'cw' ? 'Output' : lang === 'cf' ? 'Response' : 'Console') + '</span><pre></pre><div class="snip-acts"><button type="button" class="key sm k2 snip-back">Put it back</button></div></div>';
         $('pre', host).textContent = shown;
+        if (drawn) $('pre', host).insertAdjacentHTML('afterend', drawHtml(drawn));
         const ed = Editor(eh, { value: s.code, lang: lang, file: lang === 'rs' ? 'console' : isTerm(lang) ? 'terminal' : lang === 'pc' ? 'parts list' : 'example.' + K.LANG[lang].ext, min: Math.min(10, s.code.split('\n').length + 1), max: 10, onRun: async () => {
           ed.busy(true);
           const code = ed.value, r = await runCode(lang, code, Object.assign({ inputs: s.ins || [] }, s.setup ? { setup: s.setup } : {}, lang === 'cf' ? cfOf(s, s.req) : {}));
@@ -2731,6 +2741,7 @@
           const got = K.norm(r.screen);
           if (r.err) { const f = K.friendly(lang, r.err, code); pre.textContent = (got ? got + '\n' : '') + f.name + (f.line ? ' on line ' + f.line : '') + (f.detail ? ': ' + f.detail : '') + '\n' + String(f.tip).replace(/`/g, ''); }
           else pre.textContent = got || 'Nothing was printed.';
+          if (lang === 'cw') { const old = $('.cw-fig', host); if (old) old.remove(); if (r.draw && !r.err) pre.insertAdjacentHTML('afterend', drawHtml(r.draw)); }
           pre.classList.toggle('bad', !!r.err); peek(host);
         } });
         $('.snip-back', host).onclick = () => { eh.outerHTML = '<div class="code lines" tabindex="0" role="group" aria-label="Example code">' + codeLines(s.code, lang) + '</div>'; showOut(); };
@@ -2739,7 +2750,7 @@
       const sb = $('.snip-step', host);
       if (sb) sb.onclick = async () => {
         sb.disabled = true;
-        const tr = await runCode(lang, s.code, { trace: true, inputs: s.ins || [] });
+        const tr = await runCode(lang, s.code, Object.assign({ trace: true, inputs: s.ins || [] }, lang === 'cw' && s.setup ? { setup: s.setup } : {}));
         if (tr.steps.length < 2) { sb.disabled = false; toast('This one can’t be stepped through'); return; }
         Stepper(host, tr, { lang: lang, code: s.code, onLine: markLine, onDone: showOut });
         peek(host);
@@ -2769,13 +2780,15 @@
       }
       $('.snip-out pre', el).textContent = 'Running…';
       const r = await runCode(lang, s.code, Object.assign({ inputs: s.ins || [] }, s.setup ? { setup: s.setup } : {}, lang === 'cf' ? cfOf(s, s.req) : {}));
-      shown = isTerm(lang) || lang === 'pc' || lang === 'cf' || lang === 'tsql' ? K.norm(r.screen) : (r.err || !r.screen) ? s.out : K.norm(r.screen);
+      shown = isTerm(lang) || lang === 'pc' || lang === 'cf' || lang === 'tsql' || lang === 'cw' ? K.norm(r.screen) : (r.err || !r.screen) ? s.out : K.norm(r.screen);
       if (lang === 'tsql' && r.err && r.err !== 'ENGINE') shown = (shown ? shown.replace(/\s+$/, '') + '\n\n' : '') + 'Error: ' + K.friendly(lang, r.err).detail;      // an example that is stopped on purpose shows what SQL Server said
       if (lang === 'cf' && r.err && r.err !== 'ENGINE' && /^[A-Za-z]*Error:/.test(String(r.err))) { const fe = K.friendly(lang, r.err, s.code); shown = (shown ? shown.replace(/\s+$/, '') + '\n' : '') + 'The Worker threw an error:\n' + fe.name + ': ' + fe.detail; }      // and a Worker that falls over shows what it threw
       // a TypeScript example that stops on purpose shows what the compiler said, as tsc would print it, or what stopped it running
       if (lang === 'ts' && r.err && r.err !== 'ENGINE') { const fe = K.friendly(lang, r.err, s.code), sc = K.norm(r.screen); typeErr = /^error TS/.test(r.err); shown = /^error TS/.test(r.err) ? sc : (sc ? sc + '\n' : '') + fe.name + ': ' + fe.detail + (fe.line ? ' on line ' + fe.line : ''); }
       // a Lua example that stops on purpose shows what the lua command would print
       if (lang === 'lua' && r.err && r.err !== 'ENGINE') { const sc = K.norm(r.screen); shown = (sc ? sc + '\n' : '') + 'lua: ' + r.err; }
+      // a circuit or program that stops on purpose shows why, and a circuit that runs is drawn
+      if (lang === 'cw') { drawn = r.err ? null : r.draw || null; cwStop = !!r.err && r.err !== 'ENGINE'; if (r.err) { const fe = K.friendly(lang, r.err, s.code), sc = K.norm(r.screen); shown = (sc ? sc + '\n\n' : '') + fe.name + (fe.line ? ' on line ' + fe.line : '') + ': ' + fe.detail; } }
       showOut(); peek(host);
       footBtn('Continue', pass);
     });
@@ -2793,6 +2806,7 @@
      Nothing is marked wrong along the way: the list just fills in. */
   const PROBE = '@@PROBE@@';
   async function openProbe(lang, s, code, probe) {
+    if (lang === 'cw') { const got = K.cw.probe(code, s.setup, probe); return got === null ? null : K.norm(got).trim(); }
     if (lang === 'rs') { const sim = K.rs.run(code, { setup: s.setup }).sim; return K.norm(probe.split('\n').map(l => sim.probe(l)).join('\n')).trim(); }
     if (isSh(lang) || lang === 'git') {
       const sim = (lang === 'git' ? K.git.run(code, { setup: s.setup }) : K.sh.run(code, { world: lang, setup: s.setup })).sim;
@@ -2972,14 +2986,14 @@
     const ed = Editor(edHost, {
       value: o.value, file: o.file, lang: o.lang, min: o.min || 4, max: o.max || 12, typeOnly: !!o.typeOnly,
       onRun: () => api.run('live'),
-      onStep: o.lang !== 'py' && o.lang !== 'js' && o.lang !== 'ts' && o.lang !== 'lua' ? null : async () => {
+      onStep: o.lang !== 'py' && o.lang !== 'js' && o.lang !== 'ts' && o.lang !== 'lua' && o.lang !== 'cw' ? null : async () => {
         if (busy) return;
         const code = ed.value;
         if (!code.trim()) { toast(lang === 'pc' ? 'Write a parts list first' : isTerm(lang) ? 'Type a command first' : 'Write some code first'); return; }
         closeStep(); busy = true; ed.busy(true);
         const tr = await runInto(con, o.lang, code, o.ins || 'live', true);
         busy = false; ed.busy(false);
-        if (tr.steps.length < 2) return;
+        if (tr.steps.length < 2) { if (o.lang === 'cw' && !tr.err) toast('Only a program for the CPU can be stepped through'); return; }
         stepping = true;
         Stepper(conHost, tr, { lang: o.lang, code: code, onLine: n => ed.mark(n), onDone: closeStep });
         peek(conHost);
@@ -3007,7 +3021,7 @@
     el.classList.add('two');
     el.innerHTML = '<div class="pane-l"><h2 class="q">' + inline(s.q) + '</h2>' + (s.md ? '<details class="op-fold" open><summary><span>What it has to do</span></summary><div class="prose">' + rich(s.md) + '</div></details>' : '') + (web ? (s.sol && !s.hideGoal ? '<div class="goal-box"><span>' + esc(s.goalNote || (rx ? 'It should work like this. Try it.' : 'It should look like this')) + '</span><div class="pv-frame"></div></div>' : '')
       : goal ? goalBox(s.goalNote || (isSql(lang) || xl ? 'It should show' : 'It should print'), goal) : '') + '</div><div class="pane-r"><div class="ed-host"></div><div class="con-host"></div></div>';
-    if ((isSh(lang) || lang === 'git' || lang === 'rs') && !s.hideGoal && !s.goal && s.sol) { const want = lang === 'git' ? K.git.goal(s) : lang === 'rs' ? K.rs.goal(s) : K.sh.goal(s, lang); if (want) $('.pane-l', el).insertAdjacentHTML('beforeend', goalBox(s.goalNote || 'It should show', want)); }
+    if ((isSh(lang) || lang === 'git' || lang === 'rs' || lang === 'cw') && !s.hideGoal && !s.goal && s.sol) { const want = lang === 'git' ? K.git.goal(s) : lang === 'rs' ? K.rs.goal(s) : lang === 'cw' ? K.cw.goal(s) : K.sh.goal(s, lang); if (want) $('.pane-l', el).insertAdjacentHTML('beforeend', goalBox(s.goalNote || 'It should show', want)); }
     if (lang === 'tsql' && !s.hideGoal && s.sol) runCode(lang, s.sol + (s.verify ? '\n;\n' + s.verify : '')).then(r => {
       const eh = $('.ed-host', el); if (!L || !eh || !eh.isConnected || r.err) return;
       const shown = s.verify || s.last ? ((r.parts || []).slice(-1)[0] || {}) : null, text = K.norm(shown ? (shown.table || shown.text || '') : r.out);
@@ -3330,6 +3344,13 @@
     };
   }
   const IDEAS = {
+    cw: [
+      ['A half adder', 'Add two bits, and see the sum and the carry', 'inputs a b\ns = XOR a b\nc = AND a b\n'],
+      ['A letter in lights', 'Eight lights make a byte, and a byte can be a letter', 'b7 = 0\nb6 = 1\nb5 = 0\nb4 = 0\nb3 = 1\nb2 = 0\nb1 = 1\nb0 = 1\n'],
+      ['A bit that remembers', 'Two NOR gates feeding each other: a latch', 'inputs s r\ntry 10 00 01 00\nq = NOR r qn\nqn = NOR s q\n'],
+      ['Count down', 'A program for the CPU, with a loop', 'loop: LOAD n\nJUMPZ done\nOUT\nSUB one\nSTORE n\nJUMP loop\ndone: HALT\nn: DATA 5\none: DATA 1\n'],
+      ['Inside the CPU', 'The program as numbers in memory, and the registers after each step', 'listing\ntrace\nLOAD x\nADD y\nOUT\nHALT\nx: DATA 7\ny: DATA 5\n']
+    ],
     rs: [
       ['Wake the router up', 'Give it a name and an address, and switch its interface on', 'enable\nconfigure terminal\nhostname R1\ninterface g0/0\nip address 192.168.1.1 255.255.255.0\nno shutdown\nend\nshow ip interface brief\nping 192.168.1.10\n'],
       ['Ask for help', 'Put ? after anything to see what can come next', 'enable\n?\nshow ?\nconfigure terminal\ninterface ?\n'],
