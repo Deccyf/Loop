@@ -1203,3 +1203,14 @@ docs/gallery-card.png: a picture for the app's card in the Claude gallery (1200 
 code, a few minutes a day.", 21 courses, Blink, and two phones (home in light, the Playground after Run in dark). Made from the app's own
 screens and font with Playwright. Set from the Share menu by the owner.
 
+## A splash on every launch (9 December 2026, on the branch, not yet on main)
+Blink beside the name while Loop starts, as the owner asked: #splash in index.src.html (in the page itself, so it shows before any script runs),
+styled at the end of style.css (Blink's face, the eyes blinking from 0.35 s, the wordmark as .brand draws it, on var(--bg) in either theme).
+splashOut() (25-start.js) runs once the app is ready: it keeps the splash until about 1.2 s from the first byte, then fades it over 0.3 s and
+takes it out. The owner wants the animation on for everyone, so the blink and the fade run even with reduced motion (a blink and a fade, nothing
+moving across the screen). 00-open.js takes it out after 9 s whatever happens, so a failed start can't hide the page. Browsers driven by the
+test scripts (navigator.webdriver) skip it at once, unless the address has ?splash. The opening screen (Blink's hello) is unchanged: it shows
+under the splash when it is due. In a brand new browser the font may still be loading for the first moment, so the name shows plainly at first.
+Checked: t_hello 47, pwa_test 35, t_yours 91, e2e_sets 51, t_blink 30, axe 0 problems, lessons from eight courses and the hash-locked build walked,
+check-all and check-spell clean; timings measured with and without reduced motion.
+

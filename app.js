@@ -2,6 +2,7 @@
    Kept as parts in src/app, which join.js puts together, in name order, as app.js. Make changes in the parts. */
 (function () {
   'use strict';
+  setTimeout(() => { const sp = document.getElementById('splash'); if (sp) sp.remove(); }, 9000);      // the splash never outstays a failed start
   const K = CORE, esc = K.esc, hl = K.hl;
   const $ = (s, r) => (r || document).querySelector(s);
   const $$ = (s, r) => Array.prototype.slice.call((r || document).querySelectorAll(s));
@@ -4192,6 +4193,14 @@
   if (!S.ob) { if (Object.keys(S.done).length || Object.keys(S.days).length) { S.ob = 1; saveLocal(); } else onboard(); }
   initCloud();
   helloMaybe();
+  splashOut();
+  /* The splash (index.src.html): Blink beside the name while Loop starts. It stays a little over a second from the first byte, so it is seen
+     rather than flashed, then fades. Browsers driven by the test scripts skip the wait, unless the address asks for it (?splash). */
+  function splashOut() {
+    const sp = document.getElementById('splash'); if (!sp || sp.dataset.out) return; sp.dataset.out = '1';
+    if (navigator.webdriver && !/[?&]splash\b/.test(location.search)) { sp.remove(); return; }
+    setTimeout(() => { sp.classList.add('out'); setTimeout(() => sp.remove(), 320); }, Math.max(0, 1200 - performance.now()));
+  }
   (async () => {
     try {
       if (window.claude && window.claude.use) { const s = await window.claude.use('sample'); if (s) { SAMPLE = s; if (view === 'practice') go('practice'); } }
