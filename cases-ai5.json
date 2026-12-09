@@ -1,0 +1,470 @@
+[
+ {
+  "lesson": "a17l1",
+  "step": 6,
+  "name": "scale from max and min",
+  "want": "ok",
+  "sub": [
+   [
+    "scale = max([abs(w) for w in ws]) / top",
+    "scale = max([max(ws), -min(ws)]) / top"
+   ]
+  ]
+ },
+ {
+  "lesson": "a17l1",
+  "step": 6,
+  "name": "top without the minus one",
+  "want": "no",
+  "sub": [
+   [
+    "2 ** (bits - 1) - 1",
+    "2 ** (bits - 1)"
+   ]
+  ]
+ },
+ {
+  "lesson": "a17l1",
+  "step": 6,
+  "name": "not rounded",
+  "want": "no",
+  "sub": [
+   [
+    "return [round(w / scale) * scale",
+    "return [w / scale * scale"
+   ]
+  ]
+ },
+ {
+  "lesson": "a17l1",
+  "step": 6,
+  "name": "scale from the first weight",
+  "want": "no",
+  "sub": [
+   [
+    "max([abs(w) for w in ws])",
+    "abs(ws[0])"
+   ]
+  ]
+ },
+ {
+  "lesson": "a17l2",
+  "step": 5,
+  "name": "sorted instead of sort",
+  "want": "ok",
+  "sub": [
+   [
+    "    sizes = [abs(w) for w in ws]\n    sizes.sort(reverse=True)",
+    "    sizes = sorted([abs(w) for w in ws],\n                   reverse=True)"
+   ]
+  ]
+ },
+ {
+  "lesson": "a17l2",
+  "step": 5,
+  "name": "sizes ignored",
+  "want": "no",
+  "sub": [
+   [
+    "return [w if abs(w) >= cut else 0",
+    "return [w if w >= cut else 0"
+   ]
+  ]
+ },
+ {
+  "lesson": "a17l2",
+  "step": 5,
+  "name": "one too few",
+  "want": "no",
+  "sub": [
+   [
+    "cut = sizes[keep - 1]",
+    "cut = sizes[keep]"
+   ]
+  ]
+ },
+ {
+  "lesson": "a17l3",
+  "step": 2,
+  "name": "counted with sum",
+  "want": "ok",
+  "sub": [
+   [
+    "    n = 0\n    for x, label in data:\n        if predict(ws, x) == label:\n            n += 1\n    return n",
+    "    return sum([1 for x, label in data\n                if predict(ws, x) == label])"
+   ]
+  ]
+ },
+ {
+  "lesson": "a17l3",
+  "step": 2,
+  "name": "counts ones, not right answers",
+  "want": "no",
+  "sub": [
+   [
+    "if predict(ws, x) == label:",
+    "if predict(ws, x) == 1:"
+   ]
+  ]
+ },
+ {
+  "lesson": "a17l3",
+  "step": 3,
+  "name": "two sizes only",
+  "want": "no",
+  "sub": [
+   [
+    "for bits in [8, 4, 2]:",
+    "for bits in [8, 4]:"
+   ]
+  ]
+ },
+ {
+  "lesson": "a17l3",
+  "step": 4,
+  "name": "pruned after quantising",
+  "want": "no",
+  "sub": [
+   [
+    "cut = prune(weights, keep)",
+    "cut = prune(quantise(weights, 4), keep)"
+   ]
+  ]
+ },
+ {
+  "lesson": "a18l1",
+  "step": 5,
+  "name": "other names",
+  "want": "ok",
+  "sub": [
+   [
+    "return softmax([s / t for s in scores])",
+    "return softmax([x / t for x in scores])"
+   ]
+  ]
+ },
+ {
+  "lesson": "a18l1",
+  "step": 5,
+  "name": "multiplied, not divided",
+  "want": "no",
+  "sub": [
+   [
+    "[s / t for s in scores]",
+    "[s * t for s in scores]"
+   ]
+  ]
+ },
+ {
+  "lesson": "a18l2",
+  "step": 5,
+  "name": "one comprehension",
+  "want": "ok",
+  "sub": [
+   [
+    "    q = softmax(scores)\n    new = []\n    for s, p, c in zip(scores, teacher, q):\n        new.append(s - rate * (c - p))\n    return new",
+    "    q = softmax(scores)\n    return [s - rate * (c - p)\n            for s, p, c in zip(scores, teacher, q)]"
+   ]
+  ]
+ },
+ {
+  "lesson": "a18l2",
+  "step": 5,
+  "name": "uphill",
+  "want": "no",
+  "sub": [
+   [
+    "s - rate * (c - p)",
+    "s + rate * (c - p)"
+   ]
+  ]
+ },
+ {
+  "lesson": "a18l2",
+  "step": 5,
+  "name": "scores used as chances",
+  "want": "no",
+  "sub": [
+   [
+    "    q = softmax(scores)\n    new = []",
+    "    q = scores\n    new = []"
+   ]
+  ]
+ },
+ {
+  "lesson": "a18l3",
+  "step": 2,
+  "name": "set one place",
+  "want": "ok",
+  "sub": [
+   [
+    "    top = p.index(max(p))\n    return [1 if i == top else 0\n            for i in range(len(p))]",
+    "    out = [0] * len(p)\n    out[p.index(max(p))] = 1\n    return out"
+   ]
+  ]
+ },
+ {
+  "lesson": "a18l3",
+  "step": 2,
+  "name": "the lowest, not the top",
+  "want": "no",
+  "sub": [
+   [
+    "p.index(max(p))",
+    "p.index(min(p))"
+   ]
+  ]
+ },
+ {
+  "lesson": "a18l3",
+  "step": 3,
+  "name": "too big a step",
+  "want": "no",
+  "sub": [
+   [
+    "a - 0.5 * (c - b)",
+    "a - 1.0 * (c - b)"
+   ]
+  ]
+ },
+ {
+  "lesson": "a18l3",
+  "step": 4,
+  "name": "soft student fed hard labels",
+  "want": "no",
+  "sub": [
+   [
+    "ss = train(teach, 20)",
+    "ss = train(labels, 20)"
+   ]
+  ]
+ },
+ {
+  "lesson": "a19l1",
+  "step": 5,
+  "name": "sum of products",
+  "want": "ok",
+  "sub": [
+   [
+    "        total = 0\n        for a, b in zip(x, k):\n            total += a * b\n        scores.append(total)",
+    "        scores.append(sum([a * b for a, b in zip(x, k)]))"
+   ]
+  ]
+ },
+ {
+  "lesson": "a19l1",
+  "step": 5,
+  "name": "key worked out twice",
+  "want": "no",
+  "sub": [
+   [
+    "    cache.append(key_of(x))",
+    "    cache.append(key_of(x))\n    key_of(x)"
+   ]
+  ]
+ },
+ {
+  "lesson": "a19l2",
+  "step": 5,
+  "name": "greater or equal",
+  "want": "ok",
+  "sub": [
+   [
+    "if c > best_chance:",
+    "if c >= best_chance:"
+   ]
+  ]
+ },
+ {
+  "lesson": "a19l2",
+  "step": 5,
+  "name": "second word only",
+  "want": "no",
+  "sub": [
+   [
+    "c = table[\"\"][w1] * table[w1][w2]",
+    "c = table[w1][w2]"
+   ]
+  ]
+ },
+ {
+  "lesson": "a19l2",
+  "step": 5,
+  "name": "not rounded",
+  "want": "no",
+  "sub": [
+   [
+    "return best, round(best_chance, 2)",
+    "return best, best_chance"
+   ]
+  ]
+ },
+ {
+  "lesson": "a19l3",
+  "step": 2,
+  "name": "passes from the length",
+  "want": "ok",
+  "sub": [
+   [
+    "    return \" \".join(words[1:]), passes",
+    "    return \" \".join(words[1:]), len(words) - 1"
+   ]
+  ]
+ },
+ {
+  "lesson": "a19l3",
+  "step": 2,
+  "name": "start marker left in",
+  "want": "no",
+  "sub": [
+   [
+    "\" \".join(words[1:])",
+    "\" \".join(words)"
+   ]
+  ]
+ },
+ {
+  "lesson": "a19l3",
+  "step": 3,
+  "name": "drafted by the big model",
+  "want": "no",
+  "sub": [
+   [
+    "word = small[word]",
+    "word = big[word]"
+   ]
+  ]
+ },
+ {
+  "lesson": "a19l3",
+  "step": 4,
+  "name": "passes not counted",
+  "want": "no",
+  "sub": [
+   [
+    "        passes += 1\n        for g in guess:",
+    "        for g in guess:"
+   ]
+  ]
+ },
+ {
+  "lesson": "a20l1",
+  "step": 5,
+  "name": "by position",
+  "want": "ok",
+  "sub": [
+   [
+    "    out = []\n    for r1, r2 in zip(m, n):\n        out.append([x + y\n                    for x, y in zip(r1, r2)])\n    return out",
+    "    return [[m[i][j] + n[i][j]\n             for j in range(len(m[i]))]\n            for i in range(len(m))]"
+   ]
+  ]
+ },
+ {
+  "lesson": "a20l1",
+  "step": 5,
+  "name": "multiplied",
+  "want": "no",
+  "sub": [
+   [
+    "x + y",
+    "x * y"
+   ]
+  ]
+ },
+ {
+  "lesson": "a20l2",
+  "step": 5,
+  "name": "written out in full",
+  "want": "ok",
+  "sub": [
+   [
+    "    a -= 0.01 * ga\n    b -= 0.01 * gb",
+    "    a = a - 0.01 * ga\n    b = b - 0.01 * gb"
+   ]
+  ]
+ },
+ {
+  "lesson": "a20l2",
+  "step": 5,
+  "name": "slopes swapped",
+  "want": "no",
+  "sub": [
+   [
+    "        ga += 2 * err * x * b\n        gb += 2 * err * x * a",
+    "        ga += 2 * err * x * a\n        gb += 2 * err * x * b"
+   ]
+  ]
+ },
+ {
+  "lesson": "a20l2",
+  "step": 5,
+  "name": "frozen weight trained",
+  "want": "no",
+  "sub": [
+   [
+    "    b -= 0.01 * gb\n",
+    "    b -= 0.01 * gb\n    w -= 0.0\n"
+   ]
+  ]
+ },
+ {
+  "lesson": "a20l3",
+  "step": 2,
+  "name": "base with a loop",
+  "want": "ok",
+  "sub": [
+   [
+    "    return [W[0][0] * x[0] + W[0][1] * x[1],\n            W[1][0] * x[0] + W[1][1] * x[1]]",
+    "    return [sum([W[i][j] * x[j] for j in range(2)])\n            for i in range(2)]"
+   ]
+  ]
+ },
+ {
+  "lesson": "a20l3",
+  "step": 2,
+  "name": "errors not squared",
+  "want": "no",
+  "sub": [
+   [
+    "        total += (o[0] - y[0]) ** 2\n        total += (o[1] - y[1]) ** 2",
+    "        total += o[0] - y[0]\n        total += o[1] - y[1]"
+   ]
+  ]
+ },
+ {
+  "lesson": "a20l3",
+  "step": 3,
+  "name": "W trained too",
+  "want": "no",
+  "sub": [
+   [
+    "        for i in range(2):\n            av[i] -= rate * ga[i]",
+    "        W[0][1] += 0.0\n        for i in range(2):\n            av[i] -= rate * ga[i]"
+   ]
+  ]
+ },
+ {
+  "lesson": "a20l3",
+  "step": 3,
+  "name": "adapter starts switched on",
+  "want": "no",
+  "sub": [
+   [
+    "bv = [0.0, 0.0]",
+    "bv = [0.5, 0.5]"
+   ]
+  ]
+ },
+ {
+  "lesson": "a20l3",
+  "step": 4,
+  "name": "W printed row by row",
+  "want": "ok",
+  "sub": [
+   [
+    "print(W)",
+    "print([row for row in W])"
+   ]
+  ]
+ }
+]
