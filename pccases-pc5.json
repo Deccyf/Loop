@@ -1,0 +1,482 @@
+[
+ {
+  "at": "pc17l1#6",
+  "name": "model answer",
+  "want": true,
+  "code": "@sol"
+ },
+ {
+  "at": "pc17l1#6",
+  "name": "starter",
+  "want": false,
+  "code": "@starter"
+ },
+ {
+  "at": "pc17l2#5",
+  "name": "model answer",
+  "want": true,
+  "code": "@sol"
+ },
+ {
+  "at": "pc17l2#5",
+  "name": "starter",
+  "want": false,
+  "code": "@starter"
+ },
+ {
+  "at": "pc17l3#2",
+  "name": "model answer",
+  "want": true,
+  "code": "@sol"
+ },
+ {
+  "at": "pc17l3#2",
+  "name": "starter",
+  "want": false,
+  "code": "@starter"
+ },
+ {
+  "at": "pc17l3#3",
+  "name": "model answer",
+  "want": true,
+  "code": "@sol"
+ },
+ {
+  "at": "pc17l3#3",
+  "name": "starter",
+  "want": false,
+  "code": "@starter"
+ },
+ {
+  "at": "pc17l3#4",
+  "name": "model answer",
+  "want": true,
+  "code": "@sol"
+ },
+ {
+  "at": "pc17l3#4",
+  "name": "starter",
+  "want": false,
+  "code": "@starter"
+ },
+ {
+  "at": "pc18l1#6",
+  "name": "model answer",
+  "want": true,
+  "code": "@sol"
+ },
+ {
+  "at": "pc18l1#6",
+  "name": "starter",
+  "want": false,
+  "code": "@starter"
+ },
+ {
+  "at": "pc18l2#6",
+  "name": "model answer",
+  "want": true,
+  "code": "@sol"
+ },
+ {
+  "at": "pc18l2#6",
+  "name": "starter",
+  "want": false,
+  "code": "@starter"
+ },
+ {
+  "at": "pc18l3#2",
+  "name": "model answer",
+  "want": true,
+  "code": "@sol"
+ },
+ {
+  "at": "pc18l3#2",
+  "name": "starter",
+  "want": false,
+  "code": "@starter"
+ },
+ {
+  "at": "pc18l3#3",
+  "name": "model answer",
+  "want": true,
+  "code": "@sol"
+ },
+ {
+  "at": "pc18l3#3",
+  "name": "starter",
+  "want": false,
+  "code": "@starter"
+ },
+ {
+  "at": "pc18l3#4",
+  "name": "model answer",
+  "want": true,
+  "code": "@sol"
+ },
+ {
+  "at": "pc18l3#4",
+  "name": "starter",
+  "want": false,
+  "code": "@starter"
+ },
+ {
+  "at": "pc19l1#6",
+  "name": "model answer",
+  "want": true,
+  "code": "@sol"
+ },
+ {
+  "at": "pc19l1#6",
+  "name": "starter",
+  "want": false,
+  "code": "@starter"
+ },
+ {
+  "at": "pc19l2#5",
+  "name": "model answer",
+  "want": true,
+  "code": "@sol"
+ },
+ {
+  "at": "pc19l2#5",
+  "name": "starter",
+  "want": false,
+  "code": "@starter"
+ },
+ {
+  "at": "pc19l3#2",
+  "name": "model answer",
+  "want": true,
+  "code": "@sol"
+ },
+ {
+  "at": "pc19l3#2",
+  "name": "starter",
+  "want": false,
+  "code": "@starter"
+ },
+ {
+  "at": "pc19l3#3",
+  "name": "model answer",
+  "want": true,
+  "code": "@sol"
+ },
+ {
+  "at": "pc19l3#3",
+  "name": "starter",
+  "want": false,
+  "code": "@starter"
+ },
+ {
+  "at": "pc19l3#4",
+  "name": "model answer",
+  "want": true,
+  "code": "@sol"
+ },
+ {
+  "at": "pc19l3#4",
+  "name": "starter",
+  "want": false,
+  "code": "@starter"
+ },
+ {
+  "at": "pc20l1#5",
+  "name": "model answer",
+  "want": true,
+  "code": "@sol"
+ },
+ {
+  "at": "pc20l1#5",
+  "name": "starter",
+  "want": false,
+  "code": "@starter"
+ },
+ {
+  "at": "pc20l2#6",
+  "name": "model answer",
+  "want": true,
+  "code": "@sol"
+ },
+ {
+  "at": "pc20l2#6",
+  "name": "starter",
+  "want": false,
+  "code": "@starter"
+ },
+ {
+  "at": "pc20l3#2",
+  "name": "model answer",
+  "want": true,
+  "code": "@sol"
+ },
+ {
+  "at": "pc20l3#2",
+  "name": "starter",
+  "want": false,
+  "code": "@starter"
+ },
+ {
+  "at": "pc20l3#3",
+  "name": "model answer",
+  "want": true,
+  "code": "@sol"
+ },
+ {
+  "at": "pc20l3#3",
+  "name": "starter",
+  "want": false,
+  "code": "@starter"
+ },
+ {
+  "at": "pc20l3#4",
+  "name": "model answer",
+  "want": true,
+  "code": "@sol"
+ },
+ {
+  "at": "pc20l3#4",
+  "name": "starter",
+  "want": false,
+  "code": "@starter"
+ },
+ {
+  "at": "pc17l1#6",
+  "name": "four 12 TB disks in RAID 6",
+  "want": true,
+  "code": "cpu: am5-6\nboard: am5-atx\nram: ddr5-16\nstorage: nvme-500\npsu: 450\ncase: tower-8\nstorage: nas-12000\nstorage: nas-12000\nstorage: nas-12000\nstorage: nas-12000\nraid: 6"
+ },
+ {
+  "at": "pc17l1#6",
+  "name": "RAID 5 survives only one",
+  "want": false,
+  "code": "cpu: am5-6\nboard: am5-atx\nram: ddr5-16\nstorage: nvme-500\npsu: 450\ncase: tower-8\nstorage: nas-8000\nstorage: nas-8000\nstorage: nas-8000\nstorage: nas-8000\nraid: 5"
+ },
+ {
+  "at": "pc17l1#6",
+  "name": "RAID 10 of six",
+  "want": false,
+  "code": "cpu: am5-6\nboard: am5-atx\nram: ddr5-16\nstorage: nvme-500\npsu: 450\ncase: tower-8\nstorage: nas-8000\nstorage: nas-8000\nstorage: nas-8000\nstorage: nas-8000\nstorage: nas-8000\nstorage: nas-8000\nraid: 10"
+ },
+ {
+  "at": "pc17l1#6",
+  "name": "desktop disks",
+  "want": false,
+  "code": "cpu: am5-6\nboard: am5-atx\nram: ddr5-16\nstorage: nvme-500\npsu: 450\ncase: tower-8\nstorage: hdd-8000\nstorage: hdd-8000\nstorage: hdd-8000\nstorage: hdd-8000\nstorage: hdd-8000\nraid: 6"
+ },
+ {
+  "at": "pc17l1#6",
+  "name": "case swapped",
+  "want": false,
+  "code": "cpu: am5-6\nboard: am5-atx\nram: ddr5-16\nstorage: nvme-500\npsu: 450\ncase: atx\nstorage: nas-8000\nstorage: nas-8000\nstorage: nas-8000\nstorage: nas-8000\nstorage: nas-8000\nraid: 6"
+ },
+ {
+  "at": "pc17l2#5",
+  "name": "four 12 TB disks",
+  "want": true,
+  "code": "cpu: am5-6\nboard: am5-atx\nram: ddr5-16\nstorage: nvme-500\npsu: 450\ncase: tower-8\nstorage: nas-12000\nstorage: nas-12000\nstorage: nas-12000\nstorage: nas-12000\nraid: 5"
+ },
+ {
+  "at": "pc17l2#5",
+  "name": "one disk still 4 TB",
+  "want": false,
+  "code": "cpu: am5-6\nboard: am5-atx\nram: ddr5-16\nstorage: nvme-500\npsu: 450\ncase: tower-8\nstorage: nas-8000\nstorage: nas-8000\nstorage: nas-8000\nstorage: nas-4000\nraid: 5"
+ },
+ {
+  "at": "pc17l2#5",
+  "name": "RAID 6 instead",
+  "want": false,
+  "code": "cpu: am5-6\nboard: am5-atx\nram: ddr5-16\nstorage: nvme-500\npsu: 450\ncase: tower-8\nstorage: nas-8000\nstorage: nas-8000\nstorage: nas-8000\nstorage: nas-8000\nraid: 6"
+ },
+ {
+  "at": "pc17l3#2",
+  "name": "4 TB disks fall short",
+  "want": false,
+  "code": "cpu: am5-6\nboard: am5-matx\nram: ddr5-16\nstorage: nvme-500\nstorage: nas-4000\nstorage: nas-4000\nstorage: nas-4000\npsu: 450\ncase: server\nraid: 5"
+ },
+ {
+  "at": "pc17l3#2",
+  "name": "a mirror of two 8 TB disks",
+  "want": false,
+  "code": "cpu: am5-6\nboard: am5-matx\nram: ddr5-16\nstorage: nvme-500\nstorage: nas-8000\nstorage: nas-8000\npsu: 450\ncase: server\nraid: 1"
+ },
+ {
+  "at": "pc17l3#2",
+  "name": "the ATX case with an ATX board",
+  "want": true,
+  "code": "cpu: am5-6\nboard: am5-atx\nram: ddr5-16\nstorage: nvme-500\nstorage: nas-8000\nstorage: nas-8000\nstorage: nas-8000\npsu: 450\ncase: atx\nraid: 5"
+ },
+ {
+  "at": "pc17l3#3",
+  "name": "still on the old board",
+  "want": false,
+  "code": "cpu: am5-6\nboard: am5-matx\nram: ddr5-16\nstorage: nvme-500\nstorage: nas-8000\nstorage: nas-8000\nstorage: nas-8000\nstorage: nas-8000\nstorage: nas-8000\nstorage: nas-8000\npsu: 450\ncase: server\nraid: 6"
+ },
+ {
+  "at": "pc17l3#3",
+  "name": "four 12 TB disks in RAID 6, old board",
+  "want": false,
+  "code": "cpu: am5-6\nboard: am5-matx\nram: ddr5-16\nstorage: nvme-500\nstorage: nas-12000\nstorage: nas-12000\nstorage: nas-12000\nstorage: nas-12000\npsu: 450\ncase: server\nraid: 6"
+ },
+ {
+  "at": "pc17l3#4",
+  "name": "the quiet cooler is too tall",
+  "want": false,
+  "code": "cpu: am5-6\nboard: am5-matx-srv\nram: ddr5-16\nstorage: nvme-500\nstorage: nas-8000\nstorage: nas-8000\nstorage: nas-8000\nstorage: nas-8000\nstorage: nas-8000\nstorage: nas-8000\npsu: 450\ncase: server\nraid: 6\ncooler: quiet"
+ },
+ {
+  "at": "pc18l1#6",
+  "name": "two USB disks, one taken away",
+  "want": true,
+  "code": "copy: server, live\ncopy: usb, daily\ncopy: usb, weekly, offsite"
+ },
+ {
+  "at": "pc18l1#6",
+  "name": "all at home",
+  "want": false,
+  "code": "copy: server, live\ncopy: usb, daily\ncopy: usb, weekly"
+ },
+ {
+  "at": "pc18l1#6",
+  "name": "the mirror counted twice",
+  "want": false,
+  "code": "copy: server, live\ncopy: server, live\ncopy: cloud, daily"
+ },
+ {
+  "at": "pc18l2#6",
+  "name": "versions on the USB disk",
+  "want": true,
+  "code": "copy: server, live\ncopy: usb, weekly, offline, versions\ncopy: cloud, daily\nrestore: tested"
+ },
+ {
+  "at": "pc18l2#6",
+  "name": "no restore yet",
+  "want": false,
+  "code": "copy: server, live\ncopy: usb, weekly, offline\ncopy: cloud, daily, versions"
+ },
+ {
+  "at": "pc18l3#3",
+  "name": "still weekly",
+  "want": false,
+  "code": "copy: server, live\ncopy: usb, weekly, offsite\ncopy: cloud, weekly, versions"
+ },
+ {
+  "at": "pc18l3#3",
+  "name": "daily disk instead",
+  "want": true,
+  "code": "copy: server, live\ncopy: usb, daily, offsite, versions\ncopy: cloud, weekly"
+ },
+ {
+  "at": "pc18l3#4",
+  "name": "the cloud marked offline",
+  "want": false,
+  "code": "copy: server, live\ncopy: usb, weekly, offsite\ncopy: cloud, daily, versions, offline\nrestore: tested"
+ },
+ {
+  "at": "pc19l1#6",
+  "name": "six cores is enough",
+  "want": true,
+  "code": "cpu: am5-6\nboard: am5-matx\nram: ddr5-32\nstorage: nvme-1000\npsu: 450\ncase: matx\nvirtualisation: on\nguest: files, 2 cores, 8 GB, 100 GB\nguest: web, 2 cores, 4 GB, 50 GB\nguest: desktop, 4 cores, 16 GB, 200 GB"
+ },
+ {
+  "at": "pc19l1#6",
+  "name": "16 GB is too little",
+  "want": false,
+  "code": "cpu: am5-8\nboard: am5-matx\nram: ddr5-16\nstorage: nvme-1000\npsu: 450\ncase: matx\ncooler: tower\nvirtualisation: on\nguest: files, 2 cores, 8 GB, 100 GB\nguest: web, 2 cores, 4 GB, 50 GB\nguest: desktop, 4 cores, 16 GB, 200 GB"
+ },
+ {
+  "at": "pc19l1#6",
+  "name": "virtualisation left off",
+  "want": false,
+  "code": "cpu: am5-8\nboard: am5-matx\nram: ddr5-32\nstorage: nvme-1000\npsu: 450\ncase: matx\ncooler: tower\nvirtualisation: off\nguest: files, 2 cores, 8 GB, 100 GB\nguest: web, 2 cores, 4 GB, 50 GB\nguest: desktop, 4 cores, 16 GB, 200 GB"
+ },
+ {
+  "at": "pc19l1#6",
+  "name": "a 500 GB SSD is just enough",
+  "want": true,
+  "code": "cpu: am5-8\nboard: am5-matx\nram: ddr5-32\nstorage: nvme-500\npsu: 450\ncase: matx\ncooler: tower\nvirtualisation: on\nguest: files, 2 cores, 8 GB, 100 GB\nguest: web, 2 cores, 4 GB, 50 GB\nguest: desktop, 4 cores, 16 GB, 200 GB"
+ },
+ {
+  "at": "pc19l2#5",
+  "name": "ECC on the ordinary board",
+  "want": false,
+  "code": "cpu: am5-8\nboard: am5-matx\nram: ddr5-64-ecc\nstorage: nvme-1000\npsu: 450\ncase: matx\ncooler: tower\nvirtualisation: on\nguest: files, 2 cores, 8 GB, 100 GB\nguest: web, 2 cores, 4 GB, 50 GB"
+ },
+ {
+  "at": "pc19l2#5",
+  "name": "32 GB of ECC is enough for two guests",
+  "want": true,
+  "code": "cpu: am5-8\nboard: am5-matx-srv\nram: ddr5-32-ecc\nstorage: nvme-1000\npsu: 450\ncase: matx\ncooler: tower\nvirtualisation: on\nguest: files, 2 cores, 8 GB, 100 GB\nguest: web, 2 cores, 4 GB, 50 GB"
+ },
+ {
+  "at": "pc19l3#3",
+  "name": "RAID 5 instead",
+  "want": false,
+  "code": "cpu: am5-8\nboard: am5-atx\nram: ddr5-64\nstorage: nvme-1000\npsu: 450\ncase: atx\ncooler: tower\nvirtualisation: on\nguest: files, 2 cores, 8 GB, 100 GB\nguest: web, 2 cores, 4 GB, 50 GB\nguest: home, 2 cores, 4 GB, 50 GB\nguest: desktop, 4 cores, 16 GB, 300 GB\nstorage: nas-8000\nstorage: nas-8000\nstorage: nas-8000\nstorage: nas-8000\nraid: 5"
+ },
+ {
+  "at": "pc19l3#3",
+  "name": "too few bays in a Micro-ATX case",
+  "want": false,
+  "code": "cpu: am5-8\nboard: am5-atx\nram: ddr5-64\nstorage: nvme-1000\npsu: 450\ncase: matx\ncooler: tower\nvirtualisation: on\nguest: files, 2 cores, 8 GB, 100 GB\nguest: web, 2 cores, 4 GB, 50 GB\nguest: home, 2 cores, 4 GB, 50 GB\nguest: desktop, 4 cores, 16 GB, 300 GB\nstorage: nas-8000\nstorage: nas-8000\nstorage: nas-8000\nstorage: nas-8000\nraid: 10"
+ },
+ {
+  "at": "pc19l3#4",
+  "name": "no UPS",
+  "want": false,
+  "code": "cpu: am5-8\nboard: am5-matx-srv\nram: ddr5-64-ecc\nstorage: nvme-1000\npsu: 450\ncase: atx\ncooler: tower\nvirtualisation: on\nguest: files, 2 cores, 8 GB, 100 GB\nguest: web, 2 cores, 4 GB, 50 GB\nguest: home, 2 cores, 4 GB, 50 GB\nguest: desktop, 4 cores, 16 GB, 300 GB\nstorage: nas-8000\nstorage: nas-8000\nstorage: nas-8000\nstorage: nas-8000\nraid: 10"
+ },
+ {
+  "at": "pc19l3#4",
+  "name": "a bigger UPS",
+  "want": true,
+  "code": "cpu: am5-8\nboard: am5-matx-srv\nram: ddr5-64-ecc\nstorage: nvme-1000\npsu: 450\ncase: atx\ncooler: tower\nvirtualisation: on\nguest: files, 2 cores, 8 GB, 100 GB\nguest: web, 2 cores, 4 GB, 50 GB\nguest: home, 2 cores, 4 GB, 50 GB\nguest: desktop, 4 cores, 16 GB, 300 GB\nstorage: nas-8000\nstorage: nas-8000\nstorage: nas-8000\nstorage: nas-8000\nraid: 10\nups: ups-1000"
+ },
+ {
+  "at": "pc20l1#5",
+  "name": "memory swapped, though it was to be kept",
+  "want": false,
+  "code": "cpu: am5-6\nboard: am5-matx-srv\nram: ddr5-32-ecc\nstorage: nvme-500\nstorage: nas-8000\nstorage: nas-8000\nstorage: nas-8000\npsu: 450\ncase: server\nraid: 5"
+ },
+ {
+  "at": "pc20l2#6",
+  "name": "the quiet cooler",
+  "want": true,
+  "code": "cpu: am5-6\nboard: am5-matx-srv\nram: ddr5-32-ecc\nstorage: nvme-500\nstorage: nas-8000\nstorage: nas-8000\nstorage: nas-8000\nstorage: nas-8000\npsu: 450\ncase: tower-8\ncooler: quiet\nraid: 5"
+ },
+ {
+  "at": "pc20l2#6",
+  "name": "only the case changed",
+  "want": false,
+  "code": "cpu: am5-6\nboard: am5-matx-srv\nram: ddr5-32-ecc\nstorage: nvme-500\nstorage: nas-8000\nstorage: nas-8000\nstorage: nas-8000\nstorage: nas-8000\npsu: 450\ncase: tower-8\ncooler: lowprofile\nraid: 5"
+ },
+ {
+  "at": "pc20l3#2",
+  "name": "desktop disks",
+  "want": false,
+  "code": "cpu: am5-6\nboard: am5-matx-srv\nram: ddr5-32-ecc\nstorage: nvme-500\nstorage: hdd-8000\nstorage: hdd-8000\nstorage: hdd-8000\nstorage: hdd-8000\nstorage: hdd-8000\npsu: 450\ncase: server\nraid: 6"
+ },
+ {
+  "at": "pc20l3#2",
+  "name": "RAID 5 survives one",
+  "want": false,
+  "code": "cpu: am5-6\nboard: am5-matx-srv\nram: ddr5-32-ecc\nstorage: nvme-500\nstorage: nas-8000\nstorage: nas-8000\nstorage: nas-8000\nstorage: nas-8000\nstorage: nas-8000\npsu: 450\ncase: server\nraid: 5"
+ },
+ {
+  "at": "pc20l3#3",
+  "name": "the guests left out",
+  "want": false,
+  "code": "cpu: am5-6\nboard: am5-matx-srv\nram: ddr5-32-ecc\nstorage: nvme-500\nstorage: nas-8000\nstorage: nas-8000\nstorage: nas-8000\nstorage: nas-8000\nstorage: nas-8000\npsu: 450\ncase: server\nraid: 6\nups: ups-600\nvirtualisation: on"
+ },
+ {
+  "at": "pc20l3#4",
+  "name": "nothing unplugged",
+  "want": false,
+  "code": "cpu: am5-6\nboard: am5-matx-srv\nram: ddr5-32-ecc\nstorage: nvme-500\nstorage: nas-8000\nstorage: nas-8000\nstorage: nas-8000\nstorage: nas-8000\nstorage: nas-8000\npsu: 450\ncase: server\nraid: 6\nups: ups-600\nvirtualisation: on\nguest: accounts, 2 cores, 8 GB, 100 GB\nguest: printing, 1 core, 2 GB, 20 GB\ncopy: server, live\ncopy: usb, weekly, offsite\ncopy: cloud, daily, versions\nrestore: tested"
+ },
+ {
+  "at": "pc20l3#4",
+  "name": "the cloud only weekly",
+  "want": false,
+  "code": "cpu: am5-6\nboard: am5-matx-srv\nram: ddr5-32-ecc\nstorage: nvme-500\nstorage: nas-8000\nstorage: nas-8000\nstorage: nas-8000\nstorage: nas-8000\nstorage: nas-8000\npsu: 450\ncase: server\nraid: 6\nups: ups-600\nvirtualisation: on\nguest: accounts, 2 cores, 8 GB, 100 GB\nguest: printing, 1 core, 2 GB, 20 GB\ncopy: server, live\ncopy: usb, weekly, offsite, offline\ncopy: cloud, weekly, versions\nrestore: tested"
+ }
+]
