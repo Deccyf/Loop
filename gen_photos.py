@@ -1,5 +1,5 @@
 """Writes photos.js from the pictures in photos/: var LOOP_PHOTOS = { id: 'data:image/webp;base64,…' }. The captions are in ext-zzphotos.js.
-Nine are from the WordPress Photo Directory (CC0) and five from Wikimedia Commons (see LOOP_PHOTO_CREDITS in ext-zzphotos.js). photos/make.py is the script that cropped and shrank them.
+Nine are from the WordPress Photo Directory (CC0) and sixteen from Wikimedia Commons (see LOOP_PHOTO_CREDITS in ext-zzphotos.js). photos/make.py is the script that cropped and shrank them.
 Run: python3 gen_photos.py"""
 import base64, glob, os
 here = os.path.dirname(os.path.abspath(__file__))

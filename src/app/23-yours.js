@@ -245,8 +245,8 @@
     const L = typeof LOOP_PHOTO_CREDITS !== 'undefined' ? LOOP_PHOTO_CREDITS : [], U = typeof LOOP_PHOTO_LIC !== 'undefined' ? LOOP_PHOTO_LIC : {};
     const out = (href, text) => '<a href="' + esc(href) + '" target="_blank" rel="noopener">' + esc(text) + '</a>';
     openSheet('<h3>Picture credits</h3><div class="sh-t credits"><p>Nine photographs are from the ' + out('https://wordpress.org/photos/', 'WordPress Photo Directory') + ', where every picture is given to the public domain (' + out(U['CC0 1.0'] || '#', 'CC0 1.0') + ').</p>' +
-      '<p>Five are from Wikimedia Commons. Each name leads to the picture’s own page, which names its author.</p><ul>' +
-      L.map(c => '<li>' + out(c.page, c.what) + ', ' + out(U[c.lic] || '#', c.lic) + '. Here it is ' + esc(c.did) + '.</li>').join('') + '</ul>' +
-      '<p>The three under CC BY-SA 4.0 are offered here, as changed, under that same licence.</p></div>' +
+      '<p>' + (['None', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen', 'Twenty'][L.length] || L.length) + ' are from Wikimedia Commons. Each name leads to the picture’s own page, which names its author.</p><ul>' +
+      L.map(c => '<li>' + out(c.page, c.what) + (c.who ? ', by ' + esc(c.who) : '') + ', ' + out(U[c.lic] || '#', c.lic) + '. Here it is ' + esc(c.did) + '.</li>').join('') + '</ul>' +
+      '<p>Those under a CC BY-SA licence are offered here, as changed, under that same licence.</p></div>' +
       '<div class="acts"><button type="button" class="key k2 wide" data-close>Close</button></div>');
   }

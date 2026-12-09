@@ -1,8 +1,10 @@
 /* Photographs for the PC hardware and Networking lessons. The pictures themselves are data in photos.js (written by gen_photos.py);
    this file gives each one its size, the words a screen reader says in its place, its caption, and the teaching card it sits on.
-   Nine are from the WordPress Photo Directory, where all pictures are released under CC0. Five are from Wikimedia Commons: two are CC0, and three
-   are CC BY-SA 4.0, which asks for a credit. Those three carry one under the picture (`by`), and every picture is listed in LOOP_PHOTO_CREDITS,
-   which the settings screen shows. The owner read the licence on each Commons page on 8 December 2026; the workspace cannot open those pages.
+   Nine are from the WordPress Photo Directory, where all pictures are released under CC0. Sixteen are from Wikimedia Commons: two are CC0, and
+   the rest are CC BY or CC BY-SA, which ask for a credit. Those carry one under the picture (`by`, with the author's name in `who` where it's
+   known), and every picture is listed in LOOP_PHOTO_CREDITS, which the settings screen shows. The owner read the licence on the first five
+   Commons pages on 8 December 2026. The other eleven were found on 9 December, when the workspace could read Commons: each licence and author
+   is the one on the file's own page, and photos/make_commons.py made them from 1280-pixel copies.
    Keys in MAP are 'lessonId#step', counting steps from 1, as in ext-zzfigs.js. */
 var LOOP_PHOTO_WORDS = {
     'ph-dust': [760, 797, 'A photograph looking down into an old desktop PC with its side off. A thick layer of brown dust covers the floor of the case, the cover over the cooler and the cables.',
@@ -32,7 +34,29 @@ var LOOP_PHOTO_WORDS = {
     'ph-fibre': [800, 533, 'A photograph of a bundle of fine optical fibres fanning out in the dark, each strand tipped with a bright point of blue-white light.',
       'Optical fibre: strands of glass that carry data as pulses of light. Most of the internet’s long journeys are made this way.'],
     'ph-tidy': [800, 600, 'A photograph of a network cabinet with its door open. Patch panels fill the upper shelves and two switches sit below them, joined by short grey cables bundled into neat loops.',
-      'Switches in a cabinet at work. Each short cable joins a socket on a patch panel, which leads to a wall socket somewhere in the building, to a socket on a switch.']
+      'Switches in a cabinet at work. Each short cable joins a socket on a patch panel, which leads to a wall socket somewhere in the building, to a socket on a switch.'],
+    'ph-socket': [760, 435, 'A photograph of an empty CPU socket on a motherboard, a square of tiny gold contacts under a metal frame, with a CPU held beside it between finger and thumb. A small triangle is printed on one corner of the CPU.',
+      'A socket and the CPU that drops into it. The small triangle on the CPU’s corner lines up with a mark on the socket.'],
+    'ph-dimm': [800, 331, 'A close photograph of a motherboard with four long, empty memory slots side by side. Each slot has a white clip at each end.',
+      'Memory slots, with a clip at each end. A stick pushes straight down until both clips snap shut.'],
+    'ph-boxcool': [560, 632, 'A photograph of the underside of a small round CPU cooler: a copper disc in the middle with grey stripes of thermal paste on it, inside a ring of black fins, with four push-pin feet.',
+      'The cooler that comes in the box with many CPUs. The grey stripes on the copper are thermal paste, put on at the factory.'],
+    'ph-gpu': [800, 402, 'A photograph of a large graphics card from the side, with three fans in a row along its length and gold contacts along its bottom edge.',
+      'A high-end graphics card: three fans long, and about 33 cm from end to end. Cards like this are why every case says the longest card it takes.'],
+    'ph-psu': [760, 570, 'A photograph of a grey desktop power supply, a box with a large fan grille on top, and a bundle of red, yellow and black cables ending in white plugs.',
+      'A power supply and its cables. These are fixed. On a modular supply they unplug, so the ones you don’t need can stay in the box.'],
+    'ph-tray': [760, 570, 'A photograph of the back of a PC case with its side panel off. Bundles of black cables run behind the metal tray that the motherboard is fixed to, held down with ties.',
+      'Behind the motherboard tray. The cables run out of sight here, tied down, so the main side of the case stays clear for air.'],
+    'ph-itx': [760, 577, 'A photograph of a small black cube-shaped computer case on a wooden floor. Its side is covered in ventilation holes, and it has buttons and sockets on the front.',
+      'A Mini-ITX case, not much bigger than a shoebox. Everything that goes inside has to be chosen to fit.'],
+    'ph-12v': [760, 570, 'A photograph inside a PC case of a large graphics card, with a thick black cable plugged into its edge through a single wide plug of sixteen pins.',
+      'A 16-pin power plug in a graphics card. This one is 12VHPWR, the first version of the plug that became 12V-2x6. Push it fully home: a plug left part-way in can overheat.'],
+    'ph-minipc': [640, 506, 'A photograph of a mini PC held in the palm of one hand: a small box with a glossy black top, and a silver front with a card slot and two small sockets.',
+      'A mini PC, small enough to hold in one hand. It fits behind a monitor, and draws a fraction of a desktop’s power.'],
+    'ph-mesh': [560, 500, 'A photograph of two short black cylinders, the points of a mesh Wi-Fi system, on a table with their power adapters and network cables.',
+      'A two-point mesh Wi-Fi system. Each point goes in a different part of the home, and devices move between them as you walk about.'],
+    'ph-cmos': [563, 452, 'A close photograph of part of a motherboard. A silver coin-sized battery, marked CR2032, sits in a round holder beside a long blue expansion slot.',
+      'The CMOS battery, a CR2032 coin cell. Taking it out for a minute, with the PC unplugged, is one way to clear the firmware settings.']
 };
 /* Where each picture came from. `by` is shown under the three that ask for a credit. Changes: all were made smaller; the board was cropped; the drive was turned on its side. */
 var LOOP_PHOTO_BY = 'https://commons.wikimedia.org/wiki/File:';
@@ -41,16 +65,30 @@ var LOOP_PHOTO_CREDITS = [
   { id: 'ph-board', what: 'A motherboard', page: LOOP_PHOTO_BY + 'Computer-motherboard.jpg', lic: 'CC BY-SA 4.0', did: 'cropped and made smaller' },
   { id: 'ph-plug', what: 'A network cable in a laptop', page: LOOP_PHOTO_BY + 'RJ45_Ethernet_Cable.jpg', lic: 'CC BY-SA 4.0', did: 'made smaller' },
   { id: 'ph-fibre', what: 'Optical fibre', page: LOOP_PHOTO_BY + 'Fiber_Optical_Cable.jpg', lic: 'CC0 1.0', did: 'made smaller' },
-  { id: 'ph-tidy', what: 'Switches and patch panels in a cabinet', page: LOOP_PHOTO_BY + '19-inch_rackmount_Ethernet_switches_and_patch_panels.jpg', lic: 'CC BY-SA 4.0', did: 'made smaller' }
+  { id: 'ph-tidy', what: 'Switches and patch panels in a cabinet', page: LOOP_PHOTO_BY + '19-inch_rackmount_Ethernet_switches_and_patch_panels.jpg', lic: 'CC BY-SA 4.0', did: 'made smaller' },
+  { id: 'ph-socket', what: 'A CPU and its socket', who: 'Pathfinbird', page: LOOP_PHOTO_BY + 'Intel_Core_i5-13600KF_with_LGA_1700_socket.jpg', lic: 'CC BY-SA 4.0', did: 'made smaller' },
+  { id: 'ph-dimm', what: 'Memory slots', who: 'Project Kei', page: LOOP_PHOTO_BY + 'Four_SDRAM_DIMM_slots_on_a_computer_motherboard.jpg', lic: 'CC BY-SA 4.0', did: 'made smaller' },
+  { id: 'ph-boxcool', what: 'A boxed CPU cooler', who: 'Ashley Pomeroy', page: LOOP_PHOTO_BY + 'Thermal_Paste_9648.jpg', lic: 'CC BY 4.0', did: 'cropped and made smaller' },
+  { id: 'ph-gpu', what: 'A graphics card', who: 'Jacek Halicki', page: LOOP_PHOTO_BY + '2023_MSI_GeForce_RTX_2080_Gaming_X_Trio_(3).jpg', lic: 'CC BY-SA 4.0', did: 'cropped and made smaller' },
+  { id: 'ph-psu', what: 'A power supply', who: 'Victor Korniyenko', page: LOOP_PHOTO_BY + 'Power_Supply_ATX-450PNF.jpg', lic: 'CC BY-SA 3.0', did: 'made smaller' },
+  { id: 'ph-tray', what: 'Cables behind the motherboard tray', who: 'Tim Sheerman-Chase', page: LOOP_PHOTO_BY + 'Back_of_Be_Quiet_PC_Case_Interior.jpg', lic: 'CC BY 4.0', did: 'made smaller' },
+  { id: 'ph-itx', what: 'A Mini-ITX case', who: 'Fastily', page: LOOP_PHOTO_BY + 'Cooler_Master_Elite_Midnight_Black_Mini-ITX_Case_1_2019-02-16.jpg', lic: 'CC BY-SA 4.0', did: 'cropped and made smaller' },
+  { id: 'ph-12v', what: 'A 16-pin graphics card plug', who: 'Benlisquare', page: LOOP_PHOTO_BY + 'Aftermarket_12VHPWR_cable.jpg', lic: 'CC BY-SA 4.0', did: 'made smaller' },
+  { id: 'ph-minipc', what: 'A mini PC in a hand', who: 'VIA Gallery, Hsintien, Taiwan', page: LOOP_PHOTO_BY + 'ZOTC_ZBOX_mini-PC_-_In_Hand_(5763974959).jpg', lic: 'CC BY 2.0', did: 'made smaller' },
+  { id: 'ph-mesh', what: 'A mesh Wi-Fi system', who: 'EEIM', page: LOOP_PHOTO_BY + 'Mesh_2_wifi_jun_2023.jpg', lic: 'CC BY-SA 4.0', did: 'cropped and made smaller' },
+  { id: 'ph-cmos', what: 'A CMOS battery', who: 'Raimond Spekking', page: LOOP_PHOTO_BY + 'Asus_P8H61-MX_USB3_-_uATX_motherboard-6072.jpg', lic: 'CC BY-SA 4.0', did: 'cropped and made smaller' }
 ];
-var LOOP_PHOTO_LIC = { 'CC0 1.0': 'https://creativecommons.org/publicdomain/zero/1.0/', 'CC BY-SA 4.0': 'https://creativecommons.org/licenses/by-sa/4.0/' };
+var LOOP_PHOTO_LIC = { 'CC0 1.0': 'https://creativecommons.org/publicdomain/zero/1.0/', 'CC BY-SA 4.0': 'https://creativecommons.org/licenses/by-sa/4.0/',
+  'CC BY-SA 3.0': 'https://creativecommons.org/licenses/by-sa/3.0/', 'CC BY 4.0': 'https://creativecommons.org/licenses/by/4.0/', 'CC BY 2.0': 'https://creativecommons.org/licenses/by/2.0/' };
 (function () {
   if (typeof LOOP_FIGS === 'undefined' || typeof LOOP_PHOTOS === 'undefined') return;
   var P = LOOP_PHOTO_WORDS;
   var MAP = {
     'pc7l3#3': 'ph-dust', 'pc8l1#3': 'ph-laptop', 'pc1l3#3': 'ph-sodimm', 'pc5l2#5': 'ph-pair', 'pc6l2#5': 'ph-video', 'pc10l2#1': 'ph-rack',
     'nw3l1#1': 'ph-router', 'nw3l4#1': 'ph-cabinet', 'nw4l2#1': 'ph-tangle',
-    'pc1l3#5': 'ph-m2', 'pc1l2#1': 'ph-board', 'nw3l4#3': 'ph-plug', 'nw1l1#5': 'ph-fibre', 'nw11l2#1': 'ph-tidy'
+    'pc1l3#5': 'ph-m2', 'pc1l2#1': 'ph-board', 'nw3l4#3': 'ph-plug', 'nw1l1#5': 'ph-fibre', 'nw11l2#1': 'ph-tidy',
+    'pc3l1#3': 'ph-socket', 'pc3l1#5': 'ph-dimm', 'pc2l3#5': 'ph-boxcool', 'pc2l1#3': 'ph-gpu', 'pc2l2#1': 'ph-psu', 'pc3l2#6': 'ph-tray',
+    'pc9l3#1': 'ph-itx', 'pc15l2#1': 'ph-12v', 'pc8l1#5': 'ph-minipc', 'nw3l4#5': 'ph-mesh', 'pc13l1#4': 'ph-cmos'
   };
   Object.keys(P).forEach(function (id) { if (LOOP_PHOTOS[id]) LOOP_FIGS[id] = { w: P[id][0], h: P[id][1], alt: P[id][2], cap: P[id][3], img: LOOP_PHOTOS[id] }; });
   LOOP_PHOTO_CREDITS.forEach(function (c) { if (LOOP_FIGS[c.id] && c.lic !== 'CC0 1.0') LOOP_FIGS[c.id].by = c; });

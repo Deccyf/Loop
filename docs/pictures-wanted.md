@@ -4,6 +4,13 @@ A list of the teaching cards that would gain most from a photograph or a screens
 Loop has 14 photographs, all in PC hardware and Networking (see `ext-zzphotos.js`). The cards below describe something you
 have to recognise by sight, and have no picture yet.
 
+## Done on 9 December 2026
+
+Eleven of these came from Wikimedia Commons, found and checked from the workspace: `ph-socket`, `ph-dimm`, `ph-gpu`, `ph-psu`,
+`ph-tray`, `ph-itx`, `ph-12v`, `ph-minipc`, `ph-cmos` and `ph-mesh`, and a boxed CPU cooler (`ph-boxcool`) on the card about cooling.
+Each is credited by name in `LOOP_PHOTO_CREDITS`. Still wanted: `ph-fpanel`, `ph-debug`, `ph-airflow`, `ph-bays`, `ph-upsback` and
+`ph-ont`, where Commons had nothing that showed the part clearly, and the two screenshots. A photo of your own would suit each of them.
+
 ## What to send
 
 For each picture:
@@ -88,6 +95,7 @@ GitHub and Cloudflare publish no general permission for screenshots of their sit
 ## How a picture goes in
 
 1. Put the original where `photos/make.py` can read it, and add a line for it there: its ID, the crop, the width, and any area to blur.
+   Pictures from Wikimedia Commons go through `photos/make_commons.py` instead, from 1280-pixel copies.
 2. Run `python3 -I photos/make.py ph-<id>` and copy the WebP it makes into `photos/`.
 3. In `ext-zzphotos.js`: its size, what a screen reader says, and its caption go in `LOOP_PHOTO_WORDS`. Where it came from goes
    in `LOOP_PHOTO_CREDITS`, and the card it sits on goes in `MAP`.

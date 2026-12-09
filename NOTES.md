@@ -789,3 +789,14 @@ check-spell, check-choice and check-blink clean. Walked: all 15 lessons right, a
 Python's Playwright wasn't installed in this workspace: pip install playwright==1.63.0 (the version of Node's), and set
 LOOP_URL=file:///home/user/Loop/test.html, as the tests default to the Claude project's folder.
 Next: Level 2 (trunks and a router between VLANs, static routes, DHCP, ACLs).
+
+## After Version 58: eleven more photographs (9 December 2026, in the repository, not yet published)
+The workspace could reach Wikimedia Commons on 9 December (a personal environment, "Loop", allows commons.wikimedia.org and
+upload.wikimedia.org). Commons limits its API by address, and the workspace's address is shared, so the search used the ordinary
+pages instead: Special:MediaSearch for candidates, each file's ?action=raw for its author and licence (CC0, public domain, CC BY and
+CC BY-SA only; non-commercial, no-derivatives and anything up for deletion skipped), and 1280-pixel thumbnails to look at and crop.
+Eleven were chosen by eye for showing the part clearly, and made by photos/make_commons.py: ph-socket (pc3l1#3), ph-dimm (pc3l1#5),
+ph-boxcool (pc2l3#5), ph-gpu (pc2l1#3), ph-psu (pc2l2#1), ph-tray (pc3l2#6), ph-itx (pc9l3#1), ph-12v (pc15l2#1), ph-minipc (pc8l1#5),
+ph-cmos (pc13l1#4) and ph-mesh (nw3l4#5). Credits now carry the author (`who`), shown under the photo ("Photo: name, Wikimedia
+Commons, licence") and in the credits sheet, whose count is no longer fixed. Licences added: CC BY 4.0, CC BY-SA 3.0, CC BY 2.0.
+docs/pictures-wanted.md says what is still wanted. Checked: check-all, check-spell, the ten lessons walked right, console clean.

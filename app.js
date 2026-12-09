@@ -2342,7 +2342,7 @@
   const cfOf = (s, reqs) => ({ reqs: reqs, vars: s.vars, kv: s.kv, d1: s.d1, net: s.net, r2: s.r2, dos: s.dos, queues: s.queues, assets: s.assets, workerFirst: s.workerFirst });   // what a Worker step runs against
   const goalBox = (label, text) => '<div class="goal-box"><span>' + esc(label) + '</span><pre>' + esc(text) + '</pre></div>';
 
-  const figHtml = id => { const f = typeof LOOP_FIGS !== 'undefined' && LOOP_FIGS[id]; return f ? '<figure class="fig' + (f.img ? ' photo' : '') + '">' + (f.img ? '<img src="' + f.img + '" width="' + f.w + '" height="' + f.h + '" alt="' + esc(f.alt).replace(/"/g, '&quot;') + '" decoding="async">' : '<div role="img" aria-label="' + esc(f.alt).replace(/"/g, '&quot;') + '">' + f.svg + '</div>') + '<figcaption>' + esc(f.cap) + (f.by ? '<a class="fig-by" href="' + esc(f.by.page) + '" target="_blank" rel="noopener">Photo from Wikimedia Commons, ' + esc(f.by.lic) + '</a>' : '') + '</figcaption></figure>' : ''; };
+  const figHtml = id => { const f = typeof LOOP_FIGS !== 'undefined' && LOOP_FIGS[id]; return f ? '<figure class="fig' + (f.img ? ' photo' : '') + '">' + (f.img ? '<img src="' + f.img + '" width="' + f.w + '" height="' + f.h + '" alt="' + esc(f.alt).replace(/"/g, '&quot;') + '" decoding="async">' : '<div role="img" aria-label="' + esc(f.alt).replace(/"/g, '&quot;') + '">' + f.svg + '</div>') + '<figcaption>' + esc(f.cap) + (f.by ? '<a class="fig-by" href="' + esc(f.by.page) + '" target="_blank" rel="noopener">' + (f.by.who ? 'Photo: ' + esc(f.by.who) + ', Wikimedia Commons, ' : 'Photo from Wikimedia Commons, ') + esc(f.by.lic) + '</a>' : '') + '</figcaption></figure>' : ''; };
   function stepLearn(s, el) {
     const lang = L.lang;
     el.innerHTML = '<h2 class="q">' + esc(s.h) + '</h2><div class="prose">' + rich(s.md) + '</div>' + (s.fig ? figHtml(s.fig) : '') +
@@ -3582,9 +3582,9 @@
     const L = typeof LOOP_PHOTO_CREDITS !== 'undefined' ? LOOP_PHOTO_CREDITS : [], U = typeof LOOP_PHOTO_LIC !== 'undefined' ? LOOP_PHOTO_LIC : {};
     const out = (href, text) => '<a href="' + esc(href) + '" target="_blank" rel="noopener">' + esc(text) + '</a>';
     openSheet('<h3>Picture credits</h3><div class="sh-t credits"><p>Nine photographs are from the ' + out('https://wordpress.org/photos/', 'WordPress Photo Directory') + ', where every picture is given to the public domain (' + out(U['CC0 1.0'] || '#', 'CC0 1.0') + ').</p>' +
-      '<p>Five are from Wikimedia Commons. Each name leads to the picture’s own page, which names its author.</p><ul>' +
-      L.map(c => '<li>' + out(c.page, c.what) + ', ' + out(U[c.lic] || '#', c.lic) + '. Here it is ' + esc(c.did) + '.</li>').join('') + '</ul>' +
-      '<p>The three under CC BY-SA 4.0 are offered here, as changed, under that same licence.</p></div>' +
+      '<p>' + (['None', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen', 'Twenty'][L.length] || L.length) + ' are from Wikimedia Commons. Each name leads to the picture’s own page, which names its author.</p><ul>' +
+      L.map(c => '<li>' + out(c.page, c.what) + (c.who ? ', by ' + esc(c.who) : '') + ', ' + out(U[c.lic] || '#', c.lic) + '. Here it is ' + esc(c.did) + '.</li>').join('') + '</ul>' +
+      '<p>Those under a CC BY-SA licence are offered here, as changed, under that same licence.</p></div>' +
       '<div class="acts"><button type="button" class="key k2 wide" data-close>Close</button></div>');
   }
   /* ───────── more of Blink: the hour, how the lessons are going, and an opening screen ─────────
