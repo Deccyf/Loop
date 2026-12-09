@@ -96,6 +96,7 @@
   PG.sh = '# A practice Linux machine. Nothing here can harm your phone.\npwd\nls\ncat notes.txt\n';
   PG.net = '# A practice network: this machine, a router and a pretend internet\nip addr\nping -c 2 192.168.1.1\nnslookup loop.example\n';
   PG.sec = '# A practice lab. Everything on this machine is yours to test.\nss -tln\necho -n "password123" | sha256sum\n';
+  PG.rs = '! A practice office: a router, two switches and five PCs.\n! Lines starting with ! are notes, as in a real device\'s settings.\nenable\nshow ip interface brief\n';
   PG.pc = '# Write a parts list, then press Run to check it\ncpu: am5-6\nboard: am5-matx\nram: ddr5-16\nstorage: nvme-1000\npsu: 450\ncase: matx\n';
   const fresh = () => ({ calm: false, exp: 0, proj: {}, rb: {}, v: 4, days: {}, done: {}, mem: {}, cp: {}, fz: {}, pz: {}, sr: {}, theme: 'classic', frz: 1, frzAt: 0, sg: 0, ob: 0, q: null, goal: 20, sound: true, course: COURSES[0].id, pg: Object.assign({}, PG), pgLang: 'py', at: 0, pj: {}, real: {}, fit: 'none', size: 0, hc: false, name: '', wk: null, rec: [], hi: 0, nohello: false });
   /* Saved data can come back damaged or from an older version, so every part is checked before it's trusted. */
@@ -539,7 +540,7 @@
   const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const SETUP = {};
   const isSql = l => l === 'sql' || l === 'tsql';   // SQL Server runs on the same engine and the same practice database
-  const isSh = K.isSh, isTerm = l => l === 'git' || isSh(l);   // commands typed into a terminal
+  const isSh = K.isSh, isTerm = l => l === 'git' || l === 'rs' || isSh(l);   // commands typed into a terminal (or a router's console)
   COURSES.forEach(c => { if (c.setup) SETUP[c.lang] = c.setup; });
   async function runCode(lang, code, opts) {
     await loaded;
@@ -1365,7 +1366,7 @@
     };
     return api;
   }
-  const makeOut = (host, idle, lang, ctx) => lang === 'xl' ? XlOut(host, ctx) : lang === 'html' || isRx(lang) ? Preview(host, lang) : Console(host, idle || (isSql(lang) ? 'Press Run to see the answer.' : lang === 'git' ? 'Press Run to see what Git says.' : isSh(lang) ? 'Press Run to send your commands to the practice machine.' : lang === 'pc' ? 'Press Run to check the build.' : lang === 'cf' ? 'Press Run to send the request.' : ''), isSql(lang) ? 'Result' : isTerm(lang) ? 'Terminal' : lang === 'pc' ? 'Build check' : lang === 'cf' ? 'Response' : 'Console');
+  const makeOut = (host, idle, lang, ctx) => lang === 'xl' ? XlOut(host, ctx) : lang === 'html' || isRx(lang) ? Preview(host, lang) : Console(host, idle || (isSql(lang) ? 'Press Run to see the answer.' : lang === 'git' ? 'Press Run to see what Git says.' : lang === 'rs' ? 'Press Run to send your commands to the device.' : isSh(lang) ? 'Press Run to send your commands to the practice machine.' : lang === 'pc' ? 'Press Run to check the build.' : lang === 'cf' ? 'Press Run to send the request.' : ''), isSql(lang) ? 'Result' : lang === 'rs' ? 'Console' : isTerm(lang) ? 'Terminal' : lang === 'pc' ? 'Build check' : lang === 'cf' ? 'Response' : 'Console');
 
   /* ───────── editor ───────── */
   const KEYS = {
@@ -1378,6 +1379,7 @@
     git: ['-', '"', '.', '>', '/', '_', ':', '~', '=', '@'],
     sh: ['-', '|', '>', '/', '.', '~', '"', '*', '_', '$', "'", '=', ':', '&', ';', '<', '+', '%', '(', ')'],
     pc: [':', '-', '?', '#'],
+    rs: ['?', '.', '/', '-', '|', '#', '!', '_'],
     tsql: ["'", ',', '(', ')', '@', '=', '*', ';', '.', '<', '>', '+', '-', '_', '#', '%', '[', ']'],
     cf: ['⇥', '(', ')', '{', '}', '"', ';', '=', '.', ',', ':', '/', '?', '!', '+', '-', '[', ']', '`', '$', "'", '<', '>', '&', '|', '*', '_'],
     next: ['⇥', '<', '>', '/', '{', '}', '(', ')', '=', '"', ';', "'", '.', ',', '[', ']', '`', '$', '+', '-', '!', '?', ':', '&', '|', '*', '@']
@@ -1410,6 +1412,7 @@
   WORDS.sh = { words: ['ls', 'ls -l', 'ls -a', 'cd ', 'cd ..', 'pwd', 'cat ', 'echo ', 'mkdir ', 'touch ', 'cp ', 'cp -r ', 'mv ', 'rm ', 'rm -r ', 'head -n ', 'tail -n ', 'wc -l', 'grep ', 'grep -c ', 'grep -i ', 'sort', 'sort -n', 'sort -rn', 'uniq -c', 'cut -d', 'find . -name ', 'chmod ', 'chmod +x ', 'sudo ', 'man ', 'history', 'whoami', 'ps aux', 'kill ', 'apt install ', 'apt update', 'systemctl status ', 'systemctl stop ', 'ping -c 2 ', 'ip addr', 'ip route', 'nslookup ', 'dig +short ', 'traceroute ', 'curl -I ', 'curl ', 'ss -tln', 'ufw status', 'ufw allow ', 'ufw enable', 'sha256sum ', 'base64 -d', 'tee ', 'tr ', 'awk ', 'notes.txt', 'todo.txt', 'documents', 'pictures', 'projects', 'report.txt', 'budget.csv', '/var/log/app.log', '/var/log/auth.log', '/etc/', '/etc/resolv.conf', 'loop.example', 'shop.example', '192.168.1.1', '1.1.1.1', 'nameserver '], dot: [], tags: [] };
   WORDS.net = { words: WORDS.sh.words, dot: [], tags: [] }; WORDS.sec = { words: WORDS.sh.words.concat(['lab', 'flag', 'find . -perm ', 'grep "Failed password" ']), dot: [], tags: [] };
   WORDS.pc = { words: K.pc.words(), dot: [], tags: [] };
+  WORDS.rs = { words: ['enable', 'configure terminal', 'conf t', 'end', 'exit', 'show running-config', 'show ip interface brief', 'show vlan brief', 'interface ', 'interface range ', 'ip address ', '255.255.255.0', 'no shutdown', 'description ', 'hostname ', 'ping ', 'copy running-config startup-config', 'vlan ', 'name ', 'switchport mode access', 'switchport access vlan ', 'line console 0', 'line vty 0 4', 'password ', 'login', 'enable secret ', 'banner motd #', 'ip default-gateway ', 'do '], dot: [], tags: [] };
   WORDS.ts = { words: ['console.log(', 'let ', 'const ', 'function ', 'return ', 'type ', 'interface ', ': string', ': number', ': boolean', 'string[]', 'number[]', 'readonly ', 'if (', 'else ', 'for (', 'of ', 'typeof ', 'undefined', 'null', 'true', 'false', 'as const', 'Record<', 'Partial<', 'Promise<', 'async ', 'await ', 'class ', 'new ', 'unknown', 'never', 'void'], dot: WORDS.js.dot, tags: [] };
   WORDS.lua = { words: ['print(', 'local ', 'function ', 'return ', 'end', 'if ', 'then', 'elseif ', 'else', 'for ', 'do', 'while ', 'repeat', 'until ', 'in ', 'pairs(', 'ipairs(', 'break', 'nil', 'true', 'false', 'and ', 'or ', 'not ', 'tostring(', 'tonumber(', 'type(', 'table.', 'string.', 'math.', 'io.write(', 'io.read()', 'error(', 'pcall('],
     dot: ['insert(', 'remove(', 'concat(', 'sort(', 'format(', 'rep(', 'sub(', 'upper(', 'lower(', 'len(', 'find(', 'gsub(', 'floor(', 'ceil(', 'max(', 'min(', 'random(', 'abs(', 'sqrt(', 'huge', 'pi', 'write(', 'read()'], tags: [] };
@@ -1728,7 +1731,7 @@
     return out;
   }
   function termHelp(s, lang, reveal, onReveal) {
-    const mans = commandsOf(s.sol);
+    const mans = lang === 'rs' ? K.rs.help(s.sol, s.setup) : commandsOf(s.sol);
     const draw = () => '<h3>Help with the commands</h3><div class="sh-t th">' +
       (mans.length ? '<p>These are the commands this task uses, and what each one does. Work out how to put them together, then type them in.</p><div class="th-list">' +
         mans.map(t => {
@@ -2126,7 +2129,7 @@
   const PRE = { react: 'JavaScript', next: 'React', tsql: 'SQL', cf: 'JavaScript', sec: 'Linux', ai: 'Python', ts: 'JavaScript' };   // courses that build on another
   const COURSE_SAYS = { tsql: 'T-SQL, variables and stored procedures', cf: 'Run your code close to every visitor', next: 'Turn React into a full website', git: 'Save, share and undo your work', excel: 'Formulas that do the sums for you', python: 'Programs, automation and data', js: 'Web pages that do things', sql: 'Ask questions of a database', web: 'How web pages are built and styled', react: 'Build interfaces from components' };
   /* Fourteen courses are too many for one flat list, so they are shown in groups wherever a course is chosen. */
-  const GROUPS = [['Programming', ['python', 'js', 'ts', 'lua']], ['Web', ['web', 'react', 'next', 'cf']], ['Data', ['sql', 'tsql', 'excel']], ['AI', ['ai']], ['Systems and security', ['git', 'linux', 'net', 'sec']], ['Hardware', ['pc']]];
+  const GROUPS = [['Programming', ['python', 'js', 'ts', 'lua']], ['Web', ['web', 'react', 'next', 'cf']], ['Data', ['sql', 'tsql', 'excel']], ['AI', ['ai']], ['Systems and security', ['git', 'linux', 'net', 'sec']], ['Hardware', ['pc', 'rs']]];
   const grouped = () => { const seen = {}, out = GROUPS.map(g => [g[0], g[1].filter(id => BY[id]).map(id => (seen[id] = 1, BY[id]))]).filter(g => g[1].length), rest = COURSES.filter(c => !seen[c.id]); if (rest.length) out.push(['More', rest]); return out; };
   function firstThing() { const l = cur().lang; return l === 'pc' ? 'we’ll look inside a PC' : isTerm(l) ? 'we’ll type your first command' : l === 'xl' ? 'we’ll write your first formula' : 'we’ll write your first line of code'; }
   /* Every course, grouped. From the home screen it switches course. Practise and the Playground pass `pick`, to choose what they are showing
@@ -2348,6 +2351,7 @@
     if (lang === 'html' || isRx(lang)) { $('.snip-out span', el).textContent = 'Preview'; $('.snip-out pre', el).textContent = isRx(lang) ? 'Run the example to see it work.' : 'Run the example to see the page.'; }
     else if (isSql(lang)) { $('.snip-out span', el).textContent = 'Result'; $('.snip-out pre', el).textContent = 'Run the example to see the answer.'; }
     else if (lang === 'git') { $('.snip-out span', el).textContent = 'Terminal'; $('.snip-out pre', el).textContent = 'Run the example to see what Git says.'; }
+    else if (lang === 'rs') { $('.snip-out span', el).textContent = 'Console'; $('.snip-out pre', el).textContent = 'Run the example to see what the device says.'; }
     else if (lang === 'cf') { $('.snip-out span', el).textContent = 'Response'; $('.snip-out pre', el).textContent = 'Run the example to send the request.'; }
     else if (isSh(lang)) { $('.snip-out span', el).textContent = 'Terminal'; $('.snip-out pre', el).textContent = 'Run the example to see what the terminal says.'; }
     else if (lang === 'pc') { $('.snip-out span', el).textContent = 'Build check'; $('.snip-out pre', el).textContent = 'Run the example to check the build.'; }
@@ -2355,14 +2359,14 @@
     const host = $('.snip-host', el), markLine = n => $$('.cl', el).forEach(c => c.classList.toggle('on', +c.dataset.l === n));
     let shown = '', typeErr = false;   // a TypeScript example stopped by a type error never ran, so there is nothing to step through
     const showOut = () => {
-      host.innerHTML = '<div class="snip-out"><span>' + (isSql(lang) ? 'Result' : isTerm(lang) ? 'Terminal' : lang === 'pc' ? 'Build check' : lang === 'cf' ? 'Response' : 'Console') + '</span><pre></pre>' + '<div class="snip-acts">' + (s.code.indexOf('\n') > 0 && (lang === 'py' || lang === 'js' || lang === 'lua' || (lang === 'ts' && !typeErr)) ? '<button type="button" class="key sm k2 snip-step">' + ICON.steps + 'Step through it</button>' : '') + '<button type="button" class="key sm k2 snip-edit">Change it</button></div></div>';
+      host.innerHTML = '<div class="snip-out"><span>' + (isSql(lang) ? 'Result' : lang === 'rs' ? 'Console' : isTerm(lang) ? 'Terminal' : lang === 'pc' ? 'Build check' : lang === 'cf' ? 'Response' : 'Console') + '</span><pre></pre>' + '<div class="snip-acts">' + (s.code.indexOf('\n') > 0 && (lang === 'py' || lang === 'js' || lang === 'lua' || (lang === 'ts' && !typeErr)) ? '<button type="button" class="key sm k2 snip-step">' + ICON.steps + 'Step through it</button>' : '') + '<button type="button" class="key sm k2 snip-edit">Change it</button></div></div>';
       $('pre', host).textContent = shown;
       $('.snip-edit', host).onclick = () => {
         const box = $('.snip > .code', el), eh = document.createElement('div');
         eh.className = 'ed-host tink'; box.replaceWith(eh);
-        host.innerHTML = '<div class="snip-out"><span>' + (isSql(lang) ? 'Result' : isTerm(lang) ? 'Terminal' : lang === 'pc' ? 'Build check' : lang === 'cf' ? 'Response' : 'Console') + '</span><pre></pre><div class="snip-acts"><button type="button" class="key sm k2 snip-back">Put it back</button></div></div>';
+        host.innerHTML = '<div class="snip-out"><span>' + (isSql(lang) ? 'Result' : lang === 'rs' ? 'Console' : isTerm(lang) ? 'Terminal' : lang === 'pc' ? 'Build check' : lang === 'cf' ? 'Response' : 'Console') + '</span><pre></pre><div class="snip-acts"><button type="button" class="key sm k2 snip-back">Put it back</button></div></div>';
         $('pre', host).textContent = shown;
-        const ed = Editor(eh, { value: s.code, lang: lang, file: isTerm(lang) ? 'terminal' : lang === 'pc' ? 'parts list' : 'example.' + K.LANG[lang].ext, min: Math.min(10, s.code.split('\n').length + 1), max: 10, onRun: async () => {
+        const ed = Editor(eh, { value: s.code, lang: lang, file: lang === 'rs' ? 'console' : isTerm(lang) ? 'terminal' : lang === 'pc' ? 'parts list' : 'example.' + K.LANG[lang].ext, min: Math.min(10, s.code.split('\n').length + 1), max: 10, onRun: async () => {
           ed.busy(true);
           const code = ed.value, r = await runCode(lang, code, Object.assign({ inputs: s.ins || [] }, s.setup ? { setup: s.setup } : {}, lang === 'cf' ? cfOf(s, s.req) : {}));
           ed.busy(false);
@@ -2432,6 +2436,7 @@
      Nothing is marked wrong along the way: the list just fills in. */
   const PROBE = '@@PROBE@@';
   async function openProbe(lang, s, code, probe) {
+    if (lang === 'rs') { const sim = K.rs.run(code, { setup: s.setup }).sim; return K.norm(probe.split('\n').map(l => sim.probe(l)).join('\n')).trim(); }
     if (isSh(lang) || lang === 'git') {
       const sim = (lang === 'git' ? K.git.run(code, { setup: s.setup }) : K.sh.run(code, { world: lang, setup: s.setup })).sim;
       return K.norm(probe.split('\n').map(l => sim.exec(l)).join('\n')).trim();
@@ -2645,7 +2650,7 @@
     el.classList.add('two');
     el.innerHTML = '<div class="pane-l"><h2 class="q">' + inline(s.q) + '</h2>' + (s.md ? '<details class="op-fold" open><summary><span>What it has to do</span></summary><div class="prose">' + rich(s.md) + '</div></details>' : '') + (web ? (s.sol && !s.hideGoal ? '<div class="goal-box"><span>' + esc(s.goalNote || (rx ? 'It should work like this. Try it.' : 'It should look like this')) + '</span><div class="pv-frame"></div></div>' : '')
       : goal ? goalBox(s.goalNote || (isSql(lang) || xl ? 'It should show' : 'It should print'), goal) : '') + '</div><div class="pane-r"><div class="ed-host"></div><div class="con-host"></div></div>';
-    if ((isSh(lang) || lang === 'git') && !s.hideGoal && !s.goal && s.sol) { const want = lang === 'git' ? K.git.goal(s) : K.sh.goal(s, lang); if (want) $('.pane-l', el).insertAdjacentHTML('beforeend', goalBox(s.goalNote || 'It should show', want)); }
+    if ((isSh(lang) || lang === 'git' || lang === 'rs') && !s.hideGoal && !s.goal && s.sol) { const want = lang === 'git' ? K.git.goal(s) : lang === 'rs' ? K.rs.goal(s) : K.sh.goal(s, lang); if (want) $('.pane-l', el).insertAdjacentHTML('beforeend', goalBox(s.goalNote || 'It should show', want)); }
     if (lang === 'tsql' && !s.hideGoal && s.sol) runCode(lang, s.sol + (s.verify ? '\n;\n' + s.verify : '')).then(r => {
       const eh = $('.ed-host', el); if (!L || !eh || !eh.isConnected || r.err) return;
       const shown = s.verify || s.last ? ((r.parts || []).slice(-1)[0] || {}) : null, text = K.norm(shown ? (shown.table || shown.text || '') : r.out);
@@ -2968,6 +2973,12 @@
     };
   }
   const IDEAS = {
+    rs: [
+      ['Wake the router up', 'Give it a name and an address, and switch its interface on', 'enable\nconfigure terminal\nhostname R1\ninterface g0/0\nip address 192.168.1.1 255.255.255.0\nno shutdown\nend\nshow ip interface brief\nping 192.168.1.10\n'],
+      ['Ask for help', 'Put ? after anything to see what can come next', 'enable\n?\nshow ?\nconfigure terminal\ninterface ?\n'],
+      ['Ping the office', 'Bring the router up, then reach the PCs on both sides', 'enable\nconfigure terminal\ninterface g0/0\nip address 192.168.1.1 255.255.255.0\nno shutdown\ninterface g0/1\nip address 192.168.2.1 255.255.255.0\nno shutdown\nend\nping 192.168.1.10\nping 192.168.2.10\nshow ip route\n'],
+      ['Save, restart, check', 'See what a restart keeps, and what it loses', 'enable\nconfigure terminal\nhostname R1\nend\ncopy running-config startup-config\nconfigure terminal\nhostname LOST\nend\nreload\nno\nenable\nshow running-config | include hostname\n']
+    ],
     sh: [
       ['Look around', 'See what’s on the machine', 'pwd\nls -l\nls -a\ncat notes.txt\ncat /etc/os-release\n'],
       ['Count things', 'Pipes that turn a log into a summary', "cut -d' ' -f3 /var/log/app.log | sort | uniq -c | sort -rn\n"],

@@ -1,7 +1,7 @@
 /* Direct tests of the Git simulator (src/core/07-git.js), with no browser:   node t_git.js
    Each test runs commands against a set-up and looks at what one of them printed, or at where things ended up. */
 const fs = require('fs'), vm = require('vm'); const c = { console, window: {} }; vm.createContext(c);
-['logic.js', 'sim-sh.js', 'sim-pc.js', 'core.js', 'figs.js', 'courses.all.js', 'ext-git.js', 'ext-git3.js'].filter(f => fs.existsSync(__dirname + '/' + f)).forEach(f => vm.runInContext(fs.readFileSync(__dirname + '/' + f, 'utf8'), c, { filename: f }));
+['logic.js', 'sim-sh.js', 'sim-pc.js', 'sim-rs.js', 'core.js', 'figs.js', 'courses.all.js', 'ext-git.js', 'ext-git3.js'].filter(f => fs.existsSync(__dirname + '/' + f)).forEach(f => vm.runInContext(fs.readFileSync(__dirname + '/' + f, 'utf8'), c, { filename: f }));
 const G = vm.runInContext('CORE.git', c), V = n => vm.runInContext(n, c);
 let pass = 0, fail = 0;
 // out(setup, commands) -> what each command printed, in order

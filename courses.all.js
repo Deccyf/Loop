@@ -9059,7 +9059,8 @@ var COURSE_GIT = {
 
 var COURSES = [COURSE_PY, COURSE_JS, COURSE_SQL, COURSE_TSQL, COURSE_WEB, COURSE_REACT, COURSE_NEXT, COURSE_CF, COURSE_XL, COURSE_GIT]
   .concat(typeof COURSE_LINUX !== 'undefined' ? [COURSE_LINUX] : [], typeof COURSE_NET !== 'undefined' ? [COURSE_NET] : [], typeof COURSE_SEC !== 'undefined' ? [COURSE_SEC] : [], typeof COURSE_PC !== 'undefined' ? [COURSE_PC] : [])
-  .concat(typeof COURSE_AI !== 'undefined' ? [COURSE_AI] : [], typeof COURSE_TS !== 'undefined' ? [COURSE_TS] : [], typeof COURSE_LUA !== 'undefined' ? [COURSE_LUA] : []);
+  .concat(typeof COURSE_AI !== 'undefined' ? [COURSE_AI] : [], typeof COURSE_TS !== 'undefined' ? [COURSE_TS] : [], typeof COURSE_LUA !== 'undefined' ? [COURSE_LUA] : [])
+  .concat(typeof COURSE_RS !== 'undefined' ? [COURSE_RS] : []);
 
 /* Daily puzzles. The same puzzle works in either language, because it is judged on what it prints.
    lvl = how many units of the course must be finished before the puzzle can appear. */

@@ -1,7 +1,7 @@
 // Runs the examples of shell lessons on the practice machine and shows what the learner would see:
 //   node shrun.js lx9l1 lx9l2 …          every teaching card's example, and each task's model answer with its check
 const fs = require('fs'), vm = require('vm'); const ctx = { console }; vm.createContext(ctx);
-const files = ['sim-sh.js', 'sim-pc.js'].concat(require('./course-files.js')(__dirname));
+const files = ['sim-sh.js', 'sim-pc.js', 'sim-rs.js'].concat(require('./course-files.js')(__dirname));
 vm.runInContext(files.map(f => fs.readFileSync(__dirname + '/' + f, 'utf8')).join('\n') + ';globalThis.ALL=[COURSE_LINUX, COURSE_NET, COURSE_SEC]', ctx);
 const want = process.argv.slice(2);
 for (const c of ctx.ALL) c.units.forEach(u => u.lessons.forEach(l => {

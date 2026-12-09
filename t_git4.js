@@ -1,7 +1,7 @@
 // Tests for what the practice Git gained for Level 4: settings and authors, aliases, log --format and --author, shortlog,
 // annotated tags, describe, pushing tags, git grep, files written with cat and EOF, and GitHub Actions runs.  Run: node t_git4.js
 const fs = require('fs'), vm = require('vm'); const c = { console, window: {} }; vm.createContext(c);
-['sim-sh.js', 'sim-pc.js', 'core.js'].forEach(f => vm.runInContext(fs.readFileSync(__dirname + '/' + f, 'utf8'), c, { filename: f }));
+['sim-sh.js', 'sim-pc.js', 'sim-rs.js', 'core.js'].forEach(f => vm.runInContext(fs.readFileSync(__dirname + '/' + f, 'utf8'), c, { filename: f }));
 const G = vm.runInContext('CORE.git', c);
 let pass = 0, fail = 0;
 const out = (setup, cmds) => { const r = G.run(cmds.join('\n'), { setup }); return r.outs; };

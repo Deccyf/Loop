@@ -66,6 +66,28 @@ var CORE = (function () {
   LANG.net = Object.assign({}, LANG.sh, { name: 'Networking' });
   LANG.sec = Object.assign({}, LANG.sh, { name: 'Ethical hacking' });
   // PC hardware: a parts list, checked the way a careful builder would
+  /* Routers and switches: a Cisco-style command line. `!` at the start of a line is a comment, as in a device's settings. */
+  LANG.rs = { name: 'Routers and switches', ext: 'txt', indent: '', CONST: {}, cmt: function (t) { return '! ' + t; },
+    KW: set('enable disable configure terminal end exit show ping copy write reload erase interface hostname line vlan no do banner service username crypto'),
+    BI: set('running-config startup-config brief address shutdown description switchport access mode name password login secret transport input console vty range route default-gateway domain-lookup domain-name'),
+    re: /("(?:\\.|[^"\\\n])*"?)|(\b\d+(?:[.\/]\d+)*\b)|([A-Za-z_][\w-]*)|(\s+)|([^\sA-Za-z_0-9"]+)/g };
+  LANG.rs.tok = function (code) {
+    var out = [];
+    String(code).split(/(\n)/).forEach(function (line) {
+      if (line === '\n') { out.push({ t: 'p', s: line }); return; }
+      if (/^\s*!/.test(line)) { out.push({ t: 'c', s: line }); return; }
+      var re = new RegExp(LANG.rs.re.source, 'g'), m, last = 0, w;
+      while ((m = re.exec(line))) {
+        if (m[0] === '') { re.lastIndex++; continue; }
+        if (m.index > last) out.push({ t: 'p', s: line.slice(last, m.index) });
+        w = m[3] ? m[3].toLowerCase() : '';
+        out.push({ t: m[1] ? 's' : m[2] ? 'n' : m[3] ? (LANG.rs.KW[w] === 1 ? 'k' : LANG.rs.BI[w] === 1 ? 'b' : 'p') : 'p', s: m[0] });
+        last = re.lastIndex;
+      }
+      if (last < line.length) out.push({ t: 'p', s: line.slice(last) });
+    });
+    return out;
+  };
   LANG.pc = { name: 'PC hardware', ext: 'txt', indent: '', CONST: {}, BI: {}, KW: set('cpu board ram gpu storage psu case cooler ups expo xmp tpm secureboot virtualisation svm firmware bios'), cmt: LANG.git.cmt, re: LANG.git.re };
   // Excel formulas: function names are coloured as built-ins
   LANG.xl = { name: 'Excel', ext: 'xlsx', indent: '', CONST: set('TRUE FALSE'), KW: {},
@@ -730,10 +752,11 @@ var CORE = (function () {
   }
 
   /* ════════════ generic ════════════ */
-  var SH = LOOP_SH, PC = LOOP_PC, isSh = function (l) { return l === 'sh' || l === 'net' || l === 'sec'; };
+  var SH = LOOP_SH, PC = LOOP_PC, RS = typeof LOOP_RS !== 'undefined' ? LOOP_RS : null, isSh = function (l) { return l === 'sh' || l === 'net' || l === 'sec'; };
   function run(lang, code, opts) {
     if (isSh(lang)) { var sh = SH.run(code, { world: lang, setup: opts && opts.setup }); if (opts && opts.onOut && sh.screen) opts.onOut(sh.screen + '\n'); return Promise.resolve({ out: sh.screen + '\n', screen: sh.screen, err: sh.err ? 'Shell: ' + sh.err : null, line: null, steps: [], runs: sh.runs }); }
     if (lang === 'pc') { var pc = PC.run(code); if (opts && opts.onOut && pc.screen) opts.onOut(pc.screen + '\n'); return Promise.resolve({ out: pc.screen + '\n', screen: pc.screen, err: pc.err ? 'Parts: ' + pc.err : null, line: null, steps: [] }); }
+    if (lang === 'rs') { var rs = RS.run(code, { setup: opts && opts.setup }); if (opts && opts.onOut && rs.screen) opts.onOut(rs.screen + '\n'); return Promise.resolve({ out: rs.screen + '\n', screen: rs.screen, err: rs.err ? 'Device: ' + rs.err : null, line: null, steps: [] }); }
     if (lang === 'html') return Promise.resolve({ out: '', screen: ' ', err: null, line: null, steps: [], html: true });
     if (lang === 'tsql') return TSQL.run(code, opts);
     if (lang === 'cf') return CF.run(code, opts).then(function (r) { if (opts && opts.onOut && r.screen) opts.onOut(r.screen + '\n'); return r; });
@@ -748,6 +771,7 @@ var CORE = (function () {
     if (lang === 'git') return GIT.friendly(m.replace(/^Git: /, ''));
     if (isSh(lang)) return SH.friendly(m.replace(/^Shell: /, ''));
     if (lang === 'pc') return PC.friendly(m.replace(/^Parts: /, ''));
+    if (lang === 'rs') return RS.friendly(m.replace(/^Device: /, ''));
     if (lang === 'cf') return CF.friendly(err, code);
     if (lang === 'tsql') return TSQL.friendly(err);
     if (lang === 'ts') return friendlyTs(err, code);
@@ -767,6 +791,7 @@ var CORE = (function () {
     if (lang === 'git') return limited(GIT.check(step, code));
     if (isSh(lang)) return limited(SH.check(step, code, lang));
     if (lang === 'pc') return Promise.resolve(PC.check(step, code));
+    if (lang === 'rs') return limited(RS.check(step, code));
     if (lang === 'cf') return limited(CF.check(step, code));
     if (lang === 'tsql') return limited(TSQL.check(step, code, runFn || function (c, o) { return run(lang, c, o); }));
     runFn = runFn || function (c, o) { return run(lang, c, o); };
@@ -4488,7 +4513,7 @@ var CORE = (function () {
     else tip = 'Read the message, then look closely at ' + L + '.';
     return { name: name, line: line, detail: detail, tip: tip };
   }
-  return { LANG: LANG, esc: esc, tokenize: tokenize, hl: hl, stripComments: stripComments, cleanTyped: cleanTyped, xl: XL, git: GIT, cf: CF, tsql: TSQL, sh: SH, pc: PC, isSh: isSh,
+  return { LANG: LANG, esc: esc, tokenize: tokenize, hl: hl, stripComments: stripComments, cleanTyped: cleanTyped, xl: XL, git: GIT, cf: CF, tsql: TSQL, sh: SH, pc: PC, rs: RS, isSh: isSh,
     norm: norm, replaceVar: replaceVar, sqlReady: sqlReady, run: run, trace: trace, friendly: friendly, checkCode: checkCode, overLimit: overLimit, jsFmt: jsFmt, TRACE_CAP: TRACE_CAP };
 })();
 if (typeof module !== 'undefined') module.exports = CORE;

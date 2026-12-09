@@ -1,7 +1,7 @@
 // Tries answers against a Git task's checker:   node gtry.js cases.json [verbose]
 // cases.json: [ { "at": "g9l1#8", "want": true, "code": "..." }, … ]   want: should this answer pass?   code may be "@sol", "@starter", or begin "@starter\n" / "@sol\n" to add lines to either.
 const fs = require('fs'), vm = require('vm'); const c = { console, window: {} }; vm.createContext(c);
-['logic.js', 'sim-sh.js', 'sim-pc.js', 'core.js', 'figs.js', 'courses.all.js', 'ext-git.js', 'ext-git3.js'].filter(f => fs.existsSync(__dirname + '/' + f)).forEach(f => vm.runInContext(fs.readFileSync(__dirname + '/' + f, 'utf8'), c, { filename: f }));
+['logic.js', 'sim-sh.js', 'sim-pc.js', 'sim-rs.js', 'core.js', 'figs.js', 'courses.all.js', 'ext-git.js', 'ext-git3.js'].filter(f => fs.existsSync(__dirname + '/' + f)).forEach(f => vm.runInContext(fs.readFileSync(__dirname + '/' + f, 'utf8'), c, { filename: f }));
 const G = vm.runInContext('CORE.git', c), course = vm.runInContext('COURSE_GIT', c), steps = {};
 course.units.forEach(u => u.lessons.forEach(l => l.steps.forEach((s, i) => { steps[l.id + '#' + (i + 1)] = s; })));
 let ok = 0, bad = 0;

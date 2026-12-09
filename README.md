@@ -54,6 +54,7 @@ To update: unzip the newest loop-repo.zip over this folder, then commit and push
 | `src/sim-sh/*.js` | The practice Linux machine used by the Linux, networking and ethical hacking courses |
 | `logic.js` | The rules that depend on the calendar (streaks, freezes, the daily goal, review dates, levels), with their own tests |
 | `sim-pc.js` | The parts checker for the PC hardware course |
+| `sim-rs.js` | The practice routers, switches and PCs for the Routers and switches course: a Cisco-style command line, and pings that really travel |
 | `sval.patched.js` | The JavaScript interpreter used where the host forbids `eval` |
 | `app.js`, `core.js`, `sim-sh.js` | Joined from the parts in `src/` by `join.js`. Change the parts, never these |
 | `pwa/`, `icons/`, `vendor/` | What the installable version needs: manifest, service worker, icons, the engines to work offline |
@@ -67,7 +68,7 @@ reads the lessons asks it, so a new file is added in one place.
 | Files | What they hold |
 | --- | --- |
 | `courses.all.js` | Level 1 of the ten original courses, and the list of all courses (`COURSES`) |
-| `course-linux.js`, `course-net.js`, `course-sec.js`, `course-pc.js`, `course-ai.js`, `course-ts.js`, `course-lua.js` | Level 1 of the seven newer courses |
+| `course-linux.js`, `course-net.js`, `course-sec.js`, `course-pc.js`, `course-ai.js`, `course-ts.js`, `course-lua.js`, `course-rs.js` | Level 1 of the eight newer courses |
 | `ext-<course>.js`, `ext-<course>3.js` | Levels 2 and 3 of a course. Each pushes four units onto its course |
 | `ext-hard.js`, `ext-yhard.js`, `ext-ytidy.js`, `ext-qopen.js`, `ext-zopen.js`, `ext-rbridge.js`, `ext-projects.js` | Harder kinds of task: bug hunts, tidy-ups, open projects, the “Now for real” lessons and long projects |
 | `ext-zzblink.js` | What Blink says in each course |
@@ -103,9 +104,9 @@ Three of them are written by scripts and never by hand: `ext-zzback.js` (`gen_ba
 | `layout.py` | Every screen at 320, 360 and 412 pixels wide, for text cut short or spilling over |
 | `e2e_sets.py`, `e2e_opt.py`, `pwa_test.py` | Reviews and checkpoints (`everycp` takes every checkpoint and level test of a course), first-run choices, the installable version |
 | `t_*.py` | One feature each: the editor, rebuilds, wrapping, Blink (`t_blink.py`, `t_hello.py`), the back button and terminal help (`t_help.py`), the learner’s own things (`t_yours.py`, `t_project.py`), the first step of help (`t_back.py`), the record of proof (`t_can.py`) |
-| `t_*.js` | The rules and simulators, without a browser: `t_logic.js`, `t_sh*.js`, `t_git.js`, `t_xl2.js` |
+| `t_*.js` | The rules and simulators, without a browser: `t_logic.js`, `t_sh*.js`, `t_git.js`, `t_xl2.js`, `t_rs.js` |
 | `check-all.js` | The shape of every step of every course: nothing missing, answers that point at something real, unique ids |
-| `check-<course>.js`, `check-py.py`, `check-rx.py` | Every step of a course in its engine: examples run, model answers pass, starters and wrong answers fail |
+| `check-<course>.js`, `check-py.py`, `check-rx.py` | Every step of a course in its engine: examples run, model answers pass, starters and wrong answers fail. `check-rs.js` also tries the other answers in `rscases.json` |
 | `check-spell.js`, `check-blink.js` | Spelling and house style of every lesson; Blink's lines |
 | `cases-*.json` with `pycases.py`, `rxcases.py` | Other right answers that must pass, and wrong ones that must fail |
 | `shot.py` | The shared browser set-up the Python tests use |

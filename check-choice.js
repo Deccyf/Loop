@@ -4,12 +4,13 @@
 const vm = require('vm'), fs = require('fs'), path = require('path');
 const dir = __dirname, ctx = { console }; vm.createContext(ctx);
 const load = f => vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), ctx, { filename: f });
-['sim-sh.js', 'sim-pc.js', 'core.js'].concat(require('./course-files.js')(dir)).forEach(f => { try { load(f); } catch (e) {} });
+['sim-sh.js', 'sim-pc.js', 'sim-rs.js', 'core.js'].concat(require('./course-files.js')(dir)).forEach(f => { try { load(f); } catch (e) {} });
 const names = fs.readdirSync(dir).filter(f => /^(ext-|course).*\.js$/.test(f))
   .flatMap(f => fs.readFileSync(path.join(dir, f), 'utf8').match(/COURSE_[A-Z]+(?=\.units)/g) || []);
 const seen = new Set(), SHOW = process.argv.includes('--show'); let n = 0, bad = 0;
-[...new Set(names)].forEach(nm => {
-  let c; try { c = vm.runInContext(nm, ctx); } catch (e) { return; }
+const listed = (() => { try { return vm.runInContext('COURSES', ctx); } catch (e) { return []; } })();   // the app's own list, then any course named in the files
+[...listed, ...new Set(names)].forEach(nm => {
+  let c; if (typeof nm === 'string') { try { c = vm.runInContext(nm, ctx); } catch (e) { return; } } else c = nm;
   if (!c || !c.units || seen.has(c)) return; seen.add(c);
   c.units.forEach(u => u.lessons.forEach(l => l.steps.forEach((s, i) => {
     if (s.t !== 'choice' || !s.opts) return; n++;

@@ -45,6 +45,12 @@
     };
   }
   const IDEAS = {
+    rs: [
+      ['Wake the router up', 'Give it a name and an address, and switch its interface on', 'enable\nconfigure terminal\nhostname R1\ninterface g0/0\nip address 192.168.1.1 255.255.255.0\nno shutdown\nend\nshow ip interface brief\nping 192.168.1.10\n'],
+      ['Ask for help', 'Put ? after anything to see what can come next', 'enable\n?\nshow ?\nconfigure terminal\ninterface ?\n'],
+      ['Ping the office', 'Bring the router up, then reach the PCs on both sides', 'enable\nconfigure terminal\ninterface g0/0\nip address 192.168.1.1 255.255.255.0\nno shutdown\ninterface g0/1\nip address 192.168.2.1 255.255.255.0\nno shutdown\nend\nping 192.168.1.10\nping 192.168.2.10\nshow ip route\n'],
+      ['Save, restart, check', 'See what a restart keeps, and what it loses', 'enable\nconfigure terminal\nhostname R1\nend\ncopy running-config startup-config\nconfigure terminal\nhostname LOST\nend\nreload\nno\nenable\nshow running-config | include hostname\n']
+    ],
     sh: [
       ['Look around', 'See what’s on the machine', 'pwd\nls -l\nls -a\ncat notes.txt\ncat /etc/os-release\n'],
       ['Count things', 'Pipes that turn a log into a summary', "cut -d' ' -f3 /var/log/app.log | sort | uniq -c | sort -rn\n"],

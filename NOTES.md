@@ -758,3 +758,34 @@ make-repo.sh writes loop-repo.zip: this folder with vendor/ and icons/ (which sa
 taken out. build.js now falls back to dist/ when /mnt/user-data/outputs isn't there, and makes its output folder. The manifest now
 says seventeen courses. Checked: a fresh copy of the repository builds an installable folder identical to the tested one, and served
 from a sub-folder (as Pages does) it registers its worker, installs, and opens offline. Send loop-repo.zip with each release from now on.
+
+## After Version 58: Routers and switches, Level 1 (8 December 2026, in the repository, not yet published)
+A new course, id rs, lang rs, in the Hardware group beside PC hardware: setting up routers and switches at a Cisco-style command line.
+Its topics follow the start of Cisco's CCNA exam topics (v2.0 replaces v1.1 on 3 February 2027); the course says it isn't connected to Cisco.
+What went in: course-rs.js (units rs1 to rs4, 13 lessons): the command line (user and privileged mode, ?, configuration mode, hostname,
+the wrong mode and Translating "...", short forms and Ambiguous command, running and startup configurations, saving, reload with and
+without a save, the set-up dialogue); interfaces and addresses (show ip interface brief and its columns, show interfaces, ip address
+and masks, no shutdown and its log lines, description, Bad mask and overlaps, ping with .!!!! and why, show arp, show ip route C and L;
+build: a router for two rooms); switches and VLANs (the MAC address table, interface vlan 1 and ip default-gateway, no address on a
+port, VLANs, names, access ports, interface range, a VLAN made for you, PCs in different VLANs that can't reach each other; build:
+staff and guests); locking the door (enable secret, the console password and login, service password-encryption and why type 7 is
+weak, banner motd, SSH: domain, keys, version 2, username, login local, transport input ssh; build: a new switch, set up properly).
+ext-qopen.js: rs4lp, Project: a small office (open, six checks by probe). ext-rbridge.js: rs4lr, Now for real: Packet Tracer
+(free through Cisco Networking Academy's getting-started course, checked 8 December), then a second-hand switch with a console cable.
+Engine: sim-rs.js (LOOP_RS, loaded in the page after sim-pc.js). A practice office (R1; switches S1 and S2; PC1 to PC5), modes and
+their prompts, short forms with the real keyword lists (so co is ambiguous and sh is show), ?, do, | include / exclude / begin / section,
+commands that fall through from a sub-mode to global configuration, the real messages and log lines, running-config as IOS writes it,
+startup-config, reload with its questions, the console log-in, enable secret, type 7 (the real scheme), SSH keys and version 2, VLANs
+kept apart from the running configuration (as in vlan.dat), the switch's two groups of vty lines, and pings that travel through cables,
+switch ports and VLANs to a router and back, losing the first packet to ARP. PCs have a C:\> prompt with ping and ipconfig.
+A step's setup: @on, @console, @mode, @saved, @ping, @unplug, then configuration lines. Judging compares where every device's settings
+end up (and the saved ones), then show: true compares what was shown, and where: true the mode it ends in.
+App: K.rs; isTerm includes rs; the Console label; the goal box (K.rs.goal); the help sheet (K.rs.help); ! as a comment at the start of
+a line, with its own tokenizer; wide output keeps its columns and scrolls sideways; the Playground's start text, keys, words and ideas.
+Diagrams rs-office and rs-vlan. Blink's lines. A running project, A router of your own. The manifest says eighteen courses.
+check-choice.js now reads the app's own course list too (it missed courses never written as COURSE_X.units).
+Checks: t_rs.js (88 tests) and check-rs.js (97 steps, 20 tasks, and 48 other answers in rscases.json), both in suite.sh; check-all,
+check-spell, check-choice and check-blink clean. Walked: all 15 lessons right, and wrong (75 wrong answers), console clean.
+Python's Playwright wasn't installed in this workspace: pip install playwright==1.63.0 (the version of Node's), and set
+LOOP_URL=file:///home/user/Loop/test.html, as the tests default to the Claude project's folder.
+Next: Level 2 (trunks and a router between VLANs, static routes, DHCP, ACLs).

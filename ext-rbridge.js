@@ -345,4 +345,24 @@
       md: 'Open the Playground in Loop, go to Projects, and copy the pizza order from the last build. Paste it into a new file called pizza.ts, check it with tsc, and run it with node. Then add a topping of your own to the menu.',
       items: ['Checked and ran the pizza order on my own computer', 'Added a topping, and saw the order still check'] }
   ] });
+
+  if (typeof COURSE_RS !== 'undefined') add(COURSE_RS, { id: 'rs4lr', title: 'Now for real: Packet Tracer', blurb: 'Cisco’s own simulator, and then a real switch', steps: [
+    { t: 'learn', h: 'Out of the app', md: OUT.replace('This lesson gets you set up.', 'This lesson takes you to Cisco’s own practice network, and then to real hardware.') },
+    { t: 'do', h: 'Install Packet Tracer',
+      md: 'Packet Tracer is Cisco’s network simulator, used in its own courses. It’s free: make an account at netacad.com, Cisco Networking Academy, and enrol in its free course on getting started with Packet Tracer. The download for Windows, macOS or Linux is there.\n\nOnly ever download it from Cisco. Copies offered elsewhere aren’t to be trusted.',
+      items: ['Made a Networking Academy account', 'Enrolled in the free Packet Tracer course', 'Installed Packet Tracer, and opened it'] },
+    { t: 'do', h: 'Build the practice office',
+      md: 'In Packet Tracer, drag in a router, two switches and five PCs, and cable them as the practice office was: the router’s g0/0 to the first switch, g0/1 to the second. Give each PC its address and gateway on its Desktop tab, under IP Configuration.\n\nClick the router, open its CLI tab, and you’re at the same prompt as in this course.',
+      code: 'enable\nconfigure terminal\nhostname R1\ninterface g0/0\nip address 192.168.1.1 255.255.255.0\nno shutdown',
+      items: ['Built and cabled the office', 'Set up the router from its CLI tab', 'Pinged a PC from the router, and saw it answer'] },
+    { t: 'choice', q: 'In Packet Tracer, a PC can’t ping a PC on the other side of the router. What’s the first thing to check on the router?',
+      opts: ['`show ip interface brief`: are both interfaces up?', 'Whether the router’s settings have been saved yet', 'Whether the router’s banner is set', '`show version`, for the software it runs'], a: 0,
+      why: 'The same as in Loop: an interface never switched on, or an address on the wrong network, is the usual cause. Check that both PCs have the router as their gateway too.' },
+    { t: 'do', h: 'A real switch, if you’d like one',
+      md: 'Old business switches and routers sell cheaply second-hand, and the commands are the same. You need a console cable: USB at your end, and at the device’s end either a blue RJ45 plug or a small USB socket, depending on the model. Then a terminal program, such as PuTTY on Windows, set to serial at 9600.\n\nStart by wiping what the last owner left: `write erase`, and on a switch `delete vlan.dat` as well, because VLANs are kept in a file of their own. Then `reload`. Only ever change kit that’s yours.',
+      items: ['Found the console port on the device', 'Connected at 9600, and saw a prompt', 'Wiped the old settings, and restarted it'] },
+    { t: 'do', h: 'Where this leads',
+      md: 'This course covers ground from the start of Cisco’s CCNA exam, the best-known first certificate in networking. Loop isn’t connected to Cisco, and its certificates aren’t qualifications. But everything here is real, and Packet Tracer is where most people practise for it.',
+      items: ['Looked up the CCNA exam topics on Cisco’s site'] }
+  ] });
 })();

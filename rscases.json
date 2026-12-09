@@ -1,0 +1,271 @@
+[
+ {
+  "step": "rs1l1#8",
+  "code": "en\nsh run",
+  "ok": true
+ },
+ {
+  "step": "rs1l1#8",
+  "code": "enable\nshow running-config\nshow ip interface brief",
+  "ok": true
+ },
+ {
+  "step": "rs1l1#8",
+  "code": "show running-config",
+  "ok": false,
+  "msg": "showed"
+ },
+ {
+  "step": "rs1l1#8",
+  "code": "enable\nshow startup-config",
+  "ok": false,
+  "msg": "showed"
+ },
+ {
+  "step": "rs1l2#9",
+  "code": "en\nconf t\nhost Hub1\nend",
+  "ok": true
+ },
+ {
+  "step": "rs1l2#9",
+  "code": "enable\nconfigure terminal\nhostname Hub1\nexit",
+  "ok": true
+ },
+ {
+  "step": "rs1l2#9",
+  "code": "enable\nconfigure terminal\nhostname Hub1",
+  "ok": false,
+  "msg": "finish in privileged mode"
+ },
+ {
+  "step": "rs1l2#9",
+  "code": "enable\nhostname Hub1\nend",
+  "ok": false,
+  "msg": "called Hub1"
+ },
+ {
+  "step": "rs1l2#9",
+  "code": "enable\nconfigure terminal\nhostname hub1\nend",
+  "ok": false,
+  "msg": "called Hub1"
+ },
+ {
+  "step": "rs1l3#8",
+  "code": "en\nconf t\nhostname Core\nend\nwr",
+  "ok": true
+ },
+ {
+  "step": "rs1l3#8",
+  "code": "enable\nconfigure terminal\nhostname Core\nend\nwrite memory",
+  "ok": true
+ },
+ {
+  "step": "rs1l3#8",
+  "code": "enable\nconfigure terminal\nhostname Core\ndo copy run start",
+  "ok": true
+ },
+ {
+  "step": "rs1l3#8",
+  "code": "enable\nconfigure terminal\nhostname Core\nend",
+  "ok": false,
+  "msg": "nothing is saved"
+ },
+ {
+  "step": "rs1l3#8",
+  "code": "enable\ncopy run start\nconfigure terminal\nhostname Core\nend",
+  "ok": false,
+  "msg": "isn’t the latest"
+ },
+ {
+  "step": "rs2l1#6",
+  "code": "en\nsh ip int br",
+  "ok": true
+ },
+ {
+  "step": "rs2l1#6",
+  "code": "enable\nshow vlan brief",
+  "ok": false,
+  "msg": "showed"
+ },
+ {
+  "step": "rs2l2#8",
+  "code": "en\nconf t\nint g0/0\ndesc To switch S1\nip add 192.168.1.1 255.255.255.0\nno shut",
+  "ok": true
+ },
+ {
+  "step": "rs2l2#8",
+  "code": "enable\nconfigure terminal\ninterface GigabitEthernet0/0\nno shutdown\nip address 192.168.1.1 255.255.255.0\ndescription To switch S1\nend\n",
+  "ok": true
+ },
+ {
+  "step": "rs2l2#8",
+  "code": "enable\nconfigure terminal\ninterface g0/0\nip address 192.168.1.1 255.255.255.0\ndescription To switch S1\nend",
+  "ok": false,
+  "msg": "still shut down"
+ },
+ {
+  "step": "rs2l2#8",
+  "code": "enable\nconfigure terminal\ninterface g0/0\nip address 192.168.1.1 255.255.0.0\ndescription To switch S1\nno shutdown",
+  "ok": false,
+  "msg": "mask 255.255.255.0"
+ },
+ {
+  "step": "rs2l2#8",
+  "code": "enable\nconfigure terminal\ninterface g0/1\nip address 192.168.1.1 255.255.255.0\ndescription To switch S1\nno shutdown",
+  "ok": false,
+  "msg": "GigabitEthernet0/0 should have the address"
+ },
+ {
+  "step": "rs2l2#8",
+  "code": "enable\nconfigure terminal\ninterface g0/0\nip address 192.168.1.1 255.255.255.0\nno shutdown",
+  "ok": false,
+  "msg": "description"
+ },
+ {
+  "step": "rs2l3#7",
+  "code": "en\nconf t\nint g0/1\nip add 192.168.2.1 255.255.255.0\nno shut\ndo ping 192.168.2.10",
+  "ok": true
+ },
+ {
+  "step": "rs2l3#7",
+  "code": "enable\nconfigure terminal\ninterface g0/1\nip address 192.168.2.1 255.255.255.0\nend\nping 192.168.2.10",
+  "ok": false,
+  "msg": "still shut down"
+ },
+ {
+  "step": "rs2l3#7",
+  "code": "enable\nconfigure terminal\ninterface g0/1\nip address 192.168.2.1 255.255.255.0\nno shutdown\nend",
+  "ok": false,
+  "msg": "showed"
+ },
+ {
+  "step": "rs2l4#3",
+  "code": "en\nconf t\nhostname R1\nint g0/0\nip add 192.168.1.1 255.255.255.0\ndesc Room 1\nno shut\nint g0/1\nip add 192.168.2.1 255.255.255.0\ndesc Room 2\nno shut\nend\nping 192.168.1.10\nping 192.168.2.10",
+  "ok": true
+ },
+ {
+  "step": "rs2l4#3",
+  "code": "enable\nconfigure terminal\nhostname R1\ninterface g0/0\nip address 192.168.1.1 255.255.255.0\ndescription Room 1\nno shutdown\ninterface g0/1\nip address 192.168.2.1 255.255.255.0\ndescription Room 2\nno shutdown\nend\nping 192.168.2.10",
+  "ok": false,
+  "msg": "Ping PC1"
+ },
+ {
+  "step": "rs3l1#7",
+  "code": "en\nconf t\nip default-gateway 192.168.1.1\nint vlan 1\nip add 192.168.1.2 255.255.255.0\nno shut\ndo ping 192.168.1.1",
+  "ok": true
+ },
+ {
+  "step": "rs3l1#7",
+  "code": "enable\nconfigure terminal\ninterface vlan 1\nip address 192.168.1.2 255.255.255.0\nno shutdown\nend\nping 192.168.1.1",
+  "ok": false,
+  "msg": "default gateway"
+ },
+ {
+  "step": "rs3l1#7",
+  "code": "enable\nconfigure terminal\ninterface vlan 1\nip address 192.168.1.2 255.255.255.0\nexit\nip default-gateway 192.168.1.1\nend\nping 192.168.1.1",
+  "ok": false,
+  "msg": "still shut down"
+ },
+ {
+  "step": "rs3l1#7",
+  "code": "enable\nconfigure terminal\ninterface fa0/1\nip address 192.168.1.2 255.255.255.0\nno shutdown\nexit\nip default-gateway 192.168.1.1\nend\nping 192.168.1.1",
+  "ok": false,
+  "msg": "Vlan1 should have the address"
+ },
+ {
+  "step": "rs3l2#8",
+  "code": "en\nconf t\nvlan 10\nname STAFF\nint range f0/1-2\nsw mode acc\nsw acc vlan 10\nend\nsh vlan br",
+  "ok": true
+ },
+ {
+  "step": "rs3l2#8",
+  "code": "enable\nconfigure terminal\nvlan 10\nname STAFF\nexit\ninterface fa0/1\nswitchport mode access\nswitchport access vlan 10\ninterface fa0/2\nswitchport mode access\nswitchport access vlan 10\nend\nshow vlan brief",
+  "ok": true
+ },
+ {
+  "step": "rs3l2#8",
+  "code": "enable\nconfigure terminal\nvlan 10\nname STAFF\ninterface range fa0/1 - 2\nswitchport access vlan 10\nend\nshow vlan brief",
+  "ok": false,
+  "msg": "switchport mode access"
+ },
+ {
+  "step": "rs3l2#8",
+  "code": "enable\nconfigure terminal\nvlan 10\nname staff\ninterface range fa0/1 - 2\nswitchport mode access\nswitchport access vlan 10\nend\nshow vlan brief",
+  "ok": false,
+  "msg": "called STAFF"
+ },
+ {
+  "step": "rs3l2#8",
+  "code": "enable\nconfigure terminal\nvlan 10\nname STAFF\ninterface range fa0/1 - 3\nswitchport mode access\nswitchport access vlan 10\nend\nshow vlan brief",
+  "ok": false,
+  "msg": "FastEthernet0/3"
+ },
+ {
+  "step": "rs4l1#8",
+  "code": "en\nconf t\nservice password-encryption\nline con 0\npass Pine2Gate\nlogin\nexit\nenable secret Teal4Door",
+  "ok": true
+ },
+ {
+  "step": "rs4l1#8",
+  "code": "enable\nconfigure terminal\nenable password Teal4Door\nline console 0\npassword Pine2Gate\nlogin\nexit\nservice password-encryption\nend",
+  "ok": false,
+  "msg": "enable secret"
+ },
+ {
+  "step": "rs4l1#8",
+  "code": "enable\nconfigure terminal\nenable secret Teal4Door\nline console 0\npassword Pine2Gate\nexit\nservice password-encryption\nend",
+  "ok": false,
+  "msg": "Add `login`"
+ },
+ {
+  "step": "rs4l1#8",
+  "code": "enable\nconfigure terminal\nenable secret Teal4Door\nline console 0\npassword Pine2Gate\nlogin\nend",
+  "ok": false,
+  "msg": "plain text"
+ },
+ {
+  "step": "rs4l1#8",
+  "code": "enable\nconfigure terminal\nenable secret teal4door\nline console 0\npassword Pine2Gate\nlogin\nexit\nservice password-encryption\nend",
+  "ok": false,
+  "msg": "isn’t the one asked for"
+ },
+ {
+  "step": "rs4l2#8",
+  "code": "en\nconf t\nip domain-name office.example\ncrypto key generate rsa general-keys modulus 2048\nusername admin secret Blue7Kite\nip ssh version 2\nline vty 0 4\nlogin local\ntransport input ssh",
+  "ok": true
+ },
+ {
+  "step": "rs4l2#8",
+  "code": "enable\nconfigure terminal\nip domain-name office.example\ncrypto key generate rsa modulus 2048\nip ssh version 2\nusername admin secret Blue7Kite\nline vty 0 4\nlogin local\ntransport input telnet ssh\nend",
+  "ok": false,
+  "msg": "transport input ssh"
+ },
+ {
+  "step": "rs4l2#8",
+  "code": "enable\nconfigure terminal\nip ssh version 2\nip domain-name office.example\ncrypto key generate rsa modulus 2048\nusername admin secret Blue7Kite\nline vty 0 4\nlogin local\ntransport input ssh\nend",
+  "ok": false,
+  "msg": "version 2"
+ },
+ {
+  "step": "rs4l2#8",
+  "code": "enable\nconfigure terminal\nip domain-name office.example\ncrypto key generate rsa modulus 2048\nip ssh version 2\nusername admin password Blue7Kite\nline vty 0 4\nlogin local\ntransport input ssh\nend",
+  "ok": false,
+  "msg": "use `secret`"
+ },
+ {
+  "step": "rs4l2#8",
+  "code": "enable\nconfigure terminal\nip domain-name office.example\ncrypto key generate rsa modulus 2048\nip ssh version 2\nusername admin secret Blue7Kite\nline vty 0 4\nlogin\ntransport input ssh\nend",
+  "ok": false,
+  "msg": "login local"
+ },
+ {
+  "step": "rs4l3#4",
+  "code": "enable\nconfigure terminal\nhostname S1\nno ip domain-lookup\nenable secret Teal4Door\nline console 0\npassword Pine2Gate\nlogin\nbanner motd #Authorised staff only#\ninterface vlan 1\nip address 192.168.1.2 255.255.255.0\nno shutdown\nip default-gateway 192.168.1.1\nip domain-name office.example\ncrypto key generate rsa modulus 2048\nip ssh version 2\nusername admin secret Blue7Kite\nline vty 0 4\nlogin local\ntransport input ssh\nend\ncopy running-config startup-config",
+  "ok": false
+ },
+ {
+  "step": "rs4l3#4",
+  "code": "en\nconf t\nhostname S1\nno ip domain-lookup\nenable secret Teal4Door\nline con 0\npassword Pine2Gate\nlogin\nbanner motd $Authorised staff only$\nint vlan 1\nip add 192.168.1.2 255.255.255.0\nno shut\nip default-gateway 192.168.1.1\nip domain-name office.example\ncrypto key gen rsa mod 2048\nip ssh ver 2\nusername admin secret Blue7Kite\nline vty 0 15\nlogin local\ntransport input ssh\nend\nwr",
+  "ok": true
+ }
+]

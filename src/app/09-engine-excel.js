@@ -91,5 +91,5 @@
     };
     return api;
   }
-  const makeOut = (host, idle, lang, ctx) => lang === 'xl' ? XlOut(host, ctx) : lang === 'html' || isRx(lang) ? Preview(host, lang) : Console(host, idle || (isSql(lang) ? 'Press Run to see the answer.' : lang === 'git' ? 'Press Run to see what Git says.' : isSh(lang) ? 'Press Run to send your commands to the practice machine.' : lang === 'pc' ? 'Press Run to check the build.' : lang === 'cf' ? 'Press Run to send the request.' : ''), isSql(lang) ? 'Result' : isTerm(lang) ? 'Terminal' : lang === 'pc' ? 'Build check' : lang === 'cf' ? 'Response' : 'Console');
+  const makeOut = (host, idle, lang, ctx) => lang === 'xl' ? XlOut(host, ctx) : lang === 'html' || isRx(lang) ? Preview(host, lang) : Console(host, idle || (isSql(lang) ? 'Press Run to see the answer.' : lang === 'git' ? 'Press Run to see what Git says.' : lang === 'rs' ? 'Press Run to send your commands to the device.' : isSh(lang) ? 'Press Run to send your commands to the practice machine.' : lang === 'pc' ? 'Press Run to check the build.' : lang === 'cf' ? 'Press Run to send the request.' : ''), isSql(lang) ? 'Result' : lang === 'rs' ? 'Console' : isTerm(lang) ? 'Terminal' : lang === 'pc' ? 'Build check' : lang === 'cf' ? 'Response' : 'Console');
 

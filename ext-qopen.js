@@ -160,4 +160,22 @@
       sol: 'cpu: am5-6\nboard: am5-matx\nram: ddr5-32\ngpu: mid\nstorage: nvme-2000\npsu: 650\ncase: matx\ncooler: stock',
       why: 'There was no one right list, and yours works. It’s in the Playground under Projects. Try the same brief again at £1,200, and see what you’d give up.' }
   ] });
+
+  if (typeof COURSE_RS !== 'undefined') add(COURSE_RS, 3, { id: 'rs4lp', title: 'Project: a small office', blurb: 'An open brief: the whole router, your way', steps: [
+    { t: 'learn', h: 'Your turn to plan',
+      md: 'The builds so far told you which command to type at each stage. This project gives you a router fresh from the box, a brief and a checklist. The commands, and their order, are yours to choose.' + HOW },
+    { t: 'open', q: 'Set up the office’s router, from the box to ready',
+      md: 'The router joins the office’s two rooms: PCs 1 to 4 on 192.168.1.0/24 through g0/0, and PC5 on 192.168.2.0/24 through g0/1. The PCs use .1 on each network as their gateway.\n\nGive the router a name, connect both rooms, and label its interfaces. Lock it down as in Unit 4, with SSH as the only way in over the network. Save it when you’re done.',
+      starter: '',
+      checks: [
+        { text: 'The router has a name of your own, not Router', tip: '`hostname`, in configuration mode.', probe: 'show running-config | include hostname', want: /^hostname (?!Router$)\S+$/m },
+        { text: 'Both rooms answer: PC1 at 192.168.1.10 and PC5 at 192.168.2.10', tip: 'Give g0/0 the address 192.168.1.1 and g0/1 192.168.2.1, both with the mask 255.255.255.0, and switch them on.', probe: 'ping 192.168.1.10\nping 192.168.2.10', want: /Success rate is (80|100) percent[\s\S]*Success rate is (80|100) percent/ },
+        { text: 'Each interface in use says where its cable goes', tip: 'Add a `description` inside each interface.', probe: 'show running-config | include description', want: /description[\s\S]*description/ },
+        { text: '`enable` asks for a secret, and the console asks for a password', tip: '`enable secret`, then `line console 0` with `password` and `login`.', probe: 'show running-config | include enable secret\nshow running-config | section line con', want: /enable secret 5[\s\S]*line con 0[\s\S]*password[\s\S]*\n login/ },
+        { text: 'SSH is the only way in over the network, with a user name and password', tip: 'A domain name, `crypto key generate rsa modulus 2048` and a `username`. Then `line vty 0 4` with `login local` and `transport input ssh`.', probe: 'show ip ssh\nshow running-config | section vty', want: /SSH Enabled[\s\S]*login local[\s\S]*transport input ssh/ },
+        { text: 'All of it is saved', tip: 'End with `copy running-config startup-config`.', probe: 'show startup-config | section vty', want: /transport input ssh/ }
+      ],
+      sol: 'enable\nconfigure terminal\nhostname Office1\ninterface g0/0\ndescription Room 1\nip address 192.168.1.1 255.255.255.0\nno shutdown\ninterface g0/1\ndescription Room 2\nip address 192.168.2.1 255.255.255.0\nno shutdown\nexit\nenable secret Teal4Door\nline console 0\npassword Pine2Gate\nlogin\nexit\nbanner motd #Authorised staff only#\nip domain-name office.example\ncrypto key generate rsa modulus 2048\nip ssh version 2\nusername admin secret Blue7Kite\nline vty 0 4\nlogin local\ntransport input ssh\nend\nping 192.168.1.10\nping 192.168.2.10\ncopy running-config startup-config',
+      why: 'That’s a router you could put in a real office. People who run networks keep a checklist like this one, and run it on every new device. It’s in the Playground under Projects.' }
+  ] });
 })();

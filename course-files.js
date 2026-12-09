@@ -5,7 +5,7 @@
      require('./course-files.js')(dir, { skip: 'ext-x.js' }) without one of the ext files
    ext-*.js files add levels, builds and extras to the courses, which is why they run after the courses themselves. */
 const fs = require('fs');
-const COURSES = ['course-linux.js', 'course-net.js', 'course-sec.js', 'course-pc.js', 'course-ai.js', 'course-ts.js', 'course-lua.js', 'courses.all.js'];
+const COURSES = ['course-linux.js', 'course-net.js', 'course-sec.js', 'course-pc.js', 'course-ai.js', 'course-ts.js', 'course-lua.js', 'course-rs.js', 'courses.all.js'];
 module.exports = (dir, opts) => {
   const o = opts || {};
   const ext = fs.readdirSync(dir).filter(f => /^ext-.*\.js$/.test(f) && f !== o.skip).sort();

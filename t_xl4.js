@@ -1,7 +1,7 @@
 // Tests for the practice spreadsheet's Level 4 side (LAMBDA and the functions that take functions, GROUPBY, PIVOTBY, PERCENTOF,
 // the REGEX functions, CLEAN, SUBSTITUTE's fourth part, and tasks answered with a named LAMBDA): node t_xl4.js
 const vm = require('vm'), fs = require('fs'); const c = { console }; vm.createContext(c);
-vm.runInContext(['sim-sh.js', 'sim-pc.js', 'core.js'].map(f => fs.readFileSync(__dirname + '/' + f, 'utf8')).join('\n') + ';this.K = CORE;', c);
+vm.runInContext(['sim-sh.js', 'sim-pc.js', 'sim-rs.js', 'core.js'].map(f => fs.readFileSync(__dirname + '/' + f, 'utf8')).join('\n') + ';this.K = CORE;', c);
 const X = c.K.xl; let pass = 0, fail = 0;
 function t(name, sheet, script, want, names) {
   const sc = X.script(script), cells = X.build(sheet, null, names); Object.keys(sc.cells).forEach(k => { cells[k] = sc.cells[k]; });

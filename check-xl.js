@@ -1,7 +1,7 @@
 /* Checks the Excel lessons without a browser: examples work out, model answers pass, wrong and empty ones fail, and the prose keeps to the house rules.
    node check-xl.js [--show x9l1] [--all]      (--all checks every level; the default is Levels 3 and 4, units 9 to 16) */
 const fs = require('fs'), vm = require('vm'); const c = { console, window: {} }; vm.createContext(c);
-['logic.js', 'sim-sh.js', 'sim-pc.js', 'core.js', 'figs.js', 'courses.all.js', 'ext-excel.js', 'ext-excel3.js', 'ext-excel4.js'].filter(f => fs.existsSync(__dirname + '/' + f)).forEach(f => vm.runInContext(fs.readFileSync(__dirname + '/' + f, 'utf8'), c, { filename: f }));
+['logic.js', 'sim-sh.js', 'sim-pc.js', 'sim-rs.js', 'core.js', 'figs.js', 'courses.all.js', 'ext-excel.js', 'ext-excel3.js', 'ext-excel4.js'].filter(f => fs.existsSync(__dirname + '/' + f)).forEach(f => vm.runInContext(fs.readFileSync(__dirname + '/' + f, 'utf8'), c, { filename: f }));
 const X = vm.runInContext('CORE.xl', c), course = vm.runInContext('COURSE_XL', c);
 const at = process.argv.indexOf('--show'), SHOW = at > 0 ? process.argv[at + 1] || '' : null, ALL = process.argv.indexOf('--all') > 0;
 let bad = 0, n = 0, tasks = 0, lessons = 0; const fail = (w, m) => { bad++; console.log('FAIL ' + w + ': ' + m); };

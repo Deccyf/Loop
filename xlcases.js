@@ -1,7 +1,7 @@
 /* Tries other answers to the Excel tasks against their own checker, without a browser: right ones must pass, wrong ones must fail.
    node xlcases.js xlcases-x.json      a list of { lesson, step (1-based), name, code, want: "ok" | "no", has } */
 const fs = require('fs'), vm = require('vm'); const c = { console, window: {} }; vm.createContext(c);
-['logic.js', 'sim-sh.js', 'sim-pc.js', 'core.js', 'figs.js', 'courses.all.js', 'ext-excel.js', 'ext-excel3.js', 'ext-excel4.js'].filter(f => fs.existsSync(__dirname + '/' + f)).forEach(f => vm.runInContext(fs.readFileSync(__dirname + '/' + f, 'utf8'), c, { filename: f }));
+['logic.js', 'sim-sh.js', 'sim-pc.js', 'sim-rs.js', 'core.js', 'figs.js', 'courses.all.js', 'ext-excel.js', 'ext-excel3.js', 'ext-excel4.js'].filter(f => fs.existsSync(__dirname + '/' + f)).forEach(f => vm.runInContext(fs.readFileSync(__dirname + '/' + f, 'utf8'), c, { filename: f }));
 const X = vm.runInContext('CORE.xl', c), course = vm.runInContext('COURSE_XL', c), cases = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
 let bad = 0;
 cases.forEach(k => {

@@ -10,6 +10,7 @@
     if (lang === 'html' || isRx(lang)) { $('.snip-out span', el).textContent = 'Preview'; $('.snip-out pre', el).textContent = isRx(lang) ? 'Run the example to see it work.' : 'Run the example to see the page.'; }
     else if (isSql(lang)) { $('.snip-out span', el).textContent = 'Result'; $('.snip-out pre', el).textContent = 'Run the example to see the answer.'; }
     else if (lang === 'git') { $('.snip-out span', el).textContent = 'Terminal'; $('.snip-out pre', el).textContent = 'Run the example to see what Git says.'; }
+    else if (lang === 'rs') { $('.snip-out span', el).textContent = 'Console'; $('.snip-out pre', el).textContent = 'Run the example to see what the device says.'; }
     else if (lang === 'cf') { $('.snip-out span', el).textContent = 'Response'; $('.snip-out pre', el).textContent = 'Run the example to send the request.'; }
     else if (isSh(lang)) { $('.snip-out span', el).textContent = 'Terminal'; $('.snip-out pre', el).textContent = 'Run the example to see what the terminal says.'; }
     else if (lang === 'pc') { $('.snip-out span', el).textContent = 'Build check'; $('.snip-out pre', el).textContent = 'Run the example to check the build.'; }
@@ -17,14 +18,14 @@
     const host = $('.snip-host', el), markLine = n => $$('.cl', el).forEach(c => c.classList.toggle('on', +c.dataset.l === n));
     let shown = '', typeErr = false;   // a TypeScript example stopped by a type error never ran, so there is nothing to step through
     const showOut = () => {
-      host.innerHTML = '<div class="snip-out"><span>' + (isSql(lang) ? 'Result' : isTerm(lang) ? 'Terminal' : lang === 'pc' ? 'Build check' : lang === 'cf' ? 'Response' : 'Console') + '</span><pre></pre>' + '<div class="snip-acts">' + (s.code.indexOf('\n') > 0 && (lang === 'py' || lang === 'js' || lang === 'lua' || (lang === 'ts' && !typeErr)) ? '<button type="button" class="key sm k2 snip-step">' + ICON.steps + 'Step through it</button>' : '') + '<button type="button" class="key sm k2 snip-edit">Change it</button></div></div>';
+      host.innerHTML = '<div class="snip-out"><span>' + (isSql(lang) ? 'Result' : lang === 'rs' ? 'Console' : isTerm(lang) ? 'Terminal' : lang === 'pc' ? 'Build check' : lang === 'cf' ? 'Response' : 'Console') + '</span><pre></pre>' + '<div class="snip-acts">' + (s.code.indexOf('\n') > 0 && (lang === 'py' || lang === 'js' || lang === 'lua' || (lang === 'ts' && !typeErr)) ? '<button type="button" class="key sm k2 snip-step">' + ICON.steps + 'Step through it</button>' : '') + '<button type="button" class="key sm k2 snip-edit">Change it</button></div></div>';
       $('pre', host).textContent = shown;
       $('.snip-edit', host).onclick = () => {
         const box = $('.snip > .code', el), eh = document.createElement('div');
         eh.className = 'ed-host tink'; box.replaceWith(eh);
-        host.innerHTML = '<div class="snip-out"><span>' + (isSql(lang) ? 'Result' : isTerm(lang) ? 'Terminal' : lang === 'pc' ? 'Build check' : lang === 'cf' ? 'Response' : 'Console') + '</span><pre></pre><div class="snip-acts"><button type="button" class="key sm k2 snip-back">Put it back</button></div></div>';
+        host.innerHTML = '<div class="snip-out"><span>' + (isSql(lang) ? 'Result' : lang === 'rs' ? 'Console' : isTerm(lang) ? 'Terminal' : lang === 'pc' ? 'Build check' : lang === 'cf' ? 'Response' : 'Console') + '</span><pre></pre><div class="snip-acts"><button type="button" class="key sm k2 snip-back">Put it back</button></div></div>';
         $('pre', host).textContent = shown;
-        const ed = Editor(eh, { value: s.code, lang: lang, file: isTerm(lang) ? 'terminal' : lang === 'pc' ? 'parts list' : 'example.' + K.LANG[lang].ext, min: Math.min(10, s.code.split('\n').length + 1), max: 10, onRun: async () => {
+        const ed = Editor(eh, { value: s.code, lang: lang, file: lang === 'rs' ? 'console' : isTerm(lang) ? 'terminal' : lang === 'pc' ? 'parts list' : 'example.' + K.LANG[lang].ext, min: Math.min(10, s.code.split('\n').length + 1), max: 10, onRun: async () => {
           ed.busy(true);
           const code = ed.value, r = await runCode(lang, code, Object.assign({ inputs: s.ins || [] }, s.setup ? { setup: s.setup } : {}, lang === 'cf' ? cfOf(s, s.req) : {}));
           ed.busy(false);
@@ -94,6 +95,7 @@
      Nothing is marked wrong along the way: the list just fills in. */
   const PROBE = '@@PROBE@@';
   async function openProbe(lang, s, code, probe) {
+    if (lang === 'rs') { const sim = K.rs.run(code, { setup: s.setup }).sim; return K.norm(probe.split('\n').map(l => sim.probe(l)).join('\n')).trim(); }
     if (isSh(lang) || lang === 'git') {
       const sim = (lang === 'git' ? K.git.run(code, { setup: s.setup }) : K.sh.run(code, { world: lang, setup: s.setup })).sim;
       return K.norm(probe.split('\n').map(l => sim.exec(l)).join('\n')).trim();

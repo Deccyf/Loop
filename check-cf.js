@@ -2,7 +2,7 @@
    node check-cf.js [--show c9l1] [--all]      (--all checks every level; the default is Levels 3 and 4, units 9 to 16) */
 const fs = require('fs'), vm = require('vm'), initSqlJs = require('./vendor/sql-asm.js');
 const c = { console, window: {}, initSqlJs, setTimeout, clearTimeout, Promise, URL, URLSearchParams, TextEncoder, TextDecoder, btoa, atob, unescape, encodeURIComponent }; c.self = c; c.globalThis = c; vm.createContext(c);
-['sval.patched.js', 'logic.js', 'sim-sh.js', 'sim-pc.js', 'core.js', 'figs.js', 'courses.all.js', 'ext-cf.js', 'ext-cf3.js', 'ext-cf4.js'].filter(f => fs.existsSync(__dirname + '/' + f)).forEach(f => vm.runInContext(fs.readFileSync(__dirname + '/' + f, 'utf8'), c, { filename: f }));
+['sval.patched.js', 'logic.js', 'sim-sh.js', 'sim-pc.js', 'sim-rs.js', 'core.js', 'figs.js', 'courses.all.js', 'ext-cf.js', 'ext-cf3.js', 'ext-cf4.js'].filter(f => fs.existsSync(__dirname + '/' + f)).forEach(f => vm.runInContext(fs.readFileSync(__dirname + '/' + f, 'utf8'), c, { filename: f }));
 const K = vm.runInContext('CORE', c), course = vm.runInContext('COURSE_CF', c);
 const at = process.argv.indexOf('--show'), SHOW = at > 0 ? process.argv[at + 1] || '' : null, ALL = process.argv.indexOf('--all') > 0;
 let bad = 0, n = 0, tasks = 0, lessons = 0, wide = 0; const fail = (w, m) => { bad++; console.log('FAIL ' + w + ': ' + m); };

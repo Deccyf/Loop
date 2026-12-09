@@ -2,7 +2,7 @@
 // cases.json: [ { "at": "t9l1#8", "want": true, "name": "…", "code": "…" }, … ]   code may be "@sol" or "@starter".
 const fs = require('fs'), vm = require('vm'), initSqlJs = require('./vendor/sql-asm.js');
 const c = { console, window: {}, initSqlJs, setTimeout, clearTimeout, Promise }; vm.createContext(c);
-['logic.js', 'sim-sh.js', 'sim-pc.js', 'core.js', 'figs.js', 'courses.all.js', 'ext-tsql.js', 'ext-tsql3.js'].filter(f => fs.existsSync(__dirname + '/' + f)).forEach(f => vm.runInContext(fs.readFileSync(__dirname + '/' + f, 'utf8'), c, { filename: f }));
+['logic.js', 'sim-sh.js', 'sim-pc.js', 'sim-rs.js', 'core.js', 'figs.js', 'courses.all.js', 'ext-tsql.js', 'ext-tsql3.js'].filter(f => fs.existsSync(__dirname + '/' + f)).forEach(f => vm.runInContext(fs.readFileSync(__dirname + '/' + f, 'utf8'), c, { filename: f }));
 const K = vm.runInContext('CORE', c), course = vm.runInContext('COURSE_TSQL', c), steps = {};
 course.units.forEach(u => u.lessons.forEach(l => l.steps.forEach((s, i) => { steps[l.id + '#' + (i + 1)] = s; })));
 (async () => {

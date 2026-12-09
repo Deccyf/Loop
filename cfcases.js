@@ -2,7 +2,7 @@
    node cfcases.js cfcases-x.json      a list of { lesson, step (1-based), name, sub: [[find, replace], …] or code, from: "starter", want: "ok" | "no", has } */
 const fs = require('fs'), vm = require('vm'), initSqlJs = require('./vendor/sql-asm.js');
 const c = { console, window: {}, initSqlJs, setTimeout, clearTimeout, Promise, URL, URLSearchParams, TextEncoder, TextDecoder, btoa, atob, unescape, encodeURIComponent }; c.self = c; c.globalThis = c; vm.createContext(c);
-['sval.patched.js', 'logic.js', 'sim-sh.js', 'sim-pc.js', 'core.js', 'figs.js', 'courses.all.js', 'ext-cf.js', 'ext-cf3.js', 'ext-cf4.js'].filter(f => fs.existsSync(__dirname + '/' + f)).forEach(f => vm.runInContext(fs.readFileSync(__dirname + '/' + f, 'utf8'), c, { filename: f }));
+['sval.patched.js', 'logic.js', 'sim-sh.js', 'sim-pc.js', 'sim-rs.js', 'core.js', 'figs.js', 'courses.all.js', 'ext-cf.js', 'ext-cf3.js', 'ext-cf4.js'].filter(f => fs.existsSync(__dirname + '/' + f)).forEach(f => vm.runInContext(fs.readFileSync(__dirname + '/' + f, 'utf8'), c, { filename: f }));
 const K = vm.runInContext('CORE', c), course = vm.runInContext('COURSE_CF', c), cases = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
 (async () => {
   let bad = 0;

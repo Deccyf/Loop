@@ -760,5 +760,19 @@ var LOOP_FIGS = (function () {
     B(6, 10, 92, 40, 'fetch()', 'r', 'answers 202') + A(98, 30, 120, 30) + B(122, 10, 80, 40, 'queue', '', 'messages') + A(202, 30, 222, 30) + B(224, 10, 90, 40, 'queue()', 'k', 'a batch') +
     P('M269 50 C 269 84, 162 84, 162 52', 'r', true) + T(216, 88, 'retry, later', 's m') +
     A(269, 50, 269, 104) + B(214, 106, 100, 36, 'dead letters', 'dash') + T(208, 128, 'after too many tries', 's m e'));
+  /* ── Routers and switches ── */
+  F['rs-office'] = fig(320, 186, 'The practice office. The router R1 is at the top. Its interface g0/0 is cabled to switch S1, which has PC1 to PC4 plugged in, at 192.168.1.10 to .13. Its interface g0/1 is cabled to switch S2, with PC5 at 192.168.2.10.',
+    'The practice office: one router between two networks, each on a switch of its own.',
+    L(140, 42, 80, 70) + L(180, 42, 260, 70) + L(80, 104, 24, 128) + L(80, 104, 64, 128) + L(80, 104, 104, 128) + L(80, 104, 144, 128) + L(260, 104, 260, 128) +
+    B(120, 8, 80, 34, 'R1', 'k', 'router') + T(94, 52, 'g0/0', 's mono m') + T(228, 52, 'g0/1', 's mono m') +
+    B(30, 70, 100, 34, 'S1', 'r', 'switch') + B(220, 70, 80, 34, 'S2', 'r', 'switch') +
+    B(6, 128, 36, 30, 'PC1', '', '.10') + B(46, 128, 36, 30, 'PC2', '', '.11') + B(86, 128, 36, 30, 'PC3', '', '.12') + B(126, 128, 36, 30, 'PC4', '', '.13') + B(242, 128, 36, 30, 'PC5', '', '.10') +
+    T(84, 176, '192.168.1.0/24', 's mono m') + T(260, 176, '192.168.2.0/24', 's mono m'));
+  F['rs-vlan'] = fig(320, 150, 'Switch S1, split in two. On the left is VLAN 10, called STAFF, with ports fa0/1 and fa0/2, where PC1 and PC2 are plugged in. On the right is VLAN 20, called GUESTS, with ports fa0/3 and fa0/4, for PC3 and PC4. Nothing passes from one side to the other.',
+    'One switch, two networks: ports in different VLANs can’t reach each other.',
+    T(160, 12, 'switch S1', 's m') + B(8, 20, 304, 58, '', 'dash') + B(16, 28, 134, 42, 'VLAN 10', 'k', 'STAFF') + B(170, 28, 134, 42, 'VLAN 20', 'r', 'GUESTS') + L(160, 24, 160, 74) +
+    L(50, 70, 50, 102) + L(116, 70, 116, 102) + L(204, 70, 204, 102) + L(270, 70, 270, 102) +
+    B(22, 102, 56, 30, 'PC1', '', 'fa0/1') + B(88, 102, 56, 30, 'PC2', '', 'fa0/2') + B(176, 102, 56, 30, 'PC3', '', 'fa0/3') + B(242, 102, 56, 30, 'PC4', '', 'fa0/4') +
+    T(160, 145, 'nothing crosses from one VLAN to the other', 's m'));
   return F;
 })();

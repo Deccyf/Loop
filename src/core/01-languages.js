@@ -60,6 +60,28 @@
   LANG.net = Object.assign({}, LANG.sh, { name: 'Networking' });
   LANG.sec = Object.assign({}, LANG.sh, { name: 'Ethical hacking' });
   // PC hardware: a parts list, checked the way a careful builder would
+  /* Routers and switches: a Cisco-style command line. `!` at the start of a line is a comment, as in a device's settings. */
+  LANG.rs = { name: 'Routers and switches', ext: 'txt', indent: '', CONST: {}, cmt: function (t) { return '! ' + t; },
+    KW: set('enable disable configure terminal end exit show ping copy write reload erase interface hostname line vlan no do banner service username crypto'),
+    BI: set('running-config startup-config brief address shutdown description switchport access mode name password login secret transport input console vty range route default-gateway domain-lookup domain-name'),
+    re: /("(?:\\.|[^"\\\n])*"?)|(\b\d+(?:[.\/]\d+)*\b)|([A-Za-z_][\w-]*)|(\s+)|([^\sA-Za-z_0-9"]+)/g };
+  LANG.rs.tok = function (code) {
+    var out = [];
+    String(code).split(/(\n)/).forEach(function (line) {
+      if (line === '\n') { out.push({ t: 'p', s: line }); return; }
+      if (/^\s*!/.test(line)) { out.push({ t: 'c', s: line }); return; }
+      var re = new RegExp(LANG.rs.re.source, 'g'), m, last = 0, w;
+      while ((m = re.exec(line))) {
+        if (m[0] === '') { re.lastIndex++; continue; }
+        if (m.index > last) out.push({ t: 'p', s: line.slice(last, m.index) });
+        w = m[3] ? m[3].toLowerCase() : '';
+        out.push({ t: m[1] ? 's' : m[2] ? 'n' : m[3] ? (LANG.rs.KW[w] === 1 ? 'k' : LANG.rs.BI[w] === 1 ? 'b' : 'p') : 'p', s: m[0] });
+        last = re.lastIndex;
+      }
+      if (last < line.length) out.push({ t: 'p', s: line.slice(last) });
+    });
+    return out;
+  };
   LANG.pc = { name: 'PC hardware', ext: 'txt', indent: '', CONST: {}, BI: {}, KW: set('cpu board ram gpu storage psu case cooler ups expo xmp tpm secureboot virtualisation svm firmware bios'), cmt: LANG.git.cmt, re: LANG.git.re };
   // Excel formulas: function names are coloured as built-ins
   LANG.xl = { name: 'Excel', ext: 'xlsx', indent: '', CONST: set('TRUE FALSE'), KW: {},

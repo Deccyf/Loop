@@ -12,7 +12,7 @@ async ([id, mode]) => {
   const waitFor = async (fn, what) => { for (let i = 0; i < 800; i++) { const v = fn(); if (v) return v; await sleep(25); } throw new Error('timeout waiting for ' + what); };
   const set = (el, v) => { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); };
   const WRONG = { py: 'print("zzz")', js: 'console.log("zzz");', sql: 'SELECT 1;', tsql: "SELECT 'zzz' AS zzz;", html: '<p>zzz</p>', jsx: 'export default function App() {\n  return <p>zzz</p>;\n}',
-    next: '// app/page.js\nexport default function Home() {\n  return <p>zzz</p>;\n}', cf: 'export default {\n  async fetch(request, env) {\n    return new Response("zzz");\n  },\n};', xl: '=1', git: 'git status', sh: 'echo zzz', net: 'echo zzz', sec: 'echo zzz', pc: 'cpu: am4-6' };
+    next: '// app/page.js\nexport default function Home() {\n  return <p>zzz</p>;\n}', cf: 'export default {\n  async fetch(request, env) {\n    return new Response("zzz");\n  },\n};', xl: '=1', git: 'git status', sh: 'echo zzz', net: 'echo zzz', sec: 'echo zzz', pc: 'cpu: am4-6', rs: 'show version' };
   const tried = {}, notes = []; let wrongs = 0, guard = 0;
   if ($('#sheet [data-begin]')) { $('#sheet [data-begin]').click(); await sleep(30); }
   window.__loop.start(id); await sleep(30);

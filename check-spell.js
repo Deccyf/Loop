@@ -44,7 +44,7 @@ function scan(text, where, kind) {                         // kind: 'prose' (cod
 }
 /* ── the lessons ── */
 const c = { console, window: {}, setTimeout, clearTimeout, Promise, URL, URLSearchParams }; c.self = c; c.globalThis = c; vm.createContext(c);
-['logic.js', 'sim-sh.js', 'sim-pc.js', 'core.js'].concat(require('./course-files.js')(dir)).forEach(f => vm.runInContext(fs.readFileSync(dir + f, 'utf8'), c, { filename: f }));
+['logic.js', 'sim-sh.js', 'sim-pc.js', 'sim-rs.js', 'core.js'].concat(require('./course-files.js')(dir)).forEach(f => vm.runInContext(fs.readFileSync(dir + f, 'utf8'), c, { filename: f }));
 const courses = vm.runInContext('COURSES', c);
 const PROSE = /^(q|md|h|why|hint|nudge|msg|tip|goalNote|note|blurb|title|says|name|alt|items|opts|must|mustNot|text|label|intro|done|goal|say|first|early|go|far|win|miss|caption|sub|lead|head|desc|help|ask|story)$/;
 const walk = (v, key, where, depth) => {

@@ -1,7 +1,7 @@
 // Tries formulas in the practice spreadsheet:   node xlq.js sheet.json 'E2: =SORT(A2:A7)' 'F2: =…' …      (sheet.json: rows as an array of arrays; or - for an empty sheet)
 // Prints the whole grid afterwards, so lists that spread can be seen.
 const vm = require('vm'), fs = require('fs'); const c = { console }; vm.createContext(c);
-vm.runInContext(['logic.js', 'sim-sh.js', 'sim-pc.js', 'core.js'].map(f => fs.readFileSync(__dirname + '/' + f, 'utf8')).join('\n') + ';this.K = CORE;', c);
+vm.runInContext(['logic.js', 'sim-sh.js', 'sim-pc.js', 'sim-rs.js', 'core.js'].map(f => fs.readFileSync(__dirname + '/' + f, 'utf8')).join('\n') + ';this.K = CORE;', c);
 const X = c.K.xl, rows = process.argv[2] === '-' ? [[]] : JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
 const sheet = Array.isArray(rows) ? rows : rows.sheet, names = Array.isArray(rows) ? null : rows.names;
 const sc = X.script(process.argv.slice(3).join('\n')), cells = X.build(sheet, null, names); Object.keys(sc.cells).forEach(k => { cells[k] = sc.cells[k]; });

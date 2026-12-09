@@ -2,7 +2,7 @@
 // A request is "METHOD /path [body]" or a JSON object such as {"method":"GET","path":"/","headers":{…}}. Options come from a JSON file with --opts file (vars, kv, d1, net, r2).
 const fs = require('fs'), vm = require('vm'), initSqlJs = require('./vendor/sql-asm.js');
 const c = { console, window: {}, initSqlJs, setTimeout, clearTimeout, Promise, URL, URLSearchParams, TextEncoder, TextDecoder, btoa, atob, unescape, encodeURIComponent }; c.self = c; c.globalThis = c; vm.createContext(c);
-['sval.patched.js', 'logic.js', 'sim-sh.js', 'sim-pc.js', 'core.js'].forEach(f => vm.runInContext(fs.readFileSync(__dirname + '/' + f, 'utf8'), c, { filename: f }));
+['sval.patched.js', 'logic.js', 'sim-sh.js', 'sim-pc.js', 'sim-rs.js', 'core.js'].forEach(f => vm.runInContext(fs.readFileSync(__dirname + '/' + f, 'utf8'), c, { filename: f }));
 const K = vm.runInContext('CORE', c);
 let args = process.argv.slice(2), opts = {};
 if (args[0] === '--opts') { opts = JSON.parse(fs.readFileSync(args[1], 'utf8')); args = args.slice(2); }

@@ -6,7 +6,7 @@ const fs = require('fs'), vm = require('vm');
 const ctx = { console, window: {} }; vm.createContext(ctx);
 const load = f => vm.runInContext(fs.readFileSync(__dirname + '/' + f, 'utf8'), ctx, { filename: f });
 // every course as the app loads it, so that lessons added by ext-*.js files can be checked too
-['sim-sh.js', 'sim-pc.js', 'core.js'].concat(require('./course-files.js')(__dirname)).forEach(load);
+['sim-sh.js', 'sim-pc.js', 'sim-rs.js', 'core.js'].concat(require('./course-files.js')(__dirname)).forEach(load);
 const GIT = vm.runInContext('CORE.git', ctx), ALLC = vm.runInContext('COURSES', ctx);
 const SH = ctx.LOOP_SH, PC = ctx.LOOP_PC, FIGS = ctx.LOOP_FIGS;
 const courses = ['COURSE_LINUX', 'COURSE_NET', 'COURSE_SEC', 'COURSE_PC'].map(n => ctx[n]).filter(Boolean);

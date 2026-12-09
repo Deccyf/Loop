@@ -237,6 +237,24 @@ var LOOP_BLINK = {
       'Better to pick the wrong part here than at the checkout.',
       'Sockets and standards take a while to keep straight.']
   },
+  rs: {
+    first: 'Every office network has a router and a switch at its heart, and you’re about to set some up.',
+    early: ['The prompt always tells you where you are. Glance at it before every command.',
+      'A question mark is never a wrong answer here. The device just lists what it can do.'],
+    go: ['Every network you have ever used was set up with commands like these.',
+      'An error with a caret under it is the device pointing at the exact word it didn’t like.',
+      'Short forms come with practice. Typing the whole word is never wrong.',
+      'Save as you go. The running configuration forgets everything when the power goes.',
+      'A ping that comes back is the best feeling in networking.',
+      'Most network faults turn out to be an interface that was never switched on.'],
+    far: ['You could set up a small office’s router and switches from scratch now.',
+      'You read a show command the way an engineer does: straight to the line that matters.',
+      'Interfaces, VLANs, passwords, SSH. That’s a real day’s work you can do.'],
+    win: ['Every interface up, every ping answered.', 'No carets, no dots. A clean set-up.', 'Saved, and ready for a restart.'],
+    miss: ['Everyone has typed a setting at the wrong prompt.',
+      'Better a refused command here than on the office’s only router.',
+      'The device said exactly what it wanted. That’s half the fix.']
+  },
   sec: {
     first: 'Learning how attacks work is how you learn to stop them, safely and within the law.',
     early: ['Good security starts with curiosity and permission. You’ve brought the first already.',

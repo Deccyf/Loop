@@ -2,7 +2,7 @@
    node shcases.js shcases-x.json      a list of { lesson, step (1-based), name, sub: [[find, replace], …] or code, from: "starter", want: "ok" | "no", has } */
 const fs = require('fs'), vm = require('vm');
 const ctx = { console, window: {} }; vm.createContext(ctx);
-['sim-sh.js', 'sim-pc.js', 'core.js'].concat(require('./course-files.js')(__dirname)).forEach(f => vm.runInContext(fs.readFileSync(__dirname + '/' + f, 'utf8'), ctx, { filename: f }));
+['sim-sh.js', 'sim-pc.js', 'sim-rs.js', 'core.js'].concat(require('./course-files.js')(__dirname)).forEach(f => vm.runInContext(fs.readFileSync(__dirname + '/' + f, 'utf8'), ctx, { filename: f }));
 const SH = ctx.LOOP_SH, cases = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
 const courses = ['COURSE_LINUX', 'COURSE_NET', 'COURSE_SEC'].map(n => [ctx[n], { COURSE_LINUX: 'sh', COURSE_NET: 'net', COURSE_SEC: 'sec' }[n]]).filter(x => x[0]);
 let bad = 0;

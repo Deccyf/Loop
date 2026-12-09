@@ -3,7 +3,7 @@
 const fs = require('fs'), vm = require('vm');
 const initSqlJs = require('./vendor/sql-asm.js');
 const c = { console, window: {}, initSqlJs, setTimeout, clearTimeout, Promise }; vm.createContext(c);
-['logic.js', 'sim-sh.js', 'sim-pc.js', 'core.js'].forEach(f => vm.runInContext(fs.readFileSync(__dirname + '/' + f, 'utf8'), c, { filename: f }));
+['logic.js', 'sim-sh.js', 'sim-pc.js', 'sim-rs.js', 'core.js'].forEach(f => vm.runInContext(fs.readFileSync(__dirname + '/' + f, 'utf8'), c, { filename: f }));
 const K = vm.runInContext('CORE', c);
 let args = process.argv.slice(2), setup = '';
 if (args[0] === '--setup') { setup = args[1].replace(/\\n/g, '\n'); args = args.slice(2); }

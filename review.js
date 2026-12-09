@@ -2,12 +2,12 @@
 const fs = require('fs'), vm = require('vm');
 const rd = f => fs.readFileSync(__dirname + '/' + f, 'utf8');
 const LESSONS = require('./course-files.js')(__dirname);
-const src = ['app.js', 'core.js', 'sim-sh.js', 'sim-pc.js'].concat(LESSONS, ['style.css', 'build.js', 'sval.patched.js']);
+const src = ['app.js', 'core.js', 'sim-sh.js', 'sim-pc.js', 'sim-rs.js'].concat(LESSONS, ['style.css', 'build.js', 'sval.patched.js']);
 console.log('== sizes (KB) and longest line');
 src.forEach(f => { const t = rd(f), l = t.split('\n'); console.log('  ' + f.padEnd(20) + String(Math.round(t.length / 1024)).padStart(5) + ' KB ' + String(l.length).padStart(6) + ' lines, longest ' + Math.max.apply(null, l.map(x => x.length)) + ', over 300 chars: ' + l.filter(x => x.length > 300).length); });
 // every course loaded as the app loads them
 const c = { console, window: {} }; vm.createContext(c);
-['sim-sh.js', 'sim-pc.js', 'core.js'].concat(LESSONS).forEach(f => vm.runInContext(rd(f), c, { filename: f }));
+['sim-sh.js', 'sim-pc.js', 'sim-rs.js', 'core.js'].concat(LESSONS).forEach(f => vm.runInContext(rd(f), c, { filename: f }));
 const C = vm.runInContext('COURSES', c);
 console.log('== ids');
 const seen = {}, dup = []; let lessons = 0, steps = 0; const kinds = {};
@@ -17,7 +17,7 @@ console.log('  step kinds: ' + Object.keys(kinds).map(k => k + ' ' + kinds[k]).j
 console.log('== globals the course files add');
 const g = Object.keys(c).filter(k => !/^(console|window)$/.test(k)); console.log('  ' + g.length + ': ' + g.filter(k => !/^COURSE/.test(k)).join(' ').slice(0, 900));
 console.log('== things worth a look in app.js and core.js');
-['app.js', 'core.js', 'sim-sh.js', 'sim-pc.js'].forEach(f => {
+['app.js', 'core.js', 'sim-sh.js', 'sim-pc.js', 'sim-rs.js'].forEach(f => {
   const t = rd(f), n = re => (t.match(re) || []).length;
   console.log('  ' + f + ': innerHTML ' + n(/\.innerHTML\s*=/g) + ', insertAdjacentHTML ' + n(/insertAdjacentHTML/g) + ', eval/new Function ' + n(/\beval\(|new Function\(/g) + ', console.log ' + n(/console\.log\(/g) + ', debugger ' + n(/\bdebugger\b/g) + ', TODO/FIXME ' + n(/TODO|FIXME|XXX/g) + ', == (loose) ' + n(/[^=!<>]==[^=]/g) + ', try ' + n(/\btry\s*\{/g) + ', empty catch ' + n(/catch\s*\(\w*\)\s*\{\s*\}/g) + ', localStorage ' + n(/localStorage/g) + ', setTimeout ' + n(/setTimeout\(/g) + ', addEventListener ' + n(/addEventListener\(/g));
 });

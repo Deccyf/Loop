@@ -1,7 +1,7 @@
 /* Checks the second level of the Git course (ext-git.js) without a browser: examples run, model answers pass, wrong and empty ones fail.
    node check-git.js [--show g5l1] */
 const fs = require('fs'), vm = require('vm'); const c = { console, window: {} }; vm.createContext(c);
-['logic.js', 'sim-sh.js', 'sim-pc.js', 'core.js', 'figs.js', 'courses.all.js', 'ext-git.js', 'ext-git3.js', 'ext-git4.js'].filter(f => fs.existsSync(__dirname + '/' + f)).forEach(f => vm.runInContext(fs.readFileSync(__dirname + '/' + f, 'utf8'), c, { filename: f }));
+['logic.js', 'sim-sh.js', 'sim-pc.js', 'sim-rs.js', 'core.js', 'figs.js', 'courses.all.js', 'ext-git.js', 'ext-git3.js', 'ext-git4.js'].filter(f => fs.existsSync(__dirname + '/' + f)).forEach(f => vm.runInContext(fs.readFileSync(__dirname + '/' + f, 'utf8'), c, { filename: f }));
 const G = vm.runInContext('CORE.git', c), course = vm.runInContext('COURSE_GIT', c);
 const at = process.argv.indexOf('--show'), SHOW = at > 0 ? process.argv[at + 1] || '' : null;
 let bad = 0, n = 0, tasks = 0; const fail = (w, m) => { bad++; console.log('FAIL ' + w + ': ' + m); };
