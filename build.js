@@ -10,6 +10,9 @@ const rd = f => fs.readFileSync(__dirname + '/' + f, 'utf8');
 const OUT = process.env.LOOP_OUT || (fs.existsSync('/mnt/user-data/outputs') ? '/mnt/user-data/outputs' : path.join(__dirname, 'dist')), CHECK = process.argv.includes('--check');
 if (!CHECK) fs.mkdirSync(OUT, { recursive: true });
 const CDN = 'https://cdn.jsdelivr.net/npm/';
+// where GitHub Pages serves the installable version: link previews (WhatsApp, iMessage, Slack) need the picture's full address
+const SITE = process.env.LOOP_SITE || 'https://deccyf.github.io/Loop/';
+const SHARE = 'Learn to code, a few minutes a day. 21 courses, from Python and the web to Linux, networks, PCs and electronics.';
 // the three largest scripts are kept as parts in src/ and joined here (see join.js)
 if (!CHECK) require('./join.js')();
 // which teaching card each task leans on is worked out afresh on every build, so that it can't drift from the lessons
@@ -25,7 +28,14 @@ function build(mode) {
     : local ? '<style>@font-face{font-family:"Recursive";src:url("vendor/recursive.woff2") format("woff2-variations");font-weight:300 1000;}</style>'
     : '<link rel="preconnect" href="https://fonts.googleapis.com">\n<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>\n<link href="https://fonts.googleapis.com/css2?family=Recursive:wght,CASL,MONO@300..1000,0..1,0..1&display=swap" rel="stylesheet">';
   // the installable version gets a manifest, icons and the tags phones look for
-  const head = pwa ? '<link rel="manifest" href="manifest.webmanifest">\n<meta name="theme-color" content="#F2F3FA" media="(prefers-color-scheme: light)">\n<meta name="theme-color" content="#14162A" media="(prefers-color-scheme: dark)">\n<meta name="mobile-web-app-capable" content="yes">\n<meta name="apple-mobile-web-app-capable" content="yes">\n<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">\n<meta name="apple-mobile-web-app-title" content="Loop">\n<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">\n<link rel="icon" type="image/png" href="icons/favicon.png">\n' : '';
+  const head = pwa ? '<link rel="manifest" href="manifest.webmanifest">\n<meta name="theme-color" content="#F2F3FA" media="(prefers-color-scheme: light)">\n<meta name="theme-color" content="#14162A" media="(prefers-color-scheme: dark)">\n<meta name="mobile-web-app-capable" content="yes">\n<meta name="apple-mobile-web-app-capable" content="yes">\n<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">\n<meta name="apple-mobile-web-app-title" content="Loop">\n<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">\n<link rel="icon" type="image/png" href="icons/favicon.png">\n' +
+    // a link to Loop shared in a chat shows the card in icons/share.jpg (docs/gallery-card.png, at 1200 by 630)
+    '<meta property="og:type" content="website">\n<meta property="og:site_name" content="Loop">\n<meta property="og:title" content="Loop: learn to code">\n' +
+    '<meta property="og:description" content="' + SHARE + '">\n<meta property="og:url" content="' + SITE + '">\n<meta property="og:image" content="' + SITE + 'icons/share.jpg">\n' +
+    '<meta property="og:image:width" content="1200">\n<meta property="og:image:height" content="630">\n<meta property="og:image:alt" content="Loop: Blink, the yellow mascot, beside two phones showing the app">\n' +
+    '<meta name="twitter:card" content="summary_large_image">\n'
+    // inside Claude, the gallery shows thumb.jpg, published beside the page (the same picture)
+    : mode === 'web' ? '<link rel="artifact-thumbnail" href="thumb.jpg">\n' : '';
   const base = local ? 'vendor/' : CDN + 'skulpt@1.2.0/dist/';
   const sqlUrl = local ? 'vendor/sql-asm.js' : CDN + 'sql.js@1.10.3/dist/sql-asm.js';
   const tsUrl = local ? 'vendor/typescript.min.js' : CDN + 'typescript@6.0.3/lib/typescript.js';

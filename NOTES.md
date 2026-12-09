@@ -1214,3 +1214,15 @@ under the splash when it is due. In a brand new browser the font may still be lo
 Checked: t_hello 47, pwa_test 35, t_yours 91, e2e_sets 51, t_blink 30, axe 0 problems, lessons from eight courses and the hash-locked build walked,
 check-all and check-spell clean; timings measured with and without reduced motion.
 
+## Link previews, and Version 59 inside Claude (9 December 2026)
+- The installable version (GitHub Pages) has Open Graph and Twitter tags (build.js, SITE and SHARE; LOOP_SITE overrides the address), so a link to
+  https://deccyf.github.io/Loop/ shared in a chat shows icons/share.jpg: the gallery card at 1200 by 630, 93 KB. Live once main has it.
+- index.src.html has a claude:search description after the title, as Claude asks of every page.
+- The Claude version (mode web) links thumb.jpg as its gallery picture (<link rel="artifact-thumbnail">, inside the first 8 KB). Published to the
+  artifact "Loop: learn to code" as index.html (loop.html) and thumb.jpg, labelled Version 59 (seq 59). Before publishing, loop.html was opened:
+  the splash came and went, 21 courses, no page errors (Skulpt couldn't load from jsDelivr here, as this workspace can't reach it; Claude can).
+- The publish warned that the page offers a file through a download link, which Claude's viewer never allows; saving progress to a file has
+  never worked inside Claude. Fix: declare the downloads capability and save through window.claude.downloads.save. Also noted: Claude wraps the
+  page in a base style on white, which the app's own styles override.
+- Checked: pwa_test 35, check-spell clean.
+

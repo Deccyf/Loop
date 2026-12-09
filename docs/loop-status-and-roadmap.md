@@ -1,7 +1,7 @@
 # Loop: status and roadmap (as of 9 December 2026)
 
 Loop is the learn-to-code app built in this Project. Version 59 is on main, which GitHub Pages builds and publishes as the installable
-version. The version published inside Claude is still 58. NOTES.md has the full history.
+version at https://deccyf.github.io/Loop/, and is published inside Claude too (with its gallery picture). NOTES.md has the full history.
 
 ## What exists
 - 21 courses, 1,141 lessons, 7,292 steps, 2,001 tasks where code really runs (code, fix and open briefs), 233 guided builds, 162 drawn
@@ -36,7 +36,7 @@ version. The version published inside Claude is still 58. NOTES.md has the full 
 - The workspace has a personal cloud environment, "Loop", that can reach Wikimedia Commons.
 
 ## Proposed order of next work
-1. Republish the version inside Claude from the tested loop.html, if wanted (see README, Releasing a version).
+1. Check the pointers back to a card (see Known gaps), as a job for a helper.
 2. A trial with a real learner, on a real phone. Only the owner can do it, and it remains the most useful next step.
 3. Level 2 of the four hardware courses. Routers and switches: trunks, a router between VLANs, static routes, DHCP and access lists.
    IT support: PowerShell. Electronics: I2C sensors, a display and motors. How computers work: a bigger CPU, and memory and storage.
@@ -48,7 +48,7 @@ version. The version published inside Claude is still 58. NOTES.md has the full 
 - The practice Next.js is a simulation. Its sign-in keeps a plain name in the cookie, which the lessons say outright.
 - The practice routers and switches have one console per task; a real engineer would also reach other devices over SSH.
 - The practice Windows PC has Command Prompt only; PowerShell is left for IT support Level 2.
-- The app has no picture on its gallery card yet. docs/gallery-card.png is made for it (2400 by 1260); the owner sets it from the Share menu.
+- Inside Claude, saving progress to a file does nothing: the viewer allows no downloads unless the page declares the downloads capability.
 
 ## Not yet tested
 A real phone, a real beginner, Safari and Firefox, and saving progress between two devices.
