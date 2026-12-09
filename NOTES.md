@@ -1040,3 +1040,51 @@ check-spell.js now reads sim-cw.js's own strings too.
 Checks: t_cw.js (177 tests) and check-cw.js (94 steps, 26 examples, 21 tasks, and 62 other answers in cwcases.json), both in suite.sh.
 Next: Level 2 (a bigger CPU with more registers and indirect addressing, an ALU built from gates, and how a compiler turns code into these
 instructions).
+
+## After Version 58: Linux Level 5 (9 December 2026, in the repository, not yet published)
+What went in: ext-linux5.js, units lx17 to lx20, Expert. systemd further (a timer instead of cron, Type=oneshot, Persistent=, OnCalendar= checked
+with systemd-analyze calendar; drop-in files, Restart=on-failure and why a plain kill is a clean stop, StartLimitBurst, MemoryMax= and CPUQuota=;
+build: a morning report, as a job, a timer and limits); who may do what (umask, set-group-ID folders, access lists with setfacl and getfacl and
+the mask; sudo rules in /etc/sudoers.d, checked with visudo -cf and installed with -m 440, and why a rule naming an editor or a shell gives
+everything; build: a team's own corner); a busy machine (load against nproc, free's available column, top -b, ps -eo with --sort, the OOM
+killer in journalctl -k, nice and renice; build: why is it slow?); a tool of your own installed properly (long options read in a while/case
+loop, a help page, exit codes 0 and 2, settings in /etc checked with stat before they're read, install into /usr/local/bin; build: tidy).
+Practice machine (new part 11d): timers and list-timers, one-shot jobs that really run and log to the journal under their unit, systemctl cat,
+show and edit, drop-ins, start limits, journalctl --since, --until, -g, -k and -o cat, umask, setgid inheritance, access lists in permission
+checks, sudo -u and -l, visudo -c, stat -c, install, mkdir -m, free with every column, top -b, ps -o, nice, renice, /srv, /opt, /usr/local.
+Restart=on-failure no longer restarts after a plain kill, as in systemd. Output checked against procps 4.0.4, systemd 255 and sudo 1.9.15.
+Stages and real cards for lx17 to lx20 in ext-zzyours2.js. t_linux5.js (125 tests, in suite.sh), shcases-linux5.json (87 cases).
+
+## After Version 58: Networking Level 5 (9 December 2026, in the repository, not yet published)
+What went in: ext-net5.js, units nw17 to nw20, Expert. One front door (nginx as a reverse proxy, proxy_pass and the trailing slash, X-Real-IP,
+502 and the error log; certificates and their chains with openssl s_client and x509, the missing intermediate that browsers hide, -checkend;
+build: notes.home behind nginx with HTTPS from a home certificate authority trusted with update-ca-certificates); faults that hide (MTU, ping
+-M do -s, a router that says so and a black hole that doesn't, ip link mtu; systemd-resolved's cache, stale and negative answers, resolvectl
+query and flush-caches; build: netcheck.sh); the network's own services (dnsmasq for names and DHCP, dnsmasq --test, reservations, leases,
+one DHCP server per network; NTP with timedatectl, and what a wrong clock breaks; build: the house's own DNS and DHCP); IPv6 in depth
+(router advertisements and SLAAC, addresses made from the MAC, privacy addresses, link-local neighbours, dual stack and Happy Eyeballs,
+curl -4 and -6, no NAT so the firewall matters; build: v6check.sh).
+Practice machine (new part 11e): nginx read as servers and locations, with proxy_pass, proxy_set_header, return and TLS; apps that report what
+they were sent; openssl s_client and x509 (outputs from real OpenSSL 3.0.13); chains whole, broken, expired, self-signed or from a home
+authority; ping -M do and -6; ip -6 route and neigh; sysctl; resolvectl; dnsmasq; timedatectl; curl -4, -6 and --cacert. Simplification:
+dnsmasq doesn't model Ubuntu's port 53 clash with systemd-resolved; a card names bind-interfaces and listen-address instead.
+Stages and real cards for nw17 to nw20 in ext-zzyours2.js. t_net5.js (104 tests, in suite.sh), shcases-net5.json (66 cases).
+
+## After Version 58: Ethical hacking Level 5 (9 December 2026, in the repository, not yet published)
+What went in: ext-sec5.js, units sc17 to sc20, Expert, defensive throughout. TLS hardened (four versions and RFC 8996, each tested on its own,
+Ubuntu's client refusing TLS 1.0 and 1.1 until -cipher DEFAULT@SECLEVEL=0 for one test of your own device; ssl_protocols on your own nginx,
+intermediate and modern, HSTS, a private key kept 600; build: tlscheck.sh); logs at scale (logrotate's weeks, zcat and zgrep, counts by day
+and by minute, a threshold with awk -v, alerts with logger and journalctl -t; build: authwatch); secrets on a server (keys seen in ps and in
+unit files, EnvironmentFile= for root alone made under umask 077, a debugging line that leaks; a leaked API key replaced new-before-old and
+the old one proved dead; build: a key, replaced); an incident, practised (a runbook, evidence copied with cp -p, hashed and made read-only,
+notes in UTC, a timeline from three logs in one clock; the ICO within 72 hours, Report Fraud, which replaced Action Fraud on 4 December 2025
+(found by web search; Scotland reports to Police Scotland on 101), and section 1 of the Computer Misuse Act against hacking back; build: the
+night of 6 December). The practice auth.log keeps the older syslog date style; a card says newer Ubuntu releases write full ISO dates.
+Practice machine (new part 11f): gzip, gunzip, zcat, zgrep, logger, date -u, the shop API's keys (listed, made, revoked), scenes sim authlogs,
+incident and keyleak; add_header ... always on error pages, each nginx server keeping its own headers, and > emptying a file the same command
+reads, as bash does. Stages and real cards for sc17 to sc20 in ext-zzyours2.js. t_sec5.js (54 tests, in suite.sh), shcases-sec5.json (69).
+Checks for all three: check-new (258 lessons, 0 failures), every older Linux, Networking and Ethical hacking lesson shows exactly what it showed
+before (check-new --show, 158 lessons), t_sh to t_sh4, t_net4, t_sec4, the new t_*5 files and all six shcases files as expected, check-all,
+check-spell, check-choice; and Git's tests, whose hooks run on the same practice machine. Walked: the 36 lessons right and wrong (236 wrong
+answers), every third older lesson of the three courses right (54 of 54), and after the merge the 36 again with five older terminal lessons.
+That completes Level 5 in every course that had four levels: all eighteen of the courses from before Routers and switches now have five.

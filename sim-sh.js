@@ -91,9 +91,9 @@ var LOOP_SH = (function () {
       home: D({ sam: home }),
       etc: D({ hostname: F(HOST + '\n'), 'os-release': F('PRETTY_NAME="Ubuntu 24.04 LTS"\nNAME="Ubuntu"\nVERSION_ID="24.04"\nID=ubuntu\n'), hosts: F('127.0.0.1 localhost\n127.0.1.1 ' + HOST + '\n'), 'resolv.conf': F('nameserver 192.168.1.1\n'), systemd: D({ system: D({}) }), ssh: D({ sshd_config: F(SSHD), 'sshd_config.d': D({}) }),
         passwd: F('root:x:0:0:root:/root:/bin/bash\ndaemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin\nwww-data:x:33:33:www-data:/var/www:/usr/sbin/nologin\nsshd:x:106:65534::/run/sshd:/usr/sbin/nologin\nsam:x:1000:1000:Sam:/home/sam:/bin/bash\n'),
-        shadow: F('root:!:20000:0:99999:7:::\nsam:$y$j9T$(a long scrambled password hash):20063:0:99999:7:::\n', oct('640'), 'root', 'shadow'), group: F('root:x:0:\nadm:x:4:sam\nsudo:x:27:sam\nsam:x:1000:\n') }),
+        shadow: F('root:!:20000:0:99999:7:::\nsam:$y$j9T$(a long scrambled password hash):20063:0:99999:7:::\n', oct('640'), 'root', 'shadow'), group: F('root:x:0:\nadm:x:4:sam\nsudo:x:27:sam\nsam:x:1000:\n'), sudoers: F(SUDOERS, oct('440')), 'sudoers.d': D({ README: F(SUDOERS_README, oct('440')) }) }),
       'var': D({ log: D({ syslog: F(unlines(SYSLOG), oct('640'), 'root', 'adm'), 'auth.log': F(unlines(AUTHLOG), oct('640'), 'root', 'adm'), 'app.log': F(unlines(APPLOG)) }), www: D({}), spool: D({ cron: D({ crontabs: D({}, oct('1730'), 'root', 'crontab') }) }) }),
-      tmp: D({}, oct('1777')), root: D({}, oct('700')), usr: D({ bin: D(bin) }), dev: D({ 'null': F('', oct('666')) })
+      tmp: D({}, oct('1777')), root: D({}, oct('700')), srv: D({}), opt: D({}), usr: D({ bin: D(bin), local: D({ bin: D({}), etc: D({}), games: D({}), include: D({}), lib: D({}), man: LN('share/man'), sbin: D({}), share: D({ man: D({}), 'ca-certificates': D({}) }), src: D({}) }) }), dev: D({ 'null': F('', oct('666')) })
     });
     if (world === 'sec') home.kids.lab = sd({ 'readme.txt': sf('Welcome to the lab.\nEverything in this folder is yours to test.\n') });
     return root;
@@ -122,13 +122,13 @@ var LOOP_SH = (function () {
       'dns.google': { ip: '8.8.8.8', up: true, ms: 12.6, hops: ['10.20.0.1', '172.16.5.9'] }
     };
   };
-  var CATALOGUE = { tree: '2.1.1', cowsay: '3.03', htop: '3.3.0', nginx: '1.24.0', 'net-tools': '2.10' };
+  var CATALOGUE = { tree: '2.1.1', cowsay: '3.03', htop: '3.3.0', nginx: '1.24.0', 'net-tools': '2.10', dnsmasq: '2.90' };
   var OPTIONAL = { tree: 'tree', cowsay: 'cowsay', htop: 'htop', ifconfig: 'net-tools', netstat: 'net-tools', arp: 'net-tools' };
 
   function Sim(world) {
     this.world = world || 'sh'; this.root = tree(this.world); this.cwd = HOME; this.su = false; this.status = 0; this.err = null; this.depth = 0; this.setupMode = false;
     this.args = []; this.flow = null; this.loops = 0; this.steps = 0; this.inScript = false; this.inq = null; this.errSink = null; this.pend = [];
-    this.funcs = {}; this.alias = {}; this.opts = {}; this.cond = 0; this.fdepth = 0; this.locals = null; this.jobs = []; this.journal = []; this.arrays = {}; this.traps = {}; this.optpos = 1; this.tmpn = 0;
+    this.funcs = {}; this.alias = {}; this.opts = {}; this.umask = 18; this.as = null; this.cond = 0; this.fdepth = 0; this.locals = null; this.jobs = []; this.journal = []; this.arrays = {}; this.traps = {}; this.optpos = 1; this.tmpn = 0;
     this.env = { HOME: HOME, USER: USER, SHELL: '/bin/bash', PATH: '/usr/local/bin:/usr/bin:/bin', LANG: 'en_GB.UTF-8', PWD: HOME, OPTIND: '1' };
     this.exported = { HOME: 1, USER: 1, SHELL: 1, PATH: 1, LANG: 1, PWD: 1 }; this.hist = []; this.cleared = false;
     this.procs = [{ pid: 1, user: 'root', cpu: 0.0, mem: 0.3, cmd: '/sbin/init' }, { pid: 412, user: 'root', cpu: 0.0, mem: 0.2, cmd: '/usr/sbin/sshd' }, { pid: 733, user: 'root', cpu: 0.0, mem: 0.1, cmd: '/usr/sbin/cron' }, { pid: 1201, user: USER, cpu: 0.1, mem: 0.4, cmd: 'bash' }];
@@ -147,8 +147,32 @@ var LOOP_SH = (function () {
   };
   P.can = function (n, what) {
     if (this.su) return true;
-    var b = what === 'r' ? 4 : what === 'w' ? 2 : 1, m = n.own === USER ? (n.mode >> 6) & 7 : GROUPS.indexOf(n.grp) >= 0 ? (n.mode >> 3) & 7 : n.mode & 7;
+    var b = what === 'r' ? 4 : what === 'w' ? 2 : 1, me = this.as ? this.as.u : USER, gs = this.as ? this.as.g : GROUPS, m, a = n.acl, k, hit = false, ok = false;
+    if (a && a.m && n.own !== me) {                      // an access list: a named user first, then every group that matches, each held back by the mask
+      if (has(a.users, me)) return !!(a.users[me] & (n.mode >> 3) & b);
+      if (gs.indexOf(n.grp) >= 0) { hit = true; ok = !!(a.grp & (n.mode >> 3) & b); }
+      for (k in a.groups) if (has(a.groups, k) && gs.indexOf(k) >= 0) { hit = true; if (a.groups[k] & (n.mode >> 3) & b) ok = true; }
+      return hit ? ok : !!(n.mode & 7 & b);
+    }
+    m = n.own === me ? (n.mode >> 6) & 7 : gs.indexOf(n.grp) >= 0 ? (n.mode >> 3) & 7 : n.mode & 7;
     return !!(m & b);
+  };
+  P.me = function () { return this.su ? 'root' : this.as ? this.as.u : USER; };      // who new files belong to: root under sudo, another user under sudo -u
+  /* A new file or folder in the folder d: its permissions come from the umask, or from the folder's default access list,
+     and a folder with its set-group-ID bit passes its group on (and, to a new folder, the bit itself). */
+  P.fresh = function (d, dir) {
+    var own = this.me(), base = dir ? 511 : 438, x = { mode: base & ~this.umask, own: own, grp: own }, df = d && d.acl && d.acl.def, k;
+    if (d && d.t === 'd' && (d.mode & 1024)) { x.grp = d.grp; if (dir) x.mode |= 1024; }
+    if (df) {
+      x.mode = (x.mode & 1024) | (base & (df.user << 6)) | (base & ((df.mask === undefined ? df.grp : df.mask) << 3)) | (base & df.other);
+      x.acl = { users: {}, groups: {}, grp: df.grp, m: df.mask !== undefined };
+      for (k in df.users) if (has(df.users, k)) x.acl.users[k] = df.users[k];
+      for (k in df.groups) if (has(df.groups, k)) x.acl.groups[k] = df.groups[k];
+      if (x.acl.m) x.mode = (x.mode & ~56) | (((x.mode >> 3) & 7) << 3);
+      if (dir) x.acl.def = JSON.parse(JSON.stringify(df));
+      if (!x.acl.m && !x.acl.def) delete x.acl;
+    }
+    return x;
   };
   /* The path with every symbolic link on the way swapped for what it points at. keepLast leaves a link in the final place alone,
      which is what rm, mv and ls -l need: they act on the link itself. Gives null when links lead round in a circle. */
@@ -204,7 +228,7 @@ var LOOP_SH = (function () {
     if (a === '/dev/null') return;
     d = this.node(at.dir); n = d.kids[at.name];
     if (n) { n.data = append ? n.data + data : data; n.mt = NOW; delete n.age; delete n.size; }
-    else { d.kids[at.name] = F(data, 420, this.su ? 'root' : USER); d.kids[at.name].mt = NOW; }
+    else { n = this.fresh(d, false); d.kids[at.name] = F(data, n.mode, n.own, n.grp); if (n.acl) d.kids[at.name].acl = n.acl; d.kids[at.name].mt = NOW; }
   };
   var SPLIT = '', DOLLAR = '';
   var closer = function (s, i) {                         // where the bracket opened at i is closed, stepping over quotes
@@ -743,6 +767,8 @@ var LOOP_SH = (function () {
       if (bg && argv.length) { this.pend.push(this.background(argv)); argv = []; }      // the job's number and process ID go to the screen, never down a pipe
       redirs.forEach(function (r) { if (r.op === '<') stdin = self.read(r.to, 'bash'); else if (r.op === '>&2') res.piped = true; else if (r.op !== '2>&1') { self.writable(r.to, 'bash'); if (r.op !== '2>' && r.op !== '2>>') res.piped = true; if (r.op !== '>' && r.op !== '>>') res.errTo = true; } });
       if (doc) stdin = doc.raw ? (doc.doc || '') : self.vars((doc.doc || '').replace(/\\\$/g, DOLLAR)).split(DOLLAR).join('$');
+      // > empties a file before the command starts, as the shell does: so sort list > list leaves list empty
+      redirs.forEach(function (r) { var n; if ((r.op === '>' || r.op === '&>') && argv.length && (n = self.node(r.to)) && n.t === 'f' && r.to !== '/dev/null') { if (r.op === '>' && stdin === null && argv.slice(1).some(function (a) { return self.node(a) === n; })) n.data = ''; } });
       ran = true;
       if (argv.length) res.out = this.run(argv, stdin, res) || '';
       else if (this.subCode !== null) res.code = this.subCode;                 // x=$(cmd): the assignment fails if the command did
@@ -796,6 +822,8 @@ var LOOP_SH = (function () {
     var name = argv[0], args = argv.slice(1), was = this.su, fn;
     if (name === 'sudo') {
       if (!args.length) throw new Fail('usage: sudo command');
+      if (/^-/.test(args[0])) return this.sudoOpts(args, stdin, res);      // sudo -u kim …, sudo -l: in the part for Linux Level 5
+      this.sudoWarn(res);
       this.su = true;
       try { return this.run(args, stdin, res); } finally { this.su = was; }
     }
@@ -824,11 +852,12 @@ var LOOP_SH = (function () {
     return null;
   };
   P.background = function (argv) {                       // command & : it's set going, and the prompt comes straight back
+    var ni = 0, ns; if (argv[0] === 'nice' && argv.length > 1) { ns = niceSplit(argv, this.su); argv = ns.argv; ni = ns.ni; }      // nice -n 10 job &: the job runs with a lower priority
     var id = this.jobs.length ? this.jobs[this.jobs.length - 1].id + 1 : 1, pid = 2294 + id * 7, hup = argv[0] !== 'nohup', cmd = (hup ? argv : argv.slice(1)).join(' ');     // the same job gets the same process ID whatever else has gone on
     if (!cmd) throw new Fail('nohup: missing operand');
     while (this.procs.some(function (p) { return p.pid === pid; })) pid++;
     this.jobs.push({ id: id, pid: pid, cmd: cmd, hup: hup });
-    this.procs.push({ pid: pid, user: this.su ? 'root' : USER, cpu: 0.0, mem: 0.1, cmd: cmd, job: id });
+    this.procs.push({ pid: pid, user: this.me(), cpu: 0.0, mem: 0.1, cmd: cmd, job: id }); if (ni) this.procs[this.procs.length - 1].ni = ni;
     if (!hup) { this.write('nohup.out', '', true, 'nohup'); return '[' + id + '] ' + pid + "\nnohup: ignoring input and appending output to 'nohup.out'"; }
     return '[' + id + '] ' + pid;
   };
@@ -838,7 +867,7 @@ var LOOP_SH = (function () {
     if (direct && !(n.mode & 73)) throw new Fail('bash: ' + path + ': Permission denied', 126);
     if (!this.can(n, 'r')) throw new Fail('bash: ' + path + ': Permission denied', 126);
     if (++this.depth > 6) { this.depth--; throw new Fail('bash: scripts are calling each other too deeply'); }
-    was = { env: this.env, exported: this.exported, cwd: this.cwd, args: this.args, inScript: this.inScript, loops: this.loops, inq: this.inq, funcs: this.funcs, alias: this.alias, opts: this.opts, cond: this.cond, locals: this.locals, arrays: this.arrays, traps: this.traps, optpos: this.optpos };
+    was = { env: this.env, exported: this.exported, cwd: this.cwd, args: this.args, inScript: this.inScript, loops: this.loops, inq: this.inq, funcs: this.funcs, alias: this.alias, opts: this.opts, cond: this.cond, locals: this.locals, arrays: this.arrays, traps: this.traps, optpos: this.optpos, umask: this.umask };
     this.env = {}; this.exported = {}; this.funcs = {}; this.alias = {}; this.opts = flags || {}; this.cond = 0; this.locals = null; this.arrays = {}; this.traps = {}; this.optpos = 1;
     keys(was.exported).forEach(function (k) { self.exported[k] = 1; if (has(was.env, k)) self.env[k] = was.env[k]; });
     this.env[0] = path; this.env.OPTIND = '1'; args.forEach(function (a, k) { self.env[k + 1] = a; });
@@ -858,7 +887,7 @@ var LOOP_SH = (function () {
         this.flow = null;
       }
     } finally {
-      this.errSink = was.sink; this.depth--; this.env = was.env; this.exported = was.exported; this.cwd = was.cwd; this.args = was.args; this.inScript = was.inScript; this.loops = was.loops; this.inq = was.inq; this.funcs = was.funcs; this.alias = was.alias; this.opts = was.opts; this.cond = was.cond; this.locals = was.locals; this.arrays = was.arrays; this.traps = was.traps; this.optpos = was.optpos; }
+      this.errSink = was.sink; this.depth--; this.env = was.env; this.exported = was.exported; this.cwd = was.cwd; this.args = was.args; this.inScript = was.inScript; this.loops = was.loops; this.inq = was.inq; this.funcs = was.funcs; this.alias = was.alias; this.opts = was.opts; this.cond = was.cond; this.locals = was.locals; this.arrays = was.arrays; this.traps = was.traps; this.optpos = was.optpos; this.umask = was.umask; }
     if (res) { res.code = code; if (errs.length) res.err = res.err.concat(errs); }
     return out.length ? out.join('\n') + '\n' : '';
   };
@@ -982,6 +1011,12 @@ var LOOP_SH = (function () {
     // each server listed is tried in turn, as a real machine does when the first one stays silent
     for (i = 0; i < servers.length; i++) {
       s = servers[i];
+      if (s === '127.0.0.53' && this.net.stub && this.net.stub.on) return this.stubAsk(name);      // systemd-resolved: its cache first, then the router
+      if ((s === '127.0.0.1' || s === '192.168.1.42') && this.svc.dnsmasq && this.svc.dnsmasq.active && this.svc.dnsmasq.cfg) {      // this machine's own dnsmasq: names it knows, and the rest passed on
+        h = this.dnsmasqAnswer(name);
+        if (h) return { ip: h, server: s, aa: true };
+        h = this.resolve(name, this.svc.dnsmasq.cfg.server[0] || '192.168.1.1', true); h.server = s; return h;
+      }
       if (this.reach(s) !== 'ok' || this.net.dns[s] === false || !has(this.net.dns, s)) continue;
       if (s === '192.168.1.1' && !this.net.internet && !(has(this.net.hosts, name) && this.net.hosts[name].lan)) continue;   // the router can't ask anyone else
       if (has(this.net.hosts, name) && (s === '192.168.1.1' || !this.net.hosts[name].lan)) return { ip: this.net.hosts[name].ip, server: s };   // only the router knows the names of things at home
@@ -993,6 +1028,8 @@ var LOOP_SH = (function () {
     var self = this, out = [];
     keys(this.svc).forEach(function (k) { var s = self.svc[k]; if (s.active && s.port) out.push({ port: s.port, bind: s.bind || '0.0.0.0', name: k }); });
     this.procs.forEach(function (p) { if (p.tunnel) out.push({ port: p.tunnel.lport, bind: '127.0.0.1', name: 'ssh', tunnel: p.tunnel }); });      // ssh -L listens here, for the far end
+    var np = this.nginxPorts();                          // nginx listens wherever its settings say, once they say more than port 80
+    if (np.length) { out = out.filter(function (x) { return x.name !== 'nginx'; }); np.forEach(function (pt) { out.push({ port: pt, bind: '0.0.0.0', name: 'nginx' }); }); }
     return out.sort(function (a, b) { return a.port - b.port; });
   };
   /* ── a small awk: patterns, fields, sums and counts ── */
@@ -1220,8 +1257,9 @@ var LOOP_SH = (function () {
       // columns are as wide as their widest entry, as on a real machine
       var longAll = function (pairs) {
         var size = function (n) { return String(f.h ? human(sizeOf(n)) : sizeOf(n)); }, w = [0, 0, 0], kind = function (n) { return n.t === 'd' ? 'd' : n.t === 'l' ? 'l' : '-'; };
+        var plus = pairs.some(function (x) { return !!x[1].acl; });      // a + after the permissions: this one has an access list. The others get a space, to keep the columns
         pairs.forEach(function (x) { w[0] = Math.max(w[0], x[1].own.length); w[1] = Math.max(w[1], x[1].grp.length); w[2] = Math.max(w[2], size(x[1]).length); });
-        return pairs.map(function (x) { var n = x[1]; return kind(n) + rwx(n.mode) + ' ' + (n.t === 'd' ? 2 : 1) + ' ' + padR(n.own, w[0]) + ' ' + padR(n.grp, w[1]) + ' ' + pad(size(n), w[2]) + ' ' + when(n) + ' ' + x[0] + (n.t === 'l' ? ' -> ' + n.to : ''); });
+        return pairs.map(function (x) { var n = x[1]; return kind(n) + rwx(n.mode) + (plus ? (n.acl ? '+' : ' ') : '') + ' ' + (n.t === 'd' ? 2 : 1) + ' ' + padR(n.own, w[0]) + ' ' + padR(n.grp, w[1]) + ' ' + pad(size(n), w[2]) + ' ' + when(n) + ' ' + x[0] + (n.t === 'l' ? ' -> ' + n.to : ''); });
       };
       var order = function (names, kids) { names = names.slice().sort(function (a, b) { var x = a.replace(/^\./, '').toLowerCase(), y = b.replace(/^\./, '').toLowerCase(); return x < y ? -1 : x > y ? 1 : a < b ? -1 : a > b ? 1 : 0; }); if (f.S) names.sort(function (a, b) { return sizeOf(kids[b]) - sizeOf(kids[a]); }); if (f.t) names.sort(function (a, b) { return ageOf(kids[a]) - ageOf(kids[b]); }); if (f.r) names.reverse(); return names; };
       var list = function (d, path) {
@@ -1267,7 +1305,8 @@ var LOOP_SH = (function () {
       return out;
     },
     mkdir: function (args, stdin, res) {
-      var self = this, o = parse(args, 'mkdir', 'pv', '', { '--parents': 'p' });
+      var self = this, o = parse(args, 'mkdir', 'pv', 'm', { '--parents': 'p' });
+      if (o.f.m !== undefined && !/^[0-7]{3,4}$/.test(o.f.m)) throw new Fail("mkdir: invalid mode '" + o.f.m + "'");
       if (!o.rest.length) throw new Fail('mkdir: missing operand');
       o.rest.forEach(function (p) {
         try {
@@ -1277,7 +1316,7 @@ var LOOP_SH = (function () {
             if (has(n.kids, parts[i])) { if (i === parts.length - 1 && !o.f.p) throw new Fail("mkdir: cannot create directory '" + p + "': File exists"); n = n.kids[parts[i]]; continue; }
             if (i < parts.length - 1 && !o.f.p) throw new Fail("mkdir: cannot create directory '" + p + "': No such file or directory");
             if (!self.can(n, 'w')) throw new Fail("mkdir: cannot create directory '" + p + "': Permission denied");
-            made = D({}, 493, self.su ? 'root' : USER); made.mt = NOW; n.kids[parts[i]] = made; n = made;
+            made = self.fresh(n, true); made = Object.assign(D({}, made.mode, made.own, made.grp), made.acl ? { acl: made.acl } : {}); made.mt = NOW; if (o.f.m !== undefined && i === parts.length - 1) made.mode = oct(o.f.m); n.kids[parts[i]] = made; n = made;
           }
         } catch (e) { if (!(e instanceof Fail)) throw e; res.err.push(e.msg); res.code = 1; }
       });
@@ -1323,7 +1362,7 @@ var LOOP_SH = (function () {
       dst = o.rest[o.rest.length - 1]; srcs = o.rest.slice(0, -1); dn = this.node(dst);
       if (srcs.length > 1 && (!dn || dn.t !== 'd')) throw new Fail(name + ": target '" + dst + "' is not a directory");
       // -p and -a keep each file's time, and its owner too when root copies it
-      var clone = function (n) { var c = n.t === 'd' ? D({}, n.mode, self.su ? 'root' : USER) : n.t === 'l' ? LN(n.to, self.su ? 'root' : USER) : F(n.data, n.mode, self.su ? 'root' : USER); c.mt = NOW; if (o.f.p || o.f.a) { c.mt = n.mt; if (n.age !== undefined) c.age = n.age; if (self.su) c.own = n.own; } if (n.size !== undefined) c.size = n.size; if (n.t === 'd') keys(n.kids).forEach(function (k) { c.kids[k] = clone(n.kids[k]); }); return c; };
+      var um = self.umask === 18 || o.f.p || o.f.a ? 0 : self.umask, clone = function (n) { var c = n.t === 'd' ? D({}, n.mode & ~um, self.me()) : n.t === 'l' ? LN(n.to, self.me()) : F(n.data, n.mode & ~um, self.me()); c.mt = NOW; if (o.f.p || o.f.a) { c.mt = n.mt; if (n.age !== undefined) c.age = n.age; if (self.su) c.own = n.own; } if (n.size !== undefined) c.size = n.size; if (n.t === 'd') keys(n.kids).forEach(function (k) { c.kids[k] = clone(n.kids[k]); }); return c; };
       srcs.forEach(function (src) {
         try {
           var verb = move ? 'cannot move' : 'cannot stat', n = self.get(src, name, verb + " '" + src + "'", move), sat = self.parent(src), sdir = self.node(sat.dir), to, tat, tdir;
@@ -1613,9 +1652,10 @@ var LOOP_SH = (function () {
       });
       return '';
     },
-    whoami: function () { return (this.su ? 'root' : USER) + '\n'; },
+    whoami: function () { return this.me() + '\n'; },
     id: function (args) {
       var a, name = args[0], u, gs, gname = function (gid) { return keys(a.g).filter(function (x) { return a.g[x].gid === gid; })[0] || String(gid); };
+      if (name === undefined && this.as && !this.su) name = this.as.u;
       if (name === undefined) return this.su ? 'uid=0(root) gid=0(root) groups=0(root)\n' : 'uid=1000(sam) gid=1000(sam) groups=1000(sam),4(adm),27(sudo)\n';
       a = this.acct(); u = a.u[name];
       if (!u) throw new Fail('id: ‘' + name + '’: no such user');
@@ -1624,6 +1664,7 @@ var LOOP_SH = (function () {
     },
     groups: function (args) {
       var a, name = args[0], u, gid2name;
+      if (name === undefined && this.as && !this.su) return this.as.g.join(' ') + '\n';
       if (name === undefined) return (this.su ? 'root' : GROUPS.join(' ')) + '\n';
       a = this.acct(); u = a.u[name];
       if (!u) throw new Fail('groups: ‘' + name + '’: no such user');
@@ -1719,17 +1760,23 @@ var LOOP_SH = (function () {
   function loadUnits(sim) {
     var d = sim.node(UNITDIR), seen = {};
     if (d && d.t === 'd') keys(d.kids).forEach(function (k) {
-      var m = /^([\w@.-]+)\.service$/.exec(k), f = d.kids[k], u = { desc: '', exec: '', user: 'root', dir: '', restart: 'no', wanted: false }, part = '';
+      var m = /^([\w@.-]+)\.(service|timer)$/.exec(k), f = d.kids[k], u = { desc: '', exec: '', user: 'root', dir: '', restart: 'no', wanted: false, files: [UNITDIR + '/' + k], set: {}, env: [] }, part = '', name, drop;
       if (!m || f.t !== 'f') return;
-      lines(f.data).forEach(function (l) {
+      drop = d.kids[k + '.d'];                           // drop-in files: name.service.d/*.conf, read after the unit itself, so their settings win
+      var texts = [f.data].concat(drop && drop.t === 'd' ? keys(drop.kids).filter(function (x) { return /\.conf$/.test(x) && drop.kids[x].t === 'f'; }).map(function (x) { u.files.push(UNITDIR + '/' + k + '.d/' + x); return drop.kids[x].data; }) : []);
+      texts.forEach(function (text) { part = ''; lines(text).forEach(function (l) {
         var kv = /^\s*(\w+)\s*=\s*(.*?)\s*$/.exec(l), sec = /^\s*\[(\w+)\]\s*$/.exec(l);
         if (sec) { part = sec[1]; return; }
         if (!kv) return;
         if (kv[1] === 'Description') u.desc = kv[2]; else if (kv[1] === 'ExecStart' && part === 'Service') u.exec = kv[2]; else if (kv[1] === 'User') u.user = kv[2];
         else if (kv[1] === 'WorkingDirectory') u.dir = kv[2]; else if (kv[1] === 'Restart') u.restart = kv[2]; else if (kv[1] === 'WantedBy' && part === 'Install') u.wanted = true;
-      });
-      seen[m[1]] = 1;
-      if (sim.svc[m[1]]) { if (sim.svc[m[1]].unit) sim.svc[m[1]].unit = u; } else sim.svc[m[1]] = { active: false, enabled: false, unit: u };
+        else if (kv[1] === 'Environment' && part === 'Service') u.env.push(kv[2]);
+        u.set[(part ? part + '.' : '') + kv[1]] = kv[2];      // every setting, by section, for the newer parts of systemctl
+      }); });
+      name = m[2] === 'timer' ? m[1] + '.timer' : m[1];
+      if (m[2] === 'timer') u.timer = true;
+      seen[name] = 1;
+      if (sim.svc[name]) { if (sim.svc[name].unit) sim.svc[name].unit = u; } else sim.svc[name] = { active: false, enabled: false, unit: u };
     });
     keys(sim.svc).forEach(function (k) { if (sim.svc[k].unit && !seen[k]) { sim.procs = sim.procs.filter(function (p) { return p.unit !== k; }); delete sim.svc[k]; } });
   }
@@ -1746,6 +1793,8 @@ var LOOP_SH = (function () {
   }
   function startUnit(sim, name, s, again) {
     var u = s.unit, port = /\bhttp\.server\s+(\d+)/.exec(u.exec);
+    if (u.timer || u.set['Service.Type'] === 'oneshot') return startOther(sim, name, s);      // a timer waits; a one-shot job runs to the end: in the part for Linux Level 5
+    s.starts = (s.starts || 0) + 1;
     s.active = true; s.failed = false; s.again = again || 0;
     if (port) { s.port = +port[1]; s.bind = (/--bind[ =](\S+)/.exec(u.exec) || [0, '0.0.0.0'])[1]; s.root = u.dir || '/'; } else { delete s.port; delete s.root; }
     sim.procs.push({ pid: unitPid(name, s.again), user: u.user || 'root', cpu: 0.0, mem: 0.5, cmd: u.exec, unit: name });
@@ -1788,7 +1837,10 @@ var LOOP_SH = (function () {
             var un = self.procs[i].unit, sv = self.svc[un];
             self.procs.splice(i, 1); sv.active = false;
             note(self, 'systemd[1]: ' + un + '.service: Main process exited, code=killed, status=' + sig + '/' + (sig === 9 ? 'KILL' : 'TERM'));
-            if (/^(always|on-failure|on-abnormal)$/.test(sv.unit.restart)) { note(self, 'systemd[1]: ' + un + '.service: Scheduled restart job, restart counter is at ' + ((sv.again || 0) + 1) + '.'); startUnit(self, un, sv, (sv.again || 0) + 1); }
+            if (sv.unit.restart === 'always' || (/^on-(failure|abnormal)$/.test(sv.unit.restart) && [1, 2, 13, 15].indexOf(sig) < 0)) {      // SIGHUP, SIGINT, SIGPIPE and SIGTERM count as a clean stop
+              if (tooQuick(self, un, sv)) return;
+              note(self, 'systemd[1]: ' + un + '.service: Scheduled restart job, restart counter is at ' + ((sv.again || 0) + 1) + '.'); startUnit(self, un, sv, (sv.again || 0) + 1);
+            }
             return;
           }
           if (j) { self.jobs = self.jobs.filter(function (x) { if (x.id !== j) return true; self.pend.push(jobLine(x, sig === 9 ? 'Killed' : 'Terminated', true)); return false; }); }
@@ -1832,13 +1884,14 @@ var LOOP_SH = (function () {
           if (has(self.pkgs, p)) { out.push(p + ' is already the newest version (' + self.pkgs[p] + ').'); return; }
           self.pkgs[p] = CATALOGUE[p]; out.push('The following NEW packages will be installed:'); out.push('  ' + p); out.push('Setting up ' + p + ' (' + CATALOGUE[p] + ') ...');
           if (p === 'nginx') self.nginxInstall();
+          if (p === 'dnsmasq') self.dnsmasqInstall();
           if (p === 'wireguard-tools' && !self.node('/etc/wireguard')) { self.node('/etc').kids.wireguard = D({}, oct('700')); self.node('/etc/wireguard').own = 'root'; }
         });
         return unlines(out);
       }
       if (sub === 'remove' || sub === 'purge') {
         lock(); if (!pk.length) throw new Fail('E: give the name of a package to remove');
-        pk.forEach(function (p) { if (!has(self.pkgs, p)) throw new Fail("E: Package '" + p + "' is not installed, so not removed", 100); if (/^(bash|coreutils|sudo)$/.test(p)) throw new Fail('E: this practice machine needs ' + p + ' to keep working', 100); delete self.pkgs[p]; if (p === 'nginx') delete self.svc.nginx; out.push('Removing ' + p + ' ...'); });
+        pk.forEach(function (p) { if (!has(self.pkgs, p)) throw new Fail("E: Package '" + p + "' is not installed, so not removed", 100); if (/^(bash|coreutils|sudo)$/.test(p)) throw new Fail('E: this practice machine needs ' + p + ' to keep working', 100); delete self.pkgs[p]; if (p === 'nginx' || p === 'dnsmasq') delete self.svc[p]; out.push('Removing ' + p + ' ...'); });
         return 'Reading package lists... Done\n' + unlines(out);
       }
       if (sub === 'search' || sub === 'show') return unlines(keys(CATALOGUE).filter(function (p) { return !pk[0] || p.indexOf(pk[0]) >= 0; }).map(function (p) { return p + '/noble ' + CATALOGUE[p] + ' amd64'; }));
@@ -1849,20 +1902,20 @@ var LOOP_SH = (function () {
       var failedOnly = args.indexOf('--failed') >= 0 || args.indexOf('--state=failed') >= 0;
       args = args.filter(function (a) { return !/^--/.test(a) && a !== '-q'; }); sub = args[0]; name = (args[1] || '').replace(/\.service$/, ''); s = this.svc[name];
       if (failedOnly && (sub === undefined || sub === 'list-units')) {      // systemctl --failed: only the services that stopped with an error
-        u = keys(this.svc).filter(function (k) { return self.svc[k].failed && !self.svc[k].active; });
+        u = keys(this.svc).filter(function (k) { return self.svc[k].failed && !self.svc[k].active && !/\.timer$/.test(k); });
         return (u.length ? 'UNIT            ACTIVE\n' + unlines(u.map(function (k) { return padR(k + '.service', 16) + 'failed'; })) + '\n' : '') + u.length + ' loaded units listed.\n';
       }
       if (sub === 'daemon-reload') { needRoot(this, 'Failed to reload daemon: Access denied'); loadUnits(this); return ''; }
-      if (sub === 'list-units' || sub === undefined) return 'UNIT            ACTIVE\n' + unlines(keys(this.svc).map(function (k) { return padR(k + '.service', 16) + (self.svc[k].active ? 'active' : self.svc[k].failed ? 'failed' : 'inactive'); }));
+      if (sub === 'list-units' || sub === undefined) return 'UNIT            ACTIVE\n' + unlines(keys(this.svc).filter(function (k) { return !/\.timer$/.test(k); }).map(function (k) { return padR(k + '.service', 16) + (self.svc[k].active ? 'active' : self.svc[k].failed ? 'failed' : 'inactive'); }));
       if (!name) throw new Fail('systemctl: give the name of a service');
       if (!s && sub === 'is-active') { res.code = 3; return quiet ? '' : 'inactive\n'; }      // a unit nobody knows is simply not running
       if (!s) throw new Fail('Unit ' + name + '.service could not be found.' + (this.node(UNITDIR + '/' + name + '.service') ? '\nThere’s a file for it, but systemd hasn’t read it yet: sudo systemctl daemon-reload' : ''), 4);
       u = s.unit;
       if (u && sub === 'status') {
         pid = this.procs.filter(function (p) { return p.unit === name; })[0];
-        return (s.active ? '● ' : s.failed ? '× ' : '○ ') + name + '.service' + (u.desc ? ' - ' + u.desc : '') + '\n     Loaded: loaded (' + UNITDIR + '/' + name + '.service; ' + (s.enabled ? 'enabled' : 'disabled') + ')\n     Active: ' + (s.active ? 'active (running)' : s.failed ? 'failed (Result: exit-code)' : 'inactive (dead)') + '\n' + (pid ? '   Main PID: ' + pid.pid + ' (' + pid.cmd.split(' ')[0].replace(/^.*\//, '') + ')\n' : '');
+        return (s.active ? '● ' : s.failed ? '× ' : '○ ') + name + '.service' + (u.desc ? ' - ' + u.desc : '') + '\n     Loaded: loaded (' + UNITDIR + '/' + name + '.service; ' + (s.enabled ? 'enabled' : 'disabled') + ')\n     Active: ' + (s.active ? 'active (running)' : s.failed ? 'failed (Result: ' + (s.result || 'exit-code') + ')' : 'inactive (dead)') + '\n' + (pid ? '   Main PID: ' + pid.pid + ' (' + pid.cmd.split(' ')[0].replace(/^.*\//, '') + ')\n' : '');
       }
-      if (sub === 'status') return (s.active ? '● ' : s.failed ? '× ' : '○ ') + name + '.service\n     Loaded: loaded (' + (s.enabled ? 'enabled' : 'disabled') + ')\n     Active: ' + (s.active ? 'active (running)' : s.failed ? 'failed (Result: exit-code)' : 'inactive (dead)') + '\n';
+      if (sub === 'status') return (s.active ? '● ' : s.failed ? '× ' : '○ ') + name + '.service\n     Loaded: loaded (' + (s.enabled ? 'enabled' : 'disabled') + ')\n     Active: ' + (s.active ? 'active (running)' : s.failed ? 'failed (Result: ' + (s.result || 'exit-code') + ')' : 'inactive (dead)') + '\n';
       // the answer is printed like any other output, and the exit code says the same thing, so both work after if
       if (sub === 'is-active') { if (!s.active) res.code = 3; return quiet ? '' : (s.active ? 'active' : s.failed ? 'failed' : 'inactive') + '\n'; }
       if (sub === 'is-enabled') { if (!s.enabled) res.code = 1; return quiet ? '' : (s.enabled ? 'enabled' : 'disabled') + '\n'; }
@@ -2074,6 +2127,9 @@ var LOOP_SH = (function () {
         else if (a === '--resolve') x.resolve.push(need(a));
         else if (a === '--output') x.out = need(a);
         else if (a === '--write-out') x.w = need(a);
+        else if (a === '--cacert') x.ca = need(a);
+        else if (a === '-6' || a === '--ipv6') x.six = true;
+        else if (a === '-4' || a === '--ipv4') continue;
         else rest.push(a);
       }
       var o = parse(rest, 'curl', 'IsLvkSfi', 'ow', { '--head': 'I', '--silent': 's', '--location': 'L', '--include': 'i', '--fail': 'f', '--insecure': 'k', '--verbose': 'v', '--show-error': 'S' }), url = o.rest[0], m, host, https, port, r, h, state, body, head, status, shown, code, method, heads, api, fwd;
@@ -2091,17 +2147,28 @@ var LOOP_SH = (function () {
       https = m[1] === 'https'; host = m[2]; port = m[3] ? +m[3] : https ? 443 : 80;
       x.resolve.forEach(function (t) { var q = /^([^:]+):(\d+):([\d.]+)$/.exec(t); if (!q) throw new Fail('curl: (49) Couldn\'t parse CURLOPT_RESOLVE entry \'' + t + '\'', 49); if (q[1] === host && +q[2] === port) fwd = q[3]; });
       r = fwd ? { ip: fwd } : this.resolve(host);
-      if (r.fail) throw dead('curl: (6) Could not resolve host: ' + host, 6);
+      if (r.fail || (x.six && !V6(host, this))) throw dead('curl: (6) Could not resolve host: ' + host, 6);      // -6: an IPv6 address only, so a name with no AAAA record can't be found
+      if (x.six && this.hostByIp(r.ip) && this.hostByIp(r.ip).v6down) throw dead('curl: (28) Failed to connect to ' + host + ' port ' + (m[3] || (https ? 443 : 80)) + ' after 5000 ms: Timeout was reached', 28);
       state = this.reach(r.ip);
       if (r.ip === '127.0.0.1' || r.ip === '192.168.1.42') {
-        var l = this.listening().filter(function (z) { return z.port === port && (r.ip === '127.0.0.1' || z.bind !== '127.0.0.1'); })[0];
-        if (!l || https) throw dead('curl: (7) Failed to connect to ' + host + ' port ' + port + ': Connection refused', 7);
+        var l = this.listening().filter(function (z) { return z.port === port && (r.ip === '127.0.0.1' || z.bind !== '127.0.0.1'); })[0], tl = https && l && l.name === 'nginx' ? this.localTls(port, host) : null, ck;
+        if (!l || (https && !tl)) throw dead('curl: (7) Failed to connect to ' + host + ' port ' + port + ': Connection refused', 7);
+        if (tl) {                                        // this machine's own nginx, over TLS: the certificate is checked first, as for any site
+          ck = this.verifyChain(tl.chain, x.ca ? unpem(this.read(x.ca, 'curl')).filter(Boolean).map(function (c) { return c.s; }) : []);
+          if (!o.f.k && ck.code) throw dead('curl: (60) ' + CURL60[ck.code], 60);
+          if (!o.f.k && (tl.chain[0].san || []).indexOf(host) < 0) throw dead("curl: (60) SSL: no alternative certificate subject name matches target host name '" + host + "'", 60);
+          h = { web: { served: this.nginxReq({ port: port, ssl: true, host: host, path: m[4] || '/', client: '127.0.0.1', method: method }) } };
+        } else
         if (l.tunnel) {                                  // a tunnel made with ssh -L: the request comes out on the far machine
           var far = l.tunnel.h.local && l.tunnel.h.local[l.tunnel.rport];
           if (!far || l.tunnel.rhost !== 'localhost' && l.tunnel.rhost !== '127.0.0.1') throw dead('curl: (52) Empty reply from server', 52);
           h = { web: far };
         } else if (l.name === 'nginx' && this.node('/etc/nginx')) {
-          h = { web: { served: this.nginxServe(m[4] || '/') } };
+          h = { web: { served: this.svc.nginx.cfg && this.svc.nginx.cfg.servers ? this.nginxReq({ port: port, ssl: false, host: host, path: m[4] || '/', client: '127.0.0.1', method: method }) : this.nginxServe(m[4] || '/') } };
+          if (!h.web.served) throw dead('curl: (7) Failed to connect to ' + host + ' port ' + port + ': Connection refused', 7);
+        } else if (this.svc[l.name] && this.svc[l.name].app) {      // an app of the household's own, asked directly
+          var hh = {}; heads.forEach(function (t) { hh[t.name] = t.value; }); hh.host = host + (m[3] ? ':' + port : '');
+          h = { web: { served: this.appServe(l.name, m[4] || '/', hh) } };
         } else {
           h = { web: { server: l.name, title: l.name === 'nginx' ? 'Welcome to nginx!' : l.name } };
           if (this.svc[l.name] && this.svc[l.name].root) { h.web.server = 'SimpleHTTP/0.6 Python/3.12.3'; h.web.page = this.node(this.svc[l.name].root + '/index.html'); h.web.page = h.web.page && h.web.page.t === 'f' ? h.web.page.data : '<!doctype html>\n<title>Directory listing for /</title>\n<h1>Directory listing for /</h1>\n'; }
@@ -2114,6 +2181,7 @@ var LOOP_SH = (function () {
           var cert = CERTS[h.web.cert || 'ok'], named = (has(this.net.hosts, host) && this.net.hosts[host].web === h.web) || (h.web.names || []).indexOf(host) >= 0;
           if (!o.f.k && cert.fault) throw dead('curl: (60) ' + cert.fault, 60);
           if (!o.f.k && !named) throw dead("curl: (60) SSL: no alternative certificate subject name matches target host name '" + host + "'", 60);
+          if (!o.f.k && (h.web.chain === 'broken' || this.clockOff)) throw dead('curl: (60) SSL certificate problem: ' + (this.clockOff ? 'certificate is not yet valid' : 'unable to get local issuer certificate'), 60);      // a chain with a link missing, or a clock that's wrong
           if (o.f.v) ['* Connected to ' + host + ' (' + r.ip + ') port 443', '* Server certificate:', '*  subject: CN=' + (h.web.cert === 'wrongname' ? 'parked.example' : host), '*  start date: ' + cert.from, '*  expire date: ' + cert.to, '*  issuer: ' + cert.by, o.f.k && cert.fault ? '*  SSL certificate verify result: ' + cert.why + ', continuing anyway.' : '*  SSL certificate verify ok.'].forEach(function (t) { res.err.push(t); });
         }
       }
@@ -2126,7 +2194,7 @@ var LOOP_SH = (function () {
       }
       else if (h.web.served) {                            // this machine's nginx: a file from its root, with the headers its settings add
         body = h.web.served.page;
-        head = ['HTTP/1.1 ' + h.web.served.code + (h.web.served.code === 200 ? ' OK' : ' Not Found'), 'Server: ' + h.web.served.server, 'Content-Type: ' + h.web.served.type, 'Content-Length: ' + body.length].concat(h.web.served.extra);      // nginx over HTTP/1.1 gives its names capitals
+        head = ['HTTP/1.1 ' + h.web.served.code + ' ' + (h.web.served.code === 200 ? 'OK' : h.web.served.code === 404 ? 'Not Found' : REASON[h.web.served.code] || ''), 'Server: ' + h.web.served.server, 'Content-Type: ' + h.web.served.type, 'Content-Length: ' + body.length].concat(h.web.served.extra);      // nginx over HTTP/1.1 gives its names capitals
       }
       else if (h.web.redirect && !https && !o.f.L) { status = 'HTTP/1.1 301 Moved Permanently'; head = [status, 'location: https://' + host + (m[4] || '/'), 'content-length: 0']; body = ''; }
       else if (h.web.files && has(h.web.files, (m[4] || '/').split('?')[0])) {      // a file the site really has, such as /.well-known/security.txt
@@ -2626,7 +2694,8 @@ var LOOP_SH = (function () {
 
   /* ── nginx: the settings in /etc/nginx/sites-enabled/default, checked by nginx -t, and in force only after a reload ── */
   var NGINX_SITE = 'server {\n    listen 80 default_server;\n    root /var/www/html;\n    index index.html index.nginx-debian.html;\n    server_name _;\n\n    location / {\n        try_files $uri $uri/ =404;\n    }\n}\n';
-  var NGINX_KNOWN = ['server', 'listen', 'root', 'index', 'server_name', 'location', 'try_files', 'add_header', 'server_tokens', 'return', 'error_page', 'include', 'ssl_certificate', 'ssl_certificate_key', 'rewrite', 'proxy_pass', 'expires', 'autoindex', 'gzip', 'charset', 'client_max_body_size', 'access_log', 'error_log', 'deny', 'allow'];
+  var NGINX_KNOWN = ['server', 'listen', 'root', 'index', 'server_name', 'location', 'try_files', 'add_header', 'server_tokens', 'return', 'error_page', 'include', 'ssl_certificate', 'ssl_certificate_key', 'rewrite', 'proxy_pass', 'expires', 'autoindex', 'gzip', 'charset', 'client_max_body_size', 'access_log', 'error_log', 'deny', 'allow',
+    'proxy_set_header', 'proxy_http_version', 'proxy_read_timeout', 'proxy_connect_timeout', 'proxy_redirect', 'ssl_protocols', 'ssl_ciphers', 'ssl_prefer_server_ciphers', 'ssl_session_timeout', 'ssl_session_cache', 'ssl_session_tickets', 'ssl_ecdh_curve', 'http2'];
   P.nginxInstall = function () {
     var etc = this.node('/etc'), www = this.node('/var/www');
     etc.kids.nginx = D({ 'nginx.conf': F('user www-data;\nworker_processes auto;\n\nhttp {\n    include /etc/nginx/mime.types;\n    include /etc/nginx/sites-enabled/*;\n}\n'), 'sites-available': D({ 'default': F(NGINX_SITE) }), 'sites-enabled': D({}) });
@@ -2635,9 +2704,14 @@ var LOOP_SH = (function () {
     this.svc.nginx = { active: true, enabled: true, port: 80, bind: '0.0.0.0' };
     this.svc.nginx.cfg = this.nginxRead().cfg;
   };
-  P.nginxRead = function () {                         // -> { cfg: { headers, tokens, root, index }, err: '…' }
-    var f = this.node('/etc/nginx/sites-available/default'), path = '/etc/nginx/sites-enabled/default', cfg = { headers: [], tokens: true, root: '/var/www/html', index: ['index.html'] }, depth = 0, err = null, pending = null;
-    if (!f || f.t !== 'f') return { cfg: cfg, err: 'nginx: [emerg] open() "' + path + '" failed (2: No such file or directory)' };
+  P.nginxRead = function () {                         // -> { cfg: { headers, tokens, root, index, servers }, err: '…' }
+    var self = this, en = this.node('/etc/nginx/sites-enabled'), names = en && en.t === 'd' ? keys(en.kids) : [], cfg = { headers: [], tokens: true, root: '/var/www/html', index: ['index.html'] }, err = null, files = [];
+    if (!names.length) names = ['default'];
+    names.forEach(function (nm) {                       // every site that's enabled, each read in turn as nginx's include does
+      var path = '/etc/nginx/sites-enabled/' + nm, f = nm === 'default' && !(en && en.kids[nm]) ? self.node('/etc/nginx/sites-available/default') : self.node(path), depth = 0, pending = null;
+      if (err) return;
+      if (!f || f.t !== 'f') { err = 'nginx: [emerg] open() "' + path + '" failed (2: No such file or directory)'; return; }
+      files.push({ path: path, data: f.data });
     lines(f.data).forEach(function (raw, i) {
       if (err) return;
       var l = raw.replace(/#.*$/, '').trim(), words, name, n = i + 1;
@@ -2660,6 +2734,8 @@ var LOOP_SH = (function () {
     });
     if (!err && pending) err = 'nginx: [emerg] unexpected end of file, expecting ";" or "}" in ' + path + ':' + pending.n;
     if (!err && depth > 0) err = 'nginx: [emerg] unexpected end of file, expecting "}" in ' + path + ':' + lines(f.data).length;
+    });
+    if (!err) { var st = nginxShape(this, files); if (st.err) err = st.err; else if (st.fancy) cfg.servers = st.servers; }      // servers, locations and TLS: in the part for Networking Level 5
     return { cfg: cfg, err: err };
   };
   /* What the local nginx sends back for a path: its headers in force, and a file from its root, or its own 404 page. */
@@ -2735,6 +2811,1290 @@ var LOOP_SH = (function () {
       res.info = true; return '';
     }
   });
+  /* ── Linux, Level 5: timers and units that look after themselves, umask, shared folders and access lists, sudo rules,
+     load and memory, priorities, and a tool of your own installed properly. ── */
+
+  /* /etc/sudoers and its README, as Ubuntu 24.04 ships them */
+  var SUDOERS = "#\n# This file MUST be edited with the 'visudo' command as root.\n#\n# Please consider adding local content in /etc/sudoers.d/ instead of\n# directly modifying this file.\n#\n# See the man page for details on how to write a sudoers file.\n#\nDefaults\tenv_reset\nDefaults\tmail_badpass\nDefaults\tsecure_path=\"/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin\"\n\n# This fixes CVE-2005-4890 and possibly breaks some versions of kdesu\n# (#1011624, https://bugs.kde.org/show_bug.cgi?id=452532)\nDefaults\tuse_pty\n\n# This preserves proxy settings from user environments of root\n# equivalent users (group sudo)\n#Defaults:%sudo env_keep += \"http_proxy https_proxy ftp_proxy all_proxy no_proxy\"\n\n# This allows running arbitrary commands, but so does ALL, and it means\n# different sudoers have their choice of editor respected.\n#Defaults:%sudo env_keep += \"EDITOR\"\n\n# Completely harmless preservation of a user preference.\n#Defaults:%sudo env_keep += \"GREP_COLOR\"\n\n# While you shouldn't normally run git as root, you need to with etckeeper\n#Defaults:%sudo env_keep += \"GIT_AUTHOR_* GIT_COMMITTER_*\"\n\n# Per-user preferences; root won't have sensible values for them.\n#Defaults:%sudo env_keep += \"EMAIL DEBEMAIL DEBFULLNAME\"\n\n# \"sudo scp\" or \"sudo rsync\" should be able to use your SSH agent.\n#Defaults:%sudo env_keep += \"SSH_AGENT_PID SSH_AUTH_SOCK\"\n\n# Ditto for GPG agent\n#Defaults:%sudo env_keep += \"GPG_AGENT_INFO\"\n\n# Host alias specification\n\n# User alias specification\n\n# Cmnd alias specification\n\n# User privilege specification\nroot\tALL=(ALL:ALL) ALL\n\n# Members of the admin group may gain root privileges\n%admin ALL=(ALL) ALL\n\n# Allow members of group sudo to execute any command\n%sudo\tALL=(ALL:ALL) ALL\n\n# See sudoers(5) for more information on \"@include\" directives:\n\n@includedir /etc/sudoers.d\n";
+  var SUDOERS_README = "#\n# The default /etc/sudoers file created on installation of the\n# sudo  package now includes the directive:\n# \n# \t@includedir /etc/sudoers.d\n# \n# This will cause sudo to read and parse any files in the /etc/sudoers.d \n# directory that do not end in '~' or contain a '.' character, if it\n# exists. It is not an error if the directory does not exist.\n# \n# Note also, that because sudoers contents can vary widely, no attempt is \n# made to add this directive to existing sudoers files on upgrade.  Feel free\n# to add the above directive to the end of your /etc/sudoers file to enable \n# this functionality for existing installations if you wish!\n# Sudo versions older than 1.9.1 will only support the old syntax\n# #includedir. That means that the sudo versions in Debian bullseye (11)\n# and later will happily accept both @includedir and #includedir.\n#\n# Finally, please note that using the visudo command is the recommended way\n# to update sudoers content, since it protects against many failure modes.\n# See the man page for visudo and sudoers for more information.\n#\n";
+
+  /* ── sudo's rules: /etc/sudoers, then each file in /etc/sudoers.d whose name has no dot and doesn't end in ~ ── */
+  var SUDO_USAGE = 'usage: sudo -h | -K | -k | -V\nusage: sudo -v [-ABkNnS] [-g group] [-h host] [-p prompt] [-u user]\nusage: sudo -l [-ABkNnS] [-g group] [-h host] [-p prompt] [-U user]\n            [-u user] [command [arg ...]]\nusage: sudo [-ABbEHkNnPS] [-r role] [-t type] [-C num] [-D directory]\n            [-g group] [-h host] [-p prompt] [-R directory] [-T timeout]\n            [-u user] [VAR=value] [-i | -s] [command [arg ...]]\nusage: sudo -e [-ABkNnS] [-r role] [-t type] [-C num] [-D directory]\n            [-g group] [-h host] [-p prompt] [-R directory] [-T timeout]\n            [-u user] file ...';
+  var SUDO_DEFAULTS = '    env_reset, mail_badpass,\n    secure_path=/usr/local/sbin\\:/usr/local/bin\\:/usr/sbin\\:/usr/bin\\:/sbin\\:/bin\\:/snap/bin,\n    use_pty\n';
+  var sudoFiles = function (sim) {
+    var out = ['/etc/sudoers'], d = sim.node('/etc/sudoers.d');
+    if (d && d.t === 'd') keys(d.kids).forEach(function (k) { if (k.indexOf('.') < 0 && !/~$/.test(k) && d.kids[k].t === 'f') out.push('/etc/sudoers.d/' + k); });
+    return out;
+  };
+  /* One file of rules, read as sudo reads it. -> { rules: [{ who, runas, tags, cmds }], err } where err is sudo's own report of the first mistake */
+  function sudoParse(text, label) {
+    var rules = [], err = null, all = lines(text), i, l, m, rest, at, items, tags, k, item, w, pos, runas;
+    var fault = function (n, col, msg, line, len) { return label + ':' + n + ':' + col + ': ' + msg + '\n' + line + '\n' + new Array(col).join(' ') + '^' + new Array(Math.max(1, len)).join('~'); };
+    for (i = 0; i < all.length && !err; i++) {
+      l = all[i].replace(/\s+$/, '');
+      if (/^\s*$/.test(l) || /^\s*#(?!include)/.test(l) || /^\s*[@#]include(dir)?\s/.test(l) || /^\s*Defaults\b/.test(l) || /^\s*(User|Runas|Host|Cmnd|Cmd)_Alias\s/.test(l)) continue;
+      m = /^(\s*\S+\s+[^\s=]+\s*=\s*)(\([^)]*\)\s*)?(.*)$/.exec(l);
+      if (!m) { pos = (/^\s*\S+\s+\S+\s*/.exec(l) || [''])[0].length + 1; err = fault(i + 1, Math.min(pos, l.length + 1), 'syntax error', l, ((/^\S+/.exec(l.slice(pos - 1)) || [''])[0]).length); break; }
+      runas = m[2] ? m[2].trim().slice(1, -1).split(':').map(function (x) { return x.trim(); }) : ['root'];
+      rest = m[3]; at = m[1].length + (m[2] || '').length;
+      items = []; pos = 0;
+      rest.split(',').forEach(function (part) { items.push({ s: part, at: at + pos }); pos += part.length + 1; });
+      tags = {}; k = { who: l.trim().split(/\s+/)[0], runas: runas, cmds: [], tags: {} };
+      for (w = 0; w < items.length && !err; w++) {
+        item = items[w].s; pos = items[w].at;
+        while (/^\s/.test(item)) { item = item.slice(1); pos++; }
+        while ((m = /^(NOPASSWD|PASSWD|SETENV|NOSETENV|NOEXEC|EXEC|LOG_INPUT|NOLOG_INPUT|LOG_OUTPUT|NOLOG_OUTPUT|MAIL|NOMAIL|FOLLOW|NOFOLLOW|INTERCEPT|NOINTERCEPT)\s*:\s*/.exec(item))) { tags[m[1]] = true; item = item.slice(m[0].length); pos += m[0].length; }
+        item = item.replace(/\s+$/, '');
+        if (item === '') { err = fault(i + 1, pos + 1, 'syntax error', l, 1); break; }
+        if ((m = /^([A-Z][A-Z_]*)(\s+)(\S+)/.exec(item)) && m[1] !== 'ALL') { err = fault(i + 1, pos + m[1].length + m[2].length + 1, 'syntax error', l, m[3].length); break; }
+        if (item !== 'ALL' && item.charAt(0) !== '/' && !/^[A-Z][A-Z0-9_]*$/.test(item) && item !== 'sudoedit' && !/^sudoedit\s/.test(item)) { err = fault(i + 1, pos + 1, 'expected a fully-qualified path name', l, (/^\S+/.exec(item) || [''])[0].length); break; }
+        k.cmds.push(item);
+      }
+      k.tags = tags;
+      if (!err) rules.push(k);
+    }
+    return { rules: rules, err: err };
+  }
+  P.sudoRead = function (quiet) {                       // every file sudo would read: its rules, and what it would complain about
+    var self = this, out = { rules: [], errs: [], perms: [], files: [] };
+    sudoFiles(this).forEach(function (p) {
+      var n = self.node(p), r;
+      if (!n) return;
+      if (n.mode & 2) { out.perms.push('sudo: ' + p + ' is world writable'); return; }
+      r = sudoParse(n.data, p);
+      out.files.push({ p: p, n: n, err: r.err });
+      if (r.err) out.errs.push(r.err); else out.rules = out.rules.concat(r.rules);
+    });
+    return out;
+  };
+  P.sudoWarn = function (res) {                         // a broken rule is reported every time sudo runs, and that file's rules are left out
+    var r = this.sudoRead();
+    if (r.perms.length || r.errs.length) { res.err = res.err.concat(r.perms, r.errs); res.info = true; }
+  };
+  P.groupsOf = function (user) {
+    var a = this.acct(), u = a.u[user], out = [];
+    if (!u) return null;
+    keys(a.g).forEach(function (g) { if (a.g[g].gid === u.gid) out.unshift(g); else if (a.g[g].who.indexOf(user) >= 0) out.push(g); });
+    return out;
+  };
+  P.sudoList = function (user) {
+    var self = this, gs = this.groupsOf(user), r = this.sudoRead(), mine, lines2 = [];
+    mine = r.rules.filter(function (k) { return k.who === 'ALL' || k.who === user || (k.who.charAt(0) === '%' && gs.indexOf(k.who.slice(1)) >= 0); });
+    mine.forEach(function (k) {
+      var t = keys(k.tags).map(function (x) { return x + ': '; }).join('');
+      lines2.push('    (' + k.runas.join(' : ') + ') ' + t + k.cmds.join(', '));
+    });
+    if (!lines2.length) return { text: 'User ' + user + ' is not allowed to run sudo on ' + HOST + '.\n', warn: r.perms.concat(r.errs) };
+    return { text: 'Matching Defaults entries for ' + user + ' on ' + HOST + ':\n' + SUDO_DEFAULTS + '\nUser ' + user + ' may run the following commands on ' + HOST + ':\n' + unlines(lines2), warn: r.perms.concat(r.errs) };
+  };
+  P.sudoOpts = function (args, stdin, res) {             // sudo with options: -u another user, -l to list what's allowed
+    var a = args.slice(), user = null, list = false, other = null, f, was = this.su, wasAs = this.as, gs, r;
+    while (a.length && a[0].charAt(0) === '-') {
+      f = a.shift();
+      if (f === '--') break;
+      if (f === '-u' || f === '--user') user = a.shift(); else if (/^-u./.test(f)) user = f.slice(2);
+      else if (f === '-U' || f === '--other-user') other = a.shift();
+      else if (f === '-l' || f === '--list') list = true;
+      else if (/^-[nEHSl]+$/.test(f)) { if (f.indexOf('l') >= 0) list = true; }
+      else if (f === '-i' || f === '-s' || f === '--login' || f === '--shell') throw new Fail('sudo: this practice machine can’t open a shell of its own. Put sudo in front of each command instead');
+      else if (f === '-k' || f === '-K' || f === '-v') return '';
+      else throw new Fail('sudo: invalid option -- \'' + f.replace(/^-+/, '').charAt(0) + '\'\n' + SUDO_USAGE);
+    }
+    if (list) {
+      if (other && !this.groupsOf(other)) throw new Fail('sudo: unknown user ' + other);
+      if (other && !this.su && !this.groupsOf(USER).some(function (g) { return g === 'sudo'; })) throw new Fail('sudo: a password is required');
+      r = this.sudoList(other || this.me());
+      if (r.warn.length) { res.err = res.err.concat(r.warn); res.info = true; }
+      return r.text;
+    }
+    if (!a.length) throw new Fail(SUDO_USAGE);
+    this.sudoWarn(res);
+    if (user !== null && user !== 'root') {
+      gs = this.groupsOf(user);
+      if (!gs) throw new Fail('sudo: unknown user ' + user + '\nsudo: error ' + 'initializing' + ' audit plugin sudoers_audit');
+      this.su = false; this.as = { u: user, g: gs };
+    } else this.su = true;
+    try { return this.run(a, stdin, res); } finally { this.su = was; this.as = wasAs; }
+  };
+
+  /* ── access lists: one more user or group, beyond the owner, the group and everyone else ── */
+  var permBits = function (p, n) { var b = 0, k, c; if (/^[0-7]$/.test(p)) return +p; for (k = 0; k < p.length; k++) { c = p.charAt(k); if (c === 'r') b |= 4; else if (c === 'w') b |= 2; else if (c === 'x') b |= 1; else if (c === 'X') { if (n.t === 'd' || (n.mode & 73)) b |= 1; } else if (c !== '-') return -1; } return b; };
+  var permText = function (b) { return (b & 4 ? 'r' : '-') + (b & 2 ? 'w' : '-') + (b & 1 ? 'x' : '-'); };
+  var aclMask = function (a) { var m = a.grp, k; for (k in a.users) if (has(a.users, k)) m |= a.users[k]; for (k in a.groups) if (has(a.groups, k)) m |= a.groups[k]; return m; };
+  function aclEntries(spec, withPerms, sim) {           // "u:kim:rw,g:editors:rX" -> [{ def, kind, name, perm, at }], or the character where it goes wrong
+    var out = [], pos = 0, bad = null, acct = sim.acct();
+    spec.split(',').forEach(function (e) {
+      var at = pos + 1, p = e.split(':'), d = false, kind, name, perm;
+      pos += e.length + 1;
+      if (bad !== null) return;
+      if (p[0] === 'd' || p[0] === 'default') { d = true; p.shift(); at += (e.indexOf(':') + 1); }
+      if (p.length === (withPerms ? 2 : 1) && !/^(u|user|g|group|m|mask|o|other)$/.test(p[0])) p.unshift('u');      // kim:rw means the user kim
+      kind = { u: 'u', user: 'u', g: 'g', group: 'g', m: 'm', mask: 'm', o: 'o', other: 'o' }[p[0]];
+      if (!kind) { bad = at; return; }
+      name = p[1] || '';
+      if (name && kind === 'u' && !has(acct.u, name)) { bad = at + p[0].length + 1; return; }
+      if (name && kind === 'g' && !has(acct.g, name)) { bad = at + p[0].length + 1; return; }
+      if (withPerms) { perm = p[2]; if (perm === undefined || perm === '' || p.length > 3) { bad = at + e.length; return; } }
+      out.push({ def: d, kind: kind, name: name, perm: perm });
+    });
+    return bad !== null ? { bad: bad } : { list: out };
+  }
+  Object.assign(CMDS, {
+    umask: function (args) {
+      var m, self = this;
+      if (!args.length) return ('000' + this.umask.toString(8)).slice(-4) + '\n';
+      if (args[0] === '-S') { m = 511 & ~this.umask; return 'u=' + permText(m >> 6).replace(/-/g, '') + ',g=' + permText((m >> 3) & 7).replace(/-/g, '') + ',o=' + permText(m & 7).replace(/-/g, '') + '\n'; }
+      if (/^[0-7]{1,4}$/.test(args[0])) { this.umask = parseInt(args[0], 8) & 511; return ''; }
+      if (/^\d+$/.test(args[0])) throw new Fail('bash: umask: ' + args[0] + ': octal number out of range');
+      m = 511 & ~this.umask;
+      args[0].split(',').forEach(function (part) {
+        var q = /^([ugoa]*)=([rwx]*)$/.exec(part), b;
+        if (!q) throw new Fail('bash: umask: `' + (part.replace(/^[ugoa]*/, '').charAt(0) || part.charAt(0)) + '\': invalid symbolic mode operator');
+        b = permBits(q[2] || '-', { t: 'f', mode: 0 });
+        [['u', 6], ['g', 3], ['o', 0]].forEach(function (w) { if (!q[1] || q[1].indexOf(w[0]) >= 0 || q[1].indexOf('a') >= 0) m = (m & ~(7 << w[1])) | (b << w[1]); });
+      });
+      self.umask = 511 & ~m; return '';
+    },
+    setfacl: function (args, stdin, res) {
+      var self = this, a = args.slice(), ops = [], rec = false, defOnly = false, files = [], x, r;
+      while (a.length) {
+        x = a.shift();
+        if (x === '-m' || x === '--modify' || x === '-x' || x === '--remove') { if (!a.length) throw new Fail('setfacl: option requires an argument -- \'' + x.replace(/^-+/, '').charAt(0) + '\'\nTry `setfacl --help\' for more information.', 2); ops.push({ op: x.charAt(1) === 'm' || x === '--modify' ? 'm' : 'x', spec: a.shift() }); }
+        else if (/^-[bkRd]+$/.test(x)) x.slice(1).split('').forEach(function (c) { if (c === 'b') ops.push({ op: 'b' }); else if (c === 'k') ops.push({ op: 'k' }); else if (c === 'R') rec = true; else defOnly = true; });
+        else if (/^-[bkRd]*[mx]$/.test(x)) { x.slice(1, -1).split('').forEach(function (c) { if (c === 'b') ops.push({ op: 'b' }); else if (c === 'k') ops.push({ op: 'k' }); else if (c === 'R') rec = true; else defOnly = true; }); ops.push({ op: x.slice(-1), spec: a.shift() }); }
+        else if (x === '--remove-all') ops.push({ op: 'b' });
+        else if (x === '--remove-default') ops.push({ op: 'k' });
+        else if (x.charAt(0) === '-' && x.length > 1) throw new Fail('setfacl: invalid option -- \'' + x.charAt(1) + '\'\nTry `setfacl --help\' for more information.', 2);
+        else files.push(x);
+      }
+      if (!ops.length) throw new Fail('setfacl 2.3.2 -- set file access control lists\nUsage: setfacl [-bkndRLP] { -m|-M|-x|-X ... } file ...\nTry `setfacl --help\' for more information.', 2);
+      ops.forEach(function (o) {
+        if (o.spec === undefined) return;
+        r = aclEntries(o.spec, o.op === 'm', self);
+        if (r.bad) throw new Fail('setfacl: Option -' + o.op + ': Invalid argument near character ' + r.bad, 2);
+        o.list = r.list.map(function (e) { if (defOnly) e.def = true; return e; });
+      });
+      files.forEach(function (p) {
+        var n = self.node(p);
+        if (!n) { res.err.push('setfacl: ' + p + ': No such file or directory'); res.code = 1; return; }
+        if (!self.su && n.own !== self.me()) { res.err.push('setfacl: ' + p + ': Operation not permitted'); res.code = 1; return; }
+        (function walk(z, shown) {
+          var bad = null;
+          ops.forEach(function (o) {
+            var acl;
+            if (bad) return;
+            if (o.op === 'b') { if (z.acl && z.acl.m) z.mode = (z.mode & ~56) | (z.acl.grp << 3); delete z.acl; return; }
+            if (o.op === 'k') { if (z.acl) { delete z.acl.def; if (!z.acl.m) delete z.acl; } return; }
+            o.list.forEach(function (e) {
+              var b, d;
+              if (bad) return;
+              if (e.def && z.t !== 'd') { bad = 'setfacl: ' + shown + ': Only directories can have default ACLs'; return; }
+              b = e.perm === undefined ? 0 : permBits(e.perm, z);
+              if (b < 0) { bad = 'setfacl: Option -m: Invalid argument near character ' + (o.spec.indexOf(e.perm) + 1); return; }
+              acl = z.acl || (z.acl = { users: {}, groups: {}, grp: (z.mode >> 3) & 7, m: false });
+              if (e.def) {
+                d = acl.def || (acl.def = { user: (z.mode >> 6) & 7, grp: acl.m ? acl.grp : (z.mode >> 3) & 7, other: z.mode & 7, users: {}, groups: {} });
+                if (e.kind === 'u' && !e.name) d.user = b; else if (e.kind === 'o') d.other = b; else if (e.kind === 'm') { d.mask = b; d.maskSet = true; }
+                else if (e.kind === 'g' && !e.name) d.grp = b;
+                else if (o.op === 'm') (e.kind === 'u' ? d.users : d.groups)[e.name] = b; else delete (e.kind === 'u' ? d.users : d.groups)[e.name];
+                if (!d.maskSet) { d.mask = aclMask(d); if (!keys(d.users).length && !keys(d.groups).length) delete d.mask; }
+                return;
+              }
+              if (e.kind === 'u' && !e.name) z.mode = (z.mode & ~448) | (b << 6);
+              else if (e.kind === 'o') z.mode = (z.mode & ~7) | b;
+              else if (e.kind === 'm') { acl.m = true; acl.maskSet = b; }
+              else if (e.kind === 'g' && !e.name) { if (acl.m) acl.grp = b; else { acl.grp = b; z.mode = (z.mode & ~56) | (b << 3); } }
+              else if (o.op === 'm') (e.kind === 'u' ? acl.users : acl.groups)[e.name] = b;
+              else delete (e.kind === 'u' ? acl.users : acl.groups)[e.name];
+            });
+            if (bad || !z.acl) return;
+            acl = z.acl;
+            if (keys(acl.users).length || keys(acl.groups).length || acl.maskSet !== undefined) acl.m = true;
+            if (acl.m) { z.mode = (z.mode & ~56) | ((acl.maskSet !== undefined ? acl.maskSet : aclMask(acl)) << 3); delete acl.maskSet; }
+            if (!acl.m && !acl.def) delete z.acl;
+          });
+          if (bad) { res.err.push(bad); res.code = /Invalid argument/.test(bad) ? 2 : 1; return; }
+          if (rec && z.t === 'd') keys(z.kids).forEach(function (k) { walk(z.kids[k], shown.replace(/\/$/, '') + '/' + k); });
+        })(n, p);
+      });
+      return '';
+    },
+    getfacl: function (args, stdin, res) {
+      var self = this, abs = args.indexOf('-p') >= 0 || args.indexOf('--absolute-names') >= 0, files = args.filter(function (x) { return x.charAt(0) !== '-'; }), out = [], warned = false;
+      if (!files.length) throw new Fail('Usage: getfacl [-aceEsRLPtpndvh] file ...\nTry `getfacl --help\' for more information.', 2);
+      files.forEach(function (p) {
+        var n = self.node(p), a, mask, l = [], eff, flags, k;
+        if (!n) { res.err.push('getfacl: ' + p + ': No such file or directory'); res.code = 1; return; }
+        if (p.charAt(0) === '/' && !abs && !warned) { res.err.push("getfacl: Removing leading '/' from absolute path names"); res.info = !res.code; warned = true; }
+        a = n.acl && n.acl.m ? n.acl : null; mask = a ? (n.mode >> 3) & 7 : 7;
+        eff = function (b) { return a && (b & mask) !== b ? '\t#effective:' + permText(b & mask) : ''; };
+        l.push('# file: ' + (abs ? p : p.replace(/^\/+/, '')), '# owner: ' + n.own, '# group: ' + n.grp);
+        flags = (n.mode & 2048 ? 's' : '-') + (n.mode & 1024 ? 's' : '-') + (n.mode & 512 ? 't' : '-');
+        if (flags !== '---') l.push('# flags: ' + flags);
+        l.push('user::' + permText((n.mode >> 6) & 7));
+        if (a) keys(a.users).forEach(function (u) { l.push('user:' + u + ':' + permText(a.users[u]) + eff(a.users[u])); });
+        l.push('group::' + permText(a ? a.grp : (n.mode >> 3) & 7) + eff(a ? a.grp : 0));
+        if (a) { keys(a.groups).forEach(function (g) { l.push('group:' + g + ':' + permText(a.groups[g]) + eff(a.groups[g])); }); l.push('mask::' + permText(mask)); }
+        l.push('other::' + permText(n.mode & 7));
+        if (n.acl && n.acl.def) {
+          k = n.acl.def;
+          l.push('default:user::' + permText(k.user));
+          keys(k.users).forEach(function (u) { l.push('default:user:' + u + ':' + permText(k.users[u])); });
+          l.push('default:group::' + permText(k.grp));
+          keys(k.groups).forEach(function (g) { l.push('default:group:' + g + ':' + permText(k.groups[g])); });
+          if (k.mask !== undefined) l.push('default:mask::' + permText(k.mask));
+          l.push('default:other::' + permText(k.other));
+        }
+        out.push(unlines(l));
+      });
+      return out.join('\n') + (out.length ? '\n' : '');
+    },
+    stat: function (args, stdin, res) {
+      var self = this, fmt = null, files = [], i, a = this.acct(), uid = function (x) { return x === 'root' ? 0 : a.u[x] ? a.u[x].uid : 0; }, gid = function (x) { return x === 'root' ? 0 : a.g[x] ? a.g[x].gid : 0; };
+      for (i = 0; i < args.length; i++) {
+        if (args[i] === '-c' || args[i] === '--format' || args[i] === '--printf') fmt = args[++i];
+        else if (/^--(format|printf)=/.test(args[i])) fmt = args[i].replace(/^--\w+=/, '');
+        else if (/^-c./.test(args[i])) fmt = args[i].slice(2);
+        else if (args[i] === '-L') continue;
+        else files.push(args[i]);
+      }
+      if (fmt === undefined) throw new Fail("stat: option requires an argument -- 'c'\nTry 'stat --help' for more information.");
+      if (!files.length) throw new Fail("stat: missing operand\nTry 'stat --help' for more information.");
+      if (fmt === null) throw new Fail('stat: on this practice machine, stat answers with a format of your choosing: stat -c \'%a %U %G %n\' file\n  %a permissions as a number   %A as letters   %U owner   %G group\n  %s size   %F kind   %n name');
+      return files.map(function (p) {
+        var n = self.node(p, true);
+        if (!n) { res.err.push("stat: cannot statx '" + p + "': No such file or directory"); res.code = 1; return null; }
+        return fmt.replace(/%([aAUGugnNsFhyY%])/g, function (all, c) {
+          if (c === 'a') return (n.mode & 4095).toString(8);
+          if (c === 'A') return (n.t === 'd' ? 'd' : n.t === 'l' ? 'l' : '-') + rwx(n.mode);
+          if (c === 'U') return n.own; if (c === 'G') return n.grp; if (c === 'u') return String(uid(n.own)); if (c === 'g') return String(gid(n.grp));
+          if (c === 'n') return p; if (c === 'N') return "'" + p + "'" + (n.t === 'l' ? " -> '" + n.to + "'" : '');
+          if (c === 's') return String(sizeOf(n)); if (c === 'h') return n.t === 'd' ? '2' : '1';
+          if (c === 'F') return n.t === 'd' ? 'directory' : n.t === 'l' ? 'symbolic link' : (n.data === '' && n.size === undefined ? 'regular empty file' : 'regular file');
+          if (c === 'y') return '2026-' + (n.mt === NOW ? '12-06 10:30:00' : '11-28 09:15:00') + '.000000000 +0000';
+          if (c === 'Y') return n.mt === NOW ? '1796553000' : '1795857300';
+          return '%';
+        }).replace(/\\n/g, '\n').replace(/\\t/g, '\t');
+      }).filter(function (x) { return x !== null; }).map(function (x) { return x + '\n'; }).join('');
+    },
+    install: function (args, stdin, res) {
+      var self = this, a = args.slice(), mode = 493, own = null, grp = null, dirs = false, lead = false, verbose = false, rest = [], x, dst, srcs, dn, acct = this.acct();
+      while (a.length) {
+        x = a.shift();
+        if (x === '-m' || x === '--mode') mode = a.shift(); else if (/^-m./.test(x)) mode = x.slice(2); else if (/^--mode=/.test(x)) mode = x.slice(7);
+        else if (x === '-o' || x === '--owner') own = a.shift(); else if (x === '-g' || x === '--group') grp = a.shift();
+        else if (/^-[dDvCcp]+$/.test(x)) { if (x.indexOf('d') >= 0) dirs = true; if (x.indexOf('D') >= 0) lead = true; if (x.indexOf('v') >= 0) verbose = true; }
+        else if (x.charAt(0) === '-' && x.length > 1) throw new Fail("install: invalid option -- '" + x.charAt(1) + "'\nTry 'install --help' for more information.");
+        else rest.push(x);
+      }
+      if (typeof mode === 'string') { if (!/^[0-7]{3,4}$/.test(mode)) throw new Fail("install: invalid mode '" + mode + "'"); mode = oct(mode); }
+      if (own && !has(acct.u, own)) throw new Fail("install: invalid user '" + own + "'");
+      if (grp && !has(acct.g, grp)) throw new Fail("install: invalid group '" + grp + "'");
+      var owner = function (p) { if ((own || grp) && !self.su) { res.err.push("install: cannot change ownership of '" + p + "': Operation not permitted"); res.code = 1; return false; } return true; };
+      if (dirs) {
+        if (!rest.length) throw new Fail("install: missing file operand\nTry 'install --help' for more information.");
+        rest.forEach(function (p) { var r = {}; CMDS.mkdir.call(self, ['-p', p], null, r = { err: [], code: 0 }); if (r.code) { res.err = res.err.concat(r.err.map(function (e) { return e.replace(/^mkdir: cannot create directory/, 'install: cannot create directory'); })); res.code = 1; return; } var n = self.node(p); n.mode = mode; if (owner(p)) { if (own) n.own = own; if (grp) n.grp = grp; } if (verbose) res.out = (res.out || '') + "install: creating directory '" + p + "'\n"; });
+        return res.out || '';
+      }
+      if (rest.length < 2) throw new Fail(rest.length ? "install: missing destination file operand after '" + rest[0] + "'\nTry 'install --help' for more information." : "install: missing file operand\nTry 'install --help' for more information.");
+      dst = rest[rest.length - 1]; srcs = rest.slice(0, -1); dn = this.node(dst);
+      if (srcs.length > 1 && (!dn || dn.t !== 'd')) throw new Fail("install: target '" + dst + "' is not a directory");
+      var out = [];
+      srcs.forEach(function (src) {
+        var n = self.node(src), to = dn && dn.t === 'd' ? dst.replace(/\/$/, '') + '/' + self.parent(src).name : dst, at, d, f;
+        if (!n) { res.err.push("install: cannot stat '" + src + "': No such file or directory"); res.code = 1; return; }
+        if (n.t === 'd') { res.err.push("install: omitting directory '" + src + "'"); res.code = 1; return; }
+        if (!self.can(n, 'r')) { res.err.push("install: cannot open '" + src + "' for reading: Permission denied"); res.code = 1; return; }
+        at = self.parent(to); d = self.node(at.dir);
+        if ((!d || d.t !== 'd') && lead) { CMDS.mkdir.call(self, ['-p', at.dir], null, { err: [], code: 0 }); d = self.node(at.dir); }
+        if (!d || d.t !== 'd') { res.err.push("install: cannot create regular file '" + to + "': No such file or directory"); res.code = 1; return; }
+        if (!self.can(d, 'w')) { res.err.push("install: cannot create regular file '" + to + "': Permission denied"); res.code = 1; return; }
+        f = F(n.data, mode, self.me()); f.mt = NOW; if (n.size !== undefined) f.size = n.size;
+        if (owner(to)) { if (own) f.own = own; if (grp) f.grp = grp; }
+        d.kids[at.name] = f;
+        if (verbose) out.push("'" + src + "' -> '" + to + "'");
+      });
+      return unlines(out);
+    },
+    visudo: function (args, stdin, res) {
+      var self = this, o = parse(args, 'visudo', 'cqsh', 'f'), r, out = [], bad = false;
+      if (!o.f.c) throw new Fail('visudo: there’s no text editor on this practice machine. Write the rule in a file of your own, check it with sudo visudo -cf FILE, and put it in place with sudo install -m 440 FILE /etc/sudoers.d/NAME');
+      if (o.f.f) {
+        r = sudoParse(this.read(o.f.f, 'visudo'), o.f.f);
+        if (r.err) throw new Fail(r.err, 1);
+        return o.f.q ? '' : o.f.f + ': parsed OK\n';
+      }
+      if (!this.su) throw new Fail('visudo: unable to open /etc/sudoers: Permission denied', 1);
+      sudoFiles(this).forEach(function (p) { var n = self.node(p); if (n && (n.mode & 4095) !== 288) { res.err.push(p + ': bad permissions, should be mode 0440'); bad = true; } else if (n && n.own !== 'root') { res.err.push(p + ': wrong owner (uid, gid) should be (0, 0)'); bad = true; } });
+      r = sudoFiles(this).map(function (p) { var n = self.node(p); return n ? { p: p, r: sudoParse(n.data, p), ok: (n.mode & 4095) === 288 && n.own === 'root' } : null; }).filter(Boolean);
+      if (r.some(function (x) { return x.r.err; })) { r.forEach(function (x) { if (x.r.err) res.err.push(x.r.err); }); res.code = 1; return ''; }
+      r.forEach(function (x) { if (x.ok && !o.f.q) out.push(x.p + ': parsed OK'); });
+      if (bad) res.code = 1;
+      return unlines(out);
+    }
+  });
+
+  /* ── how busy the machine is: load, memory, and who gets the processor first ── */
+  var MEM = function () { return { total: 8039112, used: 2202010, shared: 217088, buff: 2716572, avail: 5837102, swap: 2097148, swapUsed: 0 }; };      // in KiB: about 7.7 GiB, as free shows it
+  P.memory = function () { return this.mem || MEM(); };
+  var gib = function (k) {                               // free -h: one decimal place below 10, as procps writes it
+    var u = ['Ki', 'Mi', 'Gi', 'Ti'], i = 0, v = k;
+    if (k === 0) return '0B';
+    while (v >= 1024 && i < 3) { v /= 1024; i++; }
+    return (v < 10 ? (Math.round(v * 10) / 10).toFixed(1) : String(Math.round(v))) + u[i];
+  };
+  var procExtra = function (p) {                         // what top shows beyond ps: sizes in KiB, state, and processor time
+    var res = Math.round(p.mem * 80391), h = (p.pid * 7919) % 997;
+    return { virt: res * 2 + 7240 + h * 8, res: res, shr: Math.round(res * 0.45) + 1024, st: p.cpu >= 1 ? 'R' : 'S', time: p.cpu > 50 ? '12:41.07' : p.cpu >= 1 ? '0:' + pad(h % 60, 2).replace(/ /g, '0') + '.' + pad(h % 100, 2).replace(/ /g, '0') : '0:00.' + pad((h % 90) + 3, 2).replace(/ /g, '0') };
+  };
+  var kib = function (v, w) { var t = String(v); if (t.length <= w) return t; t = (v / 1048576).toFixed(1) + 'g'; return t.length <= w ? t : (v / 1073741824).toFixed(1) + 't'; };      // top shrinks a size that won't fit: 4.7g
+  var loadText = function (sim) { return (sim.load || [0.08, 0.05, 0.01]).map(function (x) { return x.toFixed(2); }).join(', '); };
+  var oldPs = CMDS.ps;
+  Object.assign(CMDS, {
+    nproc: function () { return '4\n'; },
+    uptime: function () { return ' 10:30:00 up 3 days,  2:14,  1 user,  load average: ' + loadText(this) + '\n'; },
+    free: function (args) {
+      var m = this.memory(), o = parse(args, 'free', 'hmkgtw', '', { '--human': 'h', '--mebi': 'm', '--kibi': 'k', '--gibi': 'g' }), show, row;
+      show = o.f.h ? gib : o.f.m ? function (k) { return String(Math.floor(k / 1024)); } : o.f.g ? function (k) { return String(Math.floor(k / 1048576)); } : function (k) { return String(k); };
+      row = function (label, vals) { return padR(label, 9) + vals.map(function (v, i) { return (i ? ' ' : '') + pad(show(v), 11); }).join(''); };
+      return padR('', 9) + pad('total', 11) + ' ' + pad('used', 11) + ' ' + pad('free', 11) + ' ' + pad('shared', 11) + ' ' + pad('buff/cache', 11) + ' ' + pad('available', 11) + '\n' +
+        row('Mem:', [m.total, m.used, m.total - m.used - m.buff, m.shared, m.buff, m.avail]) + '\n' +
+        row('Swap:', [m.swap, m.swapUsed, m.swap - m.swapUsed]) + (o.f.t ? '\n' + row('Total:', [m.total + m.swap, m.used + m.swapUsed, m.total - m.used - m.buff + m.swap - m.swapUsed]) : '') + '\n';
+    },
+    top: (function (old) {
+      return function (args, stdin, res) {
+        var a = args.join(' '), n, list, m, mib, cpu, us, run, f1 = function (x, w) { return pad(x.toFixed(1), w); };
+        if (!/-b/.test(a)) return old.call(this, args, stdin, res);      // top on its own keeps updating; -b (batch) prints once, for scripts
+        n = /-n\s*(\d+)|-bn(\d+)/.exec(a);
+        if (!n || +(n[1] || n[2]) !== 1) throw new Fail('top: on this practice machine, batch mode prints one screenful: top -b -n 1');
+        list = this.procs.slice().sort(function (x, y) { return y.cpu - x.cpu || x.pid - y.pid; });
+        m = this.memory(); mib = function (k) { return k / 1024; };
+        cpu = Math.min(400, list.reduce(function (s, p) { return s + ((p.ni || 0) > 0 ? 0 : p.cpu); }, 0)) / 4; us = Math.min(400, list.reduce(function (s, p) { return s + ((p.ni || 0) > 0 ? p.cpu : 0); }, 0)) / 4;
+        run = list.filter(function (p) { return p.cpu >= 1; }).length || 1;
+        return 'top - 10:30:00 up 3 days,  2:14,  1 user,  load average: ' + loadText(this) + '\n' +
+          'Tasks: ' + pad(list.length, 3) + ' total, ' + pad(run, 3) + ' running, ' + pad(list.length - run, 3) + ' sleeping,   0 stopped,   0 zombie\n' +
+          '%Cpu(s):' + f1(cpu * 0.8, 5) + ' us,' + f1(cpu * 0.2 + 0.4, 5) + ' sy,' + f1(us, 5) + ' ni,' + f1(Math.max(0, 99.6 - cpu - us), 5) + ' id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st \n' +
+          'MiB Mem : ' + f1(mib(m.total), 8) + ' total, ' + f1(mib(m.total - m.used - m.buff), 8) + ' free, ' + f1(mib(m.used), 8) + ' used, ' + f1(mib(m.buff), 8) + ' buff/cache     \n' +
+          'MiB Swap: ' + f1(mib(m.swap), 8) + ' total, ' + f1(mib(m.swap - m.swapUsed), 8) + ' free, ' + f1(mib(m.swapUsed), 8) + ' used. ' + f1(mib(m.avail), 8) + ' avail Mem \n\n' +
+          '    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND\n' +
+          unlines(list.map(function (p) { var x = procExtra(p), ni = p.ni || 0; return pad(p.pid, 7) + ' ' + padR(p.user, 8) + ' ' + pad(20 + ni, 3) + ' ' + pad(ni, 3) + ' ' + pad(kib(x.virt, 7), 7) + ' ' + pad(kib(x.res, 6), 6) + ' ' + pad(kib(x.shr, 6), 6) + ' ' + x.st + ' ' + f1(p.cpu, 5) + ' ' + f1(p.mem, 5) + ' ' + pad(x.time, 9) + ' ' + p.cmd.split(' ')[0].replace(/^.*\//, ''); }));
+      };
+    })(CMDS.top),
+    ps: function (args, stdin, res) {
+      var self = this, a = args.slice(), cols = [], sel = null, pids = null, user = null, sortBy = null, x, list, rows, w, heads = true;
+      if (!a.some(function (y) { return /^-[a-zA-Z]*o$|^--sort|^-p$|^-u$|^-o$|^--pid|^-C$/.test(y) || /^-[eA]o$/.test(y); })) return oldPs.call(this, args, stdin, res);      // ps and ps aux, as before
+      while (a.length) {
+        x = a.shift();
+        if (/^-[eA]+o?$/.test(x)) { sel = 'all'; if (/o$/.test(x)) cols = cols.concat(a.shift().split(',')); }
+        else if (x === '-o' || x === '--format') cols = cols.concat(String(a.shift()).split(','));
+        else if (x === '-p' || x === '--pid') pids = String(a.shift()).split(',').map(Number);
+        else if (x === '-u' || x === '-U' || x === '--user') user = a.shift();
+        else if (/^--sort=/.test(x)) sortBy = x.slice(7);
+        else if (x === '--sort') sortBy = a.shift();
+        else if (x === '--no-headers') heads = false;
+        else throw new Fail('error: unsupported option (BSD syntax)\n\nUsage:\n ps [options]\n\n Try \'ps --help <simple|list|output|threads|misc|all>\'\n  or \'ps --help <s|l|o|t|m|a>\'\n for additional help text.\n\nFor more details see ps(1).');
+      }
+      var plainCols = !cols.length; if (plainCols) cols = ['pid', 'tty=TTY', 'time', 'comm=CMD'];
+      var DEF = { pid: ['PID', 'r'], ppid: ['PPID', 'r'], user: ['USER', 'l'], uid: ['UID', 'r'], ni: ['NI', 'r'], nice: ['NI', 'r'], pri: ['PRI', 'r'], '%cpu': ['%CPU', 'r'], pcpu: ['%CPU', 'r'], '%mem': ['%MEM', 'r'], pmem: ['%MEM', 'r'], rss: ['RSS', 'r'], vsz: ['VSZ', 'r'], stat: ['STAT', 'l'], tty: ['TT', 'l'], time: ['TIME', 'r'], comm: ['COMMAND', 'l'], cmd: ['CMD', 'l'], args: ['COMMAND', 'l'], command: ['COMMAND', 'l'] };
+      cols = cols.map(function (c) { var named = /^([^=]+)(=(.*))?$/.exec(c), k = named[1]; if (!DEF[k]) throw new Fail('error: unknown user-defined format specifier "' + k + '"\n\nUsage:\n ps [options]\n\n Try \'ps --help <simple|list|output|threads|misc|all>\'\n  or \'ps --help <s|l|o|t|m|a>\'\n for additional help text.\n\nFor more details see ps(1).'); return { k: k, head: named[2] ? named[3] : DEF[k][0], al: DEF[k][1] }; });
+      list = this.procs.filter(function (p) { return pids ? pids.indexOf(p.pid) >= 0 : user ? p.user === user : sel === 'all' || p.user === self.me(); });
+      var val = function (p, k) {
+        var x = procExtra(p);
+        if (k === 'pid') return String(p.pid); if (k === 'ppid') return p.pid === 1 ? '0' : p.job ? '1201' : '1'; if (k === 'user') return p.user; if (k === 'uid') return p.user === 'root' ? '0' : '1000';
+        if (k === 'ni' || k === 'nice') return String(p.ni || 0); if (k === 'pri') return String(19 - (p.ni || 0));
+        if (k === '%cpu' || k === 'pcpu') return p.cpu.toFixed(1); if (k === '%mem' || k === 'pmem') return p.mem.toFixed(1);
+        if (k === 'rss') return String(x.res); if (k === 'vsz') return String(x.virt); if (k === 'stat') return (x.st === 'R' ? 'R' : 'S') + ((p.ni || 0) > 0 ? 'N' : (p.ni || 0) < 0 ? '<' : '');
+        if (k === 'tty') return p.job || p.cmd === 'bash' ? 'pts/0' : '?'; if (k === 'time') return p.cpu > 50 ? '00:12:41' : '00:00:00';
+        if (k === 'comm') return p.cmd.split(' ')[0].replace(/^.*\//, '').slice(0, 15);
+        return p.cmd;
+      };
+      if (sortBy) sortBy.split(',').reverse().forEach(function (s) { var desc = s.charAt(0) === '-', k = s.replace(/^[-+]/, ''); if (!DEF[k]) throw new Fail('error: unknown sort specifier'); list = list.slice().sort(function (p, q) { var a1 = val(p, k), b1 = val(q, k), n1 = parseFloat(a1), n2 = parseFloat(b1), c = !isNaN(n1) && !isNaN(n2) ? n1 - n2 : a1 < b1 ? -1 : a1 > b1 ? 1 : 0; return desc ? -c : c; }); });
+      rows = list.map(function (p) { return cols.map(function (c) { return val(p, c.k); }); });
+      w = cols.map(function (c, i) { var base = { pid: 7, ppid: 7, uid: 5, user: 8, ni: 3, nice: 3, pri: 3, '%cpu': 4, pcpu: 4, '%mem': 4, pmem: 4, rss: 5, vsz: 6, stat: 4, tty: 8, time: 8 }[c.k] || 0; return Math.max(base, c.head.length, Math.max.apply(null, rows.map(function (r) { return r[i].length; }).concat([0]))); });
+      var line = function (r) { return r.map(function (v, i) { return i === r.length - 1 && cols[i].al === 'l' ? v : cols[i].al === 'l' ? padR(v, w[i]) : pad(v, w[i]); }).join(' ').replace(/\s+$/, ''); };
+      if (!list.length) res.code = 1;
+      return (heads && cols.some(function (c) { return c.head !== ''; }) ? line(cols.map(function (c) { return c.head; })) + '\n' : '') + unlines(rows.map(line));
+    },
+    nice: function (args, stdin, res) {
+      var a = args.slice(), n = 10, x;
+      if (!a.length) return (this.niceNow || 0) + '\n';
+      x = a[0];
+      if (x === '-n' || x === '--adjustment') { a.shift(); n = parseInt(a.shift(), 10); } else if (/^-n-?\d+$/.test(x)) { a.shift(); n = parseInt(x.slice(2), 10); } else if (/^--?\d+$/.test(x)) { a.shift(); n = parseInt(x.replace(/^-/, ''), 10); }
+      if (isNaN(n)) throw new Fail("nice: invalid adjustment '" + x + "'");
+      if (!a.length) throw new Fail('nice: a command must be given with an adjustment\nTry \'nice --help\' for more information.', 125);
+      if (n < 0 && !this.su) { res.err.push('nice: cannot set niceness: Permission denied'); n = 0; }
+      var was = this.niceNow || 0; this.niceNow = Math.max(-20, Math.min(19, was + n));
+      try { return this.run(a, stdin, res); } finally { this.niceNow = was; }
+    },
+    renice: function (args, stdin, res) {
+      var self = this, a = args.slice(), n = null, ids = [], x, out = [];
+      while (a.length) { x = a.shift(); if (x === '-n' || x === '--priority') n = parseInt(a.shift(), 10); else if (x === '-p' || x === '--pid') continue; else if (x === '-u' || x === '-g') throw new Fail('renice: on this practice machine, renice changes processes by their ID: renice -n 10 -p PID'); else if (n === null && /^-?\d+$/.test(x)) n = parseInt(x, 10); else ids.push(x); }
+      if (n === null || isNaN(n) || !ids.length) throw new Fail('renice: not enough arguments\nTry \'renice --help\' for more information.');
+      n = Math.max(-20, Math.min(19, n));
+      ids.forEach(function (id) {
+        var p = self.procs.filter(function (q) { return q.pid === +id; })[0], old;
+        if (!p) { res.err.push('renice: failed to get priority for ' + id + ' (process ID): No such process'); res.code = 1; return; }
+        old = p.ni || 0;
+        if (!self.su && p.user !== self.me()) { res.err.push('renice: failed to set priority for ' + id + ' (process ID): Operation not permitted'); res.code = 1; return; }
+        if (!self.su && n < old) { res.err.push('renice: failed to set priority for ' + id + ' (process ID): Permission denied'); res.code = 1; return; }
+        p.ni = n; out.push(id + ' (process ID) old priority ' + old + ', new priority ' + n);
+      });
+      return unlines(out);
+    }
+  });
+
+  /* ── systemd, further: timers, one-shot jobs, restart limits, resource limits, drop-in files ── */
+  var NOW_MS = Date.UTC(2026, 11, 6, 10, 30, 0), DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  var two = function (n) { return (n < 10 ? '0' : '') + n; };
+  var stamp = function (ms) { var d = new Date(ms); return DAYS[d.getUTCDay()] + ' ' + d.getUTCFullYear() + '-' + two(d.getUTCMonth() + 1) + '-' + two(d.getUTCDate()) + ' ' + two(d.getUTCHours()) + ':' + two(d.getUTCMinutes()) + ':' + two(d.getUTCSeconds()); };
+  /* How far away a time is, the way systemd says it: 15h, 1 day 2h, 3 weeks 1 day */
+  function relTime(ms, implicitLeft) {
+    var d = Math.abs(ms - NOW_MS) / 1000, s = ms < NOW_MS ? ' ago' : implicitLeft ? '' : ' left', Y = 31557600, M = 2629800, W = 604800, D = 86400, H = 3600, f = Math.floor, pl = function (n, w) { return n + ' ' + w + (n === 1 ? '' : 's'); };
+    if (d === 0) return 'now';
+    if (d >= Y) return pl(f(d / Y), 'year') + ' ' + pl(f((d % Y) / M), 'month') + s;
+    if (d >= M) return pl(f(d / M), 'month') + ' ' + pl(f((d % M) / D), 'day') + s;
+    if (d >= W) return pl(f(d / W), 'week') + ' ' + pl(f((d % W) / D), 'day') + s;
+    if (d >= 2 * D) return f(d / D) + ' days' + s;
+    if (d >= 25 * H) return '1 day ' + f((d - D) / H) + 'h' + s;
+    if (d >= 6 * H) return f(d / H) + 'h' + s;
+    if (d >= H) return f(d / H) + 'h ' + f((d % H) / 60) + 'min' + s;
+    if (d >= 300) return f(d / 60) + 'min' + s;
+    if (d >= 60) return f(d / 60) + 'min ' + f(d % 60) + 's' + s;
+    return f(d) + 's' + s;
+  }
+  /* OnCalendar=: weekdays, a date and a time, each part a list, a range (..) or a repeat (/). -> { norm, next } or null */
+  function calendar(text) {
+    var SHORT = { minutely: '*-*-* *:*:00', hourly: '*-*-* *:00:00', daily: '*-*-* 00:00:00', monthly: '*-*-01 00:00:00', weekly: 'Mon *-*-* 00:00:00', yearly: '*-01-01 00:00:00', annually: '*-01-01 00:00:00', quarterly: '*-01,04,07,10-01 00:00:00', semiannually: '*-01,07-01 00:00:00' };
+    var WD = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'], src = String(text).trim(), parts, wd = null, date = '*-*-*', time = '00:00:00', y, field, days = 0, k, normWd = '', run;
+    if (has(SHORT, src.toLowerCase())) src = SHORT[src.toLowerCase()];
+    parts = src.split(/\s+/);
+    if (/^[A-Za-z]/.test(parts[0])) {
+      wd = [];
+      if (!parts[0].split(',').every(function (item) { var r = item.split(/\.\.|-/), a = WD.indexOf(r[0].slice(0, 3).toLowerCase()), b = r.length > 1 ? WD.indexOf(r[1].slice(0, 3).toLowerCase()) : a, i; if (a < 0 || b < 0 || r.length > 2) return false; for (i = a; ; i = (i + 1) % 7) { wd.push(i); if (i === b) break; } return true; })) return null;
+      parts.shift();
+      for (k = 0; k < 7; k++) if (wd.indexOf(k) >= 0) days |= 1 << k;
+      for (k = 0; k < 7;) { if (!(days & (1 << k))) { k++; continue; } run = k; while (run + 1 < 7 && (days & (1 << (run + 1)))) run++; normWd += (normWd ? ',' : '') + (run - k >= 2 ? WD[k] + '..' + WD[run] : run - k === 1 ? WD[k] + ',' + WD[run] : WD[k]); k = run + 1; }
+      normWd = normWd.replace(/\b([a-z])/g, function (c) { return c.toUpperCase(); });
+    }
+    if (parts[0] && /-/.test(parts[0]) && !/:/.test(parts[0])) { date = parts.shift(); if (date.split('-').length === 2) date = '*-' + date; }
+    if (parts[0] && /:/.test(parts[0])) { time = parts.shift(); if (time.split(':').length === 2) time += ':00'; }
+    if (parts.length || date.split('-').length !== 3 || time.split(':').length !== 3) return null;
+    /* one field: '*', numbers, a..b, a/b, joined by commas -> a test, and the field written out as systemd writes it */
+    field = function (f, lo, hi, width) {
+      var tests = [], shown = [], ok = f.split(',').every(function (item) {
+        var m = /^(\*|\d+)(?:\.\.(\d+))?(?:\/(\d+))?$/.exec(item), a, b, st;
+        if (!m) return false;
+        a = m[1] === '*' ? lo : +m[1]; b = m[2] !== undefined ? +m[2] : m[3] !== undefined || m[1] === '*' ? hi : a; st = m[3] !== undefined ? +m[3] : 1;
+        if (a < lo || b > hi || st < 1) return false;
+        tests.push(function (v) { return v >= a && v <= b && (v - a) % st === 0; });
+        shown.push(m[1] === '*' && m[3] === undefined ? '*' : (m[1] === '*' ? pad(lo, width).replace(/ /g, '0') : pad(a, width).replace(/ /g, '0')) + (m[2] !== undefined ? '..' + pad(b, width).replace(/ /g, '0') : '') + (m[3] !== undefined ? '/' + st : ''));
+        return true;
+      });
+      return ok ? { test: function (v) { return tests.some(function (t) { return t(v); }); }, text: shown.join(',') } : null;
+    };
+    y = date.split('-'); time = time.split(':');
+    var Y = field(y[0], 1970, 2199, 4), Mo = field(y[1], 1, 12, 2), Dd = field(y[2], 1, 31, 2), Hh = field(time[0], 0, 23, 2), Mi = field(time[1], 0, 59, 2), Ss = field(time[2], 0, 59, 2);
+    if (!Y || !Mo || !Dd || !Hh || !Mi || !Ss) return null;
+    var norm = (normWd ? normWd + ' ' : '') + Y.text + '-' + Mo.text + '-' + Dd.text + ' ' + Hh.text + ':' + Mi.text + ':' + Ss.text;
+    var next = function (after) {
+      var day0 = Date.UTC(new Date(after).getUTCFullYear(), new Date(after).getUTCMonth(), new Date(after).getUTCDate()), i, d, h, mi, s, t, dow;
+      for (i = 0; i < 3700; i++) {
+        d = new Date(day0 + i * 86400000); dow = (d.getUTCDay() + 6) % 7;
+        if (!Y.test(d.getUTCFullYear()) || !Mo.test(d.getUTCMonth() + 1) || !Dd.test(d.getUTCDate()) || (wd && !(days & (1 << dow)))) continue;
+        for (h = 0; h < 24; h++) if (Hh.test(h)) for (mi = 0; mi < 60; mi++) if (Mi.test(mi)) for (s = 0; s < 60; s++) if (Ss.test(s)) { t = day0 + i * 86400000 + ((h * 60 + mi) * 60 + s) * 1000; if (t > after) return t; }
+      }
+      return null;
+    };
+    return { norm: norm, next: next };
+  }
+  var SYS_TIMERS = [
+    { unit: 'apt-daily.timer', act: 'apt-daily.service', next: Date.UTC(2026, 11, 6, 18, 41, 9), last: Date.UTC(2026, 11, 6, 10, 2, 17) },
+    { unit: 'logrotate.timer', act: 'logrotate.service', next: Date.UTC(2026, 11, 7, 0, 0, 0), last: Date.UTC(2026, 11, 6, 0, 0, 4) },
+    { unit: 'systemd-tmpfiles-clean.timer', act: 'systemd-tmpfiles-clean.service', next: Date.UTC(2026, 11, 7, 10, 11, 9), last: Date.UTC(2026, 11, 6, 10, 11, 9) }
+  ];
+  var timerOf = function (name, u) { var cal = calendar(u.set['Timer.OnCalendar'] || ''), act = u.set['Timer.Unit'] || name.replace(/\.timer$/, '.service'); return { cal: cal, act: act, next: cal ? cal.next(NOW_MS) : null }; };
+  /* What a start does for the two kinds that don't simply keep running: a timer starts waiting, a one-shot job runs to its end. */
+  function startOther(sim, name, s) {
+    var u = s.unit, d = u.desc ? ' - ' + u.desc : '';
+    if (u.timer) { s.active = true; s.failed = false; note(sim, 'systemd[1]: Started ' + name + d + '.'); return; }
+    runJob(sim, name, s);
+  }
+  var envFile = function (sim, spec) {                   // EnvironmentFile=: NAME=value lines; a - in front means it may be missing
+    var opt = spec.charAt(0) === '-', p = spec.replace(/^-/, ''), n = sim.node(p), out = {};
+    if (!n || n.t !== 'f') return opt ? out : null;
+    lines(n.data).forEach(function (l) { var m = /^\s*(?:export\s+)?([A-Za-z_]\w*)=(.*)$/.exec(l); if (m && !/^\s*#/.test(l)) out[m[1]] = m[2].replace(/^"(.*)"$/, '$1').replace(/^'(.*)'$/, '$1'); });
+    return out;
+  };
+  P.unitEnv = function (u) {                             // the environment a service gets: a plain PATH, then Environment= and EnvironmentFile=
+    var env = { PATH: '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin', LANG: 'C.UTF-8' }, self = this, bad = null;
+    u.env.forEach(function (e) { (e.match(/"[^"]*"|\S+/g) || []).forEach(function (kv) { var m = /^"?([A-Za-z_]\w*)=(.*?)"?$/.exec(kv); if (m) env[m[1]] = m[2]; }); });
+    if (u.set['Service.EnvironmentFile']) { var f = envFile(this, u.set['Service.EnvironmentFile']); if (!f) bad = u.set['Service.EnvironmentFile']; else keys(f).forEach(function (k) { env[k] = f[k]; }); }
+    return { env: env, bad: bad };
+  };
+  function runJob(sim, name, s) {
+    var u = s.unit, d = u.desc ? ' - ' + u.desc : '', pid = unitPid(name, (s.runs = (s.runs || 0) + 1) - 1), prog = u.exec.split(/\s+/)[0], tag = prog.replace(/^.*\//, '') + '[' + pid + ']: ', ue = sim.unitEnv(u), out, errs = [], code;
+    var was = { su: sim.su, as: sim.as, cwd: sim.cwd, env: sim.env, exported: sim.exported, sink: sim.errSink, flow: sim.flow, status: sim.status, err: sim.err, pend: sim.pend, opts: sim.opts, arrays: sim.arrays, funcs: sim.funcs };
+    note(sim, 'systemd[1]: Starting ' + name + '.service' + d + '...');
+    if (ue.bad) {
+      note(sim, 'systemd[1]: ' + name + '.service: Failed to load environment files: No such file or directory'); note(sim, 'systemd[1]: ' + name + '.service: Failed to run \'start\' task: No such file or directory'); note(sim, "systemd[1]: " + name + ".service: Failed with result 'resources'."); note(sim, 'systemd[1]: Failed to start ' + name + '.service' + d + '.');
+      s.active = false; s.failed = true; s.result = 'resources';
+      throw new Fail('Job for ' + name + '.service failed because of unavailable resources or another system error.\nSee "systemctl status ' + name + '.service" and "journalctl -xeu ' + name + '.service" for details.');
+    }
+    sim.su = !u.user || u.user === 'root'; sim.as = sim.su ? null : { u: u.user, g: sim.groupsOf(u.user) || [u.user] };
+    sim.cwd = u.dir || '/'; sim.env = ue.env; sim.exported = {}; keys(ue.env).forEach(function (k) { sim.exported[k] = 1; });
+    sim.errSink = errs; sim.pend = []; sim.opts = {}; sim.arrays = {}; sim.funcs = {}; sim.depth++;
+    try { out = sim.exec(u.exec); sim.hist.pop(); code = sim.status; }
+    finally { sim.depth--; sim.su = was.su; sim.as = was.as; sim.cwd = was.cwd; sim.env = was.env; sim.exported = was.exported; sim.errSink = was.sink; sim.flow = was.flow; sim.status = was.status; sim.err = was.err; sim.pend = was.pend; sim.opts = was.opts; sim.arrays = was.arrays; sim.funcs = was.funcs; }
+    lines(out).concat(errs.join('\n').split('\n').filter(Boolean)).forEach(function (l) { note(sim, tag + l + '\u0003' + name); });      // marked with the unit it came from, for journalctl -u
+    s.active = false;
+    if (!code) { s.failed = false; delete s.result; note(sim, 'systemd[1]: ' + name + '.service: Deactivated successfully.'); note(sim, 'systemd[1]: Finished ' + name + '.service' + d + '.'); return; }
+    s.failed = true; s.result = 'exit-code';
+    note(sim, 'systemd[1]: ' + name + '.service: Main process exited, code=exited, status=' + code + '/' + (['', 'FAILURE', 'INVALIDARGUMENT', 'NOTIMPLEMENTED', 'NOPERMISSION', 'NOTINSTALLED', 'NOTCONFIGURED', 'NOTRUNNING'][code] || 'n/a'));
+    note(sim, "systemd[1]: " + name + ".service: Failed with result 'exit-code'."); note(sim, 'systemd[1]: Failed to start ' + name + '.service' + d + '.');
+    throw new Fail('Job for ' + name + '.service failed because the control process exited with error code.\nSee "systemctl status ' + name + '.service" and "journalctl -xeu ' + name + '.service" for details.');
+  }
+  var secs = function (t, dflt) { var m = /^(\d+(?:\.\d+)?)\s*(ms|s|sec|min|m|h)?$/.exec(String(t === undefined ? '' : t).trim()); if (!m) return dflt; return +m[1] * ({ ms: 0.001, s: 1, sec: 1, min: 60, m: 60, h: 3600 }[m[2] || 's']); };
+  function tooQuick(sim, name, sv) {                     // StartLimitBurst= starts within StartLimitIntervalSec=, and no more
+    var u = sv.unit, burst = +(u.set['Unit.StartLimitBurst'] || 5), iv = secs(u.set['Unit.StartLimitIntervalSec'], 10), gap = secs(u.set['Service.RestartSec'], 0.1), d = u.desc ? ' - ' + u.desc : '', n = sv.starts || 1, within;
+    if (!iv) return false;
+    within = gap > 0 ? Math.min(n, Math.floor(iv / gap) + 1) : n;
+    if (within < burst) return false;
+    note(sim, 'systemd[1]: ' + name + '.service: Scheduled restart job, restart counter is at ' + ((sv.again || 0) + 1) + '.');
+    note(sim, 'systemd[1]: ' + name + '.service: Start request repeated too quickly.'); note(sim, "systemd[1]: " + name + ".service: Failed with result 'start-limit-hit'."); note(sim, 'systemd[1]: Failed to start ' + name + '.service' + d + '.');
+    sv.again = (sv.again || 0) + 1; sv.active = false; sv.failed = true; sv.result = 'start-limit-hit';
+    return true;
+  }
+  var bytes = function (v) { var m = /^(\d+(?:\.\d+)?)([KMGT])?$/.exec(String(v || '').trim()); return !m ? 'infinity' : String(Math.round(+m[1] * Math.pow(1024, ' KMGT'.indexOf(m[2] || ' ')))); };
+  var usecText = function (s) { if (s === 0) return '0'; if (s < 1) return Math.round(s * 1000) + 'ms'; if (s < 60) return (s % 1 ? s.toFixed(6) : s) + 's'; return Math.floor(s / 60) + 'min' + (s % 60 ? ' ' + s % 60 + 's' : ''); };
+  P.unitProp = function (name, s, prop) {               // one property, as systemctl show gives it
+    var u = s.unit || { set: {}, env: [], exec: '', files: [] }, set = u.set, p = this.procs.filter(function (x) { return x.unit === name; })[0], q;
+    switch (prop) {
+      case 'MemoryMax': case 'MemoryHigh': return bytes(set['Service.' + prop]);
+      case 'CPUQuotaPerSecUSec': q = /^(\d+)%$/.exec(set['Service.CPUQuota'] || ''); return q ? usecText(+q[1] / 100) : 'infinity';
+      case 'Restart': return set['Service.Restart'] || 'no';
+      case 'RestartUSec': return usecText(secs(set['Service.RestartSec'], 0.1));
+      case 'NRestarts': return String(s.again || 0);
+      case 'StartLimitBurst': return set['Unit.StartLimitBurst'] || '5';
+      case 'StartLimitIntervalUSec': return usecText(secs(set['Unit.StartLimitIntervalSec'], 10)).replace(/^0$/, 'infinity');
+      case 'Nice': return set['Service.Nice'] || '0';
+      case 'Type': return set['Service.Type'] || 'simple';
+      case 'User': return set['Service.User'] || '';
+      case 'Description': return u.desc || name;
+      case 'ActiveState': return s.active ? 'active' : s.failed ? 'failed' : 'inactive';
+      case 'SubState': return s.active ? (u.timer ? 'waiting' : 'running') : s.failed ? 'failed' : 'dead';
+      case 'Result': return s.result || 'success';
+      case 'MainPID': return String(p ? p.pid : 0);
+      case 'UnitFileState': return s.enabled ? 'enabled' : u.wanted ? 'disabled' : 'static';
+      case 'FragmentPath': return u.files[0] || '';
+      case 'DropInPaths': return u.files.slice(1).join(' ');
+      case 'Environment': return u.env.join(' ');
+      case 'EnvironmentFiles': return set['Service.EnvironmentFile'] ? set['Service.EnvironmentFile'].replace(/^-/, '') + ' (ignore_errors=' + (set['Service.EnvironmentFile'].charAt(0) === '-' ? 'yes' : 'no') + ')' : '';
+      case 'WorkingDirectory': return set['Service.WorkingDirectory'] || '';
+      case 'NextElapseUSecRealtime': q = u.timer && s.active ? timerOf(name, u).next : null; return q ? stamp(q) + ' GMT' : '';
+      case 'Unit': return u.timer ? timerOf(name, u).act : '';
+    }
+    return null;
+  };
+  var oldSystemctl = CMDS.systemctl;
+  CMDS.systemctl = function (args, stdin, res) {
+    var self = this, a = args.slice(), props = [], value = false, all = false, now = false, quiet = false, rest = [], x, sub, name, s, u, t, out, rows, w;
+    for (var i = 0; i < a.length; i++) {
+      x = a[i];
+      if (x === '-p' || x === '--property') props = props.concat(String(a[++i]).split(','));
+      else if (/^--property=/.test(x)) props = props.concat(x.slice(11).split(','));
+      else if (x === '-P') { props = props.concat(String(a[++i]).split(',')); value = true; }
+      else if (x === '--value') value = true;
+      else if (x === '--all' || x === '-a') all = true;
+      else if (x === '--now') now = true;
+      else if (x === '-q' || x === '--quiet') quiet = true;
+      else if (x.charAt(0) === '-') rest.push(x);
+      else rest.push(x);
+    }
+    sub = rest.filter(function (y) { return y.charAt(0) !== '-'; })[0];
+    name = rest.filter(function (y) { return y.charAt(0) !== '-'; })[1] || '';
+    if (sub === 'list-timers') {
+      var pats = rest.filter(function (y) { return y.charAt(0) !== '-'; }).slice(1), list = [];
+      SYS_TIMERS.forEach(function (st) { list.push({ unit: st.unit, act: st.act, next: st.next, last: st.last }); });
+      keys(this.svc).filter(function (k) { return /\.timer$/.test(k) && self.svc[k].unit && (self.svc[k].active || all); }).forEach(function (k) { var tm = timerOf(k, self.svc[k].unit); list.push({ unit: k, act: tm.act, next: self.svc[k].active ? tm.next : null, last: self.svc[k].last || null }); });
+      list = list.filter(function (r) { return !pats.length || pats.some(function (pt) { return globRe(pt.indexOf('.') < 0 && !/[*?]/.test(pt) ? pt + '.timer' : pt).test(r.unit); }); });
+      list.sort(function (p, q) { return (p.next === null) - (q.next === null) || (p.next || 0) - (q.next || 0); });
+      rows = [['NEXT', 'LEFT', 'LAST', 'PASSED', 'UNIT', 'ACTIVATES']].concat(list.map(function (r) { return [r.next ? stamp(r.next) + ' GMT' : '-', r.next ? relTime(r.next, true) : '-', r.last ? stamp(r.last) + ' GMT' : '-', r.last ? relTime(r.last) : '-', r.unit, r.act]; }));
+      w = [0, 1, 2, 3, 4, 5].map(function (k) { return Math.max.apply(null, rows.map(function (r) { return r[k].length; })); });
+      out = list.length ? unlines(rows.map(function (r) { return r.map(function (c, k) { return k === 5 ? c : k === 1 || k === 3 ? pad(c, w[k]) : padR(c, w[k]); }).join(' '); })) : '';
+      return out + (list.length ? '\n' : '') + list.length + ' timers listed.\n' + (all ? '' : 'Pass --all to see loaded but inactive timers, too.\n');
+    }
+    if (sub === 'cat' || sub === 'show' || sub === 'edit' || /\.timer$/.test(name)) {
+      if (!name) throw new Fail('Too few arguments.');
+      if (sub === 'edit') throw new Fail('systemctl edit opens a text editor, and there isn’t one on this practice machine. Write the drop-in file yourself, in /etc/systemd/system/' + name.replace(/\.service$/, '') + '.service.d/override.conf, then run sudo systemctl daemon-reload');
+      t = /\.timer$/.test(name); name = t ? name : name.replace(/\.service$/, ''); s = this.svc[name]; u = s && s.unit;
+      if (sub === 'cat') {
+        if (!u) throw new Fail('No files found for ' + name + (t ? '' : '.service') + '.');
+        return u.files.map(function (p) { var n = self.node(p); return '# ' + p + '\n' + (n ? n.data.replace(/\n*$/, '\n') : ''); }).join('\n');
+      }
+      if (sub === 'show') {
+        if (!props.length) throw new Fail('systemctl: on this practice machine, show one property at a time: systemctl show ' + name + ' -p MemoryMax');
+        if (!s) s = { active: false, enabled: false, unit: null };
+        return props.map(function (p) { var v = self.unitProp(name, s, p); return v === null ? null : value ? v : p + '=' + v; }).filter(function (v) { return v !== null; }).map(function (v) { return v + '\n'; }).join('');
+      }
+      /* the rest is for timers */
+      if (!s) { if (sub === 'is-active') { res.code = 3; return quiet ? '' : 'inactive\n'; } throw new Fail('Unit ' + name + ' could not be found.' + (this.node(UNITDIR + '/' + name) ? '\nThere’s a file for it, but systemd hasn’t read it yet: sudo systemctl daemon-reload' : ''), 4); }
+      var tm = timerOf(name, u), d = u.desc ? ' - ' + u.desc : '';
+      if (sub === 'status') return (s.active ? '● ' : '○ ') + name + d + '\n     Loaded: loaded (' + UNITDIR + '/' + name + '; ' + (s.enabled ? 'enabled' : 'disabled') + ')\n     Active: ' + (s.active ? 'active (waiting)' : 'inactive (dead)') + '\n    Trigger: ' + (s.active && tm.next ? stamp(tm.next) + ' GMT; ' + relTime(tm.next) : 'n/a') + '\n   Triggers: ' + (this.svc[tm.act.replace(/\.service$/, '')] && this.svc[tm.act.replace(/\.service$/, '')].active ? '● ' : '○ ') + tm.act + '\n';
+      if (sub === 'is-active') { if (!s.active) res.code = 3; return quiet ? '' : (s.active ? 'active' : 'inactive') + '\n'; }
+      if (sub === 'is-enabled') { if (!s.enabled) res.code = 1; return quiet ? '' : (s.enabled ? 'enabled' : 'disabled') + '\n'; }
+      if (['start', 'stop', 'restart', 'enable', 'disable'].indexOf(sub) < 0) throw new Fail('Unknown command verb ' + sub + '.');
+      needRoot(this, 'Failed to ' + sub + ' ' + name + ': Access denied');
+      if (!tm.cal && (sub === 'start' || sub === 'restart' || (sub === 'enable' && now))) throw new Fail('Failed to start ' + name + ': Unit ' + name + ' has a bad unit file setting.\nSee system logs and \'systemctl status ' + name + '\' for details.');
+      if (sub === 'enable' && !u.wanted) throw new Fail('The unit files have no installation config (WantedBy=, RequiredBy=, Also=).\nAdd an [Install] section with WantedBy=timers.target, then reload.');
+      if (sub === 'stop' || sub === 'restart' || (sub === 'disable' && now)) { if (s.active) { note(this, 'systemd[1]: ' + name + ': Deactivated successfully.'); note(this, 'systemd[1]: Stopped ' + name + d + '.'); } s.active = false; }
+      if ((sub === 'start' || sub === 'restart' || (sub === 'enable' && now)) && !s.active) startOther(this, name, s);
+      if (sub === 'enable') s.enabled = true; else if (sub === 'disable') s.enabled = false;
+      return '';
+    }
+    return oldSystemctl.call(this, args, stdin, res);
+  };
+  CMDS['systemd-analyze'] = function (args) {
+    var a = args.filter(function (x) { return x.charAt(0) !== '-'; }), out = [];
+    if (a[0] !== 'calendar') throw new Fail('systemd-analyze: on this practice machine, systemd-analyze checks calendar times: systemd-analyze calendar "Mon..Fri 08:15"');
+    if (a.length < 2) throw new Fail('Too few arguments.');
+    a.slice(1).forEach(function (spec) {
+      var c = calendar(spec), n;
+      if (!c) throw new Fail((out.length ? unlines(out) + '\n' : '') + 'Failed to parse calendar specification \'' + spec + '\': Invalid argument', 1);
+      n = c.next(NOW_MS);
+      if (out.length) out.push('');
+      if (spec !== c.norm) out.push('  Original form: ' + spec);
+      out.push('Normalized' + ' form: ' + c.norm,      /* the tool's own spelling */ '    Next elapse: ' + stamp(n) + ' GMT', '       (in UTC): ' + stamp(n) + ' UTC', '       From now: ' + relTime(n));
+    });
+    return unlines(out);
+  };
+  function niceSplit(argv, su) {                        // nice's own options taken off the front of a command
+    var a = argv.slice(1), n = 10, x = a[0];
+    if (x === '-n' || x === '--adjustment') { a.shift(); n = parseInt(a.shift(), 10); } else if (/^-n-?\d+$/.test(x)) { a.shift(); n = parseInt(x.slice(2), 10); } else if (/^--?\d+$/.test(x)) { a.shift(); n = parseInt(x.replace(/^-/, ''), 10); }
+    if (isNaN(n) || (n < 0 && !su)) n = 0;
+    return { argv: a, ni: Math.max(-20, Math.min(19, n)) };
+  }
+  /* ── Networking, Level 5: nginx in front of apps (proxy_pass, return, TLS), certificates and their chains (openssl), packets
+     too big for the path (ping -M do), the resolver's cache (resolvectl), a DNS and DHCP server of your own (dnsmasq), the clock
+     (timedatectl), and IPv6 further. Ethical hacking Level 5 uses the same TLS: openssl s_client and nginx's ssl_protocols. ── */
+
+  /* ── nginx, read as blocks: servers, their ports and names, locations, proxy_pass and return, and TLS ── */
+  var NGINX_PROTOCOLS = ['SSLv2', 'SSLv3', 'TLSv1', 'TLSv1.1', 'TLSv1.2', 'TLSv1.3'];
+  function nginxShape(sim, files) {                      // -> { servers, fancy, err }. fancy: anything beyond Level 4's one plain server, so older lessons are served as before
+    var servers = [], err = null, fancy = files.length > 1;
+    files.forEach(function (file) {
+      var toks = [], stack = [], cur = null, loc = null, i, t, words, name, m;
+      if (err) return;
+      lines(file.data).forEach(function (raw, n) { (raw.replace(/#.*$/, '').match(/"[^"]*"|'[^']*'|[{};]|[^\s{};]+/g) || []).forEach(function (w) { toks.push({ w: w.replace(/^["']|["']$/g, ''), n: n + 1, q: /^["']/.test(w) }); }); });
+      words = [];
+      for (i = 0; i < toks.length && !err; i++) {
+        t = toks[i];
+        if (t.w === '{' && !t.q) { name = words[0] ? words[0].w : ''; stack.push(name); if (name === 'server') { cur = { listen: [], names: [], locs: [], ssl: {}, line: words[0].n, path: file.path }; servers.push(cur); } else if (name === 'location' && cur) { loc = { exact: words[1] && words[1].w === '=', path: words[words.length - 1].w, line: words[0].n }; cur.locs.push(loc); } words = []; continue; }
+        if (t.w === '}' && !t.q) { name = stack.pop(); if (name === 'server') cur = null; else if (name === 'location') loc = null; words = []; continue; }
+        if (t.w !== ';' || t.q) { words.push(t); continue; }
+        if (!words.length) continue;
+        name = words[0].w; var a = words.slice(1).map(function (x) { return x.w; }), at = file.path + ':' + words[0].n, inside = stack[stack.length - 1];
+        words = [];
+        if ((name === 'proxy_pass' || name === 'proxy_set_header') && inside !== 'location' && !(name === 'proxy_set_header' && inside === 'server')) { err = 'nginx: [emerg] "' + name + '" directive is not allowed here in ' + at; break; }
+        if (/^ssl_/.test(name) && inside === 'location') { err = 'nginx: [emerg] "' + name + '" directive is not allowed here in ' + at; break; }
+        if (!cur) continue;
+        if (name === 'listen') { m = /^(?:\[::\]:|\*:|0\.0\.0\.0:|127\.0\.0\.1:)?(\d+)$/.exec(a[0] || ''); cur.listen.push({ port: m ? +m[1] : 80, ssl: a.indexOf('ssl') >= 0, six: /^\[/.test(a[0] || ''), dflt: a.indexOf('default_server') >= 0, line: at }); if (a.indexOf('ssl') >= 0 || (m && +m[1] !== 80)) fancy = true; }
+        else if (name === 'server_name') cur.names = cur.names.concat(a);
+        else if (name === 'proxy_pass') { if (!/^https?:\/\//.test(a[0] || '')) { err = 'nginx: [emerg] invalid URL prefix in ' + at; break; } loc.proxy = a[0]; fancy = true; }
+        else if (name === 'proxy_set_header') { (loc || cur).set = (loc || cur).set || {}; (loc || cur).set[String(a[0]).toLowerCase()] = a.slice(1).join(' '); }
+        else if (name === 'return') { (loc || cur).ret = { code: +a[0], to: a[1] || '' }; fancy = true; }
+        else if (name === 'ssl_certificate') cur.ssl.cert = a[0];
+        else if (name === 'ssl_certificate_key') cur.ssl.key = a[0];
+        else if (name === 'ssl_protocols') { for (m = 0; m < a.length; m++) if (NGINX_PROTOCOLS.indexOf(a[m]) < 0) { err = 'nginx: [emerg] invalid value "' + a[m] + '" in ' + at; break; } cur.ssl.protocols = a; }
+        else if (name === 'ssl_ciphers') cur.ssl.ciphers = a[0];
+        else if (name === 'ssl_prefer_server_ciphers') cur.ssl.prefer = a[0];
+        else if (name === 'root') (loc || cur).root = a[0];
+        else if (name === 'add_header') { (loc || cur).add = ((loc || cur).add || []).concat([{ name: a[0], value: a[1], always: a[2] === 'always' }]); }
+      }
+    });
+    servers.forEach(function (sv) {                       // TLS: a port with ssl needs a certificate, and the files have to be there
+      if (err) return;
+      var tls = sv.listen.filter(function (l) { return l.ssl; })[0], f;
+      if (!tls) return;
+      if (!sv.ssl.cert) { err = 'nginx: [emerg] no "ssl_certificate" is defined for the "listen ... ssl" directive in ' + tls.line; return; }
+      [sv.ssl.cert, sv.ssl.key].forEach(function (p) {
+        if (err || !p) return;
+        f = sim.node(p);
+        if (!f || f.t !== 'f') err = 'nginx: [emerg] cannot load certificate' + (p === sv.ssl.key ? ' key' : '') + ' "' + p + '": BIO_new_file() failed (SSL: error:80000002:system library::No such file or directory:calling fopen(' + p + ', r) error:10000080:BIO routines::no such file)';
+      });
+    });
+    return { servers: servers, fancy: fancy, err: err };
+  }
+  P.nginxPorts = function () {                           // the ports nginx listens on, once its settings ask for more than port 80
+    var c = this.svc.nginx && this.svc.nginx.active && this.svc.nginx.cfg, out = [];
+    if (!c || !c.servers) return out;
+    c.servers.forEach(function (sv) { (sv.listen.length ? sv.listen : [{ port: 80 }]).forEach(function (l) { if (out.indexOf(l.port) < 0) out.push(l.port); }); });
+    return out;
+  };
+  var REASON = { 200: 'OK', 201: 'Created', 301: 'Moved Permanently', 302: 'Found', 403: 'Forbidden', 404: 'Not Found', 500: 'Internal Server Error', 502: 'Bad Gateway', 503: 'Service Unavailable', 504: 'Gateway Time-out' };
+  var nginxPage = function (code, server) { var t = code + ' ' + (REASON[code] || ''); return '<html>\n<head><title>' + t + '</title></head>\n<body>\n<center><h1>' + t + '</h1></center>\n<hr><center>' + server + '</center>\n</body>\n</html>\n'; };
+  /* A request to this machine's nginx: which server (by port, then by name), which location (the longest prefix), then a redirect,
+     a request passed on to an app, or a file from the root. -> { code, page, server, type, extra, location } */
+  P.nginxReq = function (q) {
+    var self = this, c = this.svc.nginx.cfg, tokens = c.tokens ? 'nginx/1.24.0 (Ubuntu)' : 'nginx', path = (q.path || '/').split('?')[0], sv, cands, loc = null, out, up, m, l, heads, sent, upath, ap;
+    cands = c.servers.filter(function (s) { return (s.listen.length ? s.listen : [{ port: 80 }]).some(function (x) { return x.port === q.port && !!x.ssl === !!q.ssl; }); });
+    if (!cands.length) return null;
+    sv = cands.filter(function (s) { return s.names.indexOf(q.host) >= 0; })[0] || cands.filter(function (s) { return s.listen.some(function (x) { return x.dflt; }); })[0] || cands[0];
+    sv.locs.forEach(function (x) { if (x.exact ? path === x.path : path.indexOf(x.path) === 0) { if (!loc || x.exact || (!loc.exact && x.path.length > loc.path.length)) loc = x; } });
+    var adds = function (code) { return (loc && loc.add ? loc.add : sv.add || []).filter(function (h) { return h.always || [200, 201, 204, 206, 301, 302, 303, 304, 307, 308].indexOf(code) >= 0; }).map(function (h) { return h.name + ': ' + h.value; }); };      // each server's own headers, or a location's in place of them, as nginx inherits them
+    var ret = (loc && loc.ret) || sv.ret;
+    if (ret) {
+      var to = ret.to.replace(/\$host/g, q.host).replace(/\$request_uri/g, q.path || '/').replace(/\$scheme/g, q.ssl ? 'https' : 'http'), page = nginxPage(ret.code, tokens);
+      return { code: ret.code, page: page, server: tokens, type: 'text/html', extra: (ret.code >= 300 && ret.code < 400 ? ['Location: ' + to] : []).concat(adds(ret.code)) };
+    }
+    if (loc && loc.proxy) {
+      m = /^https?:\/\/([^\/:]+)(?::(\d+))?(\/.*)?$/.exec(loc.proxy); up = { host: m[1], port: m[2] ? +m[2] : 80, uri: m[3] };
+      upath = up.uri !== undefined ? up.uri + path.slice(loc.path.length) : path;          // with a path after the address, the location's part is swapped for it
+      l = this.listening().filter(function (x) { return x.port === up.port && (up.host === 'localhost' || up.host === '127.0.0.1' || x.bind !== '127.0.0.1'); })[0];
+      ap = l && this.svc[l.name] && this.svc[l.name].app;
+      if (!ap) {
+        this.nginxLog('connect() failed (111: Connection refused) while connecting to upstream, client: ' + q.client + ', server: ' + (sv.names[0] || '') + ', request: "' + (q.method || 'GET') + ' ' + (q.path || '/') + ' HTTP/1.1", upstream: "' + loc.proxy.replace(/\/$/, '').replace(/^(https?:\/\/[^\/]+).*$/, '$1') + upath + '", host: "' + q.host + '"');
+        return { code: 502, page: nginxPage(502, tokens), server: tokens, type: 'text/html', extra: adds(502) };
+      }
+      heads = { host: up.host + (m[2] ? ':' + up.port : '') };
+      var set = Object.assign({}, sv.set || {}, loc.set || {});
+      keys(set).forEach(function (k) { heads[k] = set[k].replace(/\$proxy_add_x_forwarded_for/g, q.forwarded ? q.forwarded + ', ' + q.client : q.client).replace(/\$remote_addr/g, q.client).replace(/\$host/g, q.host).replace(/\$scheme/g, q.ssl ? 'https' : 'http'); });
+      sent = this.appServe(l.name, upath, heads);
+      return { code: sent.code, page: sent.page, server: tokens, type: sent.type, extra: adds(sent.code) };
+    }
+    out = this.nginxServe(path);
+    out.server = tokens; out.extra = adds(out.code);      // headers marked always go on error pages too
+    if (out.code === 404) out.page = nginxPage(404, tokens);
+    return out;
+  };
+  P.nginxLog = function (msg) {                          // nginx's own error log
+    var d = this.node('/var/log/nginx');
+    if (!d) { this.node('/var/log').kids.nginx = D({}, 493, 'root', 'adm'); d = this.node('/var/log/nginx'); }
+    if (!d.kids['error.log']) d.kids['error.log'] = F('', oct('640'), 'www-data', 'adm');
+    d.kids['error.log'].data += '2026/12/06 10:30:00 [error] 2412#2412: *1 ' + msg + '\n';
+  };
+  /* An app of the household's own, listening on this machine only. It answers every path, and says what it was sent. */
+  P.appServe = function (name, path, heads) {
+    var a = this.svc[name].app, body = a.title + '\npath: ' + path + '\nhost: ' + (heads.host || '') + '\n';
+    ['x-real-ip', 'x-forwarded-for', 'x-forwarded-proto'].forEach(function (k) { if (heads[k]) body += k + ': ' + heads[k] + '\n'; });
+    return { code: 200, page: body, type: 'text/plain; charset=utf-8', server: 'Werkzeug/3.0.1 Python/3.12.3' };
+  };
+
+  /* ── certificates: a file of them, as a PEM block of letters; inside, who it's for, who signed it, and when it runs out ── */
+  var DN_R11 = "C = US, O = Let's Encrypt, CN = R11", DN_ROOT = 'C = US, O = Internet Security Research Group, CN = ISRG Root X1', DN_HOME = 'C = GB, O = Home, CN = Home CA';
+  var CERT_R11 = { s: DN_R11, i: DN_ROOT, nb: 'Mar 13 00:00:00 2024 GMT', na: 'Mar 12 23:59:59 2027 GMT', key: 'rsaEncryption, 2048 (bit)', sig: 'RSA-SHA256' };
+  var pem = function (c) { var b = b64enc(JSON.stringify(c)), rows = []; while (b.length) { rows.push(b.slice(0, 64)); b = b.slice(64); } return '-----BEGIN CERTIFICATE-----\n' + rows.join('\n') + '\n-----END CERTIFICATE-----\n'; };
+  var unpem = function (text) { var out = [], re = /-----BEGIN CERTIFICATE-----([\s\S]*?)-----END CERTIFICATE-----/g, m; while ((m = re.exec(text || ''))) { try { out.push(JSON.parse(b64dec(m[1].replace(/\s+/g, '')))); } catch (e) { out.push(null); } } return out; };
+  var MON = { Jan: 0, Feb: 1, Mar: 2, Apr: 3, May: 4, Jun: 5, Jul: 6, Aug: 7, Sep: 8, Oct: 9, Nov: 10, Dec: 11 };
+  var certMs = function (t) { var m = /^(\w{3})\s+(\d+) (\d\d):(\d\d):(\d\d) (\d{4})/.exec(t); return m ? Date.UTC(+m[6], MON[m[1]], +m[2], +m[3], +m[4], +m[5]) : 0; };
+  P.clockMs = function () { return this.clockOff ? Date.UTC(2023, 0, 1, 0, 0, 0) : Date.UTC(2026, 11, 6, 10, 30, 0); };      // sim clock wrong: the machine thinks it's 1 January 2023
+  /* What a site on the practice internet sends: its certificate and, unless the chain is broken, the one that signed it */
+  P.siteChain = function (h, host) {
+    var st = h.web.cert || 'ok', d = { ok: ['Oct 20 00:00:00 2026 GMT', 'Jan 18 23:59:59 2027 GMT'], soon: ['Sep 16 00:00:00 2026 GMT', 'Dec 15 23:59:59 2026 GMT'], expired: ['Sep  1 00:00:00 2026 GMT', 'Nov 30 23:59:59 2026 GMT'], selfsigned: ['Jan  1 00:00:00 2026 GMT', 'Dec 31 23:59:59 2035 GMT'], wrongname: ['Oct 20 00:00:00 2026 GMT', 'Jan 18 23:59:59 2027 GMT'] }[st];
+    var name = (h.web.names || [])[0] || keys(this.net.hosts).filter(function (k) { return this.net.hosts[k].web === h.web; }, this)[0] || host;
+    var leaf = { s: 'CN = ' + (st === 'selfsigned' ? 'localhost' : st === 'wrongname' ? 'parked.example' : name), i: st === 'selfsigned' ? 'CN = localhost' : DN_R11, nb: d[0], na: d[1], key: 'rsaEncryption, 2048 (bit)', sig: 'RSA-SHA256', san: st === 'selfsigned' ? ['localhost'] : st === 'wrongname' ? ['parked.example'] : (h.web.names || [name]) };
+    return st === 'selfsigned' || h.web.chain === 'broken' ? [leaf] : [leaf, CERT_R11];
+  };
+  /* Checks a chain the way OpenSSL does: up through the certificates sent, to a root this machine trusts. -> { code, text, depth } */
+  P.verifyChain = function (chain, extra) {
+    var trusted = [DN_ROOT].concat(this.trustCA || [], extra || []), now = this.clockMs(), i, c, next, k;
+    for (i = 0; i < chain.length; i++) { c = chain[i]; if (certMs(c.na) < now) return { code: 10, text: 'certificate has expired', depth: i }; if (certMs(c.nb) > now) return { code: 9, text: 'certificate is not yet valid', depth: i }; }
+    for (i = 0, c = chain[0]; i < 6; i++) {
+      if (trusted.indexOf(c.i) >= 0) return { code: 0, text: 'ok', depth: i + 1 };
+      if (c.s === c.i) return i === 0 ? { code: 18, text: 'self-signed certificate', depth: 0 } : { code: 19, text: 'self-signed certificate in certificate chain', depth: i };
+      next = null; for (k = 0; k < chain.length; k++) if (chain[k].s === c.i) next = chain[k];
+      if (!next) return { code: 20, text: 'unable to get local issuer certificate', depth: i, first: i === 0 };
+      c = next;
+    }
+    return { code: 20, text: 'unable to get local issuer certificate', depth: i };
+  };
+  var CURL60 = { 10: 'SSL certificate problem: certificate has expired', 9: 'SSL certificate problem: certificate is not yet valid', 18: 'SSL certificate problem: self-signed certificate', 19: 'SSL certificate problem: self-signed certificate in certificate chain', 20: 'SSL certificate problem: unable to get local issuer certificate' };
+  /* A TLS connection to the local nginx: the certificate it would send, and the protocols it would accept */
+  P.localTls = function (port, sni) {
+    var c = this.svc.nginx && this.svc.nginx.active && this.svc.nginx.cfg, svs, sv, f;
+    if (!c || !c.servers) return null;
+    svs = c.servers.filter(function (s) { return s.listen.some(function (l) { return l.port === port && l.ssl; }); });
+    if (!svs.length) return null;
+    sv = svs.filter(function (s) { return s.names.indexOf(sni) >= 0; })[0] || svs.filter(function (s) { return s.listen.some(function (l) { return l.dflt; }); })[0] || svs[0];
+    f = this.node(sv.ssl.cert);
+    return { chain: unpem(f ? f.data : '').filter(Boolean), protocols: (sv.ssl.protocols || ['TLSv1', 'TLSv1.1', 'TLSv1.2', 'TLSv1.3']).filter(function (p) { return p === 'TLSv1.2' || p === 'TLSv1.3'; }), names: sv.names };      // Ubuntu's OpenSSL won't serve TLS 1.0 or 1.1, whatever nginx is told
+  };
+
+  /* ── openssl: s_client, to see what a server sends, and x509, to read a certificate ── */
+  var TID = '40C7B9C2F07F0000';                          // the thread number OpenSSL puts in front of its errors
+  var NOCERT = function (read, wrote, ver) { return ['CONNECTED(00000003)', '---', 'no peer certificate available', '---', 'No client certificate CA names sent', '---', 'SSL handshake has read ' + read + ' bytes and written ' + wrote + ' bytes', 'Verification: OK', '---', 'New, (NONE), Cipher is (NONE)', 'Secure Renegotiation IS NOT supported', 'Compression: NONE', 'Expansion: NONE', 'No ALPN negotiated'].concat(ver ? ['SSL-Session:', '    Protocol  : ' + ver, '    Cipher    : 0000', '    Session-ID: ', '    Session-ID-ctx: ', '    Master-Key: ', '    PSK identity: None', '    PSK identity hint: None', '    SRP username: None', '    Start Time: 1796553000', '    Timeout   : 7200 (sec)', '    Verify return code: 0 (ok)', '    Extended master secret: no', '---'] : ['Early data was not sent', 'Verify return code: 0 (ok)', '---']); };
+  var CIPHER = { 'TLSv1.3': 'TLS_AES_256_GCM_SHA384', 'TLSv1.2': 'ECDHE-RSA-AES256-GCM-SHA384', 'TLSv1.1': 'ECDHE-RSA-AES256-SHA', 'TLSv1': 'ECDHE-RSA-AES256-SHA' };
+  P.sClient = function (args, stdin, res) {
+    var a = args.slice(), o = { brief: false, show: false, ca: null, sni: null, want: null, low: false, vhost: null }, x, target, m, host, port, r, h, tls, chain, offered, client, ver, v, out = [], err = [], k, depth, sni;
+    while (a.length) {
+      x = a.shift();
+      if (x === '-connect') target = a.shift(); else if (x === '-servername') o.sni = a.shift(); else if (x === '-brief') o.brief = true; else if (x === '-showcerts') o.show = true;
+      else if (x === '-CAfile') o.ca = a.shift(); else if (/^-tls1(_[123])?$/.test(x)) o.want = { '-tls1': 'TLSv1', '-tls1_1': 'TLSv1.1', '-tls1_2': 'TLSv1.2', '-tls1_3': 'TLSv1.3' }[x];
+      else if (x === '-cipher') o.low = /@SECLEVEL=0/.test(a.shift() || ''); else if (x === '-verify_hostname') o.vhost = a.shift();
+      else if (x === '-quiet' || x === '-no_ign_eof' || x === '-crlf') continue;
+      else throw new Fail('s_client: Unknown option: ' + x + '\ns_client: Use -help for summary.', 1);
+    }
+    m = /^([^:]+)(?::(\d+))?$/.exec(target || 'localhost:4433'); host = m[1]; port = m[2] ? +m[2] : 4433;
+    r = this.resolve(host);
+    if (r.fail) throw new Fail(TID + ':error:10080002:BIO routines:BIO_lookup_ex:system lib:../crypto/bio/bio_addr.c:738:Name or service not known\nconnect:errno=0', 1);
+    var refused = function () { return new Fail(TID + ':error:8000006F:system library:BIO_connect:Connection refused:../crypto/bio/bio_sock2.c:114:calling connect()\n' + TID + ':error:10000067:BIO routines:BIO_connect:connect error:../crypto/bio/bio_sock2.c:116:\nconnect:errno=111', 1); };
+    sni = o.sni || (ipRe.test(host) ? null : host);
+    if (r.ip === '127.0.0.1' || r.ip === '192.168.1.42') {
+      tls = this.localTls(port, sni);
+      if (!tls) throw refused();
+      chain = tls.chain; offered = tls.protocols;
+    } else {
+      if (this.reach(r.ip) !== 'ok') throw new Fail(TID + ':error:8000006E:system library:BIO_connect:Connection timed out:../crypto/bio/bio_sock2.c:114:calling connect()\n' + TID + ':error:10000067:BIO routines:BIO_connect:connect error:../crypto/bio/bio_sock2.c:116:\nconnect:errno=110', 1);
+      h = this.hostByIp(r.ip);
+      if (!h || !h.web || !h.web.https || port !== 443) throw refused();
+      chain = this.siteChain(h, host); offered = h.web.tls || ['TLSv1.2', 'TLSv1.3'];
+    }
+    if (!chain.length) throw new Fail(TID + ':error:0A000410:SSL routines:ssl3_read_bytes:sslv3 alert handshake failure:../ssl/record/rec_layer_s3.c:1599:SSL alert number 40', 1);
+    client = o.want ? [o.want] : ['TLSv1.2', 'TLSv1.3'];
+    if (o.want && (o.want === 'TLSv1' || o.want === 'TLSv1.1') && !o.low) { res.err.push(TID + ':error:0A0000BF:SSL routines:tls_setup_handshake:no protocols available:../ssl/statem/statem_lib.c:104:'); res.code = 1; return o.brief ? '' : unlines(NOCERT(0, 7)); }      // Ubuntu's own OpenSSL won't even try the old versions at its usual security level
+    ver = client.filter(function (p) { return offered.indexOf(p) >= 0; }).pop();
+    if (!ver) {
+      var order = ['TLSv1', 'TLSv1.1', 'TLSv1.2', 'TLSv1.3'];
+      if (order.indexOf(offered[offered.length - 1]) < order.indexOf(client[0])) res.err.push(TID + ':error:0A000102:SSL routines:ssl_choose_client_version:unsupported protocol:../ssl/statem/statem_lib.c:1983:');
+      else res.err.push(TID + ':error:0A00042E:SSL routines:ssl3_read_bytes:tlsv1 alert protocol version:../ssl/record/rec_layer_s3.c:1599:SSL alert number 70');
+      res.code = 1;
+      return o.brief ? '' : unlines(NOCERT(7, client[0] === 'TLSv1.3' ? 228 : 104, client.length === 1 ? client[0] : 'TLSv1.3'));
+    }
+    var cas = o.ca ? unpem(this.read(o.ca, 's_client')).filter(Boolean).map(function (c) { return c.s; }) : [];
+    v = this.verifyChain(chain, cas);
+    if (!v.code && o.vhost && (chain[0].san || []).indexOf(o.vhost) < 0) v = { code: 62, text: 'hostname mismatch', depth: 0 };
+    var final = v.code === 20 && v.first ? { code: 21, text: 'unable to verify the first certificate' } : v;
+    /* the checking, as OpenSSL reports it on the error stream, from the root down */
+    var subj = function (d) { return d < chain.length ? chain[d].s : chain[chain.length - 1].i; };
+    if (!v.code) { for (depth = v.depth; depth >= 0; depth--) if (!o.brief) err.push('depth=' + depth + ' ' + subj(depth), 'verify return:1'); }
+    else if (v.code === 20 || v.code === 18 || v.code === 19 || v.code === 62) {
+      err.push('depth=' + v.depth + ' ' + subj(v.depth), 'verify error:num=' + v.code + ':' + v.text); if (!o.brief) err.push('verify return:1');
+      if (v.code === 20 && v.first) { err.push('depth=0 ' + subj(0), 'verify error:num=21:unable to verify the first certificate'); if (!o.brief) err.push('verify return:1'); }
+      if (!o.brief) err.push('depth=0 ' + subj(0), 'verify return:1');
+    } else {
+      for (depth = chain.length; depth > v.depth; depth--) if (!o.brief) err.push('depth=' + depth + ' ' + subj(depth), 'verify return:1');
+      err.push('depth=' + v.depth + ' ' + subj(v.depth), 'verify error:num=' + v.code + ':' + v.text, (v.code === 10 ? 'notAfter=' + chain[v.depth].na : 'notBefore=' + chain[v.depth].nb)); if (!o.brief) err.push('verify return:1', 'depth=0 ' + subj(0), (v.code === 10 ? 'notAfter=' + chain[0].na : 'notBefore=' + chain[0].nb), 'verify return:1');
+    }
+    var old = ver === 'TLSv1' || ver === 'TLSv1.1', digest = old ? 'MD5-SHA1' : 'SHA256', sigt = old ? 'RSA' : 'RSA-PSS';
+    if (o.brief) {
+      if (!sni) err.unshift("Can't use SSL_get_servername");
+      err.push('CONNECTION ESTABLISHED', 'Protocol version: ' + ver, 'Ciphersuite: ' + CIPHER[ver], 'Peer certificate: ' + chain[0].s, 'Hash used: ' + digest, 'Signature type: ' + sigt, final.code ? 'Verification error: ' + final.text : 'Verification: OK');
+      if (ver !== 'TLSv1.3') err.push('Supported Elliptic Curve Point Formats: uncompressed:ansiX962_compressed_prime:ansiX962_compressed_char2');
+      err.push('Server Temp Key: X25519, 253 bits', 'DONE');
+      res.err.push(err.join('\n')); res.info = true; return '';
+    }
+    out.push('CONNECTED(00000003)', '---', 'Certificate chain');
+    chain.forEach(function (c, i) { out.push(' ' + i + ' s:' + c.s, '   i:' + c.i, '   a:PKEY: ' + c.key + '; sigalg: ' + c.sig, '   v:NotBefore: ' + c.nb + '; NotAfter: ' + c.na); if (o.show) out.push(pem(c).replace(/\n$/, '')); });
+    out.push('---', 'Server certificate'); if (!o.show) out.push(pem(chain[0]).replace(/\n$/, ''));
+    out.push('subject=' + chain[0].s, 'issuer=' + chain[0].i, '---', 'No client certificate CA names sent', 'Peer signing digest: ' + digest, 'Peer signature type: ' + sigt, 'Server Temp Key: X25519, 253 bits', '---');
+    k = 1100 + chain.length * 1200 + chain[0].s.length * 3;
+    out.push('SSL handshake has read ' + k + ' bytes and written ' + (ver === 'TLSv1.3' ? 392 : 300) + ' bytes', final.code ? 'Verification error: ' + final.text : 'Verification: OK', '---', 'New, ' + ver + ', Cipher is ' + CIPHER[ver], 'Server public key is 2048 bit', 'Secure Renegotiation IS' + (ver === 'TLSv1.3' ? ' NOT' : '') + ' supported', 'Compression: NONE', 'Expansion: NONE', 'No ALPN negotiated');
+    var sid = sha256(host + ver).toUpperCase();
+    if (ver === 'TLSv1.3') out.push('Early data was not sent', 'Verify return code: ' + final.code + ' (' + final.text + ')', '---');
+    else out.push('SSL-Session:', '    Protocol  : ' + ver, '    Cipher    : ' + CIPHER[ver], '    Session-ID: ' + sid, '    Session-ID-ctx: ', '    Master-Key: ' + (sid + sid).slice(0, 96), '    PSK identity: None', '    PSK identity hint: None', '    SRP username: None', '    Start Time: 1796553000', '    Timeout   : 7200 (sec)', '    Verify return code: ' + final.code + ' (' + final.text + ')', '    Extended master secret: yes', '---');
+    err.push('DONE');
+    res.err.push(err.join('\n')); res.info = true;
+    return unlines(out);
+  };
+  P.x509 = function (args, stdin, res) {
+    var a = args.slice(), src = null, show = [], noout = false, x, c, text, out = [], n;
+    while (a.length) {
+      x = a.shift();
+      if (x === '-in') src = a.shift(); else if (x === '-noout') noout = true; else if (x === '-checkend') show.push(['checkend', a.shift()]); else if (x === '-ext') show.push(['ext', a.shift()]);
+      else if (/^-(subject|issuer|dates|startdate|enddate)$/.test(x)) show.push([x.slice(1)]);
+      else throw new Fail('x509: Unknown option: ' + x + '\nx509: Use -help for summary.', 1);
+    }
+    if (src !== null) { if (!this.node(src)) throw new Fail('Could not open file or uri for loading certificate from ' + src + '\n' + TID + ':error:80000002:system library:file_open:No such file or directory:../providers/implementations/storemgmt/file_store.c:267:calling stat(' + src + ')\nUnable to load certificate', 1); text = this.read(src, 'x509'); }
+    else text = stdin === null || stdin === undefined ? '' : stdin;
+    c = unpem(text)[0];
+    if (!c) throw new Fail('Could not read certificate from ' + (src || '<stdin>') + '\nUnable to load certificate', 1);
+    show.forEach(function (s) {
+      if (s[0] === 'subject') out.push('subject=' + c.s); else if (s[0] === 'issuer') out.push('issuer=' + c.i);
+      else if (s[0] === 'dates') out.push('notBefore=' + c.nb, 'notAfter=' + c.na); else if (s[0] === 'startdate') out.push('notBefore=' + c.nb); else if (s[0] === 'enddate') out.push('notAfter=' + c.na);
+      else if (s[0] === 'ext') { if (s[1] !== 'subjectAltName') throw new Fail('x509: on this practice machine, -ext shows subjectAltName', 1); if (c.san) out.push('X509v3 Subject Alternative Name: ', '    ' + c.san.map(function (d) { return 'DNS:' + d; }).join(', ')); }
+      else if (s[0] === 'checkend') { n = parseInt(s[1], 10); if (certMs(c.na) <= Date.UTC(2026, 11, 6, 10, 30, 0) + n * 1000) { out.push('Certificate will expire'); res.code = 1; } else out.push('Certificate will not expire'); }
+    });
+    if (!noout) out.push(pem(c).replace(/\n$/, ''));
+    return unlines(out);
+  };
+  Object.assign(CMDS, {
+    openssl: function (args, stdin, res) {
+      var sub = args[0];
+      if (sub === 'version') return 'OpenSSL 3.0.13 30 Jan 2024 (Library: OpenSSL 3.0.13 30 Jan 2024)\n';
+      if (sub === 's_client') return this.sClient(args.slice(1), stdin, res);
+      if (sub === 'x509') return this.x509(args.slice(1), stdin, res);
+      if (sub === undefined) throw new Fail('openssl: on this practice machine, openssl knows s_client, x509 and version', 1);
+      throw new Fail('Invalid command \'' + sub + '\'; type "help" for a list.', 1);
+    },
+    'update-ca-certificates': function () {             // trust the certificates in /usr/local/share/ca-certificates, as this machine's own
+      var self = this, d = this.node('/usr/local/share/ca-certificates'), add = 0;
+      needRoot(this, 'Updating certificates in /etc/ssl/certs...\nE: /etc/ssl/certs is not writable: Permission denied');
+      this.trustCA = this.trustCA || [];
+      if (d && d.t === 'd') keys(d.kids).filter(function (k) { return /\.crt$/.test(k); }).forEach(function (k) { unpem(d.kids[k].data).forEach(function (c) { if (c && self.trustCA.indexOf(c.s) < 0) { self.trustCA.push(c.s); add++; } }); });
+      return 'Updating certificates in /etc/ssl/certs...\nrehash: warning: skipping ca-certificates.crt,it does not contain exactly one certificate or CRL\n' + add + ' added, 0 removed; done.\nRunning hooks in /etc/ca-certificates/update.d...\ndone.\n';
+    }
+  });
+  /* sim certs notes.home: a home certificate authority, and a certificate it signed for that name, ready for nginx */
+  P.homeCerts = function (name) {
+    var ca = { s: DN_HOME, i: DN_HOME, nb: 'Jan  4 00:00:00 2026 GMT', na: 'Jan  2 00:00:00 2036 GMT', key: 'rsaEncryption, 2048 (bit)', sig: 'RSA-SHA256' };
+    var leaf = { s: 'CN = ' + name, i: DN_HOME, nb: 'Nov  2 00:00:00 2026 GMT', na: 'Nov  2 00:00:00 2027 GMT', key: 'rsaEncryption, 2048 (bit)', sig: 'RSA-SHA256', san: [name] };
+    var etc = this.node('/etc'), ssl = etc.kids.ssl || (etc.kids.ssl = D({})), home = ssl.kids.home || (ssl.kids.home = D({}));
+    home.kids[name + '.crt'] = F(pem(leaf)); home.kids[name + '.key'] = F('-----BEGIN PRIVATE KEY-----\n' + b64enc(sha256('key' + name)).slice(0, 64) + '\n(the rest of the private key)\n-----END PRIVATE KEY-----\n', oct('600'));
+    home.kids['home-ca.crt'] = F(pem(ca));
+  };
+
+  /* ── packets too big for the path: ping -M do -s, and an interface's MTU ── */
+  P.mtu = function () { return (this.net.mtu && this.net.mtu.wlan0) || 1500; };
+  var oldPing = CMDS.ping, oldIp = CMDS.ip;
+  var V6 = function (name, sim) { var h = sim.net.hosts[name]; return h && h.rec && h.rec.AAAA ? h.rec.AAAA[0] : /:/.test(name) ? name : null; };
+  CMDS.ping = function (args, stdin, res, name) {
+    var a = args.slice(), six = name === 'ping6' || a.indexOf('-6') >= 0, size = null, df = false, n = 4, x, rest = [], r, h, state, out = [], i, ms, pm, mtu, errs = 0, got = 0, t = [];
+    if (!six && a.some(function (y) { return /^[0-9a-f]*:[0-9a-f:]*$/i.test(y); })) six = true;      // an IPv6 address on its own means IPv6
+    if (!six && !a.some(function (y) { return y === '-s' || y === '-M' || /^-[sM]./.test(y); })) return oldPing.call(this, args, stdin, res);      // the usual ping, as before
+    for (i = 0; i < a.length; i++) {
+      x = a[i];
+      if (x === '-6' || x === '-4' || x === '-q') continue;
+      if (x === '-s') size = +a[++i]; else if (/^-s\d+$/.test(x)) size = +x.slice(2);
+      else if (x === '-M') df = a[++i] === 'do'; else if (/^-M/.test(x)) df = x.slice(2) === 'do';
+      else if (x === '-c') n = Math.max(1, Math.min(10, +a[++i] || 1)); else if (/^-c\d+$/.test(x)) n = +x.slice(2);
+      else if (x === '-W' || x === '-i') i++;
+      else if (x.charAt(0) === '-') throw new Fail("ping: invalid option -- '" + x.charAt(1) + "'", 2);
+      else rest.push(x);
+    }
+    if (!rest[0]) throw new Fail('ping: usage error: Destination address required', 2);
+    if (size !== null && (isNaN(size) || size > 65507)) throw new Fail('ping: invalid argument: \'' + size + '\': out of range: 0 <= value <= 65507', 1);
+    if (six) {
+      var addr = V6(rest[0], this);
+      r = /:/.test(rest[0]) ? { ip: (keys(this.net.hosts).map(function (k) { return this.net.hosts[k]; }, this).filter(function (x) { return x.rec && x.rec.AAAA && x.rec.AAAA[0] === rest[0]; })[0] || { ip: '' }).ip } : this.resolve(rest[0]);
+      if (r.fail) throw new Fail('ping: ' + rest[0] + ': ' + (r.fail === 'nx' ? 'Name or service not known' : 'Temporary failure in name resolution'), 2);
+      if (!addr) throw new Fail('ping: ' + rest[0] + ': No address associated with hostname', 2);
+      if (this.reach(r.ip) !== 'ok' || !this.net.wifi) throw new Fail('ping: connect: Network is unreachable', 2);
+      h = this.hostByIp(r.ip); ms = h ? h.ms + 0.4 : 12.0;
+      out.push('PING ' + rest[0] + ' (' + addr + ') ' + (size === null ? 56 : size) + ' data bytes');
+      if (h && h.v6down) { res.code = 1; return unlines(out.concat(['', '--- ' + rest[0] + ' ping statistics ---', n + ' packets transmitted, 0 received, 100% packet loss'])); }      // an IPv6 address that nothing answers on
+      for (i = 1; i <= n; i++) { t.push(ms + [0, 0.4, -0.2, 0.3, 0.1, -0.1, 0.2, 0, 0.5, -0.3][i - 1]); out.push(((size === null ? 56 : size) + 8) + ' bytes from ' + addr + ': icmp_seq=' + i + ' ttl=' + (h && h.lan ? 64 : 56) + ' time=' + t[i - 1].toFixed(1) + ' ms'); }
+      out.push('', '--- ' + rest[0] + ' ping statistics ---', n + ' packets transmitted, ' + n + ' received, 0% packet loss', 'rtt min/avg/max = ' + Math.min.apply(null, t).toFixed(1) + '/' + (t.reduce(function (p, q) { return p + q; }, 0) / n).toFixed(1) + '/' + Math.max.apply(null, t).toFixed(1) + ' ms');
+      return unlines(out);
+    }
+    if (size === null) size = 56;
+    r = this.resolve(rest[0]);
+    if (r.fail) throw new Fail('ping: ' + rest[0] + ': ' + (r.fail === 'nx' ? 'Name or service not known' : 'Temporary failure in name resolution'), 2);
+    state = this.reach(r.ip);
+    if (state === 'nonet') throw new Fail('ping: connect: Network is unreachable', 2);
+    h = this.hostByIp(r.ip); ms = r.ip === '127.0.0.1' ? 0.04 : h ? h.ms : 12.0; mtu = r.ip === '127.0.0.1' ? 65535 : this.mtu(); pm = h && h.pmtu ? h.pmtu : null;
+    out.push('PING ' + rest[0] + ' (' + r.ip + ') ' + size + '(' + (size + 28) + ') bytes of data.');
+    for (i = 1; i <= n; i++) {
+      if (df && size + 28 > mtu) { out.push('ping: local error: message too long, mtu=' + mtu); errs++; continue; }
+      if (state !== 'ok') continue;
+      if (df && pm && size + 28 > pm.mtu) {            // a router on the way has a smaller limit: it says so, unless something drops its message
+        if (pm.silent) continue;
+        if (i === 1) out.push('From ' + (h.hops || ['10.20.0.1'])[0] + ' icmp_seq=1 Frag needed and DF set (mtu = ' + pm.mtu + ')'); else out.push('ping: local error: message too long, mtu=' + pm.mtu);
+        errs++; continue;
+      }
+      t.push(ms + [0, 0.4, -0.2, 0.3, 0.1, -0.1, 0.2, 0, 0.5, -0.3][i - 1] * (ms > 1 ? 1 : 0.02)); got++;
+      out.push((size + 8) + ' bytes from ' + r.ip + ': icmp_seq=' + i + ' ttl=' + (h && h.lan ? 64 : 56) + ' time=' + t[t.length - 1].toFixed(ms < 1 ? 3 : 1) + ' ms');
+    }
+    out.push('', '--- ' + rest[0] + ' ping statistics ---', n + ' packets transmitted, ' + got + ' received, ' + (errs ? '+' + errs + ' errors, ' : '') + Math.round((n - got) / n * 100) + '% packet loss');
+    if (got) out.push('rtt min/avg/max = ' + Math.min.apply(null, t).toFixed(1) + '/' + (t.reduce(function (p, q) { return p + q; }, 0) / t.length).toFixed(1) + '/' + Math.max.apply(null, t).toFixed(1) + ' ms'); else res.code = 1;
+    return unlines(out);
+  };
+  CMDS.ping6 = CMDS.ping;
+  CMDS.ip = function (args, stdin, res) {
+    var a = args.slice(), out, m, six = a[0] === '-6';
+    if (six) a.shift();
+    if (/^l(ink)?$/.test(a[0] || '') && a[1] === 'set' && a.indexOf('mtu') > 0) {      // ip link set dev wlan0 mtu 1400
+      m = a.slice(2).filter(function (x) { return x !== 'dev'; });
+      if (m[0] !== 'wlan0') throw new Fail('Cannot find device "' + m[0] + '"', 1);
+      needRoot(this, 'RTNETLINK answers: Operation not permitted');
+      if (!/^\d+$/.test(m[m.indexOf('mtu') + 1] || '') || +m[m.indexOf('mtu') + 1] < 1280 && false) throw new Fail('Error: argument "' + (m[m.indexOf('mtu') + 1] || '') + '" is wrong: Invalid "mtu" value', 1);
+      (this.net.mtu = this.net.mtu || {}).wlan0 = +m[m.indexOf('mtu') + 1]; return '';
+    }
+    if (six && /^r(oute)?$/.test(a[0] || '')) return this.net.wifi ? '::1 dev lo proto kernel metric 256 pref medium\n2001:db8:42::/64 dev wlan0 proto ra metric 600 pref medium\nfe80::/64 dev wlan0 proto kernel metric 1024 pref medium\ndefault via fe80::5aef:68ff:fe11:2201 dev wlan0 proto ra metric 600 pref medium\n' : '::1 dev lo proto kernel metric 256 pref medium\n';
+    if (six && /^n(eigh(bour)?)?$/.test(a[0] || '')) return this.net.wifi && this.net.gw ? 'fe80::5aef:68ff:fe11:2201 dev wlan0 lladdr 58:ef:68:11:22:01 router REACHABLE\n' : '';
+    out = oldIp.call(this, args, stdin, res);
+    if (six && this.tempAddr && this.net.wifi) out = out.replace('    inet6 2001:db8:42:0:3e22', '    inet6 2001:db8:42:0:9c1e:4b2f:a07d:5e11/64 scope global temporary dynamic\n    inet6 2001:db8:42:0:3e22');      // privacy addresses: a random one, used for going out, beside the steady one
+    if (this.mtu() !== 1500) out = out.replace(/(wlan0: <[^>]*> mtu )1500/, '$1' + this.mtu());
+    return out;
+  };
+  CMDS.sysctl = function (args) {
+    var self = this, a = args.filter(function (x) { return x !== '-w' && x !== '-q'; }), KEYS = { 'net.ipv6.conf.wlan0.use_tempaddr': function () { return self.tempAddr ? '2' : '0'; }, 'net.ipv6.conf.all.use_tempaddr': function () { return self.tempAddr ? '2' : '0'; }, 'net.ipv4.ip_forward': function () { return '0'; }, 'net.ipv6.conf.all.forwarding': function () { return '0'; } };
+    if (!a.length) throw new Fail('sysctl: on this practice machine, ask for one setting by name: sysctl net.ipv6.conf.wlan0.use_tempaddr');
+    return unlines(a.map(function (kv) {
+      var p = kv.split('='), k = p[0].replace(/\//g, '.');
+      if (!has(KEYS, k)) throw new Fail('sysctl: cannot stat /proc/sys/' + k.replace(/\./g, '/') + ': No such file or directory', 255);
+      if (p.length > 1) { needRoot(self, 'sysctl: permission denied on key "' + k + '"'); if (/use_tempaddr$/.test(k)) self.tempAddr = +p[1] > 0; else if (p[1] !== '0') throw new Fail('sysctl: this practice machine keeps ' + k + ' at 0'); return k + ' = ' + p[1]; }
+      return k + ' = ' + KEYS[k]();
+    }));
+  };
+
+  /* ── the resolver's own cache: systemd-resolved, at 127.0.0.53, in front of the router ── */
+  P.stubAsk = function (name) {                          // -> the same as resolve(), and whether the answer came from the cache
+    var c = this.net.stub.cache, r;
+    if (has(c, name)) return Object.assign({}, c[name], { server: '127.0.0.53', cached: true });
+    this.net.stub.on = false;
+    try { r = this.resolve(name, '192.168.1.1'); } finally { this.net.stub.on = true; }
+    c[name] = { ip: r.ip, fail: r.fail };
+    if (!r.ip) delete c[name].ip; if (!r.fail) delete c[name].fail;
+    return Object.assign({}, c[name], { server: '127.0.0.53' });
+  };
+  CMDS.resolvectl = function (args) {
+    var sub = args[0], name = args[1], r, pad60;
+    if (!this.net.stub) throw new Fail('resolvectl: systemd-resolved isn’t answering on this practice machine. It looks names up through /etc/resolv.conf instead: cat /etc/resolv.conf', 1);
+    if (sub === 'flush-caches') { needRoot(this, 'Failed to flush caches: Access denied'); this.net.stub.cache = {}; return ''; }
+    if (sub === 'status' || sub === undefined) return 'Global\n         Protocols: -LLMNR -mDNS -DNSOverTLS DNSSEC=no/unsupported\n  resolv.conf mode: stub\n\nLink 2 (wlan0)\n    Current Scopes: DNS\n         Protocols: +DefaultRoute -LLMNR -mDNS -DNSOverTLS DNSSEC=no/unsupported\nCurrent DNS Server: 192.168.1.1\n       DNS Servers: 192.168.1.1\n        DNS Domain: home\n';
+    if (sub !== 'query' || !name) throw new Fail('resolvectl: on this practice machine, resolvectl knows query NAME, flush-caches and status', 1);
+    if (!this.net.wifi) throw new Fail(name + ': resolve call failed: No appropriate name servers or networks for name found', 1);
+    r = this.stubAsk(name);
+    if (r.fail === 'nx') throw new Fail(name + ": '" + name + "' not found", 1);
+    if (r.fail) throw new Fail(name + ': resolve call failed: All attempts to contact name servers or networks failed', 1);
+    pad60 = name + ': ' + r.ip;
+    return pad60 + new Array(Math.max(1, 61 - pad60.length)).join(' ') + '-- link: wlan0\n\n-- Information acquired via protocol DNS in ' + (r.cached ? '1.1ms' : '18.4ms') + '.\n-- Data is authenticated: no; Data was acquired via local or encrypted transport: no\n-- Data from: ' + (r.cached ? 'cache' : 'network') + '\n';
+  };
+
+  /* ── dnsmasq: names and addresses for the house, from settings files ── */
+  P.dnsmasqRead = function (extraDir) {                  // -> { opts, err }: /etc/dnsmasq.conf, and the folder the service also reads
+    var self = this, opts = { address: {}, hosts: [], range: null, dhcpHost: [], options: [], domain: null, expand: false, server: [] }, err = null, files = [];
+    var add = function (p) { var n = self.node(p); if (n && n.t === 'f') files.push({ p: p, d: n.data }); };
+    add('/etc/dnsmasq.conf');
+    [extraDir].filter(Boolean).forEach(function (d) { var n = self.node(d); if (n && n.t === 'd') keys(n.kids).filter(function (k) { return /\.conf$/.test(k); }).forEach(function (k) { add(d.replace(/\/$/, '') + '/' + k); }); });
+    var ipv4 = function (x) { return ipRe.test(x) && x.split('.').every(function (q) { return +q < 256; }); };
+    files.forEach(function (f) {
+      lines(f.d).forEach(function (raw, i) {
+        var l = raw.replace(/#.*$/, '').trim(), m = /^([\w-]+)(?:=(.*))?$/.exec(l), k, v, p, at = ' at line ' + (i + 1) + ' of ' + f.p;
+        if (err || !l) return;
+        if (!m) { err = 'dnsmasq: bad option' + at; return; }
+        k = m[1]; v = m[2] || ''; p = v.split(',');
+        if (k === 'domain') opts.domain = v; else if (k === 'expand-hosts') opts.expand = true; else if (k === 'local' || k === 'interface' || k === 'listen-address' || k === 'bind-interfaces' || k === 'no-resolv' || k === 'dhcp-authoritative' || k === 'cache-size' || k === 'log-queries' || k === 'log-dhcp' || k === 'domain-needed' || k === 'bogus-priv' || k === 'conf-dir') return;
+        else if (k === 'server') { if (!ipv4(v)) err = 'dnsmasq: bad address' + at; else opts.server.push(v); }
+        else if (k === 'address') { m = /^\/([^\/]+)\/(.*)$/.exec(v); if (!m || !ipv4(m[2])) err = 'dnsmasq: Bad address in --address' + at; else opts.address[m[1]] = m[2]; }
+        else if (k === 'host-record') { if (p.length < 2 || !ipv4(p[p.length - 1])) err = 'dnsmasq: Bad host-record' + at; else p.slice(0, -1).forEach(function (nm) { opts.address[nm] = p[p.length - 1]; }); }
+        else if (k === 'dhcp-range') { if (p.length < 2 || !ipv4(p[0]) || !ipv4(p[1]) || (p[2] && !/^(\d+[smhd]?|infinite|255(\.\d+){3})$/.test(p[2]))) err = 'dnsmasq: bad dhcp-range' + at; else opts.range = { from: p[0], to: p[1], lease: p[p.length - 1] && /^\d+[smhd]?$/.test(p[p.length - 1]) ? p[p.length - 1] : '1h' }; }
+        else if (k === 'dhcp-host') { var mac = p.filter(function (x) { return /^([0-9a-f]{2}:){5}[0-9a-f]{2}$/i.test(x); })[0], ip = p.filter(ipv4)[0], nm = p.filter(function (x) { return x !== mac && x !== ip && !/^\d+[smhd]?$/.test(x) && x !== 'infinite'; }); if (!mac || nm.length > 1 || p.some(function (x) { return /^\d+\.\d+\.\d+\.\d+$/.test(x) && !ipv4(x); })) err = 'dnsmasq: ' + (nm.length > 1 ? 'DHCP host has multiple names' : 'bad dhcp-host') + at; else opts.dhcpHost.push({ mac: mac.toLowerCase(), ip: ip, name: nm[0] }); }
+        else if (k === 'dhcp-option') opts.options.push(v);
+        else err = 'dnsmasq: bad option' + at;
+      });
+    });
+    return { opts: opts, err: err };
+  };
+  P.dnsmasqAnswer = function (name) {                    // what this machine's dnsmasq says about a name, or null to pass it on
+    var o = this.svc.dnsmasq.cfg, short = name.replace(/\.$/, ''), d = o.domain, hosts = this.node('/etc/hosts'), found = null, base = d && short.slice(-d.length - 1) === '.' + d ? short.slice(0, -d.length - 1) : null;
+    if (has(o.address, short)) return o.address[short];
+    (this.dhcpLeases || []).forEach(function (l) { if (l.name && (l.name === short || l.name === base)) found = l.ip; });
+    if (found) return found;
+    if (hosts) lines(hosts.data).forEach(function (l) { var p = l.trim().split(/\s+/); if (p[0] && p[0].charAt(0) !== '#' && (p.slice(1).indexOf(short) >= 0 || (o.expand && base && p.slice(1).indexOf(base) >= 0))) found = p[0]; });
+    return found;
+  };
+  P.dnsmasqLeases = function () {                       // the devices at home ask for addresses, as they do when they reconnect
+    var self = this, o = this.svc.dnsmasq.cfg, out = [], used = {}, sec = { s: 1, m: 60, h: 3600, d: 86400 }, lt, n, next, txt = [];
+    if (!o.range) return;
+    lt = /^(\d+)([smhd]?)$/.exec(o.range.lease); lt = lt ? +lt[1] * sec[lt[2] || 's'] : 3600;
+    o.dhcpHost.forEach(function (d) { if (d.ip) used[d.ip] = 1; });
+    next = ipNum(o.range.from);
+    keys(this.net.hosts).filter(function (k) { var h = self.net.hosts[k]; return h.lan && h.mac && k !== 'router.home'; }).sort(function (a, b) { return ipNum(self.net.hosts[a].ip) - ipNum(self.net.hosts[b].ip); }).forEach(function (k) {
+      var h = self.net.hosts[k], res = o.dhcpHost.filter(function (d) { return d.mac === h.mac.toLowerCase(); })[0], ip;
+      if (res && res.ip) ip = res.ip; else { while (used[[next >>> 24, (next >>> 16) & 255, (next >>> 8) & 255, next & 255].join('.')]) next++; ip = [next >>> 24, (next >>> 16) & 255, (next >>> 8) & 255, next & 255].join('.'); next++; }
+      used[ip] = 1; h.ip = ip;
+      out.push({ exp: 1796553000 + lt, mac: h.mac, ip: ip, name: (res && res.name) || k.replace(/\.home$/, '') });
+    });
+    out.sort(function (a, b) { return ipNum(a.ip) - ipNum(b.ip); });
+    this.dhcpLeases = out;
+    out.forEach(function (l) { txt.push(l.exp + ' ' + l.mac + ' ' + l.ip + ' ' + l.name + ' 01:' + l.mac); note(self, 'dnsmasq-dhcp[2470]: DHCPACK(wlan0) ' + l.ip + ' ' + l.mac + ' ' + l.name + '\u0003dnsmasq'); });
+    n = this.node('/var/lib/misc'); if (n) n.kids['dnsmasq.leases'] = F(unlines(txt.reverse()));
+  };
+  CMDS.dnsmasq = function (args, stdin, res) {
+    var dir = null, test = false, r;
+    args.forEach(function (x) { if (x === '--test') test = true; else if (/^--conf-dir=/.test(x)) dir = x.slice(11).split(',')[0]; else throw new Fail('dnsmasq: it runs as a service. Check its settings with sudo dnsmasq --test --conf-dir=/etc/dnsmasq.d', 1); });
+    if (!test) throw new Fail('dnsmasq: it runs as a service. Check its settings with sudo dnsmasq --test --conf-dir=/etc/dnsmasq.d', 1);
+    r = this.dnsmasqRead(dir);
+    if (r.err) throw new Fail('\n' + r.err, 1);
+    res.err.push('dnsmasq: syntax check OK.'); res.info = true;      // said on the error stream, as dnsmasq reports everything
+    return '';
+  };
+  P.dnsmasqStart = function () {                         // systemctl start or restart dnsmasq: reads every file, and fails on a bad one
+    var r = this.dnsmasqRead('/etc/dnsmasq.d');
+    if (r.err) { this.svc.dnsmasq.active = false; this.svc.dnsmasq.failed = true; note(this, 'dnsmasq[2470]: ' + r.err.replace(/^dnsmasq: /, '') + '\u0003dnsmasq'); note(this, 'dnsmasq[2470]: FAILED to start up\u0003dnsmasq'); throw new Fail('Job for dnsmasq.service failed because the control process exited with error code.\nSee "systemctl status dnsmasq.service" and "journalctl -xeu dnsmasq.service" for details.', 1); }
+    this.svc.dnsmasq.cfg = r.opts;
+    note(this, 'systemd[1]: Starting dnsmasq.service - dnsmasq - A lightweight DHCP and caching DNS server...'); note(this, 'dnsmasq[2470]: started, version 2.90 cachesize 150\u0003dnsmasq');
+    if (r.opts.range) note(this, 'dnsmasq-dhcp[2470]: DHCP, IP range ' + r.opts.range.from + ' -- ' + r.opts.range.to + ', lease time ' + r.opts.range.lease + '\u0003dnsmasq');
+    note(this, 'dnsmasq[2470]: using nameserver ' + (r.opts.server[0] || '192.168.1.1') + '#53\u0003dnsmasq'); note(this, 'systemd[1]: Started dnsmasq.service - dnsmasq - A lightweight DHCP and caching DNS server.');
+    this.dnsmasqLeases();
+  };
+
+  /* ── the clock: timedatectl ── */
+  CMDS.timedatectl = function (args) {
+    var sub = args[0], off = this.clockOff, day = off ? 'Sun 2023-01-01 00:00:00' : 'Sun 2026-12-06 10:30:00';
+    if (sub === undefined || sub === 'status') return '               Local time: ' + day + ' GMT\n           Universal time: ' + day + ' UTC\n                 RTC time: ' + day + '\n                Time zone: Europe/London (GMT, +0000)\nSystem clock synchronized: ' + (off ? 'no' : 'yes') + '\n              NTP service: ' + (off ? 'inactive' : 'active') + '\n          RTC in local TZ: no\n';
+    if (sub === 'timesync-status') { if (off) throw new Fail('Failed to query server: The name org.freedesktop.timesync1 was not provided by any .service files', 1); return '       Server: 185.125.190.56 (ntp.ubuntu.com)\nPoll interval: 34min 8s (min: 32s; max 34min 8s)\n         Leap: normal\n      Version: 4\n      Stratum: 2\n    Reference: C944F9C\n    Precision: 1us (-25)\nRoot distance: 1.403ms (max: 5s)\n       Offset: -295us\n        Delay: 21.360ms\n       Jitter: 1.118ms\n Packet count: 23\n    Frequency: +7.432ppm\n'; }
+    if (sub === 'set-ntp') { needRoot(this, 'Failed to set ntp: Access denied'); if (!/^(true|false|yes|no|on|off|1|0)$/.test(args[1] || '')) throw new Fail('Failed to parse argument: ' + (args[1] || ''), 1); this.clockOff = /^(false|no|off|0)$/.test(args[1]) ? this.clockOff : false; return ''; }
+    if (sub === 'show-timesync' || sub === 'set-timezone' || sub === 'set-time' || sub === 'list-timezones') throw new Fail('timedatectl: on this practice machine, timedatectl knows status, timesync-status and set-ntp', 1);
+    throw new Fail('Unknown command verb \'' + sub + '\'.', 1);
+  };
+  var oldDate = CMDS.date;
+  CMDS.date = function (args, stdin, res) { if (!this.clockOff) return oldDate.call(this, args, stdin, res); if (args[0] === undefined) return 'Sun  1 Jan 00:00:00 GMT 2023\n'; return oldDate.call(this, args, stdin, res).replace(/2026-12-06/g, '2023-01-01').replace(/\b2026\b/g, '2023').replace(/\bDecember\b/g, 'January').replace(/\bDec\b/g, 'Jan'); };
+  P.dnsmasqInstall = function () {
+    var etc = this.node('/etc'), lib = this.node('/var/lib') || (this.node('/var').kids.lib = D({}));
+    etc.kids['dnsmasq.conf'] = F('# Configuration file for dnsmasq.\n#\n# Format is one option per line, legal options are the same\n# as the long options legal on the command line. See\n# "/usr/sbin/dnsmasq --help" or "man 8 dnsmasq" for details.\n\n# Include all files in a directory which end in .conf\n#conf-dir=/etc/dnsmasq.d/,*.conf\n');
+    etc.kids['dnsmasq.d'] = D({ README: F('# All files in this directory will be read by dnsmasq as\n# configuration files, except if their names end in\n# ".dpkg-dist",".dpkg-old" or ".dpkg-new"\n#\n# This can be changed by editing /etc/default/dnsmasq\n') });
+    if (!lib.kids.misc) lib.kids.misc = D({});
+    this.svc.dnsmasq = { active: true, enabled: true, port: 53, bind: '0.0.0.0', cfg: this.dnsmasqRead('/etc/dnsmasq.d').opts };
+  };
+  var oldSc5 = CMDS.systemctl;
+  CMDS.systemctl = function (args, stdin, res) {          // dnsmasq reads its settings as it starts, and refuses to start on a bad one
+    var w = args.filter(function (x) { return x.charAt(0) !== '-'; });
+    if (w[1] && /^dnsmasq(\.service)?$/.test(w[1]) && this.svc.dnsmasq && (/^(start|restart|reload)$/.test(w[0]) || (w[0] === 'enable' && args.indexOf('--now') >= 0))) { needRoot(this, 'Failed to ' + w[0] + ' dnsmasq.service: Access denied'); this.dnsmasqStart(); }
+    return oldSc5.call(this, args, stdin, res);
+  };
+  /* ── Ethical hacking, Level 5: logs that rotate and are compressed (gzip, zcat, zgrep), sending an alert to the log (logger),
+     an API key that leaked and is replaced (keys at api.shop.example), times in UTC (date -u), and scenes for each. The TLS and the
+     services these lessons lean on come from the Networking and Linux parts. Defensive throughout. ── */
+  var GZ = '\u0001LOOPGZ';                               // a compressed file on this machine: the marker, then the text, packed
+  var isGz = function (d) { return String(d || '').indexOf(GZ) === 0; };
+  var gzPack = function (text) { return GZ + b64enc(text) + '\n'; };
+  var gzOpen = function (d) { return b64dec(d.slice(GZ.length).trim()); };
+  P.gzRead = function (p, who) {                         // what zcat and zgrep see: the text, whether or not it was compressed
+    var d = this.read(p, who);
+    if (isGz(d)) return gzOpen(d);
+    if (who === 'zcat' || who === 'gunzip') throw new Fail('gzip: ' + p + ': not in gzip format', 1);
+    return d;
+  };
+  Object.assign(CMDS, {
+    gzip: function (args, stdin, res, name) {
+      var self = this, o = parse(args, name, 'dkcfv', ''), un = o.f.d || name === 'gunzip', out = [];
+      if (!o.rest.length) throw new Fail(name + ': compressed data not written to a terminal. Use -f to force compression.\nFor help, type: gzip -h', 1);
+      o.rest.forEach(function (p) {
+        try {
+          var n = self.get(p, name, p), at = self.parent(p), d = self.node(at.dir), to, made;
+          if (n.t === 'd') { res.err.push(name + ': ' + p + ' is a directory -- ignored'); res.code = 2; return; }
+          if (un && !/\.gz$/.test(p)) { res.err.push('gzip: ' + p + ': unknown suffix -- ignored'); res.code = 2; return; }
+          if (!un && /\.gz$/.test(p)) { res.err.push('gzip: ' + p + ' already has .gz suffix -- unchanged'); res.code = 2; return; }
+          if (un && !isGz(n.data)) { res.err.push('gzip: ' + p + ': not in gzip format'); res.code = 1; return; }
+          if (!self.can(n, 'r')) throw new Fail(name + ': ' + p + ': Permission denied');
+          if (o.f.c) { out.push(un ? gzOpen(n.data) : gzPack(n.data)); return; }
+          to = un ? at.name.replace(/\.gz$/, '') : at.name + '.gz';
+          if (has(d.kids, to)) { res.err.push('gzip: ' + p.replace(/[^\/]*$/, '') + to + ' already exists; not overwritten'); res.code = 2; return; }
+          if (!self.can(d, 'w')) throw new Fail(name + ': ' + p.replace(/[^\/]*$/, '') + to + ': Permission denied');
+          made = F(un ? gzOpen(n.data) : gzPack(n.data), n.mode, n.own, n.grp); made.mt = n.mt; if (n.age !== undefined) made.age = n.age;      // the new file keeps the old one's permissions, owner and time, as gzip does
+          d.kids[to] = made;
+          if (!o.f.k) delete d.kids[at.name];
+        } catch (e) { if (!(e instanceof Fail)) throw e; res.err.push(e.msg); res.code = 1; }
+      });
+      return out.join('');
+    },
+    zcat: function (args, stdin, res) {
+      var self = this, out = '';
+      if (!args.length) { if (stdin === null || stdin === undefined) throw new Fail('gzip: compressed data not read from a terminal. Use -f to force decompression.', 1); if (!isGz(stdin)) throw new Fail('gzip: stdin: not in gzip format', 1); return gzOpen(stdin); }
+      args.forEach(function (p) { try { out += self.gzRead(p, 'zcat'); } catch (e) { if (!(e instanceof Fail)) throw e; res.err.push(e.msg.replace(/^zcat: /, 'gzip: ')); res.code = 1; } });
+      return out;
+    },
+    zgrep: function (args, stdin, res) {                 // grep through files that may or may not be compressed, as zgrep does
+      var self = this, opts = [], pat = null, files = [], i, a, outs = [], hit = false, many, noName, countOnly, listOnly;
+      for (i = 0; i < args.length; i++) {
+        a = args[i];
+        if (a === '-e' || a === '-f') { opts.push(a, args[++i]); pat = pat === null ? '' : pat; continue; }
+        if (a.charAt(0) === '-' && a.length > 1 && pat === null) { opts.push(a); continue; }
+        if (pat === null) { pat = a; continue; }
+        files.push(a);
+      }
+      if (pat === null) throw new Fail('Usage: zgrep [OPTION]... PATTERN [FILE]...', 2);
+      noName = opts.some(function (x) { return /^-\w*h/.test(x); }); countOnly = opts.some(function (x) { return /^-\w*c/.test(x); }); listOnly = opts.some(function (x) { return /^-\w*l/.test(x); });
+      if (!files.length) { var r0 = { err: [], code: 0 }; outs.push(CMDS.grep.call(this, opts.concat(pat === '' ? [] : [pat]), stdin === null ? '' : stdin, r0)); res.code = r0.code; return outs.join(''); }
+      many = files.length > 1;
+      files.forEach(function (p) {
+        var text, r = { err: [], code: 0 }, got;
+        try { text = self.gzRead(p, 'zgrep'); } catch (e) { if (!(e instanceof Fail)) throw e; res.err.push(e.msg.replace(/^zgrep: /, 'gzip: ')); res.code = 2; return; }
+        got = CMDS.grep.call(self, opts.filter(function (x) { return !/^-h$/.test(x); }).map(function (x) { return /^-\w+$/.test(x) ? x.replace(/h/g, '') : x; }).filter(function (x) { return x !== '-'; }).concat(pat === '' ? [] : [pat]), text, r);
+        if (r.code === 0) hit = true;
+        if (listOnly) { if (r.code === 0) outs.push(p + '\n'); return; }
+        if (many && !noName) got = unlines(lines(got).map(function (l) { return p + ':' + l; }));
+        outs.push(got);
+      });
+      if (!hit && !res.code) res.code = 1;
+      return outs.join('');
+    },
+    logger: function (args) {                            // a line in the system's log, from a script: logger -t TAG message
+      var a = args.slice(), tag = this.me(), x, msg = [], n;
+      while (a.length) { x = a.shift(); if (x === '-t' || x === '--tag') tag = a.shift(); else if (x === '-p' || x === '--priority') a.shift(); else if (x === '-s' || x === '-i') continue; else msg.push(x); }
+      n = this.node('/var/log/syslog');
+      if (n) n.data += 'Dec  6 10:30:00 loop ' + tag + ': ' + msg.join(' ') + '\n';
+      return '';
+    }
+  });
+  CMDS.gunzip = CMDS.gzip;
+  var oldFile = CMDS.file;
+  CMDS.file = function (args, stdin, res) {
+    var self = this;
+    if (!args.some(function (p) { var n = self.node(p); return n && n.t === 'f' && isGz(n.data); })) return oldFile.call(this, args, stdin, res);
+    return unlines(args.map(function (p) { var n = self.node(p); return n && isGz(n.data) ? p + ': gzip compressed data, was "' + self.parent(p).name.replace(/\.gz$/, '') + '", from Unix' : oldFile.call(self, [p], stdin, res).replace(/\n$/, ''); }));
+  };
+  var oldDate5 = CMDS.date;
+  CMDS.date = function (args, stdin, res) {             // date -u: the same moment, in UTC. In December, Britain's time is UTC anyway
+    if (args[0] !== '-u' && args[0] !== '--utc') return oldDate5.call(this, args, stdin, res);
+    if (args.length === 1) return oldDate5.call(this, [], stdin, res).replace(/ GMT /, ' UTC ');
+    return oldDate5.call(this, args.slice(1), stdin, res).replace(/\bGMT\b/g, 'UTC');
+  };
+
+  /* ── the shop's API keys: list them, make a new one, revoke an old one ── */
+  P.apiKeys = function () {
+    var st = this.apiState || (this.api('GET', '/', [], null), this.apiState);
+    return st.keys || (st.keys = [{ id: 'key_1', token: API_TOKEN, created: '2026-03-02', last_used: '2026-12-06T09:58:11Z', last_ip: '203.0.113.77', revoked: false }]);
+  };
+  var oldApi = P.api;
+  P.api = function (method, path, heads, body) {
+    var self = this, q = String(path).split('?')[0].replace(/\/+$/, ''), m, a, tok, keysList, k, J = function (code, obj, extra) { return { code: code, body: JSON.stringify(obj), extra: extra || [] }; };
+    if ((!this.apiState || !this.apiState.keys) && !/^\/v1\/keys/.test(q)) return oldApi.call(this, method, path, heads, body);      // until its keys are looked at, the API is as Level 4 knew it
+    keysList = this.apiKeys();
+    for (k = heads.length - 1; k >= 0; k--) if (heads[k].name === 'authorization') { a = heads[k].value; break; }
+    m = a && /^Bearer\s+(\S+)$/i.exec(a.trim()); tok = m ? m[1] : null;
+    var known = keysList.filter(function (x) { return x.token === tok; })[0];
+    if (/^\/v1\/(orders|report|keys)/.test(q)) {
+      if (!a) return J(401, { error: 'missing token' }, ['www-authenticate: Bearer']);
+      if (!known || known.revoked) return J(401, { error: known ? 'token revoked' : 'bad token' }, ['www-authenticate: Bearer']);
+    }
+    if (q === '/v1/keys') {
+      if (method === 'GET' || method === 'HEAD') return J(200, { keys: keysList.map(function (x) { return { id: x.id, created: x.created, last_used: x.last_used, last_ip: x.last_ip, revoked: x.revoked }; }) });
+      if (method !== 'POST') return J(405, { error: 'use GET or POST' }, ['allow: GET, POST']);
+      var n = keysList.length + 1, nk = { id: 'key_' + n, token: 'live-' + sha256('key' + n).slice(0, 6), created: '2026-12-06', last_used: null, last_ip: null, revoked: false };
+      keysList.push(nk);
+      return J(201, { id: nk.id, token: nk.token, created: nk.created }, ['location: /v1/keys/' + nk.id]);
+    }
+    if ((m = /^\/v1\/keys\/(key_\d+)$/.exec(q))) {
+      k = keysList.filter(function (x) { return x.id === m[1]; })[0];
+      if (!k) return J(404, { error: 'no key ' + m[1] });
+      if (method !== 'DELETE') return J(405, { error: 'use DELETE' }, ['allow: DELETE']);
+      if (k === known) return J(409, { error: 'a key can’t revoke itself: use another key' });
+      k.revoked = true;
+      return J(200, { revoked: k.id });
+    }
+    known.last_used = '2026-12-06T10:30:00Z'; known.last_ip = '203.0.113.77';
+    return oldApi.call(this, method, path, [{ name: 'authorization', value: 'Bearer ' + API_TOKEN }].concat(heads.filter(function (h) { return h.name !== 'authorization'; })), body);
+  };
+  P.apiLeak = function () {                              // sim keyleak: the service's key was used at 03:12 from an address that isn't this house's
+    var k = this.apiKeys()[0]; k.last_used = '2026-12-06T03:12:44Z'; k.last_ip = '203.0.113.66';
+  };
+
+  /* ── scenes: weeks of logins, kept as logrotate keeps them, and a night that needs writing up ── */
+  var failLine = function (day, t, ip, user, pid) { return day + ' ' + t + ' loop sshd[' + pid + ']: Failed password for ' + (user === 'root' ? 'root' : 'invalid user ' + user) + ' from ' + ip + ' port ' + (40000 + (pid * 37) % 20000) + ' ssh2'; };
+  P.authLogs = function () {
+    var self = this, mk = function (day, rows) { return rows.map(function (r, i) { return failLine(day, r[0], r[1], r[2], 1400 + i * 3); }); }, log = this.node('/var/log'), cur = log.kids['auth.log'];
+    var w1 = mk('Nov 29', [['02:14:07', '203.0.113.66', 'root'], ['02:14:11', '203.0.113.66', 'admin']]).concat(mk('Dec  3', [['02:00:11', '192.0.2.77', 'root'], ['02:00:19', '192.0.2.77', 'root'], ['02:00:26', '192.0.2.77', 'pi'], ['02:01:02', '192.0.2.77', 'admin'], ['02:01:40', '192.0.2.77', 'root'], ['02:02:05', '192.0.2.77', 'test'], ['02:02:31', '192.0.2.77', 'root'], ['02:02:58', '192.0.2.77', 'ubuntu'], ['02:03:20', '192.0.2.77', 'root'], ['23:40:12', '198.51.100.200', 'root']])).concat(mk('Dec  4', [['04:02:51', '203.0.113.66', 'root'], ['04:03:07', '203.0.113.66', 'oracle']]));
+    var w2 = mk('Nov 23', [['01:11:40', '192.0.2.77', 'root'], ['01:12:02', '192.0.2.77', 'admin'], ['01:12:30', '192.0.2.77', 'root']]).concat(mk('Nov 26', [['22:05:14', '203.0.113.66', 'root'], ['22:05:30', '192.0.2.77', 'pi'], ['22:06:01', '203.0.113.66', 'root'], ['22:06:44', '192.0.2.77', 'root']]));
+    var w3 = mk('Nov 17', [['03:30:00', '192.0.2.77', 'root'], ['03:30:41', '192.0.2.77', 'git'], ['03:31:15', '192.0.2.77', 'root']]);
+    var today = mk('Dec  6', [['03:10:02', '203.0.113.66', 'root'], ['03:10:09', '203.0.113.66', 'root'], ['03:10:15', '203.0.113.66', 'admin'], ['03:10:31', '203.0.113.66', 'root'], ['03:11:02', '203.0.113.66', 'root'], ['03:11:48', '203.0.113.66', 'user'], ['07:42:19', '198.51.100.200', 'root']]);
+    var ok = function (day, t) { return day + ' ' + t + ' loop sshd[1288]: Accepted publickey for sam from 192.168.1.51 port 50310 ssh2: ED25519 SHA256:Qm8v0bXwTkG0dpNz1fRyH0kq4jvJx3c0b1mN2s7e9fA'; };
+    var at = function (l) { return (l.slice(0, 3) === 'Dec' ? 12 : 11) * 1e6 + +l.slice(4, 6) * 1e4 + +l.slice(7, 9) * 100 + +l.slice(10, 12) + +l.slice(13, 15) / 100; };
+    var sorted = function (a) { return a.slice().sort(function (x, y) { return at(x) - at(y); }); };      // in time order, as syslog writes them
+    var put = function (name, text, age, gz) { var f = F(gz ? gzPack(text) : text, oct('640'), 'root', 'adm'); f.age = age; log.kids[name] = f; };
+    put('auth.log.1', unlines(sorted(w1.concat([ok('Nov 30', '09:12:44'), ok('Dec  2', '18:03:10')]))), 1, false);      // rotated each Sunday: a week in each, the older ones compressed
+    put('auth.log.2.gz', unlines(sorted(w2.concat([ok('Nov 24', '08:55:02')]))), 8, true);
+    put('auth.log.3.gz', unlines(sorted(w3.concat([ok('Nov 18', '19:21:37')]))), 15, true);
+    cur.data = unlines(sorted(lines(cur.data).concat(today))); cur.age = 0;
+  };
+  P.incident = function () {                             // a night that needs writing up: a root login from outside, an export, and an account added
+    var log = this.node('/var/log'), add = function (p, text) { var n = log.kids[p]; n.data = unlines(lines(n.data).concat(text).sort(function (x, y) { return x.slice(0, 15) < y.slice(0, 15) ? -1 : x.slice(0, 15) > y.slice(0, 15) ? 1 : 0; })); };
+    add('auth.log', ['Dec  6 03:12:40 loop sshd[2211]: Accepted password for root from 203.0.113.66 port 51220 ssh2', 'Dec  6 03:16:05 loop useradd[2240]: new user: name=support, UID=1001, GID=1001, home=/home/support, shell=/bin/bash, from=/dev/pts/1', 'Dec  6 03:40:02 loop sshd[2211]: pam_unix(sshd:session): session closed for user root']);
+    if (!log.kids.nginx) log.kids.nginx = D({}, 493, 'root', 'adm');
+    log.kids.nginx.kids['access.log'] = F('192.168.1.51 - - [06/Dec/2026:02:58:12 +0000] "GET / HTTP/1.1" 200 612 "-" "Mozilla/5.0"\n203.0.113.66 - - [06/Dec/2026:03:14:02 +0000] "GET /admin/ HTTP/1.1" 200 1204 "-" "curl/8.5.0"\n203.0.113.66 - - [06/Dec/2026:03:15:28 +0000] "POST /admin/export HTTP/1.1" 200 88211 "-" "curl/8.5.0"\n192.168.1.51 - - [06/Dec/2026:08:01:44 +0000] "GET / HTTP/1.1" 200 612 "-" "Mozilla/5.0"\n', oct('640'), 'www-data', 'adm');
+    log.kids['app.log'].data = '2026-12-06 03:15:29 WARN  export of 1204 customer records started by admin\n2026-12-06 03:15:31 INFO  export finished: customers.csv\n' + log.kids['app.log'].data;
+  };
   /* ── commands: tests inside scripts, archives, timed jobs and logs ── */
   Object.assign(CMDS, {
     '[': function (args, stdin, res, name) {
@@ -2799,16 +4159,18 @@ var LOOP_SH = (function () {
       if (f.c) {
         if (!rest.length) throw new Fail('tar: Cowardly refusing to create an empty archive', 2);
         this.writable(file, 'tar');
-        rest.forEach(function (p) {
+        var fileAt = this.abs(file), here = this.cwd;                                    // -C: the names that follow are found in that folder; the archive itself is still named from here
+        if (dir !== null) { var cd = this.get(dir, 'tar', dir + ': Cannot open'); if (cd.t !== 'd') throw new Fail('tar: ' + dir + ': Cannot open: Not a directory', 2); this.cwd = this.abs(dir); }
+        try { rest.forEach(function (p) {
           var shown = p.replace(/\/+$/, '');
           if (shown.charAt(0) === '/') { res.err.push("tar: Removing leading `/' from member names"); shown = shown.replace(/^\/+/, ''); }
           (function walk(node, path, real) {
-            if (real === self.abs(file)) return;                                        // an archive never swallows itself
+            if (real === fileAt) return;                                                // an archive never swallows itself
             if (node.t === 'f' && !self.can(node, 'r')) { res.err.push('tar: ' + path + ': Cannot open: Permission denied'); res.code = 2; return; }
             entries.push(node.t === 'd' ? { p: path, t: 'd', m: node.mode } : { p: path, t: 'f', m: node.mode, d: node.data });
             if (node.t === 'd') keys(node.kids).forEach(function (k) { walk(node.kids[k], path + '/' + k, real + '/' + k); });
           })(self.get(p, 'tar', p + ': Cannot stat'), shown, self.abs(p));
-        });
+        }); } finally { this.cwd = here; }
         this.write(file, TAR + (f.z ? 'z' : '-') + b64enc(JSON.stringify(entries)) + '\n', false, 'tar');
         return f.v ? unlines(entries.map(function (e) { return e.p + (e.t === 'd' ? '/' : ''); })) : '';
       }
@@ -2858,14 +4220,45 @@ var LOOP_SH = (function () {
       return '';
     },
     journalctl: function (args) {
-      var o = parse(args, 'journalctl', 'rfxe', 'un', { '--no-pager': 'x' }), unit = (o.f.u || '').replace(/\.service$/, ''), tag = unit === 'ssh' ? 'sshd' : unit, n, ls = [], self = this;
+      var a = args.slice(), since = null, until = null, grep = null, fmt = 'short', kern = false, ident = null, rest = [], x, i, self = this, n, ls = [];
+      for (i = 0; i < a.length; i++) {                  // the options that take a value, read first: --since, --until, --grep, --output
+        x = a[i];
+        if (x === '--since' || x === '-S') since = a[++i]; else if (/^--since=/.test(x)) since = x.slice(8);
+        else if (x === '--until' || x === '-U') until = a[++i]; else if (/^--until=/.test(x)) until = x.slice(8);
+        else if (x === '--grep' || x === '-g') grep = a[++i]; else if (/^--grep=/.test(x)) grep = x.slice(7);
+        else if (x === '-o' || x === '--output') fmt = a[++i]; else if (/^--output=/.test(x)) fmt = x.slice(9);
+        else if (x === '-k' || x === '--dmesg') kern = true;
+        else if (x === '-t' || x === '--identifier') ident = a[++i];
+        else if (x === '-b' || x === '--boot') continue;
+        else rest.push(x);
+      }
+      var o = parse(rest, 'journalctl', 'rfxe', 'un', { '--no-pager': 'x' }), unit = (o.f.u || '').replace(/\.service$/, ''), tag = unit === 'ssh' ? 'sshd' : unit;
+      var when = function (l) { var m = /^(\w{3}) ([ \d]\d) (\d\d):(\d\d):(\d\d)/.exec(l); return m ? ((m[1] === 'Dec' ? +m[2] - 6 : -40) * 86400) + +m[3] * 3600 + +m[4] * 60 + +m[5] : null; };
+      var stampOf = function (t) {                       // --since and --until: today, yesterday, a time today, a date and time, or so long ago
+        var m, v = String(t).trim();
+        if (v === 'today') return 0; if (v === 'yesterday') return -86400; if (v === 'now') return 37800; if (v === 'tomorrow') return 86400;
+        if ((m = /^(\d\d?):(\d\d)(?::(\d\d))?$/.exec(v))) return +m[1] * 3600 + +m[2] * 60 + +(m[3] || 0);
+        if ((m = /^(\d{4})-(\d\d)-(\d\d)(?:[ T](\d\d?):(\d\d)(?::(\d\d))?)?$/.exec(v))) return Math.round((Date.UTC(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0)) - Date.UTC(2026, 11, 6)) / 1000);
+        if ((m = /^-?(\d+)\s*(h|hours?|min|minutes?|m|s|sec|seconds?|d|days?)(\s+ago)?$/.exec(v)) && (m[3] || v.charAt(0) === '-')) return 37800 - +m[1] * (/^h/.test(m[2]) ? 3600 : /^d/.test(m[2]) ? 86400 : /^s/.test(m[2]) ? 1 : 60);
+        throw new Fail('Failed to parse timestamp: ' + v, 1);
+      };
+      var msg = function (l) { var m = /^\w{3} [ \d]\d \d\d:\d\d:\d\d \S+ [^:]+: ([\s\S]*)$/.exec(l); return m ? m[1] : l; };
+      var mark = function (l) { var k = l.indexOf('\u0003'); return k < 0 ? null : l.slice(k + 1); }, bare = function (l) { return l.replace(/\u0003.*$/, ''); };
+      var lo = since === null ? null : stampOf(since), hi = until === null ? null : stampOf(until), re = null;
       if (o.f.f) throw new Fail('journalctl: following a log as it grows isn’t available on this practice machine');
+      if (grep !== null) { try { re = new RegExp(grep, /[A-Z]/.test(grep) ? '' : 'i'); } catch (e) { throw new Fail('Failed to compile pattern "' + grep + '"', 1); } }
       ['/var/log/syslog', '/var/log/auth.log'].forEach(function (p) { var node = self.node(p); if (node && self.can(node, 'r')) ls = ls.concat(lines(node.data)); });
       ls.sort(function (a, b) { return a.slice(0, 15) < b.slice(0, 15) ? -1 : a.slice(0, 15) > b.slice(0, 15) ? 1 : 0; });
       ls = ls.concat(this.journal);
-      if (unit) ls = ls.filter(function (l) { return new RegExp(' ' + rx(tag) + '(\\[\\d+\\])?:').test(l) || (l.indexOf(' systemd[1]: ') > 0 && l.indexOf(' ' + unit + '.service') > 0); });
+      if (unit) ls = ls.filter(function (l) { var k = mark(l); if (k !== null) return k === unit; return new RegExp(' ' + rx(tag) + '(\\[\\d+\\])?:').test(l) || (l.indexOf(' systemd[1]: ') > 0 && l.indexOf(' ' + unit + (/\.timer$/.test(unit) ? '' : '.service')) > 0); });
+      if (kern) ls = ls.filter(function (l) { return / kernel: /.test(l); });
+      if (ident !== null) ls = ls.filter(function (l) { return new RegExp('^\\w{3} [ \\d]\\d \\S+ \\S+ ' + rx(ident) + '(\\[\\d+\\])?:').test(l); });
+      if (lo !== null || hi !== null) ls = ls.filter(function (l) { var t = when(l); return t !== null && (lo === null || t >= lo) && (hi === null || t <= hi); });
+      if (re) ls = ls.filter(function (l) { return re.test(msg(bare(l))); });
       if (o.f.n !== undefined) { n = parseInt(o.f.n, 10); if (isNaN(n)) throw new Fail('journalctl: -n needs a number of lines'); ls = n > 0 ? ls.slice(-n) : []; }
       if (o.f.r) ls.reverse();
+      ls = ls.map(bare);
+      if (fmt === 'cat') ls = ls.map(msg); else if (fmt !== 'short') throw new Fail('journalctl: on this practice machine, the ways of showing entries are -o short (the usual) and -o cat (the messages alone)', 1);
       return ls.length ? unlines(ls) : '-- No entries --\n';
     },
   });
@@ -2988,6 +4381,7 @@ var LOOP_SH = (function () {
         if (found === 'silent') throw new Fail(quiet ? '' : 'curl: (28) Failed to connect to 192.168.1.42 port ' + port + ' after 5000 ms: Timeout was reached', 28);
         if (found === 'refused') throw new Fail(quiet ? '' : 'curl: (7) Failed to connect to 192.168.1.42 port ' + port + ': Connection refused', 7);
         found = this.listening().filter(function (x) { return x.port === port; })[0]; page = this.svc[found.name] && this.svc[found.name].root ? this.node(this.svc[found.name].root + '/index.html') : null;
+        if (found.name === 'nginx' && this.svc.nginx.cfg && this.svc.nginx.cfg.servers) { page = this.nginxReq({ port: port, ssl: false, host: m[1], path: (/^(?:http:\/\/)?[^\/]+(\/.*)?$/.exec(url) || [])[1] || '/', client: r.h.ip }); return page ? page.page : ''; }      // through nginx, as the far machine: the app sees who really called
         return page && page.t === 'f' ? page.data : '<!doctype html>\n<title>' + found.name + '</title>\n<h1>' + found.name + '</h1>\n';
       }
       if (cmd[0] === 'cat') { dir = (cmd[1] || '').replace(/^~\//, ''); if (!has(f, dir)) throw new Fail('cat: ' + (cmd[1] || '') + ': No such file or directory'); return f[dir].indexOf(TAR) === 0 ? '(compressed data)\n' : f[dir]; }
@@ -3305,6 +4699,23 @@ var LOOP_SH = (function () {
       else if (a[0] === 'dns') this.net.dns[a[1]] = a[2] === 'up';
       else if (a[0] === 'host') { h = this.net.hosts[a[1]]; if (h) h.up = a[2] === 'up'; }
       else if (a[0] === 'proc') this.procs.push({ pid: +a[1], user: a[2], cpu: +a[3], mem: 1.2, cmd: a.slice(4).join(' ') });
+      else if (a[0] === 'app') this.svc[a[1]] = { active: true, enabled: true, port: +a[2], bind: '127.0.0.1', app: { title: a.slice(3).join(' ') || a[1] } };      // sim app notes 3000 Notes: an app of the household's own, on this machine only
+      else if (a[0] === 'chain') { h = this.net.hosts[a[1]]; if (h && h.web) h.web.chain = a[2]; }      // sim chain shop.example broken: the site leaves out the certificate that signed its own
+      else if (a[0] === 'tls') { h = this.net.hosts[a[1]]; if (h && h.web) { h.web.tls = a.slice(2); h.web.https = true; } }      // sim tls printer.home TLSv1 TLSv1.1: the versions a site will speak
+      else if (a[0] === 'certs') this.homeCerts(a[1]);      // sim certs notes.home: a home certificate authority and a certificate for that name, in /etc/ssl/home
+      else if (a[0] === 'clock') this.clockOff = a[1] === 'wrong';
+      else if (a[0] === 'mtu') { h = this.net.hosts[a[1]]; if (h) h.pmtu = { mtu: +a[2], silent: a[3] === 'silent' }; }      // sim mtu shop.example 1420 [silent]: a link on the way takes smaller packets, and may not say so
+      else if (a[0] === 'resolved') { this.net.stub = { on: true, cache: {} }; this.net.dns['127.0.0.53'] = true; this.write('/etc/resolv.conf', '# This is /run/systemd/resolve/stub-resolv.conf managed by man:systemd-resolved(8).\n# Do not edit.\nnameserver 127.0.0.53\noptions edns0 trust-ad\nsearch home\n', false, 'sim'); }      // sim resolved: names are looked up through systemd-resolved and its cache, as on a desktop
+      else if (a[0] === 'aaaa') { h = this.net.hosts[a[1]]; if (h) { h.rec = h.rec || {}; h.rec.AAAA = [a[2]]; h.v6down = a[3] === 'dead'; } }      // sim aaaa news.example 2001:db8:25::25 dead: an IPv6 address that nothing answers on
+      else if (a[0] === 'authlogs') this.authLogs();      // sim authlogs: four weeks of logins, the older ones rotated and compressed
+      else if (a[0] === 'incident') this.incident();      // sim incident: a root login from outside at 03:12, an export, and an account added
+      else if (a[0] === 'keyleak') this.apiLeak();      // sim keyleak: the shop API key was used at 03:12 from an address that isn't this house's
+      else if (a[0] === 'dnsmasq') { this.pkgs.dnsmasq = CATALOGUE.dnsmasq; this.dnsmasqInstall(); }      // sim clock wrong: the machine's clock is years out
+      else if (a[0] === 'load') this.load = a.slice(1, 4).map(Number);                                    // sim load 3.92 3.10 2.04: the load averages uptime and top show
+      else if (a[0] === 'memory') { h = function (x) { return Math.round(+x * 1024); }; this.mem = { total: h(a[1]), used: h(a[2]), buff: h(a[3]), shared: Math.min(h(a[3]) / 3 | 0, 217088), swap: 2097148, swapUsed: h(a[4] || 0) }; this.mem.avail = Math.max(0, this.mem.total - this.mem.used - this.mem.buff) + Math.round(this.mem.buff * 0.55); }      // sim memory 7851 7120 410 1650: total, used, cache and swap used, in MiB
+      else if (a[0] === 'procmem') this.procs.forEach(function (p) { if (p.pid === +a[1]) p.mem = +a[2]; });                // sim procmem 2650 61.4: that process's share of memory
+      else if (a[0] === 'nice') this.procs.forEach(function (p) { if (p.pid === +a[1]) p.ni = +a[2]; });                    // sim nice 2650 10
+      else if (a[0] === 'oom') this.journal.push('Dec  6 ' + a[3] + ' loop kernel: ' + a[2] + ' invoked oom-killer: gfp_mask=0x140cca(GFP_HIGHUSER_MOVABLE|__GFP_COMP), order=0, oom_score_adj=0', 'Dec  6 ' + a[3] + ' loop kernel: Out of memory: Killed process ' + a[1] + ' (' + a[2] + ') total-vm:6262144kB, anon-rss:5843512kB, file-rss:1280kB, shmem-rss:0kB, UID:1000 pgtables:11568kB oom_score_adj:0');      // sim oom 2650 python3 09:41:07
       else if (a[0] === 'service') this.svc[a[1]] = { active: a[3] !== 'off', enabled: a[3] !== 'off', port: +a[2] || 0, bind: '0.0.0.0' };
       else if (a[0] === 'firewall') this.fw.on = a[1] === 'on';
       else if (a[0] === 'disk') this.disk = Math.max(1, Math.min(100, +a[1] || 45));                         // sim disk 92: the main disk is 92% full
@@ -3383,12 +4794,12 @@ var LOOP_SH = (function () {
     nohup: 'nohup: keep a command running after the terminal closes\n  nohup ./long-job.sh &',
     set: 'set: change how the shell behaves, most often at the top of a script\n  set -e            stop at the first command that fails\n  set -u            treat a variable that was never set as an error\n  set -o pipefail   a pipe fails if any part of it fails\n  set -x            show each command before it runs',
     chmod: 'chmod: change permissions\n  chmod +x script.sh   let it be run\n  chmod 644 file       owner reads and writes, everyone else reads\n  chmod 4755 file      the same as 755, and set-user-ID (an s in ls -l)',
-    sudo: 'sudo: run one command as the administrator, root',
-    ps: 'ps: list running programs\n  ps aux   every program, from every user',
+    sudo: 'sudo: run one command as the administrator, root\n  sudo -u kim cat file   run it as another user instead\n  sudo -l                what you may run\n  sudo -l -U kim         what someone else may run\n  Its rules: /etc/sudoers, and the files in /etc/sudoers.d',
+    ps: 'ps: list running programs\n  ps aux   every program, from every user\n  ps -eo pid,user,%cpu,%mem,comm --sort=-%cpu   chosen columns, busiest first\n  ps -o pid,ni,cmd -p 2210   one process, with its niceness',
     kill: 'kill: stop a program by its process ID\n  kill 1234\n  kill -9 1234   stop it by force',
     apt: 'apt: install and update software\n  sudo apt update          refresh the list of what’s available\n  sudo apt install tree    install a package\n  sudo apt upgrade         install every update\n  apt list --upgradable    the updates waiting\n  sudo apt install --only-upgrade openssl   one update, and nothing else',
     man: 'man: the manual. man ls shows the manual page for ls.',
-    ping: 'ping: check whether a machine answers\n  ping -c 4 host   send 4 and stop',
+    ping: 'ping: check whether a machine answers\n  ping -c 4 host   send 4 and stop\n  ping -c 2 -M do -s 1472 host   big packets that may not be split: how big gets through?\n  ping -6 -c 2 host   over IPv6',
     ip: 'ip: this machine’s network settings\n  ip addr    its addresses\n  ip route   where traffic is sent',
     nslookup: 'nslookup: ask DNS for the address behind a name\n  nslookup name 1.1.1.1   ask a particular DNS server',
     dig: 'dig: ask DNS, in more detail\n  dig +short name              just the address\n  dig +noall +answer name      just the answer, with its TTL in seconds\n  dig TXT name                 another kind of record: A, AAAA, MX, TXT, NS, CNAME\n  dig @ns1.example.net name    ask one server, such as the domain’s own name server',
@@ -3398,7 +4809,7 @@ var LOOP_SH = (function () {
     host: 'host: look a name up\n  host loop.example',
     curl: 'curl: fetch a web address, or talk to an API\n  curl -I url                 just the headers\n  curl -i url                 the headers, then the body\n  curl -s url                 no progress or error messages\n  curl -f url                 fail, with exit code 22, on a 4xx or 5xx answer\n  curl -X DELETE url          another method: GET, POST, PUT, DELETE\n  curl -H "Name: value" url   send a header; give -H again for more\n  curl -d \'{"a":1}\' url       send a body (and use POST)\n  curl --json \'{"a":1}\' url   send JSON, with the headers that say so\n  curl -o file url            save to a file\n  curl -w "%{http_code}" url  print the status code at the end\n  curl --resolve name:443:ip url   reach a name at an address of your choosing',
     ss: 'ss: sockets\n  ss -tln   the ports this machine is listening on',
-    systemctl: 'systemctl: manage background services\n  systemctl status ssh\n  systemctl --failed     the services that stopped with an error\n  sudo systemctl stop ssh\n  sudo systemctl disable ssh\n  sudo systemctl disable --now ssh   stop it, and stop it starting at boot\n  sudo systemctl reload nginx        read its settings again, without stopping',
+    systemctl: 'systemctl: manage background services\n  systemctl status ssh\n  systemctl list-timers            timers, and when each goes off next\n  systemctl cat site               a unit file, and its drop-in files\n  systemctl show site -p MemoryMax one setting, as systemd sees it\n  systemctl --failed     the services that stopped with an error\n  sudo systemctl stop ssh\n  sudo systemctl disable ssh\n  sudo systemctl disable --now ssh   stop it, and stop it starting at boot\n  sudo systemctl reload nginx        read its settings again, without stopping',
     sed: 'sed: change text as it flows past\n  sed \'s/old/new/\' file      the first old on each line\n  sed \'s/old/new/g\' file     every one\n  sed -E \'s/([0-9]+)/[\\1]/\'  -E for + ? | and groups; \\1 is what the first group matched\n  sed -n \'/ERROR/p\' file     print only matching lines\n  sed -i \'s/a/b/\' file       change the file itself (-i.bak keeps a copy)\n  sed \'/pattern/d\' file      delete the lines that match\n  sed \'/pattern/a\\  new line\' file   add a line after each match (i adds it before)',
     awk: 'awk: work with the columns of each line\n  awk \'{print $2}\' file             the 2nd column\n  awk \'$3 > 100\' file               lines whose 3rd column is over 100\n  awk \'$4 ~ /^\\/shop/\' file         4th column matches a pattern\n  awk \'{s += $2} END {print s}\' f   a total\n  awk -F, \'{print $1}\' file         split on commas\n  awk \'/^#/{next} {print}\' file     next: skip to the next line',
     du: 'du: how much space files and folders take\n  du -sh *              each item here, in sizes people can read\n  du -sh * | sort -h    smallest first',
@@ -3408,7 +4819,7 @@ var LOOP_SH = (function () {
     tar: 'tar: pack files into one archive, and unpack them\n  tar -czf backup.tar.gz folder   create, compressed\n  tar -tzf backup.tar.gz          list what’s inside\n  tar -xzf backup.tar.gz          unpack here\n  tar -xzf backup.tar.gz -C dir   unpack into a folder',
     crontab: 'crontab: jobs that run on a schedule\n  crontab -l      list your jobs\n  crontab file    load jobs from a file\n  crontab -r      remove them all\nA job line: minute hour day month weekday command',
     useradd: 'useradd: make a user account\n  sudo useradd -m kim   with a home folder', usermod: 'usermod: change an account\n  sudo usermod -aG group user   add the user to a group', groupadd: 'groupadd: make a group\n  sudo groupadd developers', userdel: 'userdel: remove an account\n  sudo userdel -r kim   and its home folder',
-    journalctl: 'journalctl: the system’s log\n  journalctl -u ssh        one service\n  journalctl -u ssh -n 5   its last five lines',
+    journalctl: 'journalctl: the system’s log\n  journalctl -u ssh        one service\n  journalctl -u ssh -n 5   its last five lines\n  journalctl --since 09:00 --until 10:00   a stretch of time (also today, yesterday, "1 hour ago")\n  journalctl -g pattern    only messages that match\n  journalctl -k            the kernel’s own messages\n  journalctl -o cat        the messages alone',
     ssh: 'ssh: run a command on another machine\n  ssh sam@nas.home hostname\n  ssh nas hostname                     a name from ~/.ssh/config\n  ssh -f -N -L 8080:localhost:5000 nas   a tunnel: port 8080 here leads to port 5000 there, in the background', sshd: 'sshd: the SSH server, run as a service\n  sudo sshd -t    check /etc/ssh/sshd_config for mistakes (silent when it’s fine)\n  sudo sshd -T    list every setting in force',
     last: 'last: who logged in, when, and from where, newest first\n  last          everyone\n  last root     one user',
     who: 'who: who is logged in now',
@@ -3420,7 +4831,29 @@ var LOOP_SH = (function () {
     test: 'test, or [ ]: check something, for an if\n  [ -f file ]     the file exists\n  [ -d folder ]   the folder exists\n  [ -z "$x" ]     the text is empty\n  [ "$a" = "$b" ] the texts match\n  [ "$n" -gt 5 ]  a number is greater (-lt less, -eq equal)',
     read: 'read: take one line of input into a variable\n  while read line; do echo "$line"; done < file', basename: 'basename: a path’s last part\n  basename /var/log/app.log   gives app.log', dirname: 'dirname: a path without its last part',
     ipcalc: 'ipcalc: work out a network from an address and a prefix\n  ipcalc 192.168.1.130/26', nc: 'nc: test whether a port is open\n  nc -zv loop.example 443',
-    history: 'history: the commands typed so far', whoami: 'whoami: the user you’re logged in as', date: 'date: the date and time', tee: 'tee: write what it’s given to a file, and pass it on as well', df: 'df: disk space\n  df -h     in sizes people can read\n  df -h /   just the disk that holds /', free: 'free: memory in use\n  free -h   in sizes people can read', which: 'which: where a command lives'
+    history: 'history: the commands typed so far', whoami: 'whoami: the user you’re logged in as', date: 'date: the date and time', tee: 'tee: write what it’s given to a file, and pass it on as well', df: 'df: disk space\n  df -h     in sizes people can read\n  df -h /   just the disk that holds /', free: 'free: memory in use\n  free -h   in sizes people can read', which: 'which: where a command lives',
+    umask: 'umask: the permissions a new file or folder starts without\n  umask        show it: 0022 takes write away from the group and others\n  umask -S     the same, as the permissions that are left\n  umask 077    from now on, new files are yours alone',
+    setfacl: 'setfacl: give one more user or group access to a file\n  setfacl -m u:kim:rw file        kim may read and write it\n  setfacl -m g:editors:rX folder  the group may read, and open folders\n  setfacl -d -m g:editors:rwX dir  a default: what new files inside get\n  setfacl -x u:kim file           take kim\u2019s entry away\n  setfacl -b file                 remove every extra entry',
+    getfacl: 'getfacl: show a file\u2019s access list\n  getfacl file\n  A + after the permissions in ls -l means a file has one',
+    stat: 'stat: facts about a file, in a layout you choose\n  stat -c \'%a %U %G %n\' file   permissions as a number, owner, group, name\n  %A permissions as letters   %s size   %F kind of file',
+    install: 'install: copy a file into place and set its permissions in one go\n  sudo install -m 755 tool.sh /usr/local/bin/tool\n  sudo install -m 644 tool.conf /etc/tool.conf\n  sudo install -d -m 755 /usr/local/share/tool   make a folder',
+    visudo: 'visudo: check sudo\u2019s rules before they\u2019re used\n  sudo visudo -c            check every file of rules\n  sudo visudo -cf FILE      check one file, before it goes in /etc/sudoers.d',
+    nproc: 'nproc: how many processors this machine has',
+    uptime: 'uptime: how long the machine has been on, and its load averages over 1, 5 and 15 minutes',
+    nice: 'nice: start a program with a lower priority\n  nice -n 10 ./long-job.sh &   10 is kinder to everything else; 19 is the kindest',
+    renice: 'renice: change a running program\u2019s priority\n  renice -n 15 -p 2210         be kinder (anyone, for their own programs)\n  sudo renice -n -5 -p 2210    be less kind (root only)',
+    top: 'top: the busiest programs, kept up to date\n  top -b -n 1   one screenful, printed once, for scripts and pipes',
+    'systemd-analyze': 'systemd-analyze calendar: check when a timer\u2019s OnCalendar= will next go off\n  systemd-analyze calendar "Mon..Fri 08:15"\n  systemd-analyze calendar daily',
+    openssl: 'openssl: certificates and TLS\n  openssl s_client -connect host:443 -servername host < /dev/null   connect, and show the chain\n  openssl s_client -brief -connect host:443 < /dev/null 2>&1        just the summary\n  ... | openssl x509 -noout -subject -issuer -dates                  read the certificate\n  openssl x509 -in cert.pem -noout -checkend 2592000                 does it run out in 30 days?\n  -tls1_2, -tls1_3   one version only',
+    'update-ca-certificates': 'update-ca-certificates: trust the certificates in /usr/local/share/ca-certificates (each ending .crt)',
+    resolvectl: 'resolvectl: systemd-resolved, the resolver in front of the router\n  resolvectl query name          look a name up, and say where the answer came from\n  sudo resolvectl flush-caches   forget every answer it kept\n  resolvectl status              the DNS servers it asks',
+    dnsmasq: 'dnsmasq: names and addresses for a small network, run as a service\n  Its settings: /etc/dnsmasq.conf and /etc/dnsmasq.d/*.conf\n  sudo dnsmasq --test --conf-dir=/etc/dnsmasq.d   check them\n  address=/nas.home/192.168.1.30                  a name it answers itself\n  dhcp-range=192.168.1.100,192.168.1.199,12h      addresses it hands out\n  dhcp-host=MAC,name,192.168.1.30                 always this address for this device\n  The leases it has given: /var/lib/misc/dnsmasq.leases',
+    timedatectl: 'timedatectl: the clock\n  timedatectl                  the time, and whether it is kept right\n  timedatectl timesync-status  the time server, and how far out the clock was\n  sudo timedatectl set-ntp true   keep it right from now on',
+    sysctl: 'sysctl: the kernel\u2019s settings\n  sysctl net.ipv6.conf.wlan0.use_tempaddr            show one\n  sudo sysctl -w net.ipv6.conf.wlan0.use_tempaddr=2   change it until the next restart',
+    gzip: 'gzip: compress a file, as file.gz\n  gzip big.log        replaces it with big.log.gz\n  gzip -k big.log     keeps the original too\n  gunzip big.log.gz   back again',
+    zcat: 'zcat: print a compressed file, without unpacking it on disk\n  zcat auth.log.2.gz | head',
+    zgrep: 'zgrep: grep that reads compressed files too\n  zgrep -h "Failed password" /var/log/auth.log*   every week of the log, without file names',
+    logger: 'logger: write a line in the system\u2019s log\n  logger -t authwatch "ALERT: 17 failed logins from 192.0.2.77"\n  journalctl -t authwatch   read them back'
   };
 
   /* ── running a script of commands, the way the app shows it ── */
@@ -3450,7 +4883,9 @@ var LOOP_SH = (function () {
   function shape(sim) {
     var s = { files: {}, dirs: {}, procs: {}, pkgs: keys(sim.pkgs).join(' '), svc: {}, fw: (sim.fw.on ? 'on ' : 'off ') + sim.fw.rules.map(function (r) { return r.port + (r.proto ? '/' + r.proto : '') + r.act + (r.from || ''); }).join(','), wifi: sim.net.wifi, routes: sim.net.routes.map(function (r) { return r.dst + ' via ' + r.via; }).sort().join(', '), env: {}, up: sim.upgradable.join(' '), cwd: sim.cwd, remote: '' };
     // every file and folder, except the system's own programs (/usr/local is where people put programs of their own)
-    (function walk(n, p) { keys(n.kids).forEach(function (k) { var c = n.kids[k], q = p + '/' + k; if ((p === '/usr' && k !== 'local') || q === '/dev' || q === HOME + '/.gnupg') return; if (c.t === 'd') { s.dirs[q] = c.mode; walk(c, q); } else s.files[q] = [c.t === 'l' ? LINK + c.to : c.data.replace(/\s+$/, ''), c.mode, c.own]; }); })(sim.root, '');
+    var ext = [];                                        // groups and access lists, where they matter: set-group-ID folders, what's in them, and anything with an access list
+    (function walk(n, p) { keys(n.kids).forEach(function (k) { var c = n.kids[k], q = p + '/' + k; if ((p === '/usr' && k !== 'local') || q === '/dev' || q === HOME + '/.gnupg') return; if (c.acl || (c.mode & 1024) || (n.mode & 1024)) ext.push(q + ' ' + c.grp + (c.acl ? ' ' + JSON.stringify(c.acl) : '')); if (c.t === 'd') { s.dirs[q] = c.mode; walk(c, q); } else s.files[q] = [c.t === 'l' ? LINK + c.to : c.data.replace(/\s+$/, ''), c.mode, c.own]; }); })(sim.root, '');
+    s.ext = ext.join('\n');
     sim.procs.forEach(function (p) { s.procs[p.pid] = p.cmd; });
     s.gpg = keys(sim.gpgRing || {}).sort().join(' ');                    // the keys in gpg's keyring
     s.wg = keys(sim.wg || {}).sort().map(function (n) { return n + ':' + sim.wg[n].peers.map(function (p) { return sim.wgPeer(n, p) ? 'on' : 'off'; }).join(','); }).join(' ');
@@ -3479,11 +4914,20 @@ var LOOP_SH = (function () {
     for (k in want.files) if (got.files[k][1] !== want.files[k][1]) return 'The permissions on `' + tilde(k) + '` should be `' + rwx(want.files[k][1]) + '`, and they’re `' + rwx(got.files[k][1]) + '`.';
     for (k in want.dirs) if (got.dirs[k] !== want.dirs[k]) return 'The permissions on the folder `' + tilde(k) + '` should be `' + rwx(want.dirs[k]) + '`, and they’re `' + rwx(got.dirs[k]) + '`.';
     for (k in want.files) if (got.files[k][2] !== want.files[k][2]) return 'The file `' + tilde(k) + '` should belong to ' + want.files[k][2] + ', and it belongs to ' + got.files[k][2] + '.';
+    if (got.ext !== want.ext) {
+      w = want.ext.split('\n'); g = got.ext.split('\n');
+      for (k = 0; k < Math.max(w.length, g.length); k++) {
+        var wp = (w[k] || '').split(' '), gp = (g[k] || '').split(' ');
+        if (wp[0] !== gp[0]) { var at = wp[0] && got.ext.indexOf(wp[0] + ' ') < 0 ? wp[0] : gp[0] || wp[0]; return want.ext.indexOf(at + ' ') >= 0 && JSON.stringify(wp.slice(2)) !== '[]' ? 'There should be an access list on `' + tilde(at) + '`. Look with `getfacl ' + tilde(at) + '`.' : 'The group or access list on `' + tilde(at) + '` isn’t as asked. Look with `ls -ld ' + tilde(at) + '` and `getfacl ' + tilde(at) + '`.'; }
+        if (wp[1] !== gp[1]) return '`' + tilde(wp[0]) + '` should belong to the group ' + wp[1] + ', and it belongs to ' + gp[1] + '.';
+        if (wp.slice(2).join(' ') !== gp.slice(2).join(' ')) return wp.length > 2 ? 'The access list on `' + tilde(wp[0]) + '` isn’t as asked. Look at it with `getfacl ' + tilde(wp[0]) + '`.' : 'There’s an access list on `' + tilde(wp[0]) + '` that shouldn’t be there. Look at it with `getfacl ' + tilde(wp[0]) + '`.';
+      }
+    }
     for (k in got.procs) if (!has(want.procs, k)) return 'The process ' + k + ' (`' + got.procs[k] + '`) should have been stopped.';
     for (k in want.procs) if (!has(got.procs, k)) return 'The process ' + k + ' (`' + want.procs[k] + '`) should still be running.';
     for (k in want.procs) if (got.procs[k] !== want.procs[k]) return 'The command running in the background should be `' + want.procs[k] + '`, and it’s `' + got.procs[k] + '`.';
     if (got.pkgs !== want.pkgs) { w = want.pkgs.split(' '); g = got.pkgs.split(' '); for (k = 0; k < w.length; k++) if (g.indexOf(w[k]) < 0) return 'The package `' + w[k] + '` should be installed.'; for (k = 0; k < g.length; k++) if (w.indexOf(g[k]) < 0) return 'The package `' + g[k] + '` shouldn’t be installed at the end.'; }
-    for (k in want.svc) if (got.svc[k] !== want.svc[k]) { g = (got.svc[k] || '').split(' '); w = want.svc[k].split(' '); return g[0] !== w[0] ? 'The service `' + k + '` should be ' + w[0] + ', and it’s ' + (g[0] || 'missing') + '.' : 'The service `' + k + '` should be ' + w[1] + ', so that it ' + (w[1] === 'enabled' ? 'starts' : 'doesn’t start') + ' when the machine boots.'; }
+    for (k in want.svc) if (got.svc[k] !== want.svc[k]) { g = (got.svc[k] || '').split(' '); w = want.svc[k].split(' '); return g[0] !== w[0] ? (/\.timer$/.test(k) ? 'The timer `' : 'The service `') + k + '` should be ' + (/\.timer$/.test(k) ? { running: 'active', stopped: 'inactive' }[w[0]] : w[0]) + ', and it’s ' + (/\.timer$/.test(k) ? { running: 'active', stopped: 'inactive' }[g[0]] || 'missing' : g[0] || 'missing') + '.' : (/\.timer$/.test(k) ? 'The timer `' : 'The service `') + k + '` should be ' + w[1] + ', so that it ' + (w[1] === 'enabled' ? 'starts' : 'doesn’t start') + ' when the machine boots.'; }
     if (got.up !== want.up) { g = got.up.split(' ').filter(Boolean); w = want.up.split(' ').filter(Boolean); k = g.filter(function (x) { return w.indexOf(x) < 0; }); return k.length ? 'There are still updates waiting to be installed: ' + k.join(', ') + '.' : 'Some updates were installed that shouldn’t have been: ' + w.filter(function (x) { return g.indexOf(x) < 0; }).join(', ') + '.'; }
     if (got.fw !== want.fw) return 'The firewall isn’t set up as asked. Check it with `sudo ufw status`.';
     if (got.wg !== want.wg) { g = got.wg.split(' ').map(function (x) { return x.split(':')[0]; }); w = want.wg.split(' ').filter(Boolean); for (k = 0; k < w.length; k++) if (g.indexOf(w[k].split(':')[0]) < 0) return 'The WireGuard interface `' + w[k].split(':')[0] + '` should be up. Bring it up with `sudo wg-quick up ' + w[k].split(':')[0] + '`.'; return want.wg.indexOf(':on') >= 0 ? 'The phone hasn’t connected. Check both keys, the port in its endpoint, and the firewall, then look with `sudo wg show`.' : 'A WireGuard interface is up that shouldn’t be. Look with `sudo wg show`.'; }
