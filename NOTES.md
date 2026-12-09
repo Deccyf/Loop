@@ -862,3 +862,26 @@ new parts. Stages and real cards for pc17 to pc20 in ext-zzyours2.js. t_pc5.js (
 Checks: check-all, check-spell, check-choice and check-new clean; t_pc4 and pccases-pc4 unchanged. Walked: the 12 lessons right and
 wrong (58 wrong answers), and eight older PC lessons right, console clean.
 Also: check-new.js asks every build stage for a first step of help; Routers and switches' nine build stages now have a nudge each.
+
+## After Version 58: Excel Level 5 (9 December 2026, in the repository, not yet published)
+What went in: ext-excel5.js, units x17 to x20, Expert. Lists in any shape (VSTACK with one row of headings, CHOOSECOLS and CHOOSEROWS,
+TOCOL with blanks left out, WRAPROWS with its gaps padded, TEXTSPLIT across and down; build: one list from two fairs, stacked, totalled
+with GROUPBY from G2#, and badges from J2#); money over time in full (NPV with today's amount outside, IRR, IPMT and PPMT over A6#, what's
+still owed with SCAN, NPER; build: a payment plan that ends at 0); models that answer questions (scenarios picked by name with XLOOKUP or
+CHOOSECOLS and XMATCH, a model in one LET, a what-if grid from a column against a row, break-even with XLOOKUP(TRUE, …); Goal Seek, Data
+Table and Scenario Manager in prose; build: the best price, from SEQUENCE's start and step, a LET over A9#, and XLOOKUP of the MAX);
+checking someone else's workbook (Show Formulas, FORMULATEXT, ISFORMULA over a range counted with --, the Formula Auditing tools,
+totals that stop short, a formula unlike its neighbours, IFERROR found with SEARCH, checks worked out again; build: an audit of a
+commission sheet ending in a FILTER of the rows to send back). Versions are stated where they matter: the new array functions in Excel
+2024 and Microsoft 365, spilling from Excel 2021, GROUPBY in Microsoft 365, ISFORMULA and FORMULATEXT from Excel 2013.
+Practice sheet (06-excel.js): CHOOSEROWS, TOCOL, TOROW, WRAPROWS, WRAPCOLS, EXPAND (empty cells handed on show 0), NPV, IRR, IPMT,
+PPMT, NPER, and PMT and FV paid at the start of each period; ISFORMULA and FORMULATEXT read what's typed in a cell or a range; a column
+against a row in a sum gives every pair, and lists of different sizes pad with #N/A, as in Excel; a minus sign or % works on a whole
+list; PMT, FV, PV, IPMT, PPMT and NPER work across a list; INDEX with a row or column of 0 hands back the whole column or row; FILTER keeps
+columns when its tests run along a row; FIND and SEARCH hand on an error; a missed cell in feedback reads "nothing", not "undefined".
+check-xl.js covers Levels 3 to 5; t_xl5.js (53 tests, in suite.sh); xlcases-excel5.json (116 cases).
+Every older example, model answer, starter and case gave the same values with the old engine and the new one.
+Checks: check-xl 0 failures (36 lessons), xlcases 134 and 116 as expected, check-all, check-spell, check-choice, check-new.
+Walked: the 12 lessons right and wrong (71 wrong answers), and 34 older Excel lessons right, console clean.
+Facts checked through search snippets only (Microsoft's support site was blocked from that workspace): that ISFORMULA takes a whole range
+in Excel 2021 and Microsoft 365, and that Excel 2024 has all fourteen of the newer text and array functions.

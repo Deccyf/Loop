@@ -1051,8 +1051,8 @@ var CORE = (function () {
       TRIM: function (a) { var v = one(a[0]); return isErr(v) ? v : toText(v).replace(/ +/g, ' ').replace(/^ | $/g, ''); },
       CONCAT: function (a) { var e = firstErr(a); return e || list(a).map(function (it) { return joinText(it.v); }).join(''); },
       TEXTJOIN: function (a) { var sep = toText(one(a[0])), skip = toBool(a[1]), e = firstErr(a.slice(2)); return e || list(a.slice(2)).map(function (it) { return toText(it.v); }).filter(function (s) { return !(skip === true && s === ''); }).join(sep); },
-      FIND: function (a) { var n = toText(one(a[0])), h = toText(one(a[1])), i = h.indexOf(n, Math.max(0, numArg(a[2], 1) - 1)); return i < 0 ? new Err('#VALUE!') : i + 1; },
-      SEARCH: function (a) { var n = toText(one(a[0])).toLowerCase(), h = toText(one(a[1])).toLowerCase(), i = h.indexOf(n, Math.max(0, numArg(a[2], 1) - 1)); return i < 0 ? new Err('#VALUE!') : i + 1; },
+      FIND: function (a) { var e = firstErr([one(a[0]), one(a[1])]); if (e) return e; var n = toText(one(a[0])), h = toText(one(a[1])), i = h.indexOf(n, Math.max(0, numArg(a[2], 1) - 1)); return i < 0 ? new Err('#VALUE!') : i + 1; },      // an error handed in is handed on
+      SEARCH: function (a) { var e = firstErr([one(a[0]), one(a[1])]); if (e) return e; var n = toText(one(a[0])).toLowerCase(), h = toText(one(a[1])).toLowerCase(), i = h.indexOf(n, Math.max(0, numArg(a[2], 1) - 1)); return i < 0 ? new Err('#VALUE!') : i + 1; },
       SUBSTITUTE: function (a) {                         // SUBSTITUTE(text, old, new, [which one]): every one, or only the one counted
         var v = one(a[0]), t, o, nw, k, at = -1, i; if (isErr(v)) return v;
         t = toText(v); o = toText(one(a[1])); nw = toText(one(a[2]));
@@ -1079,6 +1079,8 @@ var CORE = (function () {
         if (!(a[0] instanceof Range)) return new Err('#VALUE!');
         var rows = a[0].rows, r = numArg(a[1], 1), c = a[2] === undefined || a[2] === null ? null : numArg(a[2], 1);
         if (isErr(r)) return r; if (isErr(c)) return c;
+        if (c !== null && (a[1] === null || r === 0)) return c >= 1 && c <= rows[0].length ? new Range(rows.map(function (x) { return [x[c - 1]]; })) : new Err('#REF!');      // a row of 0, or none: the whole column
+        if (c === 0 && r >= 1 && r <= rows.length) return new Range([rows[r - 1]]);      // a column of 0: the whole row
         if (c === null) { if (rows.length === 1) { c = r; r = 1; } else c = 1; }
         return r >= 1 && r <= rows.length && c >= 1 && c <= rows[0].length ? rows[r - 1][c - 1] : new Err('#REF!');
       },
@@ -1160,7 +1162,18 @@ var CORE = (function () {
     F.AVERAGEIFS = function (a) { var v = pick(a); if (isErr(v)) return v; return v.length ? v.map(toNum).reduce(function (t, x) { return t + x; }, 0) / v.length : new Err('#DIV/0!'); };
     F.UNIQUE = function (a) { var seen = {}, rows = []; if (!(a[0] instanceof Range)) return a[0]; a[0].rows.forEach(function (r) { var k = r.map(function (x) { return show(isD(x) ? x.n : x).toLowerCase(); }).join('\u0001'); if (!seen[k]) { seen[k] = 1; rows.push(r); } }); return new Range(rows); };
     F.SORT = function (a) { var idx = numArg(a[1], 1), ord = numArg(a[2], 1), rows; if (!(a[0] instanceof Range)) return a[0]; if (isErr(idx)) return idx; if (isErr(ord)) return ord; rows = a[0].rows; if (idx < 1 || idx > rows[0].length) return new Err('#VALUE!'); return new Range(rows.map(function (r, i) { return { r: r, i: i }; }).sort(function (x, y) { return compare(x.r[idx - 1], y.r[idx - 1]) * (ord < 0 ? -1 : 1) || x.i - y.i; }).map(function (x) { return x.r; })); };
-    F.FILTER = function (a) { var inc, rows, out = [], i, b; if (!(a[0] instanceof Range) || !(a[1] instanceof Range)) return new Err('#VALUE!'); inc = cellsOf(a[1]); rows = a[0].rows; if (inc.length !== rows.length) return new Err('#VALUE!'); for (i = 0; i < rows.length; i++) { b = toBool(inc[i]); if (isErr(b)) return b; if (b) out.push(rows[i]); } return out.length ? new Range(out) : a[2] !== undefined && a[2] !== null ? a[2] : new Err('#CALC!'); };
+    F.FILTER = function (a) {
+      var inc, rows, out = [], i, b, keep = [];
+      if (!(a[0] instanceof Range) || !(a[1] instanceof Range)) return new Err('#VALUE!');
+      inc = cellsOf(a[1]); rows = a[0].rows;
+      if (a[1].rows.length === 1 && inc.length > 1 && inc.length === rows[0].length) {      // tests along a row keep columns, as in Excel
+        for (i = 0; i < inc.length; i++) { b = toBool(inc[i]); if (isErr(b)) return b; if (b) keep.push(i); }
+        return keep.length ? new Range(rows.map(function (r) { return keep.map(function (k) { return r[k]; }); })) : a[2] !== undefined && a[2] !== null ? a[2] : new Err('#CALC!');
+      }
+      if (inc.length !== rows.length) return new Err('#VALUE!');
+      for (i = 0; i < rows.length; i++) { b = toBool(inc[i]); if (isErr(b)) return b; if (b) out.push(rows[i]); }
+      return out.length ? new Range(out) : a[2] !== undefined && a[2] !== null ? a[2] : new Err('#CALC!');
+    };
     F.CONCATENATE = F.CONCAT;
     /* ── Level 3: lists that do more, text taken apart, ranks, rounding to a step, and money over time ── */
     var asRange = function (v) { return v instanceof Range ? v : new Range([[v]]); };
@@ -1250,6 +1263,80 @@ var CORE = (function () {
       want = occ > 0 ? occ : occ < 0 ? n + occ + 1 : 0;
       return x.text.replace(r, function () { k++; var m = groupsOf(arguments); return !want || k === want ? expand(rep, m) : m[0]; });
     };
+    /* ── Level 5: lists in any shape, money over time in full ── */
+    var blank0 = function (v) { return v === null ? 0 : v; };      // an empty cell handed on in a list shows 0, as in Excel
+    F.CHOOSEROWS = function (a) { var v = asRange(a[0]), h = v.rows.length, idx = [], i, n; for (i = 1; i < a.length; i++) { n = intArg(a[i]); if (isErr(n)) return n; if (n === 0 || Math.abs(n) > h) return new Err('#VALUE!'); idx.push(n > 0 ? n - 1 : h + n); } if (!idx.length) return new Err('#VALUE!'); return new Range(idx.map(function (k) { return v.rows[k].slice(); })); };
+    var flat = function (a) {                              // TOCOL and TOROW: every value of a grid in one line, row by row or column by column, leaving out blanks (1), errors (2) or both (3)
+      var v = asRange(a[0]), ig = intArg(a[1], 0), down = a[2] === undefined || a[2] === null ? false : toBool(a[2]), out = [], r, c, x, h = v.rows.length, w = v.rows[0].length;
+      if (isErr(ig)) return ig; if (isErr(down)) return down; if (ig < 0 || ig > 3) return new Err('#VALUE!');
+      for (var i = 0; i < h * w; i++) {
+        r = down ? i % h : Math.floor(i / w); c = down ? Math.floor(i / h) : i % w; x = v.rows[r][c];
+        if ((ig === 1 || ig === 3) && x === null) continue;
+        if ((ig === 2 || ig === 3) && isErr(x)) continue;
+        out.push(blank0(x));
+      }
+      return out.length ? out : new Err('#CALC!');
+    };
+    F.TOCOL = function (a) { var o = flat(a); return isErr(o) ? o : new Range(o.map(function (x) { return [x]; })); };
+    F.TOROW = function (a) { var o = flat(a); return isErr(o) ? o : new Range([o]); };
+    var wrap = function (a, across) {                      // WRAPROWS and WRAPCOLS: one line of values, cut into rows (or columns) of so many, the last one padded
+      var v = asRange(a[0]), n = intArg(a[1]), pad = a[2] === undefined || a[2] === null ? new Err('#N/A') : one(a[2]), list = [], out = [], i, j, k;
+      if (isErr(n)) return n;
+      if (v.rows.length > 1 && v.rows[0].length > 1) return new Err('#VALUE!');
+      if (n < 1) return new Err('#NUM!');
+      v.rows.forEach(function (r) { r.forEach(function (x) { list.push(blank0(x)); }); });
+      k = Math.ceil(list.length / n);
+      for (i = 0; i < k; i++) { out.push([]); for (j = 0; j < n; j++) out[i].push(i * n + j < list.length ? list[i * n + j] : pad); }
+      return new Range(across ? out : out[0].map(function (_, c) { return out.map(function (r) { return r[c]; }); }));
+    };
+    F.WRAPROWS = function (a) { return wrap(a, true); };
+    F.WRAPCOLS = function (a) { return wrap(a, false); };
+    F.EXPAND = function (a) {                              // EXPAND(list, rows, [columns], [pad]): made bigger, the new cells padded
+      var v = asRange(a[0]), h = v.rows.length, w = v.rows[0].length, nr = a[1] === undefined || a[1] === null ? h : intArg(a[1]), nc = a[2] === undefined || a[2] === null ? w : intArg(a[2]), pad = a[3] === undefined || a[3] === null ? new Err('#N/A') : one(a[3]), out = [], i, j;
+      if (isErr(nr)) return nr; if (isErr(nc)) return nc;
+      if (nr < h || nc < w) return new Err('#VALUE!');
+      for (i = 0; i < nr; i++) { out.push([]); for (j = 0; j < nc; j++) out[i].push(i < h && j < w ? blank0(v.rows[i][j]) : pad); }
+      return new Range(out);
+    };
+    /* Money over time, in full: values discounted to today, the rate of return, and each payment cut into interest and capital. */
+    var npv = function (r, vals) { var t = 0; for (var i = 0; i < vals.length; i++) t += vals[i] / Math.pow(1 + r, i + 1); return t; };
+    F.NPV = function (a) { var r = numArg(a[0]), v = nums(a.slice(1)); if (isErr(r)) return r; if (isErr(v)) return v; if (r === -1) return new Err('#DIV/0!'); return npv(r, v); };
+    F.IRR = function (a) {                                // IRR(values, [guess]): the rate at which the values, one a period starting today, are worth nothing
+      var v = nums([a[0]]), g = numArg(a[1], 0.1), f, df, r, i, lo, hi, x, fl;
+      if (isErr(v)) return v; if (isErr(g)) return g;
+      if (!v.some(function (n) { return n > 0; }) || !v.some(function (n) { return n < 0; })) return new Err('#NUM!');
+      f = function (q) { var t = 0; for (var k = 0; k < v.length; k++) t += v[k] / Math.pow(1 + q, k); return t; };
+      df = function (q) { var t = 0; for (var k = 1; k < v.length; k++) t -= k * v[k] / Math.pow(1 + q, k + 1); return t; };
+      r = g;
+      for (i = 0; i < 100; i++) { x = df(r); if (!x || !isFinite(x)) break; x = r - f(r) / x; if (!isFinite(x) || x <= -1) break; if (Math.abs(x - r) < 1e-12) return x; r = x; }
+      lo = -0.9999; hi = 10; fl = f(lo);                   // Newton's method wandered off: halve the gap instead
+      if (fl * f(hi) > 0) return new Err('#NUM!');
+      for (i = 0; i < 200; i++) { x = (lo + hi) / 2; if ((f(x) > 0) === (fl > 0)) { lo = x; fl = f(x); } else hi = x; }
+      return (lo + hi) / 2;
+    };
+    var money = function (a, k) { var out = [], i, n; for (i = 0; i < k; i++) { n = numArg(a[i], 0); if (isErr(n)) return n; out.push(n); } return out; };
+    var ipmt = function (r, per, n, pv, fv, type) { var pmt = F.PMT([r, n, pv, fv, type]); if (type && per === 1) return 0; return type ? (F.FV([r, per - 2, pmt, pv, 1]) - pmt) * r : F.FV([r, per - 1, pmt, pv, 0]) * r; };
+    F.PMT = (function (pmt) { return function (a) { var t = numArg(a[4], 0), p; if (isErr(t)) return t; p = pmt(a); return t && !isErr(p) ? p / (1 + numArg(a[0])) : p; }; })(F.PMT);      // a fifth part of 1: paid at the start of each period
+    F.FV = (function (fv) { return function (a) { var t = numArg(a[4], 0), r = numArg(a[0]), n = numArg(a[1]), pmt = numArg(a[2], 0); if (isErr(t)) return t; if (!t || isErr(r) || isErr(n) || isErr(pmt) || r === 0) return fv(a); return fv([r, n, pmt * (1 + r), a[3]]); }; })(F.FV);
+    F.IPMT = function (a) {                               // IPMT(rate, period, periods, loan, [future value], [type]): the interest part of one payment
+      var m = money(a, 6); if (isErr(m)) return m;
+      if (m[1] < 1 || m[1] > m[2]) return new Err('#NUM!');
+      return ipmt(m[0], m[1], m[2], m[3], m[4], m[5] ? 1 : 0);
+    };
+    F.PPMT = function (a) {                               // PPMT: the part of the same payment that pays the loan down
+      var m = money(a, 6), p; if (isErr(m)) return m;
+      if (m[1] < 1 || m[1] > m[2]) return new Err('#NUM!');
+      p = F.PMT([m[0], m[2], m[3], m[4], m[5] ? 1 : 0]); if (isErr(p)) return p;
+      return p - ipmt(m[0], m[1], m[2], m[3], m[4], m[5] ? 1 : 0);
+    };
+    F.NPER = function (a) {                               // NPER(rate, payment, loan, [future value], [type]): how many payments it takes
+      var m = money(a, 5), r, pmt, pv, fv, t, top, bot; if (isErr(m)) return m;
+      r = m[0]; pmt = m[1]; pv = m[2]; fv = m[3]; t = m[4] ? 1 : 0;
+      if (r === 0) return pmt === 0 ? new Err('#NUM!') : -(pv + fv) / pmt;
+      top = pmt * (1 + r * t) - fv * r; bot = pmt * (1 + r * t) + pv * r;
+      if (bot === 0 || top / bot <= 0) return new Err('#NUM!');
+      return Math.log(top / bot) / Math.log(1 + r);
+    };
     var LAZY = {
       IF: function (args, ev) {
         if (args.length < 2) return new Err('#VALUE!');
@@ -1275,7 +1362,7 @@ var CORE = (function () {
     /* Given a list where one value is expected, these work the answer out for each item and hand back a list: the test says which parts expect one value. */
     var EACH = function () { return true; }, FIRST = function (i) { return i === 0; }, SECOND = function (i) { return i === 1; }, PAIRED = function (i) { return i >= 2 && i % 2 === 0; };
     var LIFT = { COUNTIF: SECOND, SUMIF: SECOND, AVERAGEIF: SECOND, COUNTIFS: function (i) { return i % 2 === 1; }, SUMIFS: PAIRED, AVERAGEIFS: PAIRED, MAXIFS: PAIRED, MINIFS: PAIRED, XLOOKUP: FIRST, XMATCH: FIRST, MATCH: FIRST, VLOOKUP: FIRST, RANK: FIRST, 'RANK.EQ': FIRST, INDEX: function (i) { return i >= 1; } };
-    'LEN LEFT RIGHT MID UPPER LOWER PROPER TRIM VALUE ROUND ROUNDUP ROUNDDOWN INT ABS SQRT POWER MOD TEXT TEXTBEFORE TEXTAFTER SUBSTITUTE YEAR MONTH DAY WEEKDAY EDATE EOMONTH ISNUMBER ISTEXT ISBLANK ISERROR FIND SEARCH NOT MROUND CEILING FLOOR EXACT DATE CLEAN REGEXTEST REGEXREPLACE'.split(' ').forEach(function (k) { LIFT[k] = EACH; });
+    'LEN LEFT RIGHT MID UPPER LOWER PROPER TRIM VALUE ROUND ROUNDUP ROUNDDOWN INT ABS SQRT POWER MOD TEXT TEXTBEFORE TEXTAFTER SUBSTITUTE YEAR MONTH DAY WEEKDAY EDATE EOMONTH ISNUMBER ISTEXT ISBLANK ISERROR FIND SEARCH NOT MROUND CEILING FLOOR EXACT DATE CLEAN REGEXTEST REGEXREPLACE PMT FV PV IPMT PPMT NPER'.split(' ').forEach(function (k) { LIFT[k] = EACH; });
     var lift = function (name, a) {
       var which = LIFT[name], shape = null, i;
       for (i = 0; i < a.length; i++) if (which(i) && wide(a[i])) { shape = a[i]; break; }
@@ -1289,6 +1376,15 @@ var CORE = (function () {
     /* Functions that take a function: each is handed the values already worked out, and apply, which runs a function on some values. */
     var cellAt = function (v, r, c) { return v instanceof Range ? (r < v.rows.length && c < v.rows[0].length ? v.rows[r][c] : new Err('#N/A')) : v; };
     var asRows = function (v) { return v instanceof Range ? v : new Range([[v]]); };
+    /* Two lists in one sum, paired up as Excel pairs them: a single row or column is stretched to meet the other, so a column
+       against a row gives every pair; where one list runs out before the other, those cells show #N/A. */
+    var spread = function (a, b, fn) {
+      var dims = function (v) { return wide(v) ? [v.rows.length, v.rows[0].length] : [1, 1]; }, da = dims(a), db = dims(b), out = [], r, c;
+      var size = function (p, q) { return p === 1 ? q : q === 1 ? p : Math.max(p, q); }, nr = size(da[0], db[0]), nc = size(da[1], db[1]);
+      var at = function (v, d, i, j) { if (!wide(v)) return one(v); i = d[0] === 1 ? 0 : i; j = d[1] === 1 ? 0 : j; return i < d[0] && j < d[1] ? v.rows[i][j] : new Err('#N/A'); };
+      for (r = 0; r < nr; r++) { out.push([]); for (c = 0; c < nc; c++) out[r].push(fn(at(a, da, r, c), at(b, db, r, c))); }
+      return out;
+    };
     var single = function (v) { return v instanceof Fn || wide(v) ? new Err('#CALC!') : one(v); };      // one value for one cell: a list inside a list can't be shown
     var notFn = function (f) { return !(f instanceof Fn); };
     var argNum = function (v, dflt) { return v === undefined || v === null ? dflt : toNum(one(v)); };
@@ -1441,8 +1537,10 @@ var CORE = (function () {
             rows = [];
             for (r = Math.min(n.a.row, n.b.row); r <= Math.max(n.a.row, n.b.row); r++) { row = []; for (c = Math.min(n.a.col, n.b.col); c <= Math.max(n.a.col, n.b.col); c++) row.push(self.cell(c, r)); rows.push(row); }
             return new Range(rows);
-          case 'neg': a = toNum(ev(n.a)); return isErr(a) ? a : -a;
-          case 'pct': a = toNum(ev(n.a)); return isErr(a) ? a : a / 100;
+          case 'neg': case 'pct':                          // a minus sign or a % on a whole list works on each value in it
+            a = ev(n.a);
+            x = function (v) { v = toNum(v); return isErr(v) ? v : n.k === 'neg' ? -v : v / 100; };
+            return wide(a) ? new Range(a.rows.map(function (rw) { return rw.map(x); })) : x(a);
           case 'call':
             if (n.name === 'LAMBDA') {                       // LAMBDA(name, name, …, the sum that uses them): a function, to be given its values later
               if (!n.args.length) return new Err('#VALUE!');
@@ -1458,6 +1556,14 @@ var CORE = (function () {
               }
               r = ev(n.args[n.args.length - 1]); scope.length = c; return r;
             }
+            if (n.name === 'ISFORMULA' || n.name === 'FORMULATEXT') {      // these look at what is typed in a cell, not at its answer
+              y = n.args[0]; if (!y || n.args.length > 1 || (y.k !== 'ref' && y.k !== 'range')) return new Err('#VALUE!');
+              x = function (col, row) { var raw = self.raw[colName(col) + row], f = typeof raw === 'string' && raw.charAt(0) === '='; return n.name === 'ISFORMULA' ? f : f ? '=' + tidy(raw).replace(/^\s*=\s*/, '') : new Err('#N/A'); };
+              if (y.k === 'ref') return x(y.r.col, y.r.row);
+              rows = [];
+              for (r = Math.min(y.a.row, y.b.row); r <= Math.max(y.a.row, y.b.row); r++) { row = []; for (c = Math.min(y.a.col, y.b.col); c <= Math.max(y.a.col, y.b.col); c++) row.push(x(c, r)); rows.push(row); }
+              return new Range(rows);
+            }
             for (x = scope.length - 1; x >= 0; x--) if (scope[x].name === n.name) return apply(scope[x].v, n.args.map(ev));      // a function named with LET
             if (LAZY[n.name]) return LAZY[n.name](n.args, ev);
             if (HOF[n.name]) return HOF[n.name](n.args.map(ev), apply);
@@ -1468,9 +1574,7 @@ var CORE = (function () {
           case 'bin':
             a = ev(n.a); b = ev(n.b);
             if (wide(a) || wide(b)) {                     // a whole range in a sum: work it out cell by cell, as FILTER's tests need
-              rows = (wide(a) ? a : b).rows;
-              if (wide(a) && wide(b) && (a.rows.length !== b.rows.length || a.rows[0].length !== b.rows[0].length)) return new Err('#VALUE!');
-              return new Range(rows.map(function (rw, ri) { return rw.map(function (_, ci) { return calc(n.op, wide(a) ? a.rows[ri][ci] : one(a), wide(b) ? b.rows[ri][ci] : one(b)); }); }));
+              return new Range(spread(a, b, function (x, y) { return calc(n.op, x, y); }));
             }
             return calc(n.op, one(a), one(b));
         }
@@ -1595,13 +1699,13 @@ var CORE = (function () {
       var d = diff(s.sheet);
       if (d) {
         var copied = !s.long && targets.length > 1 && d.cell !== targets[0] && pinFix(formula) ? ' The formula is right in ' + targets[0] + ', but goes wrong when it’s copied. Check which references need dollar signs.' : '';
-        return { ok: false, kind: 'dom', msg: d.kind === 'e' ? d.cell + ' shows ' + d.got + '.' + (copied || ' ' + (TIPS[d.got] || '')) : d.cell + ' shows ' + (d.got === '' ? 'nothing' : d.got) + ', and it should show ' + d.want + '.' + copied };
+        return { ok: false, kind: 'dom', msg: d.kind === 'e' ? d.cell + ' shows ' + d.got + '.' + (copied || ' ' + (TIPS[d.got] || '')) : d.cell + ' shows ' + (d.got === '' || d.got === undefined ? 'nothing' : d.got) + ', and it should show ' + (d.want === '' || d.want === undefined ? 'nothing' : d.want) + '.' + copied };
       }
       var alts = s.vary === false ? [] : (s.vary || [varied(s.sheet)]);
       for (i = 0; i < alts.length; i++) if (diff(alts[i])) return { ok: false, kind: 'dom', msg: 'That gives the right answer for these numbers, but it wouldn’t if they changed. Build the formula from cell references rather than typing the values in.' };
       return { ok: true };
     }
-    return { evaluate: evaluate, build: build, script: script, shift: shift, check: check, place: place, syntaxOf: syntaxOf, colName: colName, splitRef: splitRef, TIPS: TIPS, names: Object.keys(F).concat(Object.keys(LAZY), Object.keys(HOF), ['LAMBDA', 'LET']) };
+    return { evaluate: evaluate, build: build, script: script, shift: shift, check: check, place: place, syntaxOf: syntaxOf, colName: colName, splitRef: splitRef, TIPS: TIPS, names: Object.keys(F).concat(Object.keys(LAZY), Object.keys(HOF), ['LAMBDA', 'LET', 'ISFORMULA', 'FORMULATEXT']) };
   })();
 
   /* ── Git: a small simulator, so version-control lessons run for real ──
