@@ -1078,7 +1078,8 @@ and by minute, a threshold with awk -v, alerts with logger and journalctl -t; bu
 unit files, EnvironmentFile= for root alone made under umask 077, a debugging line that leaks; a leaked API key replaced new-before-old and
 the old one proved dead; build: a key, replaced); an incident, practised (a runbook, evidence copied with cp -p, hashed and made read-only,
 notes in UTC, a timeline from three logs in one clock; the ICO within 72 hours, Report Fraud, which replaced Action Fraud on 4 December 2025
-(found by web search; Scotland reports to Police Scotland on 101), and section 1 of the Computer Misuse Act against hacking back; build: the
+(checked again on 9 December 2026: the City of London Police and reportfraud.police.uk give 4 December 2025, with a full public launch
+in January 2026, and 0300 123 2040; the lessons say "in December 2025", which stands; Scotland reports to Police Scotland on 101), and section 1 of the Computer Misuse Act against hacking back; build: the
 night of 6 December). The practice auth.log keeps the older syslog date style; a card says newer Ubuntu releases write full ISO dates.
 Practice machine (new part 11f): gzip, gunzip, zcat, zgrep, logger, date -u, the shop API's keys (listed, made, revoked), scenes sim authlogs,
 incident and keyleak; add_header ... always on error pages, each nginx server keeping its own headers, and > emptying a file the same command
@@ -1170,6 +1171,10 @@ check-spell, check-choice, check-blink and check-new clean. Walked: all 14 lesso
 and a sample of 67 lessons across every course right; layout clean at 320, 360 and 412 px; accessibility scan 0 problems.
 Checked on 9 December 2026: A+ V15 launched on 25 March 2025; Windows 11's lock-out of 10 tries for 10 minutes, set on new installs since
 22H2; DISM 10.0.26100 repairing a 10.0.26200 image on 25H2; Microsoft's advice to run DISM before sfc; ipconfig /renew's DHCP error.
+Also checked on 9 December 2026: `net user` shows `Account active  Locked` for a locked-out account, local (a Windows 11 guide to
+local lock-outs) as well as domain (two administrators' write-ups); `/active:yes` from an administrator's prompt is the unlock those
+guides give. Not confirmed: nslookup's exact wording when the DNS server times out, and DISM's build revision; netsh is left out because
+what it prints couldn't be confirmed.
 Next: Level 2 (PowerShell's Get-Service, Get-Process, Test-Connection and Get-NetIPConfiguration on the same practice PC; mapped drives;
 Active Directory in outline; Wi-Fi, laptops and printers).
 
