@@ -965,3 +965,47 @@ Stages and real cards for g17 to g20 in ext-zzyours2.js. t_git5.js (97 tests, in
 Checks: check-git (48 lessons, 342 steps, 101 tasks, 0 failures), t_git, t_git4, t_git5, gitcases git4 and git5 all as expected,
 check-all, check-spell, check-choice. Walked: the 12 lessons right and wrong (77 wrong answers), and 23 older Git lessons right, console
 clean; after the merge, the 12 again with four older ones.
+
+## After Version 58: React Level 5 (9 December 2026, in the repository, not yet published)
+What went in: ext-react5.js, units r17 to r20, Expert. Hooks you can trust (Vitest's test and expect with React Testing Library's
+renderHook and act; a copy taken from result.current too early and a change made without act; tests that must catch a broken copy
+of the hook; rerender with props, fake timers, spies, a returned function that must stay the same; build: a quiz hook with a score,
+an end and a time limit, proved by its own tests and the checker's); forms done properly (aria-describedby and aria-invalid for a
+hint and a message, a Field component, noValidate; the first problem focused once flushSync has drawn the messages, a heading
+that takes the focus when the form gives way; build: a sign-up form whose server refusals look and sound like its own checks);
+measure, then speed up (state moved down, slow parts handed in as children, keys and memo rows, windowing with overscan; build:
+5,000 contacts with a search that starts at the top and a pick that draws one row); accessibility as a habit (names for icon
+buttons, aria-pressed, aria-expanded with aria-controls and hidden, tabs with a roving tab index and arrow keys, a live region
+that's there from the start, focus after a removal; build: a shopping list for everyone).
+Engine (07-engine-web-react.js): a small test runner. A file with tests shows the runner's report, with the first line of each
+failure as Vitest 5 prints it and "Tests  1 failed | 2 passed (3)". 'vitest' gives test, it, describe, expect (the common matchers
+and .not) and vi (fn, and fake timers that move only the file's own timers); '@testing-library/react' gives renderHook, act and
+cleanup; a test times out after 5000 ms. A task can carry `probe` (the checker's own tests, run against the learner's hook); flow steps
+`probes`, `mutant: [find, put]` (the learner's tests must fail on the broken copy), `focus` and `scroll`; dom rules `name` and
+`described`, as a screen reader works them out. Wording checked against Vitest 5.1.2 and React Testing Library 16.3 running React 19.3.
+Note: the app turns … into ... in learners' code, so expected text with an ellipsis has to accept both.
+Stages and real cards for r17 to r20 in ext-zzyours2.js. rxcases-react5.json (45 other answers).
+
+## After Version 58: Next.js Level 5 (9 December 2026, in the repository, not yet published)
+What went in: ext-next5.js, units n17 to n20, Expert. Safe on the server (a Client Component's props are sent to the browser, so
+send only what it shows; import "server-only"; Server Functions that check every value and who owns what an id names, since a
+hidden field can be changed; return values travel too; build: a kit cupboard with rows that carry `mine`, borrowing with checks,
+and returns that check the owner); an API other programs can use (201 with a Location, 204 with no body, the 405 and OPTIONS that
+Next.js writes, 400 for bad JSON, 422 with field errors, only the fields you allow; build: a reading list API with limit and read
+in the address, checked POSTs and an API key from the environment); found and shared (robots.js and sitemap.js, noindex,
+openGraph, metadataBase, metadata replaced rather than merged and a shared module spread in; build: a bakery); ready for real
+visitors (next/image with width and height or fill and sizes, alt text, remotePatterns in next.config.js, preload, which replaced
+priority in Next.js 16; a not-found.js for each section; generateStaticParams with dynamicParams, which isn't available with Cache
+Components; build: a garden gallery whose address comes from SITE_URL, checked at the start).
+Engine (08-engine-next.js): the props each Client Component is sent (`show: 'payload'`, flow check `payload`); "server-only" refused
+wherever a Client Component reaches it, with the bundler's own message, "use server" files excepted; robots.txt and sitemap.xml written
+as Next.js 16 writes them, and a route's own address shows its answer as text; the head's tags from metadata merged one level deep,
+with metadataBase, openGraph and Next's warning when the base is missing (`show: 'head'`, flow check `head`); next/image as an <img>
+with Next's own errors for a missing size and an unconfigured host, next.config.js read; not-found.js in any folder; dynamicParams;
+automatic HEAD and OPTIONS, an empty 405, a body on a 204 refused with Node's TypeError, a Route Handler that throws giving a Client
+Component's fetch a 500; `api` checks with headers, raw bodies, text and header. 09-engine-excel.js, 17-steps.js and 18-step-code.js
+pass the new `show` field to the previews. Facts checked against the docs and source shipped in Next.js 16.5.1 (nextjs.org couldn't
+be reached from that workspace). Stages and real cards for n17 to n20 in ext-zzyours2.js. rxcases-next5.json (54 other answers).
+Checks for both: check-rx react and next (36 lessons each, 0 failures), cases react4 56, next4 33, react5 45 and next5 54 all as
+expected, check-all, check-spell, check-choice, check-new. Walked: the 24 lessons right and wrong (135 wrong answers), every third older
+React and Next.js lesson right (35 of 35), and after the merge the 24 again with lessons from seven other courses, console clean.
