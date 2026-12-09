@@ -41,7 +41,7 @@
     el.classList.add('two');
     el.innerHTML = '<div class="pane-l"><h2 class="q">' + inline(s.q) + '</h2>' + (s.md ? '<details class="op-fold" open><summary><span>What it has to do</span></summary><div class="prose">' + rich(s.md) + '</div></details>' : '') + (web ? (s.sol && !s.hideGoal ? '<div class="goal-box"><span>' + esc(s.goalNote || (rx ? 'It should work like this. Try it.' : 'It should look like this')) + '</span><div class="pv-frame"></div></div>' : '')
       : goal ? goalBox(s.goalNote || (isSql(lang) || xl ? 'It should show' : 'It should print'), goal) : '') + '</div><div class="pane-r"><div class="ed-host"></div><div class="con-host"></div></div>';
-    if ((isSh(lang) || lang === 'git' || lang === 'rs' || lang === 'cw') && !s.hideGoal && !s.goal && s.sol) { const want = lang === 'git' ? K.git.goal(s) : lang === 'rs' ? K.rs.goal(s) : lang === 'cw' ? K.cw.goal(s) : K.sh.goal(s, lang); if (want) $('.pane-l', el).insertAdjacentHTML('beforeend', goalBox(s.goalNote || 'It should show', want)); }
+    if ((isSh(lang) || lang === 'git' || lang === 'rs' || lang === 'cw' || lang === 'win') && !s.hideGoal && !s.goal && s.sol) { const want = lang === 'git' ? K.git.goal(s) : lang === 'rs' || lang === 'win' ? K[lang].goal(s) : lang === 'cw' ? K.cw.goal(s) : K.sh.goal(s, lang); if (want) $('.pane-l', el).insertAdjacentHTML('beforeend', goalBox(s.goalNote || 'It should show', want)); }
     // the practice Pico: the goal is what the model answer does on the board, as a timeline, and what it prints
     if (lang === 'mpy' && !s.hideGoal && !s.goal && s.expect === undefined && s.sol) runCode(lang, s.sol, { setup: s.setup }).then(r => {
       const pl = $('.pane-l', el); if (!L || !pl || !pl.isConnected || r.err) return;

@@ -237,6 +237,24 @@ var LOOP_BLINK = {
       'Better to pick the wrong part here than at the checkout.',
       'Sockets and standards take a while to keep straight.']
   },
+  it: {
+    first: 'Every working office has someone who keeps the PCs going, and today that’s you.',
+    early: ['The prompt always says which folder you’re in. Glance at it before every command.',
+      'A typo gets a polite “not recognised”. Nothing breaks: just type it again.'],
+    go: ['Look before you change anything. Most faults show themselves to the right command.',
+      'From the inside out: the PC, the router, the internet, then names.',
+      'Ask what changed. It’s the question that solves the most tickets.',
+      'A restart fixes more than people expect, and a shut down less.',
+      'Check who’s asking before you reset anything.',
+      'If you can’t say how you know it’s fixed, it isn’t fixed yet.'],
+    far: ['You could take a real support ticket now, and close it properly.',
+      'Addresses, pings, DNS, programs, services, accounts. That’s a service desk’s whole morning.',
+      'You follow a method now, not a hunch.'],
+    win: ['Fixed, checked, written down.', 'Found it from the inside out.', 'Everything else left running. Tidy work.'],
+    miss: ['Everyone has typed a command into the wrong folder.',
+      'Better a wrong guess here than on someone’s only PC.',
+      'Windows said exactly what it wanted. That’s half the fix.']
+  },
   rs: {
     first: 'Every office network has a router and a switch at its heart, and you’re about to set some up.',
     early: ['The prompt always tells you where you are. Glance at it before every command.',

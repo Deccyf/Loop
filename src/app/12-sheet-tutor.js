@@ -69,7 +69,7 @@
     return out;
   }
   function termHelp(s, lang, reveal, onReveal) {
-    const mans = lang === 'rs' ? K.rs.help(s.sol, s.setup) : commandsOf(s.sol);
+    const mans = lang === 'rs' ? K.rs.help(s.sol, s.setup) : lang === 'win' ? K.win.help(s.sol, s.setup) : commandsOf(s.sol);
     const draw = () => '<h3>Help with the commands</h3><div class="sh-t th">' +
       (mans.length ? '<p>These are the commands this task uses, and what each one does. Work out how to put them together, then type them in.</p><div class="th-list">' +
         mans.map(t => {

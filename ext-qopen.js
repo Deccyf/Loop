@@ -214,4 +214,22 @@
       sol: 'from machine import Pin, ADC, PWM\nimport time\n\nlight = ADC(26)\nbutton = Pin(16, Pin.IN, Pin.PULL_UP)\nred = Pin(15, Pin.OUT)\nbuzzer = PWM(Pin(18), freq=880)\n\nwhile light.read_u16() < 30000:\n    time.sleep_ms(50)\nprint("Alarm! The box is open")\nwhile button.value() == 1:\n    red.toggle()\n    buzzer.duty_u16(32768 * red.value())\n    time.sleep_ms(200)\nred.off()\nbuzzer.duty_u16(0)\nprint("Alarm off")',
       why: 'That’s a real gadget: a sensor, two outputs and a button, all working together. It’s in the Playground under Projects. On a real Pico, a battery pack would let it guard a real box.' }
   ] });
+
+  if (typeof COURSE_IT !== 'undefined') add(COURSE_IT, 3, { id: 'it4lp', title: 'Project: ready for a new starter', blurb: 'An open brief: a PC and an account, your way', steps: [
+    { t: 'learn', h: 'Your turn to plan',
+      md: 'The builds so far told you what to do at each stage. This project gives you a PC, a brief and a checklist. Which commands you use, and in what order, is up to you.' + HOW },
+    { t: 'open', q: 'Get OFFICE-PC14 ready for Alex, who starts on Monday',
+      md: 'Alex will share OFFICE-PC14, and you have an administrator’s Command Prompt open on it.\n\nGive Alex an everyday account, with a temporary password that never shows on the screen, and that Alex must change at the first sign-in. Make sure the PC is healthy: Windows’ own files, and the network all the way to the file server by name, since someone says it can’t find files. Then leave Alex a note on the Public Desktop, `C:\\Users\\Public\\Desktop`, in welcome.txt, saying where the printer and the shared files are.',
+      setup: '@admin\n@corrupt\n@stale files 192.168.1.9', starter: '',
+      checks: [
+        { text: 'Alex has an account', tip: '`net user Alex * /add`, with the password on each of the next two lines.', probe: 'net user Alex | find "User name"', want: /^User name\s+Alex$/ },
+        { text: 'It’s an everyday account, in Users only', tip: 'An account made with `/add` goes in Users. Leave Administrators alone.', probe: 'net user Alex | find "Local Group"', want: /^Local Group Memberships\s+\*Users$/ },
+        { text: 'The password never shows on the screen, and Alex must change it', tip: 'Use `*` in place of the password. Then `net user Alex /logonpasswordchg:yes`.', re: /net\s+user\s+alex\s+\/logonpasswordchg:yes/i, not: /net\s+user\s+alex\s+(?![*\/])\S/i },
+        { text: 'Windows’ own files are repaired', tip: '`sfc /scannow`. You’re already an administrator.', probe: 'sfc /scannow', want: /did not find any integrity violations/ },
+        { text: 'files answers by name, at its new address', tip: 'The server moved, and the PC remembers its old address. `ipconfig /flushdns`, then `ping files` to check.', probe: 'ping -n 1 files', want: /Reply from 192\.168\.1\.10/ },
+        { text: 'welcome.txt on the Public Desktop says where the printer and the files are', tip: '`echo` a line into `C:\\Users\\Public\\Desktop\\welcome.txt` with `>`, then add more with `>>`.', probe: 'type C:\\Users\\Public\\Desktop\\welcome.txt', want: /printer[\s\S]*files|files[\s\S]*printer/i }
+      ],
+      sol: 'net user Alex * /add\nWelcome-2026-Kite\nWelcome-2026-Kite\nnet user Alex /logonpasswordchg:yes\nsfc /scannow\nipconfig /flushdns\nping files\ncd C:\\Users\\Public\\Desktop\necho Welcome, Alex. > welcome.txt\necho Printer: printer >> welcome.txt\necho Shared files: files >> welcome.txt\ntype welcome.txt',
+      why: 'That’s a PC, and an account, ready for someone’s first day. Support teams keep a checklist like this one for every new starter. It’s in the Playground under Projects.' }
+  ] });
 })();

@@ -411,4 +411,24 @@
       md: 'This course covers some of the ground of school electronics, such as Ohm’s law and resistors, which are part of GCSE Electronics. Loop’s certificates aren’t qualifications, but everything here works on a real Pico.\n\nFrom here, the same pins drive motors through a driver board, read temperature and distance sensors, and, on a Pico W or Pico 2 W, talk to the internet.',
       items: ['Chose a gadget to build next'] }
   ] });
+
+  if (typeof COURSE_IT !== 'undefined') add(COURSE_IT, { id: 'it4lr', title: 'Now for real: your own Windows PC', blurb: 'Command Prompt and Terminal, safely', steps: [
+    { t: 'learn', h: 'Out of the app', md: OUT.replace('This lesson gets you set up.', 'This lesson takes you to the Command Prompt on a Windows PC of your own.') },
+    { t: 'do', h: 'Open Command Prompt',
+      md: 'On Windows 11, right-click the Start button and choose Terminal. It opens with PowerShell, which comes in Level 2. The arrow beside the tab offers Command Prompt, and everything in this course works there.\n\nOn a Mac, or a computer running Linux, there’s no Command Prompt: the Linux course is the one to take there, and this one waits for a Windows PC.',
+      items: ['Opened Terminal on a Windows PC of my own', 'Opened a Command Prompt tab', 'Saw a prompt ending in my own user folder'] },
+    { t: 'do', h: 'Look, and change nothing',
+      md: 'These commands only read, so they’re safe to try on any PC that’s yours. Compare what they show with OFFICE-PC14: your address, your router, your DNS servers, and when your PC last really started.',
+      code: 'hostname\nwhoami\nipconfig /all\nping 1.1.1.1\nnslookup example.com\nsysteminfo | find "Boot Time"\ntasklist',
+      items: ['Found my PC’s address and its router', 'Pinged 1.1.1.1, and read the statistics', 'Found when my PC last really started'] },
+    { t: 'choice', q: 'On your own PC, which of these is safe to try just to see what happens?',
+      opts: ['`ipconfig /all`', '`ipconfig /release`', '`taskkill /im svchost.exe /f`', '`del /q *`'], a: 0, mono: true,
+      why: '`/all` only reads. `/release` takes the PC off the network, ending `svchost.exe` can stop Windows working, and `del /q *` deletes without asking.' },
+    { t: 'do', h: 'The ones that change things',
+      md: '`taskkill`, `del`, `net user`, `ipconfig /release`, `sfc`, `chkdsk /f` and `shutdown` change things, so use them on a PC you’re responsible for, and only when there’s a reason.\n\nA work PC belongs to your employer: follow its rules, and many don’t allow staff to run these at all. Only ever work on machines you’re allowed to look after, and never use these to get into someone else’s account or files.',
+      items: ['Opened Terminal as administrator on my own PC, from the Start button’s right-click menu', 'Ran `sfc /scannow`, and read what it found'] },
+    { t: 'do', h: 'Where this leads',
+      md: 'IT support is where many careers in IT start: on a service desk answering tickets, then hands-on support, then networks, security or the cloud.\n\nThis course covers ground from CompTIA A+, the best-known first certificate in IT support, whose current version, V15, is exams 220-1201 and 220-1202. Loop isn’t connected to CompTIA, and its certificates aren’t qualifications. Microsoft’s own guide to every command is on learn.microsoft.com, under Windows commands.',
+      items: ['Looked up the A+ exam objectives on CompTIA’s site', 'Found Microsoft’s Windows commands reference'] }
+  ] });
 })();

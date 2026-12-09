@@ -17,7 +17,7 @@ if (!CHECK) require('child_process').execFileSync(process.execPath, [__dirname +
 // the lessons: one list of files, shared with every script that reads them (course-files.js)
 const COURSE_SRC = require('./course-files.js')(__dirname, { photos: true }).map(rd).join('\n');
 // Lua's engine (Fengari, 200 KB) is in the page. TypeScript's type stripper and standard types are in the page; the compiler itself is fetched when first used (engines/README.md)
-const CORE_SRC = rd('engines/fengari.min.js') + '\n' + rd('logic.js') + '\n' + rd('sim-sh.js') + '\n' + rd('sim-pc.js') + '\n' + rd('sim-rs.js') + '\n' + rd('sim-cw.js') + '\n' + rd('core.js') + '\nvar LOOP_TS_LIB = ' + JSON.stringify(rd('engines/ts-lib.d.ts')) + ';\n' + rd('engines/ts-blank.js');
+const CORE_SRC = rd('engines/fengari.min.js') + '\n' + rd('logic.js') + '\n' + rd('sim-sh.js') + '\n' + rd('sim-pc.js') + '\n' + rd('sim-rs.js') + '\n' + rd('sim-win.js') + '\n' + rd('sim-cw.js') + '\n' + rd('core.js') + '\nvar LOOP_TS_LIB = ' + JSON.stringify(rd('engines/ts-lib.d.ts')) + ';\n' + rd('engines/ts-blank.js');
 
 function build(mode) {
   const local = mode !== 'web', pwa = mode === 'pwa';

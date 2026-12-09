@@ -1131,3 +1131,44 @@ Next: Level 2 (motors through a driver board, servos, I2C sensors, a display, Wi
 Merging Electronics after How computers work: both courses add entries in the same places (the course list, project and real-world
 cards, blink's lines, the Playground's examples, the lesson screen's output box). Where the two sides met, a closing bracket was lost four
 times; each is back. Every check passes, both courses play through right and wrong, and a sample of every other course plays through.
+## After Version 58: IT support, Level 1 (9 December 2026, in the repository, not yet published)
+A new course, id it, lang win, in the Hardware group beside PC hardware and Routers and switches: looking after Windows PCs, and the
+people who use them, from Command Prompt and with a method. Its ground is that of CompTIA A+ (V15, exams 220-1201 and 220-1202, launched
+25 March 2025); the course says it isn't connected to CompTIA, and copies no exam questions.
+What went in: course-it.js (units it1 to it4, 14 lessons): the command line (why support staff type, the prompt, hostname, whoami, ver,
+"is not recognized", help and /?, where the practice PC is smaller than a real one; dir, cd, paths, quotes and Tab; type, mkdir, copy,
+move, wildcards, del and no Recycle Bin, the overwrite question); the network from a PC (ipconfig and /all, Media disconnected, 169.254
+and DHCP, /release and /renew; ping and its three ways to fail, Destination host unreachable counted as received, testing from the inside
+out, tracert, DNS, nslookup against another server, the DNS cache, /displaydns and /flushdns; build: the internet is down for one user);
+a PC that's misbehaving (tasklist and /fi, PIDs, taskkill with and without /f, Windows' own processes, services, sc query, net stop and
+start, the stuck print queue; Run as administrator, sfc, DISM then sfc, chkdsk and /f at the next restart, free space and dir /o-s,
+Fast Startup and why to restart rather than shut down, System Boot Time; build: a slow, stuck PC); people and the job (net user, one
+account in detail, lock-outs and Windows 11's 10 tries for 10 minutes, checking who's asking, passwords typed with *, /logonpasswordchg,
+new starters as everyday accounts, leavers switched off; the six-step method in our own words, questions, > and >> for evidence, what a
+ticket says and never says; build: a morning of three tickets). ext-qopen.js: it4lp, Project: ready for a new starter (open, six checks).
+ext-rbridge.js: it4lr, Now for real: your own Windows PC (Terminal and Command Prompt, read-only commands, the ones that change things,
+only on machines you're allowed to look after, where IT support leads).
+Engine: sim-win.js (LOOP_WIN, loaded in the page after sim-rs.js). OFFICE-PC14, Sam's Windows 11 Pro PC (25H2, build 26200), on a small
+office network: router 192.168.1.1 (DHCP and DNS), files.office.example (.10), printer.office.example (.50), www.loop.example and the
+public resolvers beyond. Output as Windows 11 prints it, with UK dates: the prompt keeps the case typed, dir's columns and summary,
+ipconfig's dotted labels, ping's statistics (unreachable replies counted as received, averages rounded down), tracert's 30 hops of stars,
+nslookup's UnKnown, tasklist's table (names cut at 25), taskkill's SUCCESS and ERROR lines, sc query's block, net's messages and HELPMSG
+numbers, sfc's four results, DISM's bar (a 26100 tool on a 26200 image, as on 25H2), chkdsk's stages, and the real errors. Questions
+(overwrite, del *, chkdsk /f, passwords) take the next line as the answer; passwords never show. > and >> write files, | find and
+| findstr filter. Loop's own notes are in brackets: windows that can't open, help cut short, systeminfo cut short, restarts.
+A step's setup: @admin, @cd, @unplug, @apipa, @dhcp down, @dns down, @internet down, @host down, @stale, @proc, @print stuck, @corrupt
+(deep), @dirty, @free, @file, @boot, @user; other lines run quietly as an administrator. Judging compares where the PC ends up: programs,
+services and the print queue, accounts (lock, on or off, groups, password, change at sign-in), the address, stale cache entries, repairs,
+the disk check, restarts and shut downs, and files (new files are let through when the task makes none). show: true wants the model's
+last output shown, show: 'all' every one, by a command rather than echo, case aside; a longer output that includes it counts.
+App: K.win; isTerm includes win; the Terminal label and idle line; the goal box (K.win.goal); the help sheet (K.win.help); rem and ::
+as comments, with a tokenizer; wide output keeps its columns; the Playground's start text, keys, words and ideas. Diagrams it-office and
+it-order. Blink's lines. A running project, A support kit of your own. The manifest says nineteen courses. win.js tries commands from
+the shell.
+Checks: t_it.js (190 tests) and check-it.js (110 steps, 19 tasks, and 70 other answers in itcases.json), both in suite.sh; check-all,
+check-spell, check-choice, check-blink and check-new clean. Walked: all 14 lessons right, and wrong (76 wrong answers), console clean,
+and a sample of 67 lessons across every course right; layout clean at 320, 360 and 412 px; accessibility scan 0 problems.
+Checked on 9 December 2026: A+ V15 launched on 25 March 2025; Windows 11's lock-out of 10 tries for 10 minutes, set on new installs since
+22H2; DISM 10.0.26100 repairing a 10.0.26200 image on 25H2; Microsoft's advice to run DISM before sfc; ipconfig /renew's DHCP error.
+Next: Level 2 (PowerShell's Get-Service, Get-Process, Test-Connection and Get-NetIPConfiguration on the same practice PC; mapped drives;
+Active Directory in outline; Wi-Fi, laptops and printers).

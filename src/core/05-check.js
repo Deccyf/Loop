@@ -1,10 +1,11 @@
   /* ════════════ generic ════════════ */
-  var SH = LOOP_SH, PC = LOOP_PC, RS = typeof LOOP_RS !== 'undefined' ? LOOP_RS : null, CW = typeof LOOP_CW !== 'undefined' ? LOOP_CW : null, isSh = function (l) { return l === 'sh' || l === 'net' || l === 'sec'; };
+  var SH = LOOP_SH, PC = LOOP_PC, RS = typeof LOOP_RS !== 'undefined' ? LOOP_RS : null, WIN = typeof LOOP_WIN !== 'undefined' ? LOOP_WIN : null, CW = typeof LOOP_CW !== 'undefined' ? LOOP_CW : null, isSh = function (l) { return l === 'sh' || l === 'net' || l === 'sec'; };
   function run(lang, code, opts) {
     if (isSh(lang)) { var sh = SH.run(code, { world: lang, setup: opts && opts.setup }); if (opts && opts.onOut && sh.screen) opts.onOut(sh.screen + '\n'); return Promise.resolve({ out: sh.screen + '\n', screen: sh.screen, err: sh.err ? 'Shell: ' + sh.err : null, line: null, steps: [], runs: sh.runs }); }
     if (lang === 'pc') { var pc = PC.run(code); if (opts && opts.onOut && pc.screen) opts.onOut(pc.screen + '\n'); return Promise.resolve({ out: pc.screen + '\n', screen: pc.screen, err: pc.err ? 'Parts: ' + pc.err : null, line: null, steps: [] }); }
     if (lang === 'rs') { var rs = RS.run(code, { setup: opts && opts.setup }); if (opts && opts.onOut && rs.screen) opts.onOut(rs.screen + '\n'); return Promise.resolve({ out: rs.screen + '\n', screen: rs.screen, err: rs.err ? 'Device: ' + rs.err : null, line: null, steps: [] }); }
     if (lang === 'cw') { var cw = CW.run(code, { setup: opts && opts.setup, trace: opts && opts.trace }); if (opts && opts.onOut && cw.screen) opts.onOut(cw.screen + '\n'); return Promise.resolve({ out: cw.screen + '\n', screen: cw.screen, err: cw.err, line: cw.line, steps: cw.steps, more: cw.more, draw: cw.draw }); }
+    if (lang === 'win') { var w = WIN.run(code, { setup: opts && opts.setup }); if (opts && opts.onOut && w.screen) opts.onOut(w.screen + '\n'); return Promise.resolve({ out: w.screen + '\n', screen: w.screen, err: w.err ? 'Windows: ' + w.err : null, line: null, steps: [] }); }
     if (lang === 'html') return Promise.resolve({ out: '', screen: ' ', err: null, line: null, steps: [], html: true });
     if (lang === 'tsql') return TSQL.run(code, opts);
     if (lang === 'cf') return CF.run(code, opts).then(function (r) { if (opts && opts.onOut && r.screen) opts.onOut(r.screen + '\n'); return r; });
@@ -22,6 +23,7 @@
     if (lang === 'pc') return PC.friendly(m.replace(/^Parts: /, ''));
     if (lang === 'rs') return RS.friendly(m.replace(/^Device: /, ''));
     if (lang === 'cw') return CW.friendly(m);
+    if (lang === 'win') return WIN.friendly(m.replace(/^Windows: /, ''));
     if (lang === 'cf') return CF.friendly(err, code);
     if (lang === 'tsql') return TSQL.friendly(err, code);
     if (lang === 'ts') return friendlyTs(err, code);
@@ -44,6 +46,7 @@
     if (lang === 'pc') return Promise.resolve(PC.check(step, code));
     if (lang === 'rs') return limited(RS.check(step, code));
     if (lang === 'cw') return limited(CW.check(step, code));
+    if (lang === 'win') return limited(WIN.check(step, code));
     if (lang === 'cf') return limited(CF.check(step, code));
     if (lang === 'tsql') return limited(TSQL.check(step, code, runFn || function (c, o) { return run(lang, c, o); }));
     runFn = runFn || function (c, o) { return run(lang, c, o); };

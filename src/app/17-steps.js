@@ -11,6 +11,7 @@
     else if (isSql(lang)) { $('.snip-out span', el).textContent = 'Result'; $('.snip-out pre', el).textContent = 'Run the example to see the answer.'; }
     else if (lang === 'git') { $('.snip-out span', el).textContent = 'Terminal'; $('.snip-out pre', el).textContent = 'Run the example to see what Git says.'; }
     else if (lang === 'rs') { $('.snip-out span', el).textContent = 'Console'; $('.snip-out pre', el).textContent = 'Run the example to see what the device says.'; }
+    else if (lang === 'win') { $('.snip-out span', el).textContent = 'Terminal'; $('.snip-out pre', el).textContent = 'Run the example to see what Windows says.'; }
     else if (lang === 'cf') { $('.snip-out span', el).textContent = 'Response'; $('.snip-out pre', el).textContent = 'Run the example to send the request.'; }
     else if (isSh(lang)) { $('.snip-out span', el).textContent = 'Terminal'; $('.snip-out pre', el).textContent = 'Run the example to see what the terminal says.'; }
     else if (lang === 'pc') { $('.snip-out span', el).textContent = 'Build check'; $('.snip-out pre', el).textContent = 'Run the example to check the build.'; }
@@ -107,7 +108,7 @@
   const PROBE = '@@PROBE@@';
   async function openProbe(lang, s, code, probe) {
     if (lang === 'cw') { const got = K.cw.probe(code, s.setup, probe); return got === null ? null : K.norm(got).trim(); }
-    if (lang === 'rs') { const sim = K.rs.run(code, { setup: s.setup }).sim; return K.norm(probe.split('\n').map(l => sim.probe(l)).join('\n')).trim(); }
+    if (lang === 'rs' || lang === 'win') { const sim = K[lang].run(code, { setup: s.setup }).sim; return K.norm(probe.split('\n').map(l => sim.probe(l)).join('\n')).trim(); }
     if (isSh(lang) || lang === 'git') {
       const sim = (lang === 'git' ? K.git.run(code, { setup: s.setup }) : K.sh.run(code, { world: lang, setup: s.setup })).sim;
       return K.norm(probe.split('\n').map(l => sim.exec(l)).join('\n')).trim();

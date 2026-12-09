@@ -88,6 +88,29 @@
   LANG.cw = { name: 'How computers work', ext: 'txt', indent: '', ci: true, cmt: function (t) { return '# ' + t; }, CONST: {},
     KW: set('AND OR NOT XOR NAND NOR XNOR LOAD STORE ADD SUB JUMP JUMPZ JUMPC OUT HALT'), BI: set('INPUTS OUTPUTS TRY DATA TRACE LISTING'),
     re: /(#[^\n]*)|(\u0000)|(\b0[bB][01]+\b|\b0[xX][0-9a-fA-F]+\b|\b\d+\b)|([A-Za-z_]\w*)|(\s+)|([^\sA-Za-z_0-9#]+)/g };
+  /* IT support: Windows' Command Prompt. A line starting with `rem` or `::` is a comment, as in a batch file. */
+  LANG.win = { name: 'IT support', ext: 'cmd', indent: '', CONST: {}, cmt: function (t) { return 'rem ' + t; },
+    KW: set('dir cd chdir type copy move del erase mkdir md rd rmdir ren rename echo cls ver help hostname whoami ipconfig ping tracert nslookup systeminfo tasklist taskkill sc net sfc dism chkdsk shutdown find findstr exit'),
+    BI: set('user users localgroup accounts start stop query all release renew flushdns displaydns scannow online cleanup-image restorehealth checkhealth add delete active logonpasswordchg im pid fi'),
+    re: /("(?:[^"\n])*"?)|(\b\d+(?:\.\d+)*\b)|([A-Za-z_][\w.-]*)|(\s+)|([^\sA-Za-z_0-9"]+)/g };
+  LANG.win.tok = function (code) {
+    var out = [];
+    String(code).split(/(\n)/).forEach(function (line) {
+      if (line === '\n') { out.push({ t: 'p', s: line }); return; }
+      if (/^\s*(rem(\s|$)|::)/i.test(line)) { out.push({ t: 'c', s: line }); return; }
+      var re = new RegExp(LANG.win.re.source, 'g'), m, last = 0, w, first = true;
+      while ((m = re.exec(line))) {
+        if (m[0] === '') { re.lastIndex++; continue; }
+        if (m.index > last) out.push({ t: 'p', s: line.slice(last, m.index) });
+        w = m[3] ? m[3].toLowerCase() : '';
+        out.push({ t: m[1] ? 's' : m[2] ? 'n' : m[3] ? (first && LANG.win.KW[w] === 1 ? 'k' : LANG.win.BI[w] === 1 ? 'b' : 'p') : 'p', s: m[0] });
+        if (!m[4]) first = false;
+        last = re.lastIndex;
+      }
+      if (last < line.length) out.push({ t: 'p', s: line.slice(last) });
+    });
+    return out;
+  };
   LANG.pc = { name: 'PC hardware', ext: 'txt', indent: '', CONST: {}, BI: {}, KW: set('cpu board ram gpu storage psu case cooler ups expo xmp tpm secureboot virtualisation svm firmware bios'), cmt: LANG.git.cmt, re: LANG.git.re };
   // Excel formulas: function names are coloured as built-ins
   LANG.xl = { name: 'Excel', ext: 'xlsx', indent: '', CONST: set('TRUE FALSE'), KW: {},

@@ -844,5 +844,16 @@ var LOOP_FIGS = (function () {
       for (var k = 0; k < 5; k++) { var x = 56 + k * 40; out += L(x, yb, x, yh, 'cool') + L(x, yh, x + 40 * d, yh, 'cool') + L(x + 40 * d, yh, x + 40 * d, yb, 'cool') + L(x + 40 * d, yb, x + 40, yb, 'cool'); }
       return out + '<circle class="fn" cx="290" cy="' + (top + 19) + '" r="12" style="opacity:' + (0.15 + 0.85 * d).toFixed(2) + '"/>';
     }).join(''));
+  /* ── IT support ── */
+  F['it-office'] = fig(320, 200, 'The practice office. Sam’s PC, OFFICE-PC14 at 192.168.1.23, is cabled to the router at 192.168.1.1. The router also connects the file server at 192.168.1.10 and the printer at 192.168.1.50, and it leads to the internet. The router hands out addresses and answers DNS questions.',
+    'Every PC in the office reaches the others, and the internet, through the router.',
+    B(110, 6, 100, 32, 'The internet', 'dash') + L(160, 38, 160, 70, 'k') + B(100, 70, 120, 44, 'Router', 'k', '192.168.1.1') + T(160, 126, 'addresses (DHCP) and names (DNS)', 'm s') +
+    L(130, 114, 56, 150) + L(160, 134, 160, 150) + L(190, 114, 264, 150) +
+    B(4, 150, 104, 44, 'OFFICE-PC14', 'r', '.23, Sam’s PC') + B(114, 150, 92, 44, 'files', '', '.10, file server') + B(212, 150, 104, 44, 'printer', '', '.50'));
+  F['it-order'] = fig(320, 184, 'Five tests, one under another, each one further from the PC. First ipconfig, for the PC’s own address. Then ping 127.0.0.1, the PC’s own networking. Then a ping to the router, 192.168.1.1, then a ping to 1.1.1.1 on the internet, then a ping to a name, which needs DNS as well. The first test to fail shows where the fault is.',
+    'Test from the inside out: the first test to fail shows where to look.',
+    [['ipconfig', 'an address?'], ['ping 127.0.0.1', 'its own networking'], ['ping 192.168.1.1', 'the router'], ['ping 1.1.1.1', 'the internet'], ['ping a name', 'DNS as well']].map(function (r, i) {
+      return N(14, 21 + i * 30, String(i + 1)) + B(30, 10 + i * 30, 146, 22, '', i === 0 ? 'k' : 'r') + T(103, 21 + i * 30, r[0], 'mono b' + (i === 0 ? ' on' : '')) + A(180, 21 + i * 30, 196, 21 + i * 30) + T(202, 21 + i * 30, r[1], 'l');
+    }).join('') + T(160, 174, 'further out at every step', 'm s'));
   return F;
 })();

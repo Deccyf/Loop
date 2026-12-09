@@ -805,7 +805,8 @@ h1.d-hi { margin: 0; }
 [data-lang="sh"] .goal-box pre, [data-lang="sh"] .con-out, [data-lang="sh"] .snip-out pre, [data-lang="sh"] .con-diff pre,
 [data-lang="net"] .goal-box pre, [data-lang="net"] .con-out, [data-lang="net"] .snip-out pre, [data-lang="net"] .con-diff pre,
 [data-lang="sec"] .goal-box pre, [data-lang="sec"] .con-out, [data-lang="sec"] .snip-out pre, [data-lang="sec"] .con-diff pre,
-[data-lang="rs"] .goal-box pre, [data-lang="rs"] .con-out, [data-lang="rs"] .snip-out pre, [data-lang="rs"] .con-diff pre { white-space: pre; overflow-x: auto; font-size: 14px; }
+[data-lang="rs"] .goal-box pre, [data-lang="rs"] .con-out, [data-lang="rs"] .snip-out pre, [data-lang="rs"] .con-diff pre,
+[data-lang="win"] .goal-box pre, [data-lang="win"] .con-out, [data-lang="win"] .snip-out pre, [data-lang="win"] .con-diff pre { white-space: pre; overflow-x: auto; font-size: 14px; }
 
 /* ── v17: diagrams in lessons ── */
 .fig { margin: 16px 0 6px; padding: 14px 10px 12px; border-radius: 14px; background: var(--code-bg); border: 1px solid var(--line); }
@@ -833,8 +834,8 @@ h1.d-hi { margin: 0; }
 .step .q + .fig { margin-top: 0; }
 
 /* ── v18: in terminal courses, example commands and tap-the-line questions wrap, so nothing hides off the edge ── */
-[data-lang="sh"] .code.lines .cl, [data-lang="net"] .code.lines .cl, [data-lang="sec"] .code.lines .cl, [data-lang="rs"] .code.lines .cl { white-space: pre-wrap; overflow-wrap: anywhere; padding-left: 32px; text-indent: -18px; }
-[data-lang="sh"] .code.lines.pick .cl, [data-lang="net"] .code.lines.pick .cl, [data-lang="sec"] .code.lines.pick .cl, [data-lang="rs"] .code.lines.pick .cl { white-space: pre-wrap; overflow-wrap: anywhere; overflow-x: visible; line-height: 24px; min-height: 38px; padding: 7px 14px 7px 46px; text-indent: -46px; }
+[data-lang="sh"] .code.lines .cl, [data-lang="net"] .code.lines .cl, [data-lang="sec"] .code.lines .cl, [data-lang="rs"] .code.lines .cl, [data-lang="win"] .code.lines .cl { white-space: pre-wrap; overflow-wrap: anywhere; padding-left: 32px; text-indent: -18px; }
+[data-lang="sh"] .code.lines.pick .cl, [data-lang="net"] .code.lines.pick .cl, [data-lang="sec"] .code.lines.pick .cl, [data-lang="rs"] .code.lines.pick .cl, [data-lang="win"] .code.lines.pick .cl { white-space: pre-wrap; overflow-wrap: anywhere; overflow-x: visible; line-height: 24px; min-height: 38px; padding: 7px 14px 7px 46px; text-indent: -46px; }
 [data-lang="sh"] .code.lines.pick .cl .n, [data-lang="net"] .code.lines.pick .cl .n, [data-lang="sec"] .code.lines.pick .cl .n { text-indent: 0; box-sizing: border-box; width: 46px; }
 
 /* ── v19: open-ended projects (a checklist that fills in) and do-it-for-real lists (ticked by the learner) ── */
