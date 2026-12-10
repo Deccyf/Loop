@@ -92,7 +92,7 @@ var CORE = (function () {
   };
   /* How computers work: circuits (`c = AND a b`) and programs for a tiny CPU (`LOAD x`), with # for notes. Gates and instructions are keywords. */
   LANG.cw = { name: 'How computers work', ext: 'txt', indent: '', ci: true, cmt: function (t) { return '# ' + t; }, CONST: {},
-    KW: set('AND OR NOT XOR NAND NOR XNOR LOAD STORE ADD SUB JUMP JUMPZ JUMPC OUT HALT'), BI: set('INPUTS OUTPUTS TRY DATA TRACE LISTING'),
+    KW: set('AND OR NOT XOR NAND NOR XNOR LOAD STORE ADD SUB JUMP JUMPZ JUMPC OUT HALT LOADI ADDI SUBI ANDI ORI XORI CMP CMPI INC DEC SWAP JUMPNZ JUMPNC JUMPN JUMPNN JUMPV JUMPNV JUMPLT JUMPGE'), BI: set('INPUTS OUTPUTS TRY DATA TRACE LISTING SHOW SIGNED'),
     re: /(#[^\n]*)|(\u0000)|(\b0[bB][01]+\b|\b0[xX][0-9a-fA-F]+\b|\b\d+\b)|([A-Za-z_]\w*)|(\s+)|([^\sA-Za-z_0-9#]+)/g };
   /* IT support: Windows' Command Prompt. A line starting with `rem` or `::` is a comment, as in a batch file. */
   LANG.win = { name: 'IT support', ext: 'cmd', indent: '', CONST: {}, cmt: function (t) { return 'rem ' + t; },
