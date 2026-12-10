@@ -126,6 +126,7 @@ t('127 + 1 overflows', flags('LOADI 127\nADDI 1\nHALT'), 'A=128 B=0 Z0 N1 C0 V1'
 t('3 - 5 borrows', flags('LOADI 3\nSUBI 5\nHALT'), 'A=254 B=0 Z0 N1 C1 V0');
 t('-128 - 1 overflows', flags('LOADI -128\nSUBI 1\nHALT'), 'A=127 B=0 Z0 N0 C0 V1');
 t('100 - -100 overflows', flags('LOADI 100\nSUBI -100\nHALT'), 'A=200 B=0 Z0 N1 C1 V1');
+t('0 - -128 is -128 again, with V set: the number with no opposite', flags('LOADI 0\nSUBI -128\nHALT'), 'A=128 B=0 Z0 N1 C1 V1');
 t('STORE, SWAP and OUT change no flags', flags('LOADI 0\nSTORE B\nSTORE x\nSWAP\nOUT\nHALT\nx: DATA 9'), 'A=0 B=0 Z1 N0 C0 V0');
 t('INC and DEC leave C and V alone', flags('LOADI -100\nADDI -100\nINC B\nDEC B\nHALT'), 'A=56 B=0 Z1 N0 C1 V1');
 

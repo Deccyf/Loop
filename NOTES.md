@@ -1256,3 +1256,69 @@ curl ifconfig.me; s16l2#7 may deserve a written nudge). In the matcher: for the 
 wipes the CSS inside <style> (keeping it fixed 5 choices and broke 5, so it stays); and df is a plain object, so the tokens constructor
 and toString score NaN (two tasks, both acceptable as they stand). t_back 42, check-all and check-new clean.
 
+
+## After Version 59: How computers work, Level 2 (10 December 2026, on a branch, not yet published)
+Level 2, Improver: numbers, and the parts of a real CPU. The learner arrives from Level 1 with gates, an adder, latches and a CPU of nine
+instructions, and leaves having met two's complement, the multiplexer and the decoder, an ALU with its flags, and a CPU with a second
+register, immediate values and a jump for every flag.
+What went in: ext-cw2.js (units cw5 to cw8, 12 lessons, 90 steps): negative numbers (the top bit worth -128, the same bits read two ways,
+flip and add 1, why one adder serves both readings; adding signed numbers, the carry that means nothing, overflow and the V flag, C for
+unsigned and V for signed, the Year 2038 problem, JUMPV; build: a 4-bit negator, with a wire for the number that has no opposite); circuits
+that choose (why two outputs can't share a wire, the multiplexer from four gates, a mux as hardware's "if", one mux a bit for numbers, four
+inputs and two select wires, a mux from four NANDs; the decoder, choosing a memory cell with a write wire, decoding an opcode, the 74HC138;
+build: a memory of two cells: a decoder to write, D latches to hold, a mux to read); an ALU (a - b as a + flipped b + 1, XOR as a flip with
+a switch, one bit of an adder that subtracts, carry against borrow on Arm, the 6502 and x86; every answer at once and a mux to choose, AND
+and OR on bytes as masks, Z, N, C and V from a few gates, the 74181 of 1970; build: one slice of an ALU: logic, an adder, then subtraction);
+a bigger CPU (immediate values and the opcode bit that marks them, a number too big for the byte, a label as an address, register B, CMP,
+what JUMPZ really tests, JUMPNZ and JUMPNC, counting in B, signed against unsigned jumps; build: Euclid's greatest common divisor by
+repeated subtraction, with SWAP, then a guard for 0). Instructive mistakes on cards marked oops: a wire made twice, and LOADI 300.
+ext-zzyours2.js: four more stages of A machine of your own, and four Try it for real cards (two's complement in Python, Logisim Evolution's
+Plexers, the Nand to Tetris ALU, and a real compiler's signed and unsigned jumps in Compiler Explorer). figs.js: cw-signed, cw-addsub,
+cw-alu and cw-opcode.
+Engine (sim-cw.js). Circuits: `signed` reads numbered wires as two's complement, in the lights (the top light is worth minus its place),
+the table's number columns and the checker's messages; `show 0101 1100` prints only those rows of a truth table, with "(2 of the 32 rows)"
+under them, and every row is still judged, so a task can have six inputs. The CPU: register B; the flags Z, N and V beside C; AND 9, OR 10,
+XOR 11, CMP 12, SWAP 15; the same with 16 added for an immediate (LOADI 17, ADDI 19, SUBI 20, ANDI 25, ORI 26, XORI 27, CMPI 28) and with
+32 added for register B (LOAD B 33, STORE B 34, ADD B 35, SUB B 36, AND B 41, OR B 42, XOR B 43, CMP B 44, INC B 45, DEC B 46); JUMPNZ 64,
+JUMPNC 65, JUMPN 66, JUMPNN 67, JUMPV 68, JUMPNV 69, JUMPLT 70 and JUMPGE 71 (the last two for signed numbers). LOAD, AND, OR, XOR, INC and
+DEC set Z and N; ADD, SUB and CMP set all four, with C as borrow after a subtraction, as it was; STORE, SWAP, OUT and the jumps set none.
+DATA and immediates take -128 to 255, and a label after an I instruction is its address. `signed` on its own line prints bytes from 128 up
+as -128 to -1 (what a program prints, its cells, the trace, the step viewer and the checker's messages; what is judged is still the byte).
+The trace and the step viewer show the registers a program uses: C alone for a Level 1 program, and for anything newer all four flags
+(side by side under ZNCV, so that the trace still fits a phone) and B where it's used. The register is a capital B, and a cell that a
+program calls B or b is still that cell.
+Level 1 is untouched, and this was checked rather than assumed: 134 pieces of Level 1 text (every example, model answer, starter and case)
+and 80 changed copies of each, 33,098 runs and 8,262 checks, gave byte-for-byte the same result, drawing and steps in the old engine and
+the new, wherever the old engine ran them. JUMPZ now tests the Z flag, which starts set and follows every load and sum, so for nine
+instructions it is still "A is 0". A Level 1 program still stops at a byte above 8, and a mistyped instruction in one still gets Level 1's
+suggestion and list. The one thing that does differ is text the old engine refused: a line starting AND, OR or XOR in a program is now an
+instruction, and `LOAD B` with no cell called B is the register.
+Room for Level 3: below 64 the opcode is in two parts, four bits for what to do and two for where the second number comes from (0 a cell,
+16 the instruction, 32 register B), and 48 is kept for the cell B points at, so indirect addressing is one more case and one more way to
+write the operand, such as `LOAD (B)`. 13 and 14 are kept for INC and DEC of a cell, 72 and on for more jumps (there is no JUMPLE or JUMPGT
+yet), and 128 and on for PUSH, POP, CALL and RET. A new register (a stack pointer) is one line in regs() and a column in the trace. INS in
+sim-cw.js is the one table of instructions, and its comment says what to add.
+App: the new words coloured (01-languages.js), a minus key on the workbench's row of keys (10-editor.js), and a circuit drawing more than
+430 units wide kept at a size it can be read at and slid sideways, with a line in its caption that says so (drawHtml in
+11-console-viewer.js, and two rules under the course's own line in style.css). Level 1's drawings are all narrower, and are as they were.
+Checked on the web on 10 December 2026: the Year 2038 time (03:14:07 UTC on 19 January 2038, and the wrap to December 1901 worked out
+here); x86's CMP as a SUB that keeps only the flags, jb on the carry and jl on sign against overflow, and NEG leaving the lowest number
+unchanged with overflow set; the carry after a subtraction meaning "no borrow" on Arm and the 6502, and LDA setting N and Z; RISC-V having
+no flags, with branches that compare two registers, 32 registers in it, 16 in x86-64 and 31 in AArch64; the 74HC138 on Nexperia's own page
+(3-to-8, three enables, outputs that go low, memory chip select); the 74181 (Texas Instruments, 1970, the first complete ALU on a chip,
+16 logic and 16 arithmetic functions); the BBC Micro's 6502; Euclid's Elements VII.2 as repeated subtraction; the chips of Nand to Tetris
+projects 1 to 3; Logisim Evolution's Plexers library; Compiler Explorer as free at godbolt.org. Run here: Python's `-5 & 0xFF` and
+`bin(251)`, and gcc on x86-64 with no optimisation giving `cmp` then `jge` for int and `cmp` then `jnb` for unsigned.
+Not confirmed: docs.riscv.org, nand2tetris.org and Wikipedia couldn't be opened from this workspace, so those facts rest on search results
+and not on the pages themselves. That x86's MOV leaves the flags alone, that RISC-V's immediates are named addi, andi and ori, and that
+the Nand to Tetris ALU has outputs for zero and for negative, are from general knowledge. The Windows Calculator's Programmer mode was
+left out of the real-world card for the same reason.
+Checks: t_cw2.js (180 tests) beside t_cw.js (177, unchanged); check-cw.js (184 steps, 56 examples, 42 tasks, and 132 other answers in
+cwcases.json, 70 of them new: 25 right and 45 wrong); check-all, check-spell, check-choice, check-blink and check-new clean. The 12 new
+lessons walked right, and wrong (73 wrong answers), and Level 1's 14 walked right and wrong, console clean; layout.py clean at 320 px, and
+every step of the new lessons clean at 320, 360 and 412 px, example run, model answer run and feedback showing; accessibility 0 problems,
+on the sweep's own screens and on every step of the new lessons in dark and light.
+Next: Level 3 (cw9 to cw12), programming the machine properly. Memory as data first: `DATA` taking several numbers or a string, `LOADI list`
+then `STORE B` to hold an address, the cell B points at (the 48 group), `INC B` to walk it, and `CMP` to find the end; builds such as the
+largest of a list and a string's length. Then a stack pointer with PUSH, POP, CALL and RET, input and output through chosen addresses, and
+the two passes of an assembler, which `listing` already half shows.
