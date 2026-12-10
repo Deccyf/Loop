@@ -326,6 +326,10 @@
       S('cw8', 'Your program, on the bigger CPU', 'Rewrite your program from stage four for the bigger CPU. Make the numbers that never change immediate values, keep a count or a spare number in B, and use `CMP` where it compares. Run both versions with `trace`, and count the steps.', ['No cell holds a number that never changes', 'B does a job that a cell did before', 'The new version runs fewer instructions']),
     ],
     el: [
+      S('el5', 'It measures', 'Give your gadget the temperature sensor, read over I2C by a function of your own that returns degrees. Make something depend on the number: a warning light, a note that rises with the heat, or a message.', ['`scan()` finds the sensor before anything is read', 'One function turns the two bytes into degrees', 'A number in degrees decides what the gadget does']),
+      S('el6', 'It shows', 'Give the gadget a face on the display: its name, a reading in figures, and a bar or a shape that follows the reading. Redraw the whole picture each time round.', ['The picture is cleared before each redraw', 'Every drawing call gets whole numbers', 'It can be read at a glance, from an arm’s length away']),
+      S('el7', 'It moves', 'Make the gadget move: a servo that points at a reading or raises a flag, or a motor on the driver that runs faster as something changes. Give it a way to be stopped.', ['A servo is driven at 50 Hz, by the width of its pulse', 'A motor’s speed comes from PWM on one input of the driver', 'The button stops the movement, and it starts again when you choose']),
+      S('el8', 'It never waits', 'Rewrite the gadget’s main loop so that nothing sleeps for longer than a millisecond. Give each job its own clock, and catch the button with an interrupt that only sets a variable.', ['No `time.sleep()` is left in the loop', 'Two jobs run at two different rates', 'The interrupt’s function is a line or two, and uses `global`']),
     ]
   };
   Object.keys(MORE).forEach(function (k) { if (LOOP_PROJECT[k]) LOOP_PROJECT[k].stages = LOOP_PROJECT[k].stages.concat(MORE[k]); });
@@ -597,6 +601,10 @@
     cw7: ['Build the Nand to Tetris ALU', 'Project 2 of Nand to Tetris, free at nand2tetris.org, builds a half adder, a full adder, a 16-bit adder and then an ALU. Its ALU has two flags of its own, for a result of zero and for one below zero. Build the adders first.'],
     cw8: ['Watch a real compiler choose its jump', 'Open Compiler Explorer at godbolt.org, which is free, with no optimisation set. Type a small C function that returns the smaller of two `int` values, using `if (a < b)`. Find the `cmp` and the jump after it. Then change `int` to `unsigned`, and see which of the two changes.'],
     /* Electronics: el5 to el20 */
+    el5: ['Wire up a real sensor', 'An MCP9808 on a small board costs about £5. Join its power pin to 3V3, GND to GND, SDA to GP4 and SCL to GP5. Run `i2c.scan()` in Thonny and look for `24`, then run your `read_temp()` and warm the chip with a finger.'],
+    el6: ['Install a real driver', 'Wire a 128 by 64 SSD1306 display to the same four pins. Copy the driver across once: in Thonny, Tools then Manage packages, and search for `ssd1306`, or from a computer with mpremote, `mpremote mip install ssd1306`. Then run your Hello program.'],
+    el7: ['Find your servo’s ends', 'Join an SG90’s red wire to VBUS, brown to GND and orange to GP17. Start at `duty_ns(1_500_000)`, then move out in small steps each way. Note the widths where your servo stops turning, and use them in your `set_angle()`.'],
+    el8: ['Catch a real bounce', 'On a real Pico, count presses with an interrupt and no debouncing, printing the count once a second. Press the button ten times and see what it says. Then add the flag and the 20 ms check, and try again.'],
   };
   Object.keys(REAL).forEach(function (k) { LOOP_REAL[k] = REAL[k]; });
 })();

@@ -1247,3 +1247,20 @@ table.xl td.spill { background: color-mix(in srgb, var(--ok) 8%, transparent); b
 .fig.cw-wide > div { overflow-x: auto; -webkit-overflow-scrolling: touch; }      /* a big circuit keeps a size it can be read at, and slides sideways */
 .fig.cw-fig.cw-wide svg { width: 520px; max-width: none; margin: 0; }
 /* Electronics, Levels 2 to 5 */
+:is(.brd, .brd-goal) .pcb { fill: #1e6f46; }
+:is(.brd, .brd-goal) .tchip { fill: #23262d; }
+:is(.brd, .brd-goal) .legs { fill: none; stroke: #b9bec9; stroke-width: 1.4; }
+:is(.brd, .brd-goal) .srv { fill: #2f6fd0; stroke: rgba(0, 0, 0, .3); stroke-width: 1; }
+:is(.brd, .brd-goal) .arc { fill: none; stroke: var(--line); stroke-width: 1.5; stroke-dasharray: 2 3; }
+:is(.brd, .brd-goal) .arm { stroke: var(--text); stroke-width: 5; stroke-linecap: round; }
+:is(.brd, .brd-goal) .hub { fill: var(--surface); stroke: var(--text); stroke-width: 1.4; }
+:is(.brd, .brd-goal) .mot { fill: var(--raise); stroke: var(--faint); stroke-width: 1.2; }
+:is(.brd, .brd-goal) .blade { fill: var(--key); stroke: var(--key-edge); stroke-width: 1; }
+:is(.brd, .brd-goal) .oled { fill: #0b0d12; stroke: #3a3f4b; stroke-width: 1.5; }
+:is(.brd, .brd-goal) .odot { fill: #d9ecff; shape-rendering: crispEdges; }
+:is(.brd, .brd-goal) .c-rev { fill: var(--muted); }
+:is(.brd, .brd-goal) .c-oled { fill: var(--key); opacity: .45; }
+:is(.brd, .brd-goal) .c-new { fill: var(--key-edge); }
+:is(.brd, .brd-goal) .curve.stair { stroke-linejoin: round; }
+.brd-oled { margin: 8px 0 2px; }
+.brd-oled svg { width: 202px; max-width: 100%; }

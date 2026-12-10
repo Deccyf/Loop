@@ -869,6 +869,38 @@ var LOOP_FIGS = (function () {
       for (var k = 0; k < 5; k++) { var x = 56 + k * 40; out += L(x, yb, x, yh, 'cool') + L(x, yh, x + 40 * d, yh, 'cool') + L(x + 40 * d, yh, x + 40 * d, yb, 'cool') + L(x + 40 * d, yb, x + 40, yb, 'cool'); }
       return out + '<circle class="fn" cx="290" cy="' + (top + 19) + '" r="12" style="opacity:' + (0.15 + 0.85 * d).toFixed(2) + '"/>';
     }).join(''));
+  /* Electronics, Level 2: the I2C bus, the display's dots, a servo's pulses, and a motor's switch */
+  F['el-i2c'] = fig(320, 172, 'A Pico on the left with two wires running to the right: SDA from GP4 and SCL from GP5. A temperature sensor at address 0x18 and a display at address 0x3C each join both wires. Every part hears every message, and only the one whose address is named answers.',
+    'Two wires shared by every part. The address says which part a message is for.',
+    T(196, 12, 'every part hears every message,', 'm s') + T(196, 26, 'and only the one that is named answers', 'm s') +
+    L(78, 62, 308, 62, 'cool') + L(78, 92, 308, 92, 'warm') + T(84, 52, 'SDA, from GP4', 's l') + T(84, 104, 'SCL, from GP5', 's l') +
+    L(142, 62, 142, 126, 'cool') + L(178, 92, 178, 126, 'warm') + L(240, 62, 240, 126, 'cool') + L(284, 92, 284, 126, 'warm') +
+    [[142, 62], [178, 92], [240, 62], [284, 92]].map(function (d) { return '<circle class="fn" cx="' + d[0] + '" cy="' + d[1] + '" r="3"/>'; }).join('') +
+    B(8, 44, 70, 66, 'Pico', 'k', 'in charge') + B(120, 126, 80, 40, 'sensor', 'r', 'address 0x18') + B(220, 126, 86, 40, 'display', 'r', 'address 0x3C'));
+  F['el-oled'] = fig(320, 176, 'The display as a grid, 128 dots across and 64 down. The x numbers run from 0 on the left to 127 on the right, and the y numbers from 0 at the top to 63 at the bottom. Letters are squares of 8 by 8 dots, so 16 fit across and 8 lines fit down. A letter drawn at x 16, y 24 starts two letters in and three lines down.',
+    'Positions count dots from the top left corner: x across, then y down. Each letter fills a square of 8 by 8.',
+    T(64, 12, '0', 's') + T(188, 12, 'x', 'b') + T(256, 12, '127', 's') + A(76, 12, 172, 12) + A(204, 12, 240, 12) +
+    T(52, 28, '0', 's e') + T(52, 76, 'y', 'b e') + T(52, 124, '63', 's e') + A(46, 38, 46, 64) + A(46, 88, 46, 114) +
+    '<rect class="fb r" x="64" y="28" width="192" height="96" rx="3"/>' +
+    [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15].map(function (k) { return '<rect class="fb dash" x="' + (64 + k * 12) + '" y="28" width="12" height="12"/>'; }).join('') +
+    [1, 2, 3, 4, 5, 6, 7].map(function (k) { return '<rect class="fb dash" x="64" y="' + (28 + k * 12) + '" width="12" height="12"/>'; }).join('') +
+    '<rect class="fb k" x="88" y="64" width="12" height="12"/>' + T(106, 70, 'a letter at x 16, y 24', 's l') +
+    T(166, 100, '16 letters across, 8 lines down', 'm s') + T(160, 142, 'text("Hi", 16, 24)', 'mono s') + T(160, 160, 'puts the top left of the H at that dot', 'm s'));
+  F['el-servo'] = fig(320, 168, 'Three pulses and the servo arm each one gives. A pulse 0.5 milliseconds wide points the arm to 0 degrees, on the left. A pulse of 1.5 milliseconds points it straight up, at 90 degrees. A pulse of 2.5 milliseconds points it to 180 degrees, on the right. A new pulse comes every 20 milliseconds.',
+    'The width of each pulse sets the angle. These are the practice board’s numbers: real servos vary a little.',
+    [[58, '0.5 ms', 5, 180, '0°'], [160, '1.5 ms', 15, 90, '90°'], [262, '2.5 ms', 25, 0, '180°']].map(function (c) {
+      var x = c[0], a = c[3] * Math.PI / 180;
+      return T(x, 12, c[1], 'b') + L(x - 40, 50, x - 22, 50, 'cool') + L(x - 22, 50, x - 22, 28, 'cool') + L(x - 22, 28, x - 22 + c[2], 28, 'cool') + L(x - 22 + c[2], 28, x - 22 + c[2], 50, 'cool') + L(x - 22 + c[2], 50, x + 40, 50, 'cool') +
+        '<path class="fl dash" d="M' + (x - 28) + ' 128 a28 28 0 0 1 56 0"/>' + '<line class="fl k" x1="' + x + '" y1="128" x2="' + (x + 26 * Math.cos(a)).toFixed(1) + '" y2="' + (128 - 26 * Math.sin(a)).toFixed(1) + '"/>' +
+        '<circle class="fn" cx="' + x + '" cy="128" r="4"/>' + T(x, 146, c[4], 'b');
+    }).join('') + T(160, 70, 'a pulse every 20 ms: only its width changes', 'm s'));
+  F['el-motor'] = fig(320, 196, 'A motor circuit. Current runs from the positive side of the motor’s own supply, down through the motor, then through a transistor to ground. A diode is joined across the motor. A GPIO pin of the Pico reaches the transistor through a resistor, and switches it on and off. The Pico’s ground is joined to the supply’s ground.',
+    'The pin only works the switch. The motor’s current comes from its own supply, and the diode takes the spike when the motor stops.',
+    L(160, 30, 160, 52) + L(160, 86, 160, 110) + L(160, 144, 160, 166) + L(160, 40, 262, 40) + L(262, 40, 262, 52) + L(262, 86, 262, 98) + L(262, 98, 160, 98) +
+    A(62, 127, 70, 127) + A(112, 127, 122, 127) + L(40, 142, 40, 177, 'dash') + L(40, 177, 122, 177, 'dash') +
+    B(118, 6, 84, 24, 'supply +', 'r') + B(122, 52, 76, 34, 'motor', 'k') + B(226, 52, 72, 34, 'diode', '', 'for the spike') +
+    B(122, 110, 76, 34, 'transistor', 'r', 'the switch') + B(124, 166, 72, 22, 'ground', 'dash') + B(8, 112, 54, 30, 'GP pin', 'k') + B(70, 116, 42, 22, 'R', '') +
+    T(36, 100, 'a few mA', 'm s') + T(206, 127, 'hundreds of mA', 'm s l') + T(8, 189, 'the Pico’s ground joins too', 'm s l'));
   /* ── IT support ── */
   F['it-office'] = fig(320, 200, 'The practice office. Sam’s PC, OFFICE-PC14 at 192.168.1.23, is cabled to the router at 192.168.1.1. The router also connects the file server at 192.168.1.10 and the printer at 192.168.1.50, and it leads to the internet. The router hands out addresses and answers DNS questions.',
     'Every PC in the office reaches the others, and the internet, through the router.',

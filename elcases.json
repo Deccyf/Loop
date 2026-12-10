@@ -405,5 +405,303 @@
   "code": "from machine import Pin, ADC, PWM\nimport time\n\nlight = ADC(26)\nbutton = Pin(16, Pin.IN, Pin.PULL_UP)\nred = Pin(15, Pin.OUT)\nbuzzer = PWM(Pin(18), freq=440)\nwhile light.read_u16() <= 30000:\n    time.sleep(0.1)\nprint(\"Open\")\nbuzzer.duty_u16(32768)\nwhile True:\n    red.toggle()\n    time.sleep(0.25)",
   "ok": false,
   "msg": "checks YYYYYn"
+ },
+ {
+  "step": "el5l1#10",
+  "code": "from machine import Pin, I2C\ni2c = I2C(0, scl=Pin(5), sda=Pin(4))\nprint(\"\\n\".join(hex(a) for a in i2c.scan()))",
+  "ok": true
+ },
+ {
+  "step": "el5l1#10",
+  "code": "from machine import Pin, I2C\n\ni2c = I2C(0, sda=Pin(4), scl=Pin(5))\nfor address in i2c.scan():\n    print(address)",
+  "ok": false,
+  "msg": "prints"
+ },
+ {
+  "step": "el5l1#10",
+  "code": "print(\"0x18\")\nprint(\"0x3c\")",
+  "ok": false,
+  "msg": "Find the addresses"
+ },
+ {
+  "step": "el5l1#10",
+  "code": "from machine import Pin, I2C\ni2c = I2C(1, sda=Pin(2), scl=Pin(3))\nfor a in i2c.scan():\n    print(hex(a))",
+  "ok": false,
+  "msg": "prints"
+ },
+ {
+  "step": "el5l2#10",
+  "code": "from machine import Pin, I2C\n\ni2c = I2C(0, sda=Pin(4), scl=Pin(5))\nd = i2c.readfrom_mem(24, 6, 2)\nprint(d[0], d[1])",
+  "ok": true
+ },
+ {
+  "step": "el5l2#10",
+  "code": "from machine import Pin, I2C\n\ni2c = I2C(0, sda=Pin(4), scl=Pin(5))\ndata = i2c.readfrom_mem(0x18, 0x07, 2)\nprint(data[0], data[1])",
+  "ok": false,
+  "msg": "prints"
+ },
+ {
+  "step": "el5l2#10",
+  "code": "from machine import Pin, I2C\n\ni2c = I2C(0, sda=Pin(4), scl=Pin(5))\nprint(0, 84)",
+  "ok": false,
+  "msg": "Read 2 bytes"
+ },
+ {
+  "step": "el5l2#11",
+  "code": "from machine import Pin, I2C\nimport time\n\ni2c = I2C(0, sda=Pin(4), scl=Pin(5))\ndef degrees():\n    d = i2c.readfrom_mem(0x18, 5, 2)\n    return ((d[0] & 15) << 8 | d[1]) / 16\n\nfor n in range(5):\n    print(degrees())\n    time.sleep_ms(1000)",
+  "ok": true
+ },
+ {
+  "step": "el5l2#11",
+  "code": "from machine import Pin, I2C\nimport time\n\ni2c = I2C(0, sda=Pin(4), scl=Pin(5))\nfor i in range(5):\n    data = i2c.readfrom_mem(0x18, 0x05, 2)\n    print(data[0] * 16 + data[1] / 16)\n    time.sleep(1)",
+  "ok": false,
+  "msg": "prints"
+ },
+ {
+  "step": "el5l2#11",
+  "code": "from machine import Pin, I2C\nimport time\n\ni2c = I2C(0, sda=Pin(4), scl=Pin(5))\nfor i in range(5):\n    data = i2c.readfrom_mem(0x18, 0x05, 2)\n    print((data[0] & 0x0F) * 16 + data[1] / 16)",
+  "ok": false,
+  "msg": "prints"
+ },
+ {
+  "step": "el5l3#2",
+  "code": "from machine import Pin, I2C\nimport time\n\ni2c = I2C(0, sda=Pin(4), scl=Pin(5))\ndef read_temp():\n    d = i2c.readfrom_mem(0x18, 0x05, 2)\n    t = ((d[0] & 0x0F) << 8 | d[1]) / 16\n    if d[0] & 0x10:\n        t = t - 256\n    return t\n\nprint(read_temp())",
+  "ok": true
+ },
+ {
+  "step": "el5l3#2",
+  "code": "from machine import Pin, I2C\nimport time\n\ni2c = I2C(0, sda=Pin(4), scl=Pin(5))\ndef read_temp():\n    data = i2c.readfrom_mem(0x18, 0x05, 2)\n    return (data[0] & 0x0F) * 16 + data[1] / 16\n\nprint(read_temp())",
+  "ok": false,
+  "msg": "Check the sign bit"
+ },
+ {
+  "step": "el5l3#4",
+  "code": "from machine import Pin, I2C\nimport time\n\ni2c = I2C(0, sda=Pin(4), scl=Pin(5))\nred = Pin(15, Pin.OUT)\n\ndef read_temp():\n    data = i2c.readfrom_mem(0x18, 0x05, 2)\n    temp = (data[0] & 0x0F) * 16\n    temp += data[1] / 16\n    if data[0] & 0x10:\n        temp -= 256\n    return temp\n\nwhile True:\n    t = read_temp()\n    print(round(t, 1), \"C\")\n    if t > 24:\n        red.on()\n    else:\n        red.off()\n    time.sleep(0.5)",
+  "ok": true
+ },
+ {
+  "step": "el5l3#4",
+  "code": "from machine import Pin, I2C\nimport time\n\ni2c = I2C(0, sda=Pin(4), scl=Pin(5))\nred = Pin(15, Pin.OUT)\n\ndef read_temp():\n    data = i2c.readfrom_mem(0x18, 0x05, 2)\n    temp = (data[0] & 0x0F) * 16\n    temp += data[1] / 16\n    if data[0] & 0x10:\n        temp -= 256\n    return temp\n\nwhile True:\n    temp = read_temp()\n    print(round(temp, 1), \"C\")\n    red.value(temp > 25)\n    time.sleep(0.5)",
+  "ok": false,
+  "msg": "red LED .GP15. should be on"
+ },
+ {
+  "step": "el5l3#4",
+  "code": "from machine import Pin, I2C\nimport time\n\ni2c = I2C(0, sda=Pin(4), scl=Pin(5))\nred = Pin(15, Pin.OUT)\n\ndef read_temp():\n    data = i2c.readfrom_mem(0x18, 0x05, 2)\n    temp = (data[0] & 0x0F) * 16\n    temp += data[1] / 16\n    if data[0] & 0x10:\n        temp -= 256\n    return temp\n\nwhile True:\n    temp = read_temp()\n    print(round(temp, 1))\n    red.value(temp > 24)\n    time.sleep(0.5)",
+  "ok": false,
+  "msg": "prints"
+ },
+ {
+  "step": "el6l1#9",
+  "code": "from machine import Pin, I2C\nfrom ssd1306 import SSD1306_I2C\nimport time\n\ni2c = I2C(0, sda=Pin(4), scl=Pin(5))\noled = SSD1306_I2C(128, 64, i2c)\noled.fill(0)\nfor n, words in enumerate([\"Loop\", \"Pico\"]):\n    oled.text(words, 0, n * 8)\noled.show()",
+  "ok": true
+ },
+ {
+  "step": "el6l1#9",
+  "code": "from machine import Pin, I2C\nfrom ssd1306 import SSD1306_I2C\nimport time\n\ni2c = I2C(0, sda=Pin(4), scl=Pin(5))\noled = SSD1306_I2C(128, 64, i2c)\noled.text(\"Loop\", 0, 0)\noled.text(\"Pico\", 0, 8)",
+  "ok": false,
+  "msg": "Nothing reached the display"
+ },
+ {
+  "step": "el6l1#9",
+  "code": "from machine import Pin, I2C\nfrom ssd1306 import SSD1306_I2C\nimport time\n\ni2c = I2C(0, sda=Pin(4), scl=Pin(5))\noled = SSD1306_I2C(128, 64, i2c)\noled.text(\"Loop\", 0, 0)\noled.text(\"Pico\", 0, 16)\noled.show()",
+  "ok": false,
+  "msg": "should have “Pico” at x 0, y 8, but yours has it at x 0, y 16"
+ },
+ {
+  "step": "el6l1#10",
+  "code": "from machine import Pin, I2C\nfrom ssd1306 import SSD1306_I2C\nimport time\n\ni2c = I2C(0, sda=Pin(4), scl=Pin(5))\noled = SSD1306_I2C(128, 64, i2c)\nsteps = [\"3\", \"2\", \"1\", \"Go!\"]\nn = 0\nwhile n < 4:\n    oled.fill(0)\n    oled.text(steps[n], 0, 0)\n    oled.show()\n    time.sleep(1)\n    n += 1",
+  "ok": true
+ },
+ {
+  "step": "el6l1#10",
+  "code": "from machine import Pin, I2C\nfrom ssd1306 import SSD1306_I2C\nimport time\n\ni2c = I2C(0, sda=Pin(4), scl=Pin(5))\noled = SSD1306_I2C(128, 64, i2c)\nfor words in [\"3\", \"2\", \"1\", \"Go!\"]:\n    oled.text(words, 0, 0)\n    oled.show()\n    time.sleep(1)",
+  "ok": false,
+  "msg": "should read “2”, but yours reads “3” and “2”"
+ },
+ {
+  "step": "el6l2#9",
+  "code": "from machine import Pin, I2C\nfrom ssd1306 import SSD1306_I2C\nimport time\n\ni2c = I2C(0, sda=Pin(4), scl=Pin(5))\noled = SSD1306_I2C(128, 64, i2c)\noled.hline(0, 0, 128, 1)\noled.hline(0, 63, 128, 1)\noled.vline(0, 0, 64, 1)\noled.vline(127, 0, 64, 1)\noled.text(\"Loop\", 48, 28)\noled.show()",
+  "ok": true
+ },
+ {
+  "step": "el6l2#9",
+  "code": "from machine import Pin, I2C\nfrom ssd1306 import SSD1306_I2C\nimport time\n\ni2c = I2C(0, sda=Pin(4), scl=Pin(5))\noled = SSD1306_I2C(128, 64, i2c)\noled.rect(0, 0, 127, 63, 1)\noled.text(\"Loop\", 48, 28)\noled.show()",
+  "ok": false,
+  "msg": "the display has the right words, but \\d+ dots differ from the goal"
+ },
+ {
+  "step": "el6l2#10",
+  "code": "from machine import Pin, I2C, ADC\nfrom ssd1306 import SSD1306_I2C\nimport time\n\ni2c = I2C(0, sda=Pin(4), scl=Pin(5))\noled = SSD1306_I2C(128, 64, i2c)\nsensor = ADC(26)\nwhile True:\n    w = int(sensor.read_u16() * 128 / 65536)\n    oled.fill(0)\n    oled.text(\"Light\", 0, 0)\n    oled.rect(0, 16, w, 12, 1, True)\n    oled.show()\n    time.sleep_ms(200)",
+  "ok": true
+ },
+ {
+  "step": "el6l2#10",
+  "code": "from machine import Pin, I2C, ADC\nfrom ssd1306 import SSD1306_I2C\nimport time\n\ni2c = I2C(0, sda=Pin(4), scl=Pin(5))\noled = SSD1306_I2C(128, 64, i2c)\nlight = ADC(27)\nwhile True:\n    width = light.read_u16() * 128 // 65536\n    oled.fill(0)\n    oled.text(\"Light\", 0, 0)\n    oled.fill_rect(0, 16, width, 12, 1)\n    oled.show()\n    time.sleep(0.2)",
+  "ok": false,
+  "msg": "dots differ from the goal"
+ },
+ {
+  "step": "el6l2#10",
+  "code": "from machine import Pin, I2C, ADC\nfrom ssd1306 import SSD1306_I2C\nimport time\n\ni2c = I2C(0, sda=Pin(4), scl=Pin(5))\noled = SSD1306_I2C(128, 64, i2c)\nlight = ADC(26)\nwhile True:\n    width = light.read_u16() * 128 / 65536\n    oled.fill(0)\n    oled.text(\"Light\", 0, 0)\n    oled.fill_rect(0, 16, width, 12, 1)\n    oled.show()\n    time.sleep(0.2)",
+  "ok": false,
+  "msg": "TypeError: can't convert float to int"
+ },
+ {
+  "step": "el6l3#4",
+  "code": "from machine import Pin, I2C\nfrom ssd1306 import SSD1306_I2C\nimport time\n\ni2c = I2C(0, sda=Pin(4), scl=Pin(5))\noled = SSD1306_I2C(128, 64, i2c)\n\ndef read_temp():\n    data = i2c.readfrom_mem(0x18, 0x05, 2)\n    temp = (data[0] & 0x0F) * 16\n    temp += data[1] / 16\n    if data[0] & 0x10:\n        temp -= 256\n    return temp\n\nwhile True:\n    temp = read_temp()\n    oled.fill(0)\n    oled.text(\"Room temp\", 0, 0)\n    oled.hline(0, 10, 128, 1)\n    oled.text(str(round(temp, 1)) + \" C\", 0, 20)\n    oled.rect(0, 40, 128, 10, 1)\n    oled.fill_rect(0, 40, int((temp - 15) * 6.4), 10, 1)\n    oled.show()\n    time.sleep(0.5)",
+  "ok": true
+ },
+ {
+  "step": "el6l3#4",
+  "code": "from machine import Pin, I2C\nfrom ssd1306 import SSD1306_I2C\nimport time\n\ni2c = I2C(0, sda=Pin(4), scl=Pin(5))\noled = SSD1306_I2C(128, 64, i2c)\n\ndef read_temp():\n    data = i2c.readfrom_mem(0x18, 0x05, 2)\n    temp = (data[0] & 0x0F) * 16\n    temp += data[1] / 16\n    if data[0] & 0x10:\n        temp -= 256\n    return temp\n\nwhile True:\n    temp = read_temp()\n    oled.fill(0)\n    oled.text(\"Room temp\", 0, 0)\n    oled.hline(0, 10, 128, 1)\n    words = str(round(temp, 1)) + \" C\"\n    oled.text(words, 0, 20)\n    width = int((temp - 15) * 128 / 20)\n    oled.fill_rect(0, 40, width, 10, 1)\n    oled.show()\n    time.sleep(0.5)",
+  "ok": false,
+  "msg": "the display has the right words, but \\d+ dots differ from the goal"
+ },
+ {
+  "step": "el7l1#9",
+  "code": "from machine import Pin, PWM\nimport time\n\nservo = PWM(Pin(17), freq=50)\nfor duty in [1638, 4915, 8192]:\n    servo.duty_u16(duty)\n    time.sleep(1)",
+  "ok": true
+ },
+ {
+  "step": "el7l1#9",
+  "code": "from machine import Pin, PWM\nimport time\n\nservo = PWM(Pin(17), freq=1000)\nservo.duty_ns(500_000)\ntime.sleep(1)\nservo.duty_ns(1_500_000)\ntime.sleep(1)\nservo.duty_ns(2_500_000)\ntime.sleep(1)",
+  "ok": false,
+  "msg": "A servo listens for 50 pulses a second"
+ },
+ {
+  "step": "el7l1#9",
+  "code": "from machine import Pin, PWM\nimport time\n\nservo = PWM(Pin(17), freq=50)\nservo.duty_ns(1_000_000)\ntime.sleep(1)\nservo.duty_ns(1_500_000)\ntime.sleep(1)\nservo.duty_ns(2_000_000)\ntime.sleep(1)",
+  "ok": false,
+  "msg": "the servo .GP17. should be at 0°, but yours is at 45°"
+ },
+ {
+  "step": "el7l1#10",
+  "code": "from machine import Pin, PWM\nimport time\n\nservo = PWM(Pin(17), freq=50)\ndef set_angle(degrees):\n    servo.duty_ns(int(500_000 + degrees / 180 * 2_000_000))\n\nangle = 0\nwhile angle <= 180:\n    set_angle(angle)\n    time.sleep_ms(100)\n    angle += 10",
+  "ok": true
+ },
+ {
+  "step": "el7l1#10",
+  "code": "from machine import Pin, PWM\nimport time\n\nservo = PWM(Pin(17), freq=50)\n\ndef set_angle(degrees):\n    ns = 500_000 + degrees * 2_000_000 // 180\n    servo.duty_ns(ns)\n\nfor degrees in range(0, 181, 20):\n    set_angle(degrees)\n    time.sleep(0.1)",
+  "ok": false,
+  "msg": "the servo .GP17. should be at 10°, but yours is at 20°"
+ },
+ {
+  "step": "el7l2#9",
+  "code": "from machine import Pin, PWM\nimport time\n\nin1 = PWM(Pin(10), freq=1000)\nin2 = PWM(Pin(11), freq=1000)\nin1.duty_u16(65535)\ntime.sleep(2)\nin1.duty_u16(0)\ntime.sleep(1)\nin2.duty_u16(65535)\ntime.sleep(2)\nin2.duty_u16(0)",
+  "ok": true
+ },
+ {
+  "step": "el7l2#9",
+  "code": "from machine import Pin\nimport time\n\nin1 = Pin(10, Pin.OUT)\nin2 = Pin(11, Pin.OUT)\nin1.on()\ntime.sleep(3)\nin2.on()\ntime.sleep(2)\nin1.off()\nin2.off()",
+  "ok": false,
+  "msg": "At 2.05 s, the motor .GP10 and GP11. should be stopped, but yours is turning forwards at 100%"
+ },
+ {
+  "step": "el7l2#10",
+  "code": "from machine import Pin, PWM\nimport time\n\nin1 = PWM(Pin(10), freq=1000)\nin2 = Pin(11, Pin.OUT)\nin2.off()\nduty = 20000\nwhile duty <= 60000:\n    in1.duty_u16(duty)\n    time.sleep(1)\n    duty += 20000\nin1.duty_u16(0)",
+  "ok": true
+ },
+ {
+  "step": "el7l2#10",
+  "code": "from machine import Pin, PWM\nimport time\n\nin1 = PWM(Pin(10), freq=1000)\nin2 = Pin(11, Pin.OUT)\nin2.off()\nfor duty in [20000, 40000, 60000]:\n    in1.duty_u16(duty)\n    time.sleep(1)",
+  "ok": false,
+  "msg": "At the end, the motor .GP10 and GP11. should be stopped"
+ },
+ {
+  "step": "el7l3#4",
+  "code": "from machine import Pin, ADC, PWM\nimport time\n\nknob = ADC(27)\nin1 = PWM(Pin(10), freq=1000)\nin2 = Pin(11, Pin.OUT)\nin2.off()\nservo = PWM(Pin(17), freq=50)\nbutton = Pin(16, Pin.IN, Pin.PULL_UP)\n\ndef set_angle(degrees):\n    ns = 500_000 + degrees * 2_000_000 // 180\n    servo.duty_ns(ns)\n\nwhile True:\n    reading = knob.read_u16()\n    if button.value() == 0:\n        in1.duty_u16(0)\n        set_angle(0)\n    else:\n        in1.duty_u16(reading)\n        set_angle(reading * 180 // 65535)\n    time.sleep(0.1)",
+  "ok": true
+ },
+ {
+  "step": "el7l3#4",
+  "code": "from machine import Pin, ADC, PWM\nimport time\n\nknob = ADC(27)\nin1 = PWM(Pin(10), freq=1000)\nin2 = Pin(11, Pin.OUT)\nin2.off()\nservo = PWM(Pin(17), freq=50)\nbutton = Pin(16, Pin.IN, Pin.PULL_UP)\n\ndef set_angle(degrees):\n    ns = 500_000 + degrees * 2_000_000 // 180\n    servo.duty_ns(ns)\n\nwhile True:\n    reading = knob.read_u16()\n    set_angle(reading * 180 // 65535)\n    if button.value() == 0:\n        reading = 0\n    in1.duty_u16(reading)\n    time.sleep(0.1)",
+  "ok": false,
+  "msg": "the servo .GP17. should be at 0°"
+ },
+ {
+  "step": "el8l1#9",
+  "code": "from machine import Pin\nimport time\n\nred = Pin(15, Pin.OUT)\nlast = time.ticks_ms()\nwhile True:\n    if time.ticks_diff(time.ticks_ms(), last) >= 400:\n        red.toggle()\n        last = time.ticks_add(last, 400)\n    time.sleep_ms(1)",
+  "ok": true
+ },
+ {
+  "step": "el8l1#9",
+  "code": "from machine import Pin\nimport time\n\nred = Pin(15, Pin.OUT)\nstart = time.ticks_ms()\nwhile True:\n    time.sleep(0.4)\n    red.toggle()",
+  "ok": false,
+  "msg": "No waiting here"
+ },
+ {
+  "step": "el8l1#9",
+  "code": "from machine import Pin\nimport time\n\nred = Pin(15, Pin.OUT)\nlast = time.ticks_ms()\nwhile True:\n    now = time.ticks_ms()\n    if time.ticks_diff(now, last) >= 500:\n        red.toggle()\n        last = now\n    time.sleep_ms(1)",
+  "ok": false,
+  "msg": "red LED .GP15. should be on"
+ },
+ {
+  "step": "el8l1#10",
+  "code": "from machine import Pin\nimport time\n\nred = Pin(15, Pin.OUT)\ngreen = Pin(13, Pin.OUT)\nbutton = Pin(16, Pin.IN, Pin.PULL_UP)\nlast = time.ticks_ms()\nwhile True:\n    now = time.ticks_ms()\n    if time.ticks_diff(now, last) >= 400:\n        red.toggle()\n        last = now\n    if button.value() == 0:\n        green.on()\n    else:\n        green.off()\n    time.sleep_ms(1)",
+  "ok": true
+ },
+ {
+  "step": "el8l1#10",
+  "code": "from machine import Pin\nimport time\n\nred = Pin(15, Pin.OUT)\ngreen = Pin(13, Pin.OUT)\nbutton = Pin(16, Pin.IN, Pin.PULL_UP)\nlast = time.ticks_ms()\nwhile True:\n    now = time.ticks_ms()\n    if time.ticks_diff(now, last) >= 400:\n        red.toggle()\n        last = now\n        green.value(button.value() == 0)\n    time.sleep_ms(1)",
+  "ok": false,
+  "msg": "green LED .GP13. should be on"
+ },
+ {
+  "step": "el8l2#10",
+  "code": "from machine import Pin, Timer\nimport time\n\ngreen = Pin(13, Pin.OUT)\ntimer = Timer()\ntimer.init(period=250, mode=Timer.PERIODIC, callback=lambda t: green.toggle())\nwhile True:\n    time.sleep(1)",
+  "ok": true
+ },
+ {
+  "step": "el8l2#10",
+  "code": "from machine import Pin, Timer\nimport time\n\ngreen = Pin(13, Pin.OUT)\nwhile True:\n    time.sleep(0.25)\n    green.toggle()",
+  "ok": false,
+  "msg": "Make a `Timer`"
+ },
+ {
+  "step": "el8l2#10",
+  "code": "from machine import Pin, Timer\nimport time\n\ngreen = Pin(13, Pin.OUT)\n\ndef blink(t):\n    green.toggle()\n\ntimer = Timer(period=500, callback=blink)\nwhile True:\n    time.sleep(1)",
+  "ok": false,
+  "msg": "green LED .GP13. should be on"
+ },
+ {
+  "step": "el8l2#11",
+  "code": "from machine import Pin\nimport time\n\nbutton = Pin(16, Pin.IN, Pin.PULL_UP)\ncount = 0\n\ndef pressed(pin):\n    global count\n    count = count + 1\n\nbutton.irq(pressed, Pin.IRQ_FALLING)\ntime.sleep(6)\nprint(\"Presses:\", count)",
+  "ok": true
+ },
+ {
+  "step": "el8l2#11",
+  "code": "from machine import Pin\nimport time\n\nbutton = Pin(16, Pin.IN, Pin.PULL_UP)\ncount = 0\n\ndef pressed(pin):\n    global count\n    count += 1\n\nbutton.irq(handler=pressed)\ntime.sleep(6)\nprint(\"Presses:\", count)",
+  "ok": false,
+  "msg": "prints"
+ },
+ {
+  "step": "el8l2#11",
+  "code": "from machine import Pin\nimport time\n\nbutton = Pin(16, Pin.IN, Pin.PULL_UP)\ncount = 0\n\ndef pressed(pin):\n    count += 1\n\nbutton.irq(handler=pressed, trigger=Pin.IRQ_FALLING)\ntime.sleep(6)\nprint(\"Presses:\", count)",
+  "ok": false,
+  "msg": "NameError: local variable referenced before assignment"
+ },
+ {
+  "step": "el8l3#3",
+  "code": "from machine import Pin, PWM, I2C\nfrom ssd1306 import SSD1306_I2C\nimport time\n\ni2c = I2C(0, sda=Pin(4), scl=Pin(5))\noled = SSD1306_I2C(128, 64, i2c)\n\ndef read_temp():\n    data = i2c.readfrom_mem(0x18, 0x05, 2)\n    temp = (data[0] & 0x0F) * 16\n    temp += data[1] / 16\n    if data[0] & 0x10:\n        temp -= 256\n    return temp\n\nfan = PWM(Pin(10), freq=1000)\nlow = Pin(11, Pin.OUT, value=0)\nlast = time.ticks_ms()\nwhile True:\n    if time.ticks_diff(time.ticks_ms(), last) >= 500:\n        last = time.ticks_add(last, 500)\n        temp = read_temp()\n        warm = temp > 24\n        fan.duty_u16(65535 if warm else 0)\n        oled.fill(0)\n        oled.text(str(round(temp, 1)) + \" C\", 0, 0)\n        oled.text(\"Fan on\" if warm else \"Fan off\", 0, 16)\n        oled.show()\n    time.sleep_ms(1)",
+  "ok": true
+ },
+ {
+  "step": "el8l3#3",
+  "code": "from machine import Pin, PWM, I2C\nfrom ssd1306 import SSD1306_I2C\nimport time\n\ni2c = I2C(0, sda=Pin(4), scl=Pin(5))\noled = SSD1306_I2C(128, 64, i2c)\n\ndef read_temp():\n    data = i2c.readfrom_mem(0x18, 0x05, 2)\n    temp = (data[0] & 0x0F) * 16\n    temp += data[1] / 16\n    if data[0] & 0x10:\n        temp -= 256\n    return temp\n\nfan = PWM(Pin(10), freq=1000)\nPin(11, Pin.OUT).off()\nlast = time.ticks_ms()\nwhile True:\n    now = time.ticks_ms()\n    if time.ticks_diff(now, last) >= 500:\n        last = now\n        temp = read_temp()\n        oled.fill(0)\n        words = str(round(temp, 1)) + \" C\"\n        oled.text(words, 0, 0)\n        if temp > 24:\n            oled.text(\"Fan on\", 0, 16)\n        else:\n            oled.text(\"Fan off\", 0, 16)\n        oled.show()\n    time.sleep_ms(1)",
+  "ok": false,
+  "msg": "the motor .GP10 and GP11. should be turning forwards at 100%, but yours is stopped"
+ },
+ {
+  "step": "el8l3#4",
+  "code": "from machine import Pin, PWM, I2C\nfrom ssd1306 import SSD1306_I2C\nimport time\n\ni2c = I2C(0, sda=Pin(4), scl=Pin(5))\noled = SSD1306_I2C(128, 64, i2c)\n\ndef read_temp():\n    data = i2c.readfrom_mem(0x18, 0x05, 2)\n    temp = (data[0] & 0x0F) * 16\n    temp += data[1] / 16\n    if data[0] & 0x10:\n        temp -= 256\n    return temp\n\nfan = PWM(Pin(10), freq=1000)\nPin(11, Pin.OUT).off()\nbutton = Pin(16, Pin.IN, Pin.PULL_UP)\nauto = True\n\ndef pressed(pin):\n    global auto\n    auto = not auto\n\nbutton.irq(handler=pressed, trigger=Pin.IRQ_FALLING)\nlast = time.ticks_ms()\nwhile True:\n    now = time.ticks_ms()\n    if time.ticks_diff(now, last) >= 500:\n        last = now\n        temp = read_temp()\n        oled.fill(0)\n        words = str(round(temp, 1)) + \" C\"\n        oled.text(words, 0, 0)\n        if not auto:\n            fan.duty_u16(0)\n            oled.text(\"Off\", 0, 16)\n        if temp > 24:\n            fan.duty_u16(65535)\n            oled.text(\"Fan on\", 0, 16)\n        else:\n            fan.duty_u16(0)\n            oled.text(\"Fan off\", 0, 16)\n        oled.show()\n    time.sleep_ms(1)",
+  "ok": false,
+  "msg": "the motor .GP10 and GP11. should be stopped, but yours is turning forwards at 100%"
+ },
+ {
+  "step": "el8l3#4",
+  "code": "from machine import Pin, PWM, I2C\nfrom ssd1306 import SSD1306_I2C\nimport time\n\ni2c = I2C(0, sda=Pin(4), scl=Pin(5))\noled = SSD1306_I2C(128, 64, i2c)\n\ndef read_temp():\n    data = i2c.readfrom_mem(0x18, 0x05, 2)\n    temp = (data[0] & 0x0F) * 16\n    temp += data[1] / 16\n    if data[0] & 0x10:\n        temp -= 256\n    return temp\n\nfan = PWM(Pin(10), freq=1000)\nPin(11, Pin.OUT).off()\nbutton = Pin(16, Pin.IN, Pin.PULL_UP)\nauto = True\nwas = 1\nlast = time.ticks_ms()\nwhile True:\n    now = time.ticks_ms()\n    if time.ticks_diff(now, last) >= 500:\n        last = now\n        temp = read_temp()\n        oled.fill(0)\n        words = str(round(temp, 1)) + \" C\"\n        oled.text(words, 0, 0)\n        if not auto:\n            fan.duty_u16(0)\n            oled.text(\"Off\", 0, 16)\n        elif temp > 24:\n            fan.duty_u16(65535)\n            oled.text(\"Fan on\", 0, 16)\n        else:\n            fan.duty_u16(0)\n            oled.text(\"Fan off\", 0, 16)\n        oled.show()\n    state = button.value()\n    if state == 0 and was == 1:\n        auto = not auto\n    was = state",
+  "ok": false,
+  "msg": "Catch the press"
  }
 ]

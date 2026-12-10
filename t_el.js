@@ -26,7 +26,7 @@ const H = 'from machine import Pin, ADC, PWM\nimport time\n';
   t('the error is on the learner\'s line', (await run(H + '\n\nled = Pin(40, Pin.OUT)')).line, 5);
   t('no Pin.OUT, no light', (await run(H + 'p = Pin(15)\np.on()')).board.log.length, 0);
   t('OUT later shows the value', (await run(H + 'p = Pin(15)\np.on()\np.init(Pin.OUT)')).board.log.length, 1);
-  t('irq is not on the board', (await run(H + 'Pin(16, Pin.IN).irq(handler=None)')).err, /NotImplementedError: the practice board doesn't run interrupts/);
+  t('irq is on the board since Level 2 (t_el2.js has its tests)', (await run(H + 'Pin(16, Pin.IN).irq(handler=None)')).err, null);
   t('machine.freq', await out('import machine\nprint(machine.freq())'), '125000000');
   // the clock
   t('sleep moves the clock', (await run(H + 'p = Pin(15, Pin.OUT)\np.on()\ntime.sleep(1.5)\np.off()')).board.log.map(e => e[0]).join(' '), '0 1.5');
