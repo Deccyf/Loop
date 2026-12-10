@@ -842,6 +842,39 @@ var LOOP_FIGS = (function () {
       return T(8, y + 13, r[0], 'mono l') + T(100, y + 13, r[1], 'mono b') + B(120, y, 34, 26, '00', 'dash') + B(158, y, 34, 26, r[2], 'k') + B(196, y, 52, 26, '0001', 'r') + T(254, y + 13, r[3], 's l');
     }).join('') +
     T(160, 144, 'the middle two bits: where the number comes from', 's m') + T(160, 160, 'the last four: what to do with it (0001 is load)', 's m'));
+  F['cw-pointer'] = fig(320, 156, 'Four memory cells in a row, at addresses 10 to 13, holding 3, 9, 4 and 7. The first is labelled list. Below, register B holds 11, and an arrow leads from B to the cell at address 11, which holds 9 and is lit.',
+    'B holds an address. LOAD (B) follows it to the cell: here, the 9.',
+    T(117, 14, 'list', 'b mono') +
+    [['10', '3'], ['11', '9'], ['12', '4'], ['13', '7']].map(function (c, i) {
+      var x = 92 + i * 56;
+      return T(x + 25, 30, c[0], 's m') + B(x, 38, 50, 34, c[1], i === 1 ? 'k' : '');
+    }).join('') + T(70, 59, 'address', 's m e') +
+    B(8, 98, 76, 36, 'B', 'r', 'holds 11') + A(84, 116, 170, 76) +
+    T(200, 112, 'LOAD (B) loads the 9', 's l') + T(200, 128, 'INC B moves on to 12', 's l m'));
+  F['cw-map'] = fig(320, 196, 'A tall bar standing for the 256 addresses of memory. At the bottom, from address 0 up, are the program and its data. Above them is free space. Above that is the stack, starting at 253 and growing down into the free space. At the very top are two devices, not memory: the keyboard at 254 and the screen at 255.',
+    'The workbench’s memory map: the program grows up from 0, the stack grows down from the top, and the devices sit above it.',
+    B(70, 8, 150, 22, 'screen', 'k') + T(228, 19, '255', 'mono s l') + B(70, 32, 150, 22, 'keys', 'k') + T(228, 43, '254', 'mono s l') +
+    B(70, 56, 150, 36, 'stack', 'r', 'grows down') + T(228, 66, '253', 'mono s l') + T(228, 82, 'and down', 's m l') + A(145, 94, 145, 112) +
+    B(70, 94, 150, 50, '', 'dash') + T(170, 126, 'free', 's m') +
+    B(70, 146, 150, 40, 'program and data', 'r') + T(228, 160, '0 and up', 's m l') + A(145, 144, 145, 130) +
+    T(62, 31, 'devices', 's m e') + T(62, 74, 'memory', 's m e') + T(62, 166, 'memory', 's m e'));
+  F['cw-stack'] = fig(320, 168, 'The stack after pushing 5 and then 8. Cell 253 holds 5, and cell 252 holds 8, which is the top. Cell 251 is still free. Register SP holds 252, and an arrow leads from SP to cell 252. Above the stack is the keyboard, at 254.',
+    'SP points at the top of the stack. PUSH moves SP down a cell and stores; POP loads, then moves SP up.',
+    B(130, 8, 90, 26, 'keys', 'dash') + T(228, 21, '254', 'mono s l') +
+    B(130, 38, 90, 26, '5', 'r') + T(228, 51, '253', 'mono s l') +
+    B(130, 68, 90, 26, '8', 'k') + T(228, 81, '252', 'mono s l') + T(258, 81, 'the top', 's m l') +
+    B(130, 98, 90, 26, '', 'dash') + T(175, 111, 'free', 's m') + T(228, 111, '251', 'mono s l') +
+    B(8, 64, 80, 34, 'SP', 'r', 'holds 252') + A(88, 81, 128, 81) +
+    T(160, 144, 'PUSH: SP down 1, then store A there', 's m') + T(160, 160, 'POP: load A from there, then SP up 1', 's m'));
+  F['cw-passes'] = fig(320, 190, 'Two passes over the same program. Pass 1 writes no bytes: it adds up the sizes of the lines, and notes each label’s address in the symbol table: loop is 0, done is 10, n is 12. An arrow leads from the symbol table to Pass 2, which reads the lines again and writes their bytes, looking each label up: JUMPZ done becomes 6 10.',
+    'Pass 1 finds every label’s address. Pass 2 writes the bytes, with every label known.',
+    B(8, 8, 146, 36, 'Pass 1', 'r', 'adds up the sizes') + B(166, 8, 146, 36, 'Pass 2', 'k', 'writes the bytes') +
+    B(8, 54, 146, 92, '', 'dash') + T(81, 70, 'the symbol table', 'b s') +
+    [['loop', '0'], ['done', '10'], ['n', '12']].map(function (r, i) { return T(30, 92 + i * 18, r[0], 'mono s l') + T(110, 92 + i * 18, r[1], 'mono s l'); }).join('') +
+    A(156, 100, 172, 100) +
+    T(176, 70, 'each line again:', 's l m') + T(176, 92, 'LOAD n', 'mono s l') + T(256, 92, '1 12', 'mono s l') +
+    T(176, 110, 'JUMPZ done', 'mono s l') + T(256, 110, '6 10', 'mono s l b') + T(176, 128, 'HALT', 'mono s l') + T(256, 128, '0 0', 'mono s l') +
+    T(160, 172, 'a label further down is known by the second pass', 's m'));
   /* ── Electronics ── */
   F['el-circuit'] = fig(320, 168, 'A circuit drawn as a loop. From the 3.3 volt supply on the left, a wire goes up and across to a switch, on to a 330 ohm resistor on the right, down and back along the bottom through an LED, and returns to the other side of the supply. Arrows show the current going round.',
     'A circuit is one loop. Break it anywhere, at the switch or at any other point, and the flow stops everywhere.',

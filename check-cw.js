@@ -32,7 +32,7 @@ C.units.forEach(u => u.lessons.forEach(l => {
         if (tr.steps.length < 2 || !end.end || end.err) bad(id, 'the example can’t be stepped through to the end');
       }
     }
-    if (s.t === 'code') {
+    if (s.t === 'code' || s.t === 'fix') {
       tasks++; long(id, 'model answer', s.sol); long(id, 'starter', s.starter);
       const w = CW.run(s.sol, { setup: s.setup });
       if (w.err) bad(id, 'the model answer stops: ' + w.err.split('\n')[0]);
