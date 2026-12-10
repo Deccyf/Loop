@@ -218,19 +218,20 @@ with sync_playwright() as p:
     b.close()
 
     # 14. with the keyboard up (a short screen), the line being typed stays in view and nothing jumps
-    for w, h in ((390, 430), (320, 300)):
+    for w, h, size in ((390, 430, 0), (412, 500, 0), (320, 300, 0), (390, 430, 2)):      # the last with the largest text
         b, pg, logs2 = new(p, 'light', w, h)
         pg.goto(URL); pg.wait_for_timeout(900); pg.add_style_tag(content=QUIET)
         ev = lambda js, a=None: pg.evaluate(js, a)
-        ev("window.__loop.state().sound = false")
+        ev("s => { const S = window.__loop.state(); S.sound = false; S.size = s; window.__loop.look(); }", size)
         if pg.query_selector('.ob-skip'): pg.click('.ob-skip'); pg.wait_for_timeout(400)
         task('lx1l2', 7)
-        where = "(() => { const l = document.querySelector('.term-line').getBoundingClientRect(), m = document.querySelector('#main').getBoundingClientRect(), k = document.querySelector('.term-back'); return { top: Math.round(l.top), inView: l.top >= m.top - 1 && l.bottom <= m.bottom + 1, typing: document.querySelector('#app').classList.contains('typing'), docked: !!document.querySelector('#dock .keys'), atEnd: k.scrollTop + k.clientHeight >= k.scrollHeight - 2, scrolls: k.scrollHeight > k.clientHeight, sideways: document.documentElement.scrollWidth > innerWidth + 1 }; })()"
+        at = '%d by %d%s' % (w, h, ', largest text' if size else '')
+        where = "(() => { const l = document.querySelector('.term-line').getBoundingClientRect(), m = document.querySelector('#main').getBoundingClientRect(), k = document.querySelector('.term-back'); return { top: Math.round(l.top), inView: l.top >= m.top - 1 && l.bottom <= m.bottom + 1, typing: document.querySelector('#app').classList.contains('typing'), docked: !!document.querySelector('#dock .keys'), atEnd: k.scrollTop + k.clientHeight >= k.scrollHeight - 2, scrolls: k.scrollHeight > k.clientHeight, sideways: document.documentElement.scrollWidth > innerWidth + 1, slid: (document.scrollingElement || document.documentElement).scrollTop + document.body.scrollTop + document.querySelector('#app').scrollTop, check: document.querySelector('#foot').getBoundingClientRect().bottom <= innerHeight + 1 }; })()"
         enter('ls -la /etc'); enter('cat /var/log/app.log'); a = ev(where)
         enter('ls -la /etc'); c = ev(where)
-        ok(a['typing'] and a['docked'], '%d by %d: typing puts the page into its keyboard layout, with the symbol keys docked' % (w, h))
-        ok(a['inView'] and c['inView'] and a['scrolls'] and c['atEnd'], '%d by %d: long output scrolls inside the terminal, and the line being typed stays in view: %s' % (w, h, str(c)))
-        ok(a['top'] == c['top'] and not c['sideways'], '%d by %d: more output moves nothing: the line stays where it was (%d, %d)' % (w, h, a['top'], c['top']))
+        ok(a['typing'] and a['docked'] and a['check'], at + ': typing puts the page into its keyboard layout, with the symbol keys docked and Check still on the screen')
+        ok(a['inView'] and c['inView'] and a['scrolls'] and c['atEnd'], at + ': long output scrolls inside the terminal, and the line being typed stays in view: ' + str(c))
+        ok(a['top'] == c['top'] and not c['sideways'] and c['slid'] == 0, at + ': more output moves nothing: the line stays where it was (%d, %d), and the page has not slid' % (a['top'], c['top']))
         bad += [l for l in logs2 if 'error' in l.lower()]
         b.close()
     print('console:', 'clean' if not bad else bad[:3])

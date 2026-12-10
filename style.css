@@ -631,7 +631,7 @@ textarea.tin.say { --mono: 0; font-family: inherit; height: auto; min-height: 96
    Only half the screen is left, so the header and tab bar step aside, the footer slims down,
    and the symbol keys dock just above the keyboard. */
 #dock { flex: none; display: none; }
-#app.typing { height: calc(var(--vh, 100%) - env(safe-area-inset-top, 0px)); }
+#app.typing { height: calc((var(--vh, 100%) - env(safe-area-inset-top, 0px)) / var(--zoom, 1)); }      /* the app is zoomed for the larger text sizes, so its height is asked for unzoomed: it then fills what is left above the keyboard, and no more */
 #app.typing #top, #app.typing #nav { display: none; }
 #app.typing #dock:not(:empty) { display: block; background: var(--surface); border-top: 1px solid var(--line); }
 #dock .keys { border-top: 0; padding: 7px 12px 5px; gap: 7px; }

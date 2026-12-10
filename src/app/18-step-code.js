@@ -148,8 +148,8 @@
        task completes as if Check had been pressed. A command that doesn't get there is not a miss: only a pressed Check can be. */
     const quiet = (code, sess) => {
       const mine = ++quietN, box = bench.term && bench.term.box;
+      if (box) box.classList.toggle('judging', !sess.more && !!code.trim());      // (the test scripts wait for this to go before they type the next command)
       if (sess.more || !code.trim()) return;
-      if (box) box.classList.add('judging');               // (the test scripts wait for this to go before they type the next command)
       setTimeout(async () => {                             // once what the command printed is on the screen
         let res = null;
         if (mine === quietN && !done && L && el.isConnected) res = await judge(code, null);
@@ -180,13 +180,13 @@
     function won(code) {
       done = true; quietN++;
       L.carry = code; bump('code', 1);
-      if (bench.term) bench.term.lock();
+      if (bench.term) { bench.term.box.classList.remove('judging'); bench.term.lock(); }
       const same = code.replace(/\s+/g, '') === (s.sol || '').replace(/\s+/g, '');
       good(s, idx, s.sol && !same ? [{ label: 'Another way', cls: 'k2', fn: () => openSheet('<h3>Another way to write it</h3><div class="sh-t"><p>Yours works. Here’s a second version to compare it with.</p><pre class="code sm">' + hl(s.sol, lang) + '</pre></div><div class="acts"><button type="button" class="key k2 wide" data-close>Close</button></div>') }] : null);
     }
     async function check() {
       if (bench.busy || done) return;
-      if (bench.term) { quietN++; bench.term.enter(true); }      // a command typed and not yet entered is entered first, and this press does the judging
+      if (bench.term) { quietN++; bench.term.box.classList.remove('judging'); bench.term.enter(true); }      // a command typed and not yet entered is entered first, and this press does the judging
       const code = bench.term ? bench.term.code : bench.ed.value;
       if (!code.trim()) { toast(lang === 'pc' ? 'Write a parts list first' : isTerm(lang) ? 'Type a command first' : 'Write some code first'); return; }
       const r = await bench.run(s.ins || []); if (!r || !L || done) return;

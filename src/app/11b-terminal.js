@@ -26,7 +26,7 @@
   function Term(host, o) {
     const lang = o.lang, id = 'term' + (++termN), title = o.title || termName(lang), W = WORDS[lang] || { words: [], stems: {} }, MAX = o.long ? 500 : 200;
     const st = termSplit(o.start), first = termSplit(o.value === undefined ? o.start : o.value);
-    let lines = first.lines.slice(), sess = null, shown = '', oldShown = null, locked = false, hi = 0, kept = '', names = [], sugN = 0, tipFor = -1;
+    let lines = first.lines.slice(), sess = null, shown = '', oldShown = null, locked = false, hi = 0, kept = '', names = [], sugN = 0;
     const hist = [];
     const remember = l => { if (l.trim() && hist[hist.length - 1] !== l) hist.push(l); hi = hist.length; };
     lines.forEach(remember);
