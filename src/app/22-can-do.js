@@ -73,6 +73,7 @@
       '<section class="sec"><div class="rowset"><p>High contrast<small>Stronger text, borders and colours, in light and dark</small></p><button type="button" class="key sm k2" data-hcset aria-pressed="' + S.hc + '">' + (S.hc ? 'On' : 'Off') + '</button></div></section>' +
       '<section class="sec"><div class="rowset"><p>Sounds<small>Chimes for right and wrong answers</small></p><button type="button" class="key sm k2" data-sound aria-pressed="' + S.sound + '">' + (S.sound ? 'On' : 'Off') + '</button></div></section>' +
       '<section class="sec"><div class="rowset"><p>Wrap long lines<small>In the editor, a line too long for the screen folds on to the next row</small></p><button type="button" class="key sm k2" data-wrapset aria-pressed="' + (S.wrap !== false) + '">' + (S.wrap !== false ? 'On' : 'Off') + '</button></div></section>' +
+      '<section class="sec"><div class="rowset"><p>Terminal, a command at a time<small>In the terminal courses, type one command and press Enter to see what it does. Off shows a script to write and run instead.</small></p><button type="button" class="key sm k2" data-termset aria-pressed="' + !S.script + '">' + (S.script ? 'Off' : 'On') + '</button></div></section>' +
       '<section class="sec"><h2>Opening screen</h2><p class="d-note">Blink says hello when you open Loop: every time, or now and then (at most once in three hours).</p><div class="seg">' +
         [['always', 'Every time'], ['hours', 'Now and then'], ['off', 'Off']].map(o => '<button type="button" class="key k2" data-hello="' + o[0] + '" aria-pressed="' + (helloMode() === o[0]) + '">' + o[1] + '</button>').join('') + '</div></section>' +
       '<section class="sec"><div class="rowset"><p>Calm mode<small>Hides streaks, XP, quests and combos. Everything you learn is still saved.</small></p><button type="button" class="key sm k2" data-calmset aria-pressed="' + S.calm + '">' + (S.calm ? 'On' : 'Off') + '</button></div></section>' +
@@ -100,6 +101,7 @@
       if (e.target.closest('[data-restore]')) { const f = $('[data-file]', main); if (f) { f.value = ''; f.click(); } return; }
       if (e.target.closest('[data-calmset]')) { S.calm = !S.calm; save(true); const y = main.scrollTop; go('stats'); main.scrollTop = y; toast(S.calm ? 'Calm mode is on' : 'Calm mode is off'); return; }
       if (e.target.closest('[data-wrapset]')) { S.wrap = S.wrap === false; save(true); const y = main.scrollTop; go('stats'); main.scrollTop = y; toast(S.wrap ? 'Long lines will wrap' : 'Long lines will scroll sideways'); return; }
+      if (e.target.closest('[data-termset]')) { S.script = !S.script; save(true); again(); toast(S.script ? 'Terminal tasks will show a script to write and run' : 'Terminal tasks will take one command at a time'); return; }
       if (e.target.closest('[data-sound]')) { S.sound = !S.sound; save(true); const y = main.scrollTop; go('stats'); main.scrollTop = y; if (S.sound) SND.ok(); return; }
       if (e.target.closest('[data-credits]')) { creditsSheet(); return; }
       const hm = e.target.closest('[data-hello]');
@@ -107,7 +109,7 @@
       if (e.target.closest('[data-reset]')) {
         const sh = openSheet('<h3>Reset all progress?</h3><div class="sh-t"><p>This wipes your streak, XP and finished lessons in every language. It can’t be undone.</p></div>' +
           '<div class="acts"><button type="button" class="key bad" data-yes>Reset</button><button type="button" class="key k2 wide" data-close>Cancel</button></div>');
-        $('[data-yes]', sh.el).onclick = () => { sh.close(); const snd = S.sound, wr = S.wrap, sz = S.size, hc = S.hc; S = fresh(); S.sound = snd; S.wrap = wr; S.size = sz; S.hc = hc; S.ob = 1; note = null; applyTheme(); save(true); go('home'); toast('Progress reset'); };
+        $('[data-yes]', sh.el).onclick = () => { sh.close(); const snd = S.sound, wr = S.wrap, sz = S.size, hc = S.hc, sc = S.script; S = fresh(); S.sound = snd; S.wrap = wr; S.size = sz; S.hc = hc; S.script = sc; S.ob = 1; note = null; applyTheme(); save(true); go('home'); toast('Progress reset'); };
       }
     };
   }

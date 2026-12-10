@@ -1102,10 +1102,11 @@
       return this.fail(cmd + ': command not found');
     };
     /* cat > path << 'EOF' … EOF writes a whole file, lines and indents as typed. Hands back the next line to read, or -1 when the line isn't one. */
-    function heredoc(sim, lines, i) {
+    function heredoc(sim, lines, i, live) {
       var m = /^\$?\s*cat\s*>\s*(\S+)\s*<<\s*['"]?(\w+)['"]?\s*$/.exec(lines[i].trim()), body = [], j;
       if (!m) return -1;
       for (j = i + 1; j < lines.length && lines[j].trim() !== m[2]; j++) body.push(lines[j]);
+      if (j >= lines.length && live) { sim.lastDoc = body.length ? body : null; sim.more = body.length + 1; return lines.length; }      // at a terminal, it is waiting for its next line
       if (j >= lines.length) { sim.fail('bash: the here-document is never closed: a line saying just ' + m[2] + ' is missing'); return lines.length; }
       var w = spot(sim, m[1]); w.o[w.k] = body.join('\n') + '\n';
       sim.lastDoc = body;
@@ -1137,17 +1138,23 @@
       }
       sim.err = null;
     };
+    /* opts.live: the lines are a terminal session so far, not a finished script (the app's terminal runs the whole session again at each Enter).
+       Then the screen ends with the prompt the next line will be typed at; a here-document that isn't finished yet waits, with `more` the
+       number of its lines so far; a comment that was typed is shown; and `err` is the last command's alone. */
     function run(code, opts) {
-      var sim = new Sim(), screen = [], outs = [], lines = String(code || '').split('\n'), i, line, out, nx;
+      var live = !!(opts && opts.live), sim = new Sim(), screen = [], outs = [], lines = String(code || '').split('\n'), i, line, out, nx;
       sim.prepare(opts && opts.setup);
       for (i = 0; i < lines.length; i++) {
-        line = lines[i].trim(); if (!line || line.charAt(0) === '#') continue;
-        if ((nx = heredoc(sim, lines, i)) >= 0) { screen.push('$ ' + line.replace(/^\$\s*/, '') + (sim.lastDoc ? '\n' + sim.lastDoc.map(function (l) { return '> ' + l; }).join('\n') : '')); outs.push(''); sim.lastDoc = null; i = nx - 1; continue; }
+        line = lines[i].trim(); if (!line) continue;
+        if (live) sim.err = null;
+        if (line.charAt(0) === '#') { if (live) screen.push('$ ' + line); continue; }
+        if ((nx = heredoc(sim, lines, i, live)) >= 0) { screen.push('$ ' + line.replace(/^\$\s*/, '') + (sim.lastDoc ? '\n' + sim.lastDoc.map(function (l) { return '> ' + l; }).join('\n') : '')); outs.push(''); sim.lastDoc = null; i = nx - 1; continue; }
         out = sim.exec(line.replace(/^\$\s*/, ''));
         outs.push(out || '');
         screen.push('$ ' + line.replace(/^\$\s*/, '') + (out ? '\n' + out : ''));
       }
-      return { screen: screen.join('\n'), err: sim.err, sim: sim, outs: outs };
+      if (live) screen.push(sim.more ? '> ' : '$ ');
+      return { screen: screen.join('\n'), err: sim.err, sim: sim, outs: outs, more: sim.more || 0 };
     }
     /* A description of where things have ended up, for comparing an answer with the model answer. */
     /* A workflow is judged on what it says, not how it's laid out: quotes, indents and spacing inside a run: line don't matter. */

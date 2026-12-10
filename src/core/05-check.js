@@ -14,6 +14,19 @@
     return lang === 'js' ? runJs(code, opts) : lang === 'ts' ? runTs(code, opts) : lang === 'lua' ? runLua(code, opts) : lang === 'sql' ? runSql(code, opts) : runPy(code, opts);
   }
   function trace(lang, code, opts) { opts = opts || {}; opts.trace = true; return run(lang, code, opts); }
+  /* A terminal session, for the app's terminal: the lines entered so far, run from the start. The engines run a whole script each time and
+     are deterministic, so a session is simply the script so far, run again at each Enter (each engine's run takes `live` for this).
+       screen   what is on the screen above the line being typed
+       prompt   what that line starts with: the machine's prompt as it stands (the folder, the mode), or what a command is waiting on
+       more     the line carries on a loop or a here-document that isn't finished: how many lines of it there are so far (0 if none)
+       ask      the line answers a question a command asked (hide: it's a password, and isn't shown; blank: Enter on its own is an answer)
+       closed   the window has closed, and takes no more commands       pend   a restart (r) or shutdown (s) is counting down
+       err      what went wrong with the last command, if it failed, in the form friendly() reads */
+  function session(lang, code, opts) {
+    var o = { setup: opts && opts.setup, live: true, world: lang }, r = (isSh(lang) ? SH : lang === 'git' ? GIT : lang === 'rs' ? RS : WIN).run(code, o), at = r.screen.lastIndexOf('\n');
+    return { screen: r.closed ? r.screen : at < 0 ? '' : r.screen.slice(0, at), prompt: r.closed ? '' : r.screen.slice(at + 1), more: r.more || 0, ask: !!r.ask, hide: !!r.hide, blank: !!r.blank, closed: !!r.closed, pend: r.pend || '',
+      err: r.err ? (isSh(lang) ? 'Shell: ' : lang === 'git' ? 'Git: ' : lang === 'rs' ? 'Device: ' : 'Windows: ') + r.err : null, sim: r.sim };
+  }
   function friendly(lang, err, code) {
     var m = String(err);
     if (/ENGINE_BLOCKED/.test(m)) return { name: 'Code can’t run here', line: null, detail: '', tip: 'This page isn’t being allowed to run code where it’s open. Let Claude know, and it can switch the app to a different engine.' };

@@ -156,41 +156,47 @@
       '<ul class="oplist" aria-label="What it needs">' + s.checks.map(c => '<li><i></i><span>' + inline(c.text) + '<b class="sr"></b></span></li>').join('') + '</ul></details>' +
       '<p class="op-next" aria-live="polite"></p><div class="op-acts"></div><div class="ed-host"></div><div class="con-host"></div>';
     const items = $$('.oplist li', el), next = $('.op-next', el), acts = $('.op-acts', el), fold = $('.op-fold', el), count = $('.op-count', el);
-    let folded = false;
-    const bench = Bench($('.ed-host', el), $('.con-host', el), { value: s.starter || '', lang: lang, file: L.lesson.course.main, css: s.css || '', setup: s.setup || '', min: 6, max: 14,
-      net: s.net || null, stored: s.stored || null, env: s.env || null, cookies: s.cookies || null, headers: s.headers || null, cf: lang === 'cf' ? cfOf(s, s.reqs) : null });
-    const ed = bench.ed;
+    let folded = false, done = false, testN = 0;
+    // in a terminal course the project is a terminal session (unless the script view is on), and the list fills in as the commands are entered
+    const begin0 = isTerm(lang) ? termStart(s, '') : s.starter || '';
+    const bench = Bench($('.ed-host', el), $('.con-host', el), { value: begin0, start: begin0, lang: lang, file: L.lesson.course.main, css: s.css || '', setup: s.setup || '', min: 6, max: 14,
+      net: s.net || null, stored: s.stored || null, env: s.env || null, cookies: s.cookies || null, headers: s.headers || null, cf: lang === 'cf' ? cfOf(s, s.reqs) : null,
+      onEnter: (code, sess) => { if (!sess.more) setTimeout(() => check(false), 0); } });
     let tries = 0;
     const way = () => openSheet('<h3>One way to do it</h3><div class="sh-t"><p>There’s no single right answer to a project. This is one version that meets the brief, to compare with yours.</p><pre class="code sm">' + hl(s.sol, lang) + '</pre></div><div class="acts"><button type="button" class="key k2 wide" data-close>Close</button></div>');
     if (SAMPLE) {
       acts.insertAdjacentHTML('beforeend', '<button type="button" class="key sm k2" data-tutor data-review>Ask for a review</button>');
       $('[data-review]', acts).onclick = () => askTutor(lang, 'They are building an open-ended project, so there is no single right answer.\nBrief: ' + s.q + '\n' + (s.md || '') + '\nWhat it needs:\n' + s.checks.map(c => '- ' + c.text).join('\n') +
-        '\nTheir work so far:\n```\n' + ed.value + '\n```\nReview it as a friendly senior colleague would: say what works, then the one or two changes that would improve it most. Do not rewrite it for them.');
+        '\nTheir work so far:\n```\n' + bench.ed.value + '\n```\nReview it as a friendly senior colleague would: say what works, then the one or two changes that would improve it most. Do not rewrite it for them.');
     }
-    async function check() {
-      if (bench.busy) return;
-      const code = ed.value;
-      if (!code.trim()) { toast('Write something first'); return; }
-      const r = await bench.run([]); if (!r || !L) return;
-      if (r.err && /^ENGINE/.test(String(r.err))) { toast('That couldn’t be checked just now. Try again in a moment.'); return; }
+    /* pressed: the Check button. Without it, this is the quiet look after each command in a terminal, which ticks the list and says no more. */
+    async function check(pressed) {
+      if (bench.busy || done) return;
+      if (pressed && bench.term) bench.term.enter(true);
+      const code = bench.term ? bench.term.code : bench.ed.value, mine = ++testN;
+      if (!code.trim()) { if (pressed) toast(bench.term ? 'Type a command first' : 'Write something first'); return; }
+      const r = await bench.run([]); if (!r || !L || done || mine !== testN) return;
+      if (r.err && /^ENGINE/.test(String(r.err))) { if (pressed) toast('That couldn’t be checked just now. Try again in a moment.'); return; }
       const res = await openTest(lang, s, code, r);
-      if (!L || !el.isConnected) return;
+      if (!L || !el.isConnected || done || mine !== testN) return;
       res.forEach((ok, i) => { items[i].classList.toggle('ok', ok); $('.sr', items[i]).textContent = ok ? ', done' : ', still to do'; });
-      const done = res.filter(Boolean).length;
-      count.textContent = done + ' of ' + n + ' done';
-      if (!folded && done < n) { folded = true; fold.open = false; }
-      if (done === n) {
-        next.textContent = ''; L.carry = code; bump('code', 1);
+      const got = res.filter(Boolean).length;
+      count.textContent = got + ' of ' + n + ' done';
+      if (pressed && !folded && got < n) { folded = true; fold.open = false; }
+      if (got === n) {
+        done = true; next.textContent = ''; L.carry = code; bump('code', 1);
+        if (bench.term) bench.term.lock();
         good(s, idx, s.sol ? [{ label: 'One way', cls: 'k2', fn: way }] : null);
         return;
       }
+      if (!pressed) return;
       tries++;
       const miss = s.checks[res.indexOf(false)];
-      next.innerHTML = '<b>' + done + ' of ' + n + ' done.</b> Next: ' + inline(miss.tip || miss.text);
+      next.innerHTML = '<b>' + got + ' of ' + n + ' done.</b> Next: ' + inline(miss.tip || miss.text);
       if (tries >= 3 && s.sol && !$('[data-way]', acts)) { acts.insertAdjacentHTML('beforeend', '<button type="button" class="key sm k2" data-way>Stuck? See one way</button>'); $('[data-way]', acts).onclick = way; }
       if (next.scrollIntoView) next.scrollIntoView({ block: 'center' });
     }
-    footBtn('Check my project', check);
+    footBtn('Check my project', () => check(true));
   }
   /* Things to do on a real computer. The app can't see them, so the learner ticks each one off, and nothing is marked. */
   function stepDo(s, el) {

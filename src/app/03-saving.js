@@ -48,6 +48,7 @@
     s.name = typeof s.name === 'string' ? s.name.slice(0, 40) : '';
     s.rec = Array.isArray(s.rec) ? s.rec.filter(r => Array.isArray(r) && isFinite(r[0]) && isFinite(r[1])).slice(-12).map(r => [Math.max(0, Math.min(100, Math.round(r[0]))), Math.round(r[1])]) : [];
     s.hi = Math.max(0, +s.hi || 0); s.nohello = s.nohello === true; s.hialways = s.hialways === true;
+    s.script = s.script === true;                            // terminal tasks shown as a script to write and run, not as a terminal
     s.wk = plain(s.wk) && /^\d{4}-\d\d-\d\d$/.test(s.wk.w) ? { w: s.wk.w, n: Math.max(0, Math.min(999, Math.round(+s.wk.n || 0))) } : null;
     s.v = 4;
     return s;
@@ -84,7 +85,7 @@
       calm: newer.calm, exp: newer.exp, wrap: newer.wrap, proj: Object.assign({}, older.proj, newer.proj), rb: both(R.rb, S.rb, Math.max),
       pj: both(R.pj, S.pj, (a, b) => a | b), real: Object.assign({}, R.real, S.real), fit: newer.fit, size: newer.size, hc: newer.hc, name: newer.name || older.name,
       wk: R.wk && S.wk && R.wk.w === S.wk.w ? { w: S.wk.w, n: Math.max(R.wk.n, S.wk.n) } : newer.wk,
-      rec: newer.rec, hi: Math.max(R.hi || 0, S.hi || 0), nohello: newer.nohello, hialways: newer.hialways });
+      rec: newer.rec, hi: Math.max(R.hi || 0, S.hi || 0), nohello: newer.nohello, hialways: newer.hialways, script: newer.script });
   }
   async function initCloud() {
     try {

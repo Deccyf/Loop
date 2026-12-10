@@ -1166,7 +1166,7 @@ table.xl td.spill { background: color-mix(in srgb, var(--ok) 8%, transparent); b
 .ltop .lb-open { margin-left: -10px; }
 .sheet .lb-nav { display: flex; justify-content: space-between; gap: 8px; margin-top: 16px; }
 .sheet .lb-nav .key svg { margin: 0 2px; }
-.pane-l .thelp { margin-top: 12px; }
+.pane-l .thelp { margin-top: 12px; margin-bottom: 10px; }
 .sheet .th-list { display: grid; gap: 10px; margin-top: 10px; }
 .sheet .th-man { background: var(--raise); border-radius: 10px; padding: 10px 12px; }
 .sheet .th-man p { margin: 0; }
@@ -1227,6 +1227,70 @@ table.xl td.spill { background: color-mix(in srgb, var(--ok) 8%, transparent); b
 :is(.brd, .brd-goal) .ph { stroke: var(--text); stroke-width: 1.3; }
 .brd-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 6px; }
 .brd-t { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+
+/* ── The terminal: the terminal courses' tasks and Playground (Term, in src/app/11b-terminal.js) ──
+   Scrollback, then one line to type on after the machine's own prompt. The colours are the console's, so light, dark and high contrast
+   follow the theme. Output keeps its columns and scrolls sideways, as in the console (v16); Git's wraps, as its console always has.
+   With the keyboard up, the scrollback is given whatever height keeps the line being typed in view (Term's room). */
+.term { background: var(--con-bg); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.term:focus-within { border-color: var(--key-edge); box-shadow: 0 0 0 1.5px var(--key-edge); }
+.term-head { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; padding: 6px 7px 3px 6px; background: var(--surface); border-bottom: 1px solid var(--line); }
+.term-name { padding: 0 8px; font-size: 13px; font-weight: 700; color: var(--muted); }
+.term-btns { display: flex; gap: 8px; margin-left: auto; }
+.term-btns .key { margin: 1px 0 4px; }
+.term-act:empty { display: none; }
+.term.tight .term-head { display: none; }
+/* the switch between the terminal and the script view: two halves of one control, at the head of both */
+.tsw { display: inline-flex; gap: 2px; padding: 3px; border-radius: 11px; background: var(--raise); }
+.tsw button { min-height: 34px; padding: 0 11px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font-size: 14px; font-weight: 700; cursor: pointer; }
+.tsw button[aria-pressed="true"] { background: var(--surface); color: var(--text); box-shadow: 0 1px 0 var(--edge), inset 0 0 0 1.5px var(--line); cursor: default; }
+.ed-head.tv { padding-left: 6px; }
+.ed-head.tv .tsw { margin: 5px 0 6px; }
+.term-screen { padding: 8px 0 10px; cursor: text; }
+.term-back { max-height: min(46vh, 320px); overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; padding: 0 14px; }
+.term-back:focus-visible { outline: 2px solid var(--key); outline-offset: -2px; }
+.term-out { margin: 0; font-size: 14px; line-height: 21px; font-weight: 500; white-space: pre; overflow-x: auto; }
+.term-out[hidden] { display: none; }
+.term-out.tgap { padding-bottom: 21px; }      /* a screen that ends on an empty line, as Command Prompt's does before each prompt */
+[data-lang="git"] .term-out { white-space: pre-wrap; overflow-wrap: anywhere; overflow-x: visible; }
+.term-out span { color: var(--muted); }      /* a prompt, and after it the command that was typed */
+.term-out b { font-weight: 750; }
+.term-out.old { color: var(--muted); }       /* what was already run when the task opened */
+.term-fold > summary { list-style: none; display: flex; align-items: center; gap: 8px; min-height: 36px; font-size: 13px; font-weight: 700; color: var(--muted); cursor: pointer; user-select: none; -webkit-user-select: none; }
+.term-fold > summary::-webkit-details-marker { display: none; }
+.term-fold > summary::before { content: ''; flex: none; width: 7px; height: 7px; margin: 0 3px 0 2px; border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(-45deg); transition: transform .12s ease-out; }
+.term-fold[open] > summary::before { transform: rotate(45deg); }
+.term-fold > summary b { margin-left: auto; font-weight: 700; }
+.term-fold > summary:focus-visible { outline: 2px solid var(--key); outline-offset: 1px; border-radius: 6px; }
+.term-idle, .term-note { margin: 0; color: var(--faint); font-size: 14px; line-height: 21px; }
+.term-note b { color: var(--muted); }
+.term-x .con-tip { margin: 8px 0 6px; font-size: 14.5px; }
+.term-x .con-diff { margin: 8px 0 6px; }
+.term-line { position: relative; margin: 0 14px; min-height: 21px; font-size: 14px; line-height: 21px; }
+.term-line[hidden] { display: none; }
+.term-pr { --mono: 1; position: absolute; left: 0; top: 0; right: 0; margin: 0; color: var(--muted); font-family: "Recursive", ui-monospace, "SFMono-Regular", "Roboto Mono", Menlo, Consolas, monospace; font-weight: 500; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-all; pointer-events: none; }
+.term-at { display: inline-block; width: 0; height: 1em; }
+.term-cur { position: absolute; left: var(--tx, 0px); top: calc(var(--ty, 0px) + 2px); width: 8px; height: 17px; border-radius: 1px; background: var(--text); opacity: 0; pointer-events: none; }
+.term-line.idle .term-cur { opacity: .9; animation: term-blink 1.1s steps(1, end) infinite; }
+@keyframes term-blink { 50% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .term-line.idle .term-cur { animation: none; } }
+.term-ta { position: relative; display: block; width: 100%; height: 21px; margin: 0; border: 0; border-radius: 0; padding: var(--ty, 0px) 0 0; text-indent: var(--tx, 0px); background: transparent; color: var(--text); caret-color: var(--text);
+  font-size: inherit; line-height: inherit; font-weight: 700; letter-spacing: 0; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-all; resize: none; overflow: hidden; outline: none; }
+.term-ta:focus-visible { outline: none; }
+.term-ta::selection { background: rgba(255, 200, 61, .35); }
+.term-line.hide .term-ta { -webkit-text-security: disc; }      /* a password: dots, where the browser can; nothing at all, where it can't, as on a real console */
+@supports not (-webkit-text-security: disc) { .term-line.hide .term-ta { color: transparent; } }
+@supports (-webkit-touch-callout: none) { .term-line { font-size: 16px; line-height: 23px; } .term-ta { height: 23px; } .term-cur { height: 19px; } }      /* an iPhone zooms the page for a smaller field */
+.keys button.hk { min-width: 42px; background: var(--key); color: var(--on-key); box-shadow: 0 3px 0 var(--key-edge); }
+.term.done .keys { display: none; }
+.term.done .term-screen { cursor: default; }
+@media (max-width: 359px) {
+  .tsw button { padding: 0 8px; font-size: 13.5px; }
+  .term-btns .key.sm { padding: 0 9px; font-size: 14px; }
+  .term-back { padding: 0 11px; }
+  .term-line { margin: 0 11px; }
+}
+@media (min-width: 1000px) { .term-back { max-height: min(56vh, 520px); } }
 
 /* The splash: Blink beside the name while Loop starts (index.src.html). It is in the page itself, so it shows before any script has run.
    splashOut() (25-start.js) fades it once the app is ready, after a moment at least. Blink blinks and it fades even with reduced motion. */

@@ -68,15 +68,18 @@
     }
     return d;
   }
-  function chunks(all) {                                 // the lines of a script, grouped into whole commands
-    var out = [], i = 0, start, depth, r;
+  function chunks(all, notes) {                          // the lines of a script, grouped into whole commands
+    var out = [], i = 0, start, depth, r, cut;
+    out.open = false;                                    // true when the last command is a loop or a here-document that the lines run out on (a terminal waits for more)
     while (i < all.length) {
-      if (!all[i].trim() || all[i].trim().charAt(0) === '#') { i++; continue; }
-      start = i; depth = 0;
+      if (!all[i].trim()) { i++; continue; }
+      if (all[i].trim().charAt(0) === '#') { if (notes) { r = [all[i]]; r.note = true; out.push(r); } i++; continue; }      // a terminal shows a comment that was typed; a script passes over it
+      start = i; depth = 0; cut = false;
       do {
-        try { r = lexLines(all, i); } catch (e) { if (!(e instanceof Fail)) throw e; i = e.eof ? all.length : i + 1; break; }
+        try { r = lexLines(all, i); } catch (e) { if (!(e instanceof Fail)) throw e; cut = !e.eof; out.open = !!e.eof; i = e.eof ? all.length : i + 1; break; }
         depth += nest(r.toks); i = r.next;
       } while (depth > 0 && i < all.length);
+      if (depth > 0 && !cut && i >= all.length) out.open = true;
       out.push(all.slice(start, i));
     }
     return out;

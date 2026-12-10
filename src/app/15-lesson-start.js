@@ -102,9 +102,10 @@
   }
   function rebuildStep(l) {
     const st = stagesOf(l), first = st[0], last = st[st.length - 1];
-    return Object.assign({}, last, { carry: false, sid: null, tag: 'From a blank page', q: 'Rebuild ' + buildName(l) + ', in one go',
+    // a build that was written as a script, in the editor, is rebuilt as one; a build of commands is rebuilt in the terminal (see the note on terminal tasks in 18-step-code.js)
+    return Object.assign({}, last, { carry: false, sid: null, tag: 'From a blank page', q: 'Rebuild ' + buildName(l) + ', in one go', asScript: st.some(x => x.asScript),
       md: 'You built this in ' + st.length + ' stages. This time there are none. Here’s everything it has to do.\n\n' + st.map((x, i) => (i + 1) + '. ' + x.q.replace(/^Stage \d+\.\s*/, '')).join('\n\n'),
-      starter: first.starter || '', hint: 'Build it in the same order as before, and press Run after each part.' + (first.hint ? ' The first part: ' + first.hint : '') });
+      starter: first.starter || '', hint: 'Build it in the same order as before, and ' + (isTerm(l.course.lang) ? 'look at what each part does as you go.' : 'press Run after each part.') + (first.hint ? ' The first part: ' + first.hint : '') });
   }
   function startRebuild(l) { begin('rebuild', { id: 'rebuild', title: buildName(l), course: l.course, src: l }, [rebuildStep(l)], l.course.lang); }
   function startWeak() {

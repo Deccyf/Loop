@@ -25,13 +25,14 @@
     document.documentElement.style.setProperty('--vh', Math.round(h) + 'px');
     app.classList.toggle('typing', on);
     app.style.transform = on && vv && vv.offsetTop ? 'translateY(' + Math.round(vv.offsetTop / ZOOM) + 'px)' : '';
-    const ed = on && field.classList.contains('ed-ta') ? field.closest('.ed') : null;
+    const ed = on && (field.classList.contains('ed-ta') || field.classList.contains('term-ta')) ? field.closest('.ed, .term') : null;      // the editor, or the terminal
     const mine = ed && (ed.querySelector('.keys') || (dockHome === ed ? dock.firstChild : null));
     if (dock.firstChild && dock.firstChild !== mine) {             // put the keys back where they came from
       if (dockHome && document.contains(dockHome)) dockHome.appendChild(dock.firstChild); else dock.innerHTML = '';
       dockHome = null;
     }
     if (mine && mine.parentNode !== dock) { dockHome = ed; dock.appendChild(mine); }
+    $$('.term', main).forEach(t => { if (t.room) t.room(on && t.contains(field)); });      // a terminal fits its scrollback to the room that is left
     if (on && !wasTyping) {
       const box = field.closest('.ed-host') || field;
       requestAnimationFrame(() => { main.scrollTop += box.getBoundingClientRect().top - main.getBoundingClientRect().top - 10; });

@@ -64,7 +64,8 @@
     const MAXR = o.max > 9 ? Math.max(o.max, Math.min(28, Math.floor(((window.innerHeight || 0) - 430) / 24))) : o.max;
     const IND = K.LANG[o.lang].indent, opener = o.lang === 'py' || o.lang === 'mpy' ? /:\s*(#.*)?$/ : o.lang === 'lua' ? /(\b(then|do|else|repeat)|^(?!.*\bend\b).*\bfunction\b[^\n]*\)|[{(\[])\s*(--.*)?$/ : /[{(\[]\s*(\/\/.*)?$/;
     let WRAP = S.wrap !== false;                            // long lines fold on to the next row, unless that was switched off in the settings
-    host.innerHTML = '<div class="ed' + (WRAP ? ' wrap' : '') + '"><div class="ed-head"><span class="ed-file"><span>' + esc(o.file) + '</span></span><span class="ed-btns">' +
+    // in a terminal course, a task that could be a terminal session has the switch to it where the file's name would be (o.swap)
+    host.innerHTML = '<div class="ed' + (WRAP ? ' wrap' : '') + '"><div class="ed-head' + (o.swap ? ' tv' : '') + '">' + (o.swap ? viewSwitch('script', o.lang) : '<span class="ed-file"><span>' + esc(o.file) + '</span></span>') + '<span class="ed-btns">' +
       (o.onStep ? '<button type="button" class="key sm k2" data-step>' + ICON.steps + 'Step</button>' : '') +
       '<button type="button" class="key sm" data-run>' + ICON.play + 'Run</button></span></div>' +
       '<div class="ed-body"><div class="ed-mark" hidden></div><div class="ed-gut" aria-hidden="true"><div></div></div><div class="ed-code"><pre class="ed-hl" aria-hidden="true"></pre>' +
@@ -187,6 +188,7 @@
     });
     runBtn.onclick = () => { if (o.onRun) o.onRun(); };
     if (stepBtn) stepBtn.onclick = () => o.onStep();
+    if (o.swap) $('.tsw', host).onclick = e => { const b = e.target.closest('[data-view]'); if (b && b.dataset.view === 'term') o.swap(); };
     return {
       get value() { return ta.value; },
       set: v => { ta.value = v; ta.scrollTop = 0; ta.scrollLeft = 0; changed(); },

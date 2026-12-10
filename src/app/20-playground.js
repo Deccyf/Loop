@@ -4,10 +4,12 @@
   function viewPlay() {
     renderTop();
     const lang = PG[S.pgLang] ? S.pgLang : 'py';
-    main.innerHTML = '<div class="page play" data-lang="' + lang + '"><div class="pane-l"><div class="vh-row"><h1 class="vh">Playground</h1><span class="vh-acts">' + (projectsFor(lang).length ? '<button type="button" class="key sm k2" data-projects>Projects</button>' : '') + '<button type="button" class="key sm k2" data-ideas>Ideas</button></span></div><p class="lead">Write anything you like. Nothing in here is marked.</p>' + langSeg(lang, 'data-pl') + pjCard(lang) + '</div><div class="pane-r"><div class="ed-host"></div><div class="con-host"></div></div></div>';
+    main.innerHTML = '<div class="page play" data-lang="' + lang + '"><div class="pane-l"><div class="vh-row"><h1 class="vh">Playground</h1><span class="vh-acts">' + (projectsFor(lang).length ? '<button type="button" class="key sm k2" data-projects>Projects</button>' : '') + '<button type="button" class="key sm k2" data-ideas>Ideas</button></span></div><p class="lead">' + (isTerm(lang) && !S.script ? 'Type any command you like. Nothing in here is marked.' : 'Write anything you like. Nothing in here is marked.') + '</p>' + langSeg(lang, 'data-pl') + pjCard(lang) + '</div><div class="pane-r"><div class="ed-host"></div><div class="con-host"></div></div></div>';
     const pjc = $('.pj-card', main); if (pjc) pjc.addEventListener('click', tickTap);
+    // in a terminal course the Playground is a terminal: what is kept is the session, which is the same text as the script it used to be
     const bench = Bench($('.ed-host', main), $('.con-host', main), {
       cf: lang === 'cf' ? { vars: { SHOP_NAME: 'Tea Shop' }, kv: { STORE: { greeting: 'Hello from KV' } } } : null,
+      start: '', fresh: 'A fresh start', onSwap: () => { const p = $('.lead', main); if (p) p.textContent = S.script ? 'Write anything you like. Nothing in here is marked.' : 'Type any command you like. Nothing in here is marked.'; },
       value: S.pg[lang], lang: lang, file: 'playground.' + K.LANG[lang].ext, min: 8, max: 16,
       idle: isSql(lang) ? 'The tables are games, studios and sales. Press Run to see the answer.' : '',
       onChange: v => { S.pg[lang] = v; clearTimeout(pgT); pgT = setTimeout(() => save(false), 600); },
@@ -38,7 +40,7 @@
       };
     };
     $('[data-ideas]', main).onclick = () => {
-      const sh = openSheet('<h3>Ideas to try</h3><div class="sh-t"><p>Pick one to load it into the editor, then change it and see what happens. It replaces what’s there now.</p></div><div class="ideas">' +
+      const sh = openSheet('<h3>Ideas to try</h3><div class="sh-t"><p>' + (bench.term ? 'Pick one to run it in the terminal, then carry on from where it leaves off. It replaces what’s there now.' : 'Pick one to load it into the editor, then change it and see what happens. It replaces what’s there now.') + '</p></div><div class="ideas">' +
         IDEAS[lang].map((d, i) => '<button type="button" class="nrow" data-idea="' + i + '"><b>' + esc(d[0]) + '</b><small>' + esc(d[1]) + '</small></button>').join('') +
         '</div><div class="acts"><button type="button" class="key k2 wide" data-close>Close</button></div>');
       sh.el.onclick = e => { const b = e.target.closest('[data-idea]'); if (!b) return; sh.close(); bench.ed.set(IDEAS[lang][+b.dataset.idea][2]); main.scrollTop = 0; };

@@ -982,12 +982,16 @@ var LOOP_RS = (function () {
   };
 
   /* Run the learner's lines. An answer to a question (a password, yes or no, a banner's next line) joins the question's line,
-     and a password isn't shown, as on a real console. */
+     and a password isn't shown, as on a real console.
+     opts.live: the lines are a console session so far, not a finished script (the app's terminal runs the whole session again at each
+     Enter). Then the screen ends with what the next line will be typed after: the prompt, or the question a command is waiting on
+     (`ask`; `hide` if the answer is a password, `blank` if Enter alone answers it), and `err` is the last line's alone. */
   function run(code, opts) {
-    var sim = new Sim(), screen = [], outs = [], lines = String(code || '').split('\n'), i, line, out, hidden;
+    var sim = new Sim(), screen = [], outs = [], lines = String(code || '').split('\n'), i, line, out, hidden, live = !!(opts && opts.live), ask;
     sim.prepare(opts && opts.setup);
     for (i = 0; i < lines.length; i++) {
       line = lines[i].replace(/^\s+|\s+$/g, '');
+      if (live && (line || (sim.pending && sim.pending.blank))) sim.err = null;
       if (sim.pending && screen.length && (line || sim.pending.blank)) {
         hidden = /Password: $/.test(screen[screen.length - 1]);
         out = sim.exec(line);
@@ -1000,7 +1004,9 @@ var LOOP_RS = (function () {
       outs.push(out || '');
       screen.push(prompt + line + (out ? '\n' + out : ''));
     }
-    return { screen: screen.join('\n'), err: sim.err, sim: sim, outs: outs };
+    ask = live && !!sim.pending && screen.length > 0;
+    if (live && !ask) screen.push(sim.prompt());
+    return { screen: screen.join('\n'), err: sim.err, sim: sim, outs: outs, ask: ask, hide: ask && /Password: $/.test(screen[screen.length - 1]), blank: ask && !!sim.pending.blank };
   }
 
   /* ── judging an answer: where things have ended up ── */

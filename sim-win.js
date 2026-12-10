@@ -990,13 +990,18 @@ var LOOP_WIN = (function () {
     this.used0 = this.used(); this.err = null; this.keys = []; this.pending = null; this.start = shape(this);
   };
 
-  /* Runs the learner's lines. An answer to a question (Y or N, a password) goes on the question's line; a password isn't shown. */
+  /* Runs the learner's lines. An answer to a question (Y or N, a password) goes on the question's line; a password isn't shown.
+     opts.live: the lines are a Command Prompt session so far, not a finished script (the app's terminal runs the whole session again at
+     each Enter). Then the screen always ends with what the next line will be typed after: the prompt, or the question a command is
+     waiting on (`ask`; `hide` if the answer is a password). A restart or shutdown that is counting down stays waiting (`pend`: r or s),
+     where a script's end plays it; and `err` is the last line's alone. */
   function run(code, opts) {
-    var sim = new PC(), screen = [], outs = [], said = [], lines = String(code || '').split('\n'), i, line, out, hidden, end;
+    var sim = new PC(), screen = [], outs = [], said = [], lines = String(code || '').split('\n'), i, line, out, hidden, end, live = !!(opts && opts.live);
     sim.prepare(opts && opts.setup);
     for (i = 0; i < lines.length; i++) {
       line = lines[i].replace(/^\s+|\s+$/g, '');
       if (sim.closed) break;
+      if (live && line) sim.err = null;
       if (sim.pending && screen.length) {
         if (!line) continue;
         hidden = !!sim.pending.hide;
@@ -1012,10 +1017,10 @@ var LOOP_WIN = (function () {
       outs.push(out || ''); said.push(/^\s*echo\b/i.test(line));
       screen.push(prompt + line + (out ? '\n' + out : ''));
     }
-    if (sim.sys.pend && !sim.closed) { end = sim.sys.pend === 'r' ? sim.restart() : sim.switchOff(); screen.push(end.replace('restarts', 'restarts when the time is up').replace('shuts down', 'shuts down when the time is up')); }
+    if (sim.sys.pend && !sim.closed && !live) { end = sim.sys.pend === 'r' ? sim.restart() : sim.switchOff(); screen.push(end.replace('restarts', 'restarts when the time is up').replace('shuts down', 'shuts down when the time is up')); }
     var text = screen.join('\n\n');
-    if (screen.length && !sim.closed && !sim.pending) text += '\n\n' + sim.prompt();
-    return { screen: text, err: sim.err, sim: sim, outs: outs, said: said };
+    if ((screen.length || live) && !sim.closed && !sim.pending) text += (screen.length ? '\n\n' : '') + sim.prompt();
+    return { screen: text, err: sim.err, sim: sim, outs: outs, said: said, ask: live && !!sim.pending, hide: live && !!(sim.pending && sim.pending.hide), closed: sim.closed, pend: live && !sim.closed && sim.sys.pend ? sim.sys.pend : '' };
   }
 
   /* ── judging an answer: where the PC has ended up ── */
