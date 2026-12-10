@@ -1331,3 +1331,19 @@ table.xl td.spill { background: color-mix(in srgb, var(--ok) 8%, transparent); b
 :is(.brd, .brd-goal) .curve.stair { stroke-linejoin: round; }
 .brd-oled { margin: 8px 0 2px; }
 .brd-oled svg { width: 202px; max-width: 100%; }
+/* Level 3: the lamp, the capacitor, the GPS, the battery and the strip */
+:is(.brd, .brd-goal) .c-lamp { fill: #ffc94d; }
+:is(.brd, .brd-goal) .bulb { fill: var(--surface); stroke: var(--muted); stroke-width: 1.2; }
+:is(.brd, .brd-goal) .lbase { fill: #b9bec9; }
+:is(.brd, .brd-goal) .can { fill: #2b4a8c; stroke: rgba(0, 0, 0, .3); stroke-width: 1; }
+:is(.brd, .brd-goal) .canfill { fill: #7fb2ff; }
+:is(.brd, .brd-goal) .gpsb { fill: #1e6f46; }
+:is(.brd, .brd-goal) .patch { fill: #c9b48a; stroke: #8a7a55; stroke-width: 1; }
+:is(.brd, .brd-goal) .gled { fill: #3a3f4b; }
+:is(.brd, .brd-goal) .gled.on { fill: #4be37a; }
+:is(.brd, .brd-goal) .bat, :is(.brd, .brd-goal) .batt { fill: var(--surface); stroke: var(--muted); stroke-width: 1.4; }
+:is(.brd, .brd-goal) .batfill { fill: var(--key); }
+:is(.brd, .brd-goal) .spcb { fill: #23262d; }
+:is(.brd, .brd-goal) .pxb { fill: #f4f4f2; stroke: #b9bec9; stroke-width: 1; }
+:is(.brd, .brd-goal) .pxo { fill: #d8d8d4; }
+:is(.brd, .brd-goal) .c-gps { fill: var(--key); opacity: .45; }

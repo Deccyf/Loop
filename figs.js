@@ -934,6 +934,56 @@ var LOOP_FIGS = (function () {
     B(118, 6, 84, 24, 'supply +', 'r') + B(122, 52, 76, 34, 'motor', 'k') + B(226, 52, 72, 34, 'diode', '', 'for the spike') +
     B(122, 110, 76, 34, 'transistor', 'r', 'the switch') + B(124, 166, 72, 22, 'ground', 'dash') + B(8, 112, 54, 30, 'GP pin', 'k') + B(70, 116, 42, 22, 'R', '') +
     T(36, 100, 'a few mA', 'm s') + T(206, 127, 'hundreds of mA', 'm s l') + T(8, 189, 'the Pico’s ground joins too', 'm s l'));
+  /* Electronics, Level 3: transistors and a relay, a divider, a capacitor filling, a UART, and a state machine */
+  F['el-npn'] = fig(320, 196, 'A low-side switch with an NPN transistor. From the positive side of a 12 volt supply, current goes down through the load, a lamp or a relay’s coil, into the transistor’s collector, out of its emitter and on to ground. A GPIO pin reaches the transistor’s base through a resistor. The Pico’s ground is joined to the supply’s ground.',
+    'A small current into the base lets a big one flow from collector to emitter. The load’s current never goes through the Pico.',
+    L(160, 30, 160, 46) + L(160, 78, 160, 96) + L(160, 136, 160, 158) + A(62, 116, 72, 116) + A(112, 116, 122, 116) + L(35, 131, 35, 169, 'dash') + L(35, 169, 124, 169, 'dash') +
+    B(118, 6, 84, 24, '12 V +', 'r') + B(122, 46, 76, 32, 'load', 'k', 'lamp or relay') + B(122, 96, 76, 40, 'NPN', 'r', 'BC337') + B(124, 158, 72, 22, 'ground', 'dash') +
+    B(8, 101, 54, 30, 'GP pin', 'k') + B(72, 105, 40, 22, 'R', '') + T(92, 96, 'base', 's m') + T(206, 101, 'collector', 's m l') + T(206, 131, 'emitter', 's m l') +
+    T(206, 56, 'the big current', 's m l') + T(206, 70, 'flows down', 's m l') + T(8, 189, 'the Pico’s ground joins too', 'm s l'));
+  F['el-mosfet'] = fig(320, 196, 'A low-side switch with an N-channel MOSFET. Current from a 12 volt supply goes down through a lamp into the MOSFET’s drain, out of its source and on to ground. GP21 reaches the MOSFET’s gate through a 220 ohm resistor, and a 10 kilohm resistor joins the gate to ground.',
+    'A voltage on the gate turns it on. The 10 kΩ holds the gate at 0 V, and the lamp off, until the pin takes over.',
+    L(188, 30, 188, 46) + L(188, 78, 188, 96) + L(188, 136, 188, 160) + A(48, 116, 58, 116) + A(108, 116, 150, 116) + L(126, 116, 126, 138) + L(126, 160, 126, 171) + L(126, 171, 152, 171) +
+    '<circle class="fn" cx="126" cy="116" r="3"/>' +
+    B(146, 6, 84, 24, '12 V +', 'r') + B(150, 46, 76, 32, 'lamp', 'k', '12 V, 3 W') + B(150, 96, 76, 40, 'MOSFET', 'r', 'N-channel') + B(152, 160, 72, 22, 'ground', 'dash') +
+    B(4, 102, 44, 28, 'GP21', 'k') + B(58, 105, 50, 22, '220 Ω', '') + B(102, 138, 48, 22, '10 kΩ', '') + T(130, 106, 'gate', 's m') + T(234, 101, 'drain', 's m l') + T(234, 131, 'source', 's m l') +
+    T(4, 154, 'holds it off', 'm s l') + T(4, 168, 'at start-up', 'm s l') + T(4, 190, 'the Pico’s ground joins too', 'm s l'));
+  F['el-relay'] = fig(320, 204, 'A relay, in two halves that never touch. On the coil side, 5 volts goes through the coil and then a transistor to ground, and a GPIO pin switches the transistor. On the contact side, the coil pulls an arm from the normally closed contact, NC, to the normally open one, NO, so the common terminal, COM, joins a 12 volt supply to a lamp.',
+    'The coil pulls the arm across, and the contacts switch a circuit of their own: here 12 volts at most, and never mains.',
+    T(80, 12, 'coil side', 'b s') + T(244, 12, 'contact side', 'b s') + L(160, 20, 160, 176, 'dash') +
+    L(80, 48, 80, 60) + L(80, 94, 80, 108) + L(80, 140, 80, 152) + A(36, 124, 44, 124) +
+    B(40, 24, 80, 24, '5 V +', 'r') + B(44, 60, 72, 34, 'coil', 'k', 'pulls the arm') + B(44, 108, 72, 32, 'transistor', 'r') + B(48, 152, 64, 22, 'ground', 'dash') + B(2, 112, 34, 24, 'GP', 'k') +
+    L(201, 100, 201, 140) + L(287, 108, 287, 140) + L(226, 153, 262, 153) + '<line class="fl k" x1="226" y1="87" x2="262" y2="95"/>' + L(226, 87, 262, 43, 'dash') +
+    B(176, 74, 50, 26, 'COM', 'r') + B(262, 30, 50, 26, 'NC', 'r') + B(262, 82, 50, 26, 'NO', 'r') + B(176, 140, 50, 26, '12 V', 'r') + B(262, 140, 50, 26, 'lamp', 'k') +
+    T(160, 192, 'the coil and the contacts are never joined', 'm s'));
+  F['el-divider'] = fig(320, 196, 'A voltage divider. From 5 volts, a 1 kilohm resistor, R1, goes down to a junction, and a 2 kilohm resistor, R2, goes on down to ground. The junction is joined to a Pico pin, and sits at 3.33 volts.',
+    'Two resistors share a voltage out. The point between them sits at Vin × R2 ÷ (R1 + R2).',
+    L(75, 30, 75, 42) + L(75, 72, 75, 100) + L(75, 130, 75, 144) + A(75, 86, 138, 86) + '<circle class="fn" cx="75" cy="86" r="3"/>' +
+    B(40, 6, 70, 24, '5 V', 'r') + B(45, 42, 60, 30, 'R1', 'r', '1 kΩ') + B(45, 100, 60, 30, 'R2', 'r', '2 kΩ') + B(43, 144, 64, 22, 'ground', 'dash') + B(138, 70, 74, 32, 'GP pin', 'k', '3.33 V') +
+    T(262, 40, 'Vout =', 'b s') + T(262, 56, 'Vin × R2', 'mono s') + L(222, 66, 302, 66) + T(262, 76, 'R1 + R2', 'mono s') +
+    T(262, 120, '5 × 2 ÷ 3', 'mono s') + T(262, 136, '= 3.33 V', 'mono s b') + T(160, 184, 'two equal resistors would give half', 'm s'));
+  F['el-rc'] = fig(320, 196, 'A graph of a capacitor charging through a resistor. The voltage climbs steeply at first, then levels off towards 3.3 volts. After one time constant, tau, it has reached 63 percent of the way; after five, it is nearly full. Tau is the resistance times the capacitance: 10 kilohms times 100 microfarads is 1 second.',
+    'Fast at first, then slower: 63% of the way after one time constant, and nearly full after five.',
+    L(40, 150, 304, 150) + L(40, 150, 40, 22) + T(34, 30, '3.3 V', 's e') + T(34, 150, '0', 's e') + T(34, 74, '63%', 's e') +
+    '<path class="fl k" d="M40 150' + [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25].map(function (k) { var t = k / 5; return ' L' + (40 + t * 52).toFixed(1) + ' ' + (150 - 120 * (1 - Math.exp(-t))).toFixed(1); }).join('') + '"/>' +
+    L(40, 74, 92, 74, 'dash') + L(92, 74, 92, 150, 'dash') + L(40, 30, 300, 30, 'dash') +
+    [1, 2, 3, 4, 5].map(function (k) { return T(40 + k * 52, 162, k + ' τ', 's'); }).join('') +
+    T(210, 90, 'nearly full after 5 τ', 'm s') + T(160, 184, 'τ = R × C: 10 kΩ × 100 µF = 1 s', 's'));
+  F['el-uart'] = fig(320, 188, 'Two boards joined by a UART. The Pico’s TX, on GP0, goes to the other board’s RX, and the other board’s TX goes to the Pico’s RX, on GP1, so the two wires cross. A third wire joins their grounds. Both ends are set to the same speed, 9600 baud.',
+    'Each side’s TX goes to the other’s RX, and the grounds are joined. There’s no clock wire, so both must agree on the speed.',
+    T(160, 16, '9600 baud: both ends agree on the speed', 'm s') +
+    A(100, 62, 220, 106, 'cool') + A(220, 62, 100, 106, 'warm') + L(55, 130, 55, 150) + L(55, 150, 265, 150) + L(265, 130, 265, 150) +
+    B(10, 40, 90, 90, 'Pico', 'k') + B(220, 40, 90, 90, 'GPS', 'r', 'or a board') +
+    T(106, 50, 'TX GP0', 's l') + T(106, 118, 'RX GP1', 's l') + T(214, 50, 'TX', 's e') + T(214, 118, 'RX', 's e') + T(160, 162, 'ground to ground', 's m') +
+    T(160, 178, 'no clock, no addresses: one partner', 'm s'));
+  F['el-states'] = fig(320, 190, 'A state machine for a bike light, drawn as three boxes in a row: OFF, where the strip is dark; ON, where it is all red; and FLASH, where it flashes red. An arrow labelled press goes from OFF to ON, another from ON to FLASH, and a third from FLASH back round to OFF.',
+    'One variable says which state it’s in. Events move it along the arrows, and each state decides what the outputs do.',
+    T(160, 16, 'state = "OFF", "ON" or "FLASH"', 'mono s') +
+    A(90, 92, 124, 92) + A(196, 92, 230, 92) + L(265, 110, 265, 140) + L(265, 140, 55, 140) + A(55, 140, 55, 111) +
+    B(20, 74, 70, 36, 'OFF', 'r') + B(125, 74, 70, 36, 'ON', 'k') + B(230, 74, 70, 36, 'FLASH', 'r') +
+    T(107, 82, 'press', 's m') + T(213, 82, 'press', 's m') + T(160, 152, 'press', 's m') +
+    T(55, 58, 'dark', 's m') + T(160, 58, 'all red', 's m') + T(265, 58, 'red, flashing', 's m') +
+    T(160, 178, 'events move it on; each state sets the outputs', 'm s'));
   /* ── IT support ── */
   F['it-office'] = fig(320, 200, 'The practice office. Sam’s PC, OFFICE-PC14 at 192.168.1.23, is cabled to the router at 192.168.1.1. The router also connects the file server at 192.168.1.10 and the printer at 192.168.1.50, and it leads to the internet. The router hands out addresses and answers DNS questions.',
     'Every PC in the office reaches the others, and the internet, through the router.',
