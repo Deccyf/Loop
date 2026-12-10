@@ -939,7 +939,7 @@ table.xl td.spill { background: color-mix(in srgb, var(--ok) 8%, transparent); b
 .sheet .lb-more { margin-top: 18px; }
 .sheet .lb-list { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .sheet .lb-list .key { text-align: left; }
-.con-body:focus-visible, .code:focus-visible { outline: 2px solid var(--key); outline-offset: -2px; }
+.con-body:focus-visible, .code:focus-visible, .goal-box pre:focus-visible { outline: 2px solid var(--key); outline-offset: -2px; }
 
 /* v26: what you can do */
 .can-lead { margin-top: 6px; }
@@ -1248,13 +1248,14 @@ table.xl td.spill { background: color-mix(in srgb, var(--ok) 8%, transparent); b
 .ed-head.tv .tsw { margin: 5px 0 6px; }
 .term-screen { padding: 8px 0 10px; cursor: text; }
 .term-back { max-height: min(46vh, 320px); overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; padding: 0 14px; }
-.term-back:focus-visible { outline: 2px solid var(--key); outline-offset: -2px; }
+.term-back:focus-visible, .term-back pre:focus-visible { outline: 2px solid var(--key); outline-offset: -2px; }
 .term-out { margin: 0; font-size: 14px; line-height: 21px; font-weight: 500; white-space: pre; overflow-x: auto; }
 .term-out[hidden] { display: none; }
 .term-out.tgap { padding-bottom: 21px; }      /* a screen that ends on an empty line, as Command Prompt's does before each prompt */
 [data-lang="git"] .term-out { white-space: pre-wrap; overflow-wrap: anywhere; overflow-x: visible; }
-.term-out span { color: var(--muted); }      /* a prompt, and after it the command that was typed */
+.term-out span { color: var(--muted); }      /* a prompt, and after it the command that was typed: these fold at the edge, as they did while being typed, so a command is never cut short; what the machine prints keeps its columns */
 .term-out b { font-weight: 750; }
+.term-out span, .term-out b { white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-all; }
 .term-out.old { color: var(--muted); }       /* what was already run when the task opened */
 .term-fold > summary { list-style: none; display: flex; align-items: center; gap: 8px; min-height: 36px; font-size: 13px; font-weight: 700; color: var(--muted); cursor: pointer; user-select: none; -webkit-user-select: none; }
 .term-fold > summary::-webkit-details-marker { display: none; }

@@ -227,6 +227,8 @@ with sync_playwright() as p:
         task('lx1l2', 7)
         at = '%d by %d%s' % (w, h, ', largest text' if size else '')
         where = "(() => { const l = document.querySelector('.term-line').getBoundingClientRect(), m = document.querySelector('#main').getBoundingClientRect(), k = document.querySelector('.term-back'); return { top: Math.round(l.top), inView: l.top >= m.top - 1 && l.bottom <= m.bottom + 1, typing: document.querySelector('#app').classList.contains('typing'), docked: !!document.querySelector('#dock .keys'), atEnd: k.scrollTop + k.clientHeight >= k.scrollHeight - 2, scrolls: k.scrollHeight > k.clientHeight, sideways: document.documentElement.scrollWidth > innerWidth + 1, slid: (document.scrollingElement || document.documentElement).scrollTop + document.body.scrollTop + document.querySelector('#app').scrollTop, check: document.querySelector('#foot').getBoundingClientRect().bottom <= innerHeight + 1 }; })()"
+        enter('mkdir a-folder-with-a-long-name another-folder-with-a-long-name one-more-folder')
+        ok(ev("(() => { const o = document.querySelector('.term-out'); return o.scrollWidth <= o.clientWidth + 1 && o.querySelector('b').getClientRects().length > 1; })()"), at + ': a long command folds on the screen as it did while it was typed, and is not cut short')
         enter('ls -la /etc'); enter('cat /var/log/app.log'); a = ev(where)
         enter('ls -la /etc'); c = ev(where)
         ok(a['typing'] and a['docked'] and a['check'], at + ': typing puts the page into its keyboard layout, with the symbol keys docked and Check still on the screen')

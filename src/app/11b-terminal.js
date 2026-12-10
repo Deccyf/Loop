@@ -96,7 +96,13 @@
       if (sess.pend) api.con.add('<p class="term-note">' + (sess.pend === 'r' ? 'The PC will restart when the time is up.' : 'The PC will shut down when the time is up.') + '</p>');
       if (sess.closed) api.con.add('<p class="term-note">That closed the window. <b>Start again</b> opens a new one.</p>');
     }
-    const bottom = see => { back.scrollTop = back.scrollHeight; back.scrollLeft = 0; if (see) { try { (line.hidden ? back : line).scrollIntoView({ block: 'nearest' }); } catch (e) { } } };
+    /* Output wider than the screen scrolls sideways. To be scrolled from a keyboard it has to be somewhere the Tab key can land (as code blocks are). */
+    const wide = () => $$('pre', back).forEach(p => {
+      const is = p.scrollWidth > p.clientWidth + 1;
+      if (is && !p.hasAttribute('tabindex')) { p.tabIndex = 0; p.setAttribute('role', 'group'); p.setAttribute('aria-label', 'Output. It’s wider than the screen, and scrolls sideways.'); }
+      else if (!is && p.hasAttribute('tabindex')) { p.removeAttribute('tabindex'); p.removeAttribute('role'); p.removeAttribute('aria-label'); }
+    });
+    const bottom = see => { wide(); back.scrollTop = back.scrollHeight; back.scrollLeft = 0; if (see) { try { (line.hidden ? back : line).scrollIntoView({ block: 'nearest' }); } catch (e) { } } };
     function gather() {       // names on the screen and in what was typed, newest first, for finishing a word (as Tab does in a real terminal)
       const seen = {}, all = [];
       (lines.join('\n') + '\n' + (sess ? sess.screen : '')).replace(/[A-Za-z_][A-Za-z0-9_.-]{2,}/g, w => { w = w.replace(/[.-]+$/, ''); if (w.length > 2) all.push(w); return w; });
@@ -212,7 +218,8 @@
       back.style.maxHeight = on ? Math.max(42, main.clientHeight - (box.offsetHeight - back.offsetHeight) - 22) + 'px' : '';
       back.scrollTop = back.scrollHeight;
     };
-    if (typeof ResizeObserver === 'function') { let w = 0; new ResizeObserver(() => { if (line.offsetWidth !== w) { w = line.offsetWidth; place(); } }).observe(line); }
+    if (typeof ResizeObserver === 'function') { let w = 0; new ResizeObserver(() => { if (line.offsetWidth !== w) { w = line.offsetWidth; place(); wide(); } }).observe(line); }
+    oldBox.addEventListener('toggle', wide, true);      // what was folded away may be wide too
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (box.isConnected) place(); });
     const api = {
       box: box,

@@ -37,8 +37,9 @@
   /* The calendar rules (streaks, freezes, review dates, levels) live in logic.js, where they are tested on their own. */
   const LG = LOOP_LOGIC;
   const dkey = d => LG.dkey(d || new Date()), addDays = LG.addDays, dayNum = () => LG.dayNum(new Date());
-  /* A code block too wide for the screen scrolls sideways. To be scrolled from a keyboard it has to be somewhere the Tab key can land. */
-  const scrollers = root => $$('.code', root).forEach(p => { if (p.scrollWidth > p.clientWidth + 1 && !p.hasAttribute('tabindex')) { p.tabIndex = 0; p.setAttribute('role', 'group'); p.setAttribute('aria-label', 'Code. It’s wider than the screen, and scrolls sideways.'); } });
+  /* A code block too wide for the screen scrolls sideways. To be scrolled from a keyboard it has to be somewhere the Tab key can land.
+     So does a goal box, which keeps its columns in the terminal courses. */
+  const scrollers = root => $$('.code, .goal-box pre', root).forEach(p => { if (p.scrollWidth > p.clientWidth + 1 && !p.hasAttribute('tabindex')) { p.tabIndex = 0; p.setAttribute('role', 'group'); p.setAttribute('aria-label', (p.classList.contains('code') ? 'Code' : 'What it should show') + '. It’s wider than the screen, and scrolls sideways.'); } });
   const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
   const coarse = () => { try { return matchMedia('(pointer: coarse)').matches; } catch (e) { return false; } };
   /* One element per line. The indent is drawn as padding, not as spaces, so that a line too long for the screen wraps under its own start (see v22 in the styles). */
