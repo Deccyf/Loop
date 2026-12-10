@@ -1475,4 +1475,11 @@ enters a wrong command, presses Check, expects to be told, then carries on in th
 script walks the script view, and the suite walks every fifth lesson of the six courses that way. t_term.py is new. shot.py has the
 shared way to answer a task that is a terminal, used by e2e_sets, e2e_opt and t_rebuild; layout.py and sweep.py look at the terminal's
 states; t_help.py and t_back.py type into the terminal where their task is one.
+Checked on the last build: every lesson of the six courses played in the terminal, right (286 of 286) and wrong (286 of 286, with 1,697
+wrong answers tried), and both again in the script view, console clean each time; every ninth lesson of all 21 courses (127 of 127), and
+the two strict-policy builds; t_term 94, t_help 23, t_editor 15, t_rebuild all 13 (209 builds rebuilt), t_project 24, t_yours 93, t_back 42,
+t_can 42, t_blink 30, t_hello 54, t_wrap 6, e2e_sets 51, e2e_opt 27, pwa_test 35; layout clean at 320, 360 and 412 px; the accessibility
+scan 0 problems; random tapping and old saved data clean; check-all, check-spell, check-new, check-rs, check-it, check-git, the cases
+files and every node test of the engines clean. (t_blink.py borrows e2e_opt.py's lesson-solving script, so it fills in the shared
+terminal helper too; look.py, the picture tool, enters a terminal task's answer through the terminal.)
 Ideas not done: taking back the last command (a real terminal has none, but a phone might want it); finishing a path a folder at a time.

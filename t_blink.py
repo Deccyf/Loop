@@ -1,13 +1,13 @@
 # Tests what Blink says in each course, and the row of courses on Practise and in the Playground.   python3 t_blink.py
 import sys, re
 from playwright.sync_api import sync_playwright
-from shot import new, URL, QUIET
+from shot import new, URL, QUIET, term
 ok = 0; bad = 0
 def check(name, cond, extra=''):
     global ok, bad
     if cond: ok += 1; print('PASS ' + name)
     else: bad += 1; print('FAIL ' + name + (' :: ' + str(extra)[:300] if extra else ''))
-SOLVE = open('e2e_opt.py', encoding='utf-8').read().split('SOLVE = """', 1)[1].split('"""', 1)[0]
+SOLVE = term(open('e2e_opt.py', encoding='utf-8').read().split('SOLVE = """', 1)[1].split('"""', 1)[0])      # (term fills in the shared way to answer a task that is a terminal)
 DAYS = "const d = n => { const x = new Date(); x.setDate(x.getDate() - n); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };"
 with sync_playwright() as p:
     b, pg, logs = new(p)

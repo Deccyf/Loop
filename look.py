@@ -13,7 +13,7 @@ with sync_playwright() as p:
             pg.evaluate("""([id, i]) => { const b = document.querySelector('#sheet [data-begin]'); if (b) b.click(); window.__loop.start(id); const L = window.__loop.L(); L.queue = L.queue.filter(x => x >= i); window.__loop.go('lesson'); }""", [lid, step])
             pg.wait_for_timeout(250)
             if len(parts) > 2:
-                if parts[2] == 'sol': pg.evaluate("""() => { const L = window.__loop.L(), s = L.steps[L.queue[0]], ta = document.querySelector('.ed-ta'); ta.value = s.sol; ta.dispatchEvent(new Event('input', { bubbles: true })); const r = [...document.querySelectorAll('.key')].find(b => /Run/.test(b.textContent)); if (r) r.click(); }""")
+                if parts[2] == 'sol': pg.evaluate("""() => { const L = window.__loop.L(), s = L.steps[L.queue[0]], T = window.__loop.term(), ta = document.querySelector('.ed-ta'); if (T) { T.set(s.sol.replace(/\\s*$/, '\\n')); return; } ta.value = s.sol; ta.dispatchEvent(new Event('input', { bubbles: true })); const r = [...document.querySelectorAll('.key')].find(b => /Run/.test(b.textContent)); if (r) r.click(); }""")
                 else: pg.evaluate("[...document.querySelectorAll('#foot .key.wide')].pop().click()")
                 pg.wait_for_timeout(500)
             f = '%s_%s_%d.png' % (out[:-4], scheme, n); pg.screenshot(path=f, full_page=('--full' in sys.argv)); shots.append(f)
