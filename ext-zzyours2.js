@@ -313,6 +313,15 @@
       S('lu18', 'Walk the world your way', 'Write an iterator over the map’s squares that gives each square’s row, column and character, and another that gives only the squares a creature could walk on. Use them instead of loops inside loops.', ['A for loop over your iterator visits every square once', 'The walkable iterator skips the walls', 'No loop in the game counts rows and columns by hand']),
       S('lu19', 'Work it out once', 'Remember the answers to anything the game works out again and again, such as the path from one square to another, and count how many times the real work runs. Build the map and the status line with `table.concat`.', ['A repeated question is answered from the table', 'A counter shows how much work was saved', 'No string is built with `..` in a loop']),
       S('lu20', 'Tests for the game', 'Write a test runner with `pcall`, and tests for the parts of the game that must never break, such as moving, the heap and saving. Make the game’s functions refuse bad values with errors that point at the caller.', ['Every test passes', 'A failing test says what was expected, and what came instead', 'A bad value is reported at the line that passed it'])
+    ],
+    /* The four hardware courses, Levels 2 to 5. Each level adds its four stages at the end of its own course's list, every line ending in a comma. */
+    rs: [
+    ],
+    it: [
+    ],
+    cw: [
+    ],
+    el: [
     ]
   };
   Object.keys(MORE).forEach(function (k) { if (LOOP_PROJECT[k]) LOOP_PROJECT[k].stages = LOOP_PROJECT[k].stages.concat(MORE[k]); });
@@ -574,7 +583,12 @@
     pc17: ['Read a real NAS’s choices', 'Open a NAS maker’s online demo, or the manual for one, and find the page where a pool is made. Note which RAID levels it offers, and what it says about mixing disk sizes.'],
     pc18: ['Back up something real', 'Choose one folder that matters to you, and back it up with your system’s own tool: File History on Windows, or Time Machine on a Mac. Then restore one file from it into another folder, and open it.'],
     pc19: ['Run a guest of your own', 'Install VirtualBox, which is free, and make a guest with 2 cores, 4 GB of memory and a 25 GB disk. Install a Linux system in it, and watch the host’s memory while it runs.'],
-    pc20: ['Read a disk’s health', 'With a free tool such as CrystalDiskInfo on Windows, or `smartctl -a` from smartmontools on Linux or a Mac, read your own drive’s health report. Find its temperature, its hours of use, and any count of reallocated sectors.']
+    pc20: ['Read a disk’s health', 'With a free tool such as CrystalDiskInfo on Windows, or `smartctl -a` from smartmontools on Linux or a Mac, read your own drive’s health report. Find its temperature, its hours of use, and any count of reallocated sectors.'],
+    /* The four hardware courses, Levels 2 to 5. Each level adds its four cards under its own course's line (after that course's earlier cards), every line ending in a comma. */
+    /* Routers and switches: rs5 to rs20 */
+    /* IT support: it5 to it20 */
+    /* How computers work: cw5 to cw20 */
+    /* Electronics: el5 to el20 */
   };
   Object.keys(REAL).forEach(function (k) { LOOP_REAL[k] = REAL[k]; });
 })();

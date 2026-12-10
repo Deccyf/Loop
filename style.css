@@ -1240,3 +1240,8 @@ table.xl td.spill { background: color-mix(in srgb, var(--ok) 8%, transparent); b
 @keyframes sp-blink { 0%, 8%, 100% { transform: scaleY(1); } 4% { transform: scaleY(.1); } }
 @media (prefers-reduced-motion: reduce) { .sp-face i { animation-duration: 2.6s !important; animation-delay: .35s !important; } #splash { transition-duration: .3s !important; } }      /* the owner's choice: Blink blinks for everyone; a blink and a fade, nothing that moves across the screen */
 
+/* Styles that the later levels of the four hardware courses need go under their own course's line here, so that work on two courses never meets. */
+/* Routers and switches, Levels 2 to 5 */
+/* IT support, Levels 2 to 5 */
+/* How computers work, Levels 2 to 5 */
+/* Electronics, Levels 2 to 5 */

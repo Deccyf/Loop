@@ -1,6 +1,7 @@
 #!/bin/bash
 # The checks run before a version is published. Run it in the background, and never build while it runs (a build rewrites test.html).
 #   ./suite.sh LOG [lesson ids, comma separated: walked right and wrong in full]
+# Every t_*.js and check-*.js in the folder is run, so a new test file needs no line here.
 # Without ids it walks every lesson right, and every third lesson wrong. It runs as four browsers at once for the walks, then three groups at
 # once for everything else, so it takes about an hour rather than several. Each part writes to LOG.parts/ as it goes (watch there); at the end
 # LOG gets them all in a fixed order, then "finished".
@@ -36,7 +37,7 @@ wait
   for c in shcases-*.json; do [ -f "$c" ] && echo "shcases.js $c: $(node shcases.js $c 2>&1 | tail -1 | cut -c1-120)"; done
   for c in pccases-*.json; do [ -f "$c" ] && echo "pctry.js $c: $(node pctry.js $c 2>&1 | tail -1 | cut -c1-120)"; done
   for c in rxcases-*.json; do [ -f "$c" ] && echo "rxcases.py $c: $(python3 rxcases.py $c 2>&1 | tail -1 | cut -c1-120)"; done
-  for t in check-all.js t_logic.js t_sh.js t_sh2.js t_sh3.js t_sh4.js t_net4.js t_sec4.js t_linux5.js t_net5.js t_sec5.js t_pc4.js t_pc5.js t_cf5.js t_tsql5.js t_rs.js check-rs.js t_it.js check-it.js t_cw.js check-cw.js t_el.js check-el.js t_xl2.js t_xl4.js t_xl5.js t_git.js t_git4.js t_git5.js check-new.js check-git.js check-xl.js check-tsql.js check-cf.js check-blink.js check-spell.js check-choice.js; do [ -f "$t" ] && echo "$t: $(node $t 2>&1 | tail -1 | cut -c1-140)"; done ) > "$P/7" 2>&1 &
+  for t in check-all.js $(ls t_*.js check-*.js | grep -vx check-all.js); do [ -f "$t" ] && echo "$t: $(node $t 2>&1 | tail -1 | cut -c1-140)"; done ) > "$P/7" 2>&1 &
 wait
 cat "$P"/* > "$L"; rm -rf "$P"
 echo finished >> "$L"
