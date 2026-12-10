@@ -800,6 +800,19 @@ var CORE = (function () {
     return lang === 'js' ? runJs(code, opts) : lang === 'ts' ? runTs(code, opts) : lang === 'lua' ? runLua(code, opts) : lang === 'sql' ? runSql(code, opts) : runPy(code, opts);
   }
   function trace(lang, code, opts) { opts = opts || {}; opts.trace = true; return run(lang, code, opts); }
+  /* A terminal session, for the app's terminal: the lines entered so far, run from the start. The engines run a whole script each time and
+     are deterministic, so a session is simply the script so far, run again at each Enter (each engine's run takes `live` for this).
+       screen   what is on the screen above the line being typed
+       prompt   what that line starts with: the machine's prompt as it stands (the folder, the mode), or what a command is waiting on
+       more     the line carries on a loop or a here-document that isn't finished: how many lines of it there are so far (0 if none)
+       ask      the line answers a question a command asked (hide: it's a password, and isn't shown; blank: Enter on its own is an answer)
+       closed   the window has closed, and takes no more commands       pend   a restart (r) or shutdown (s) is counting down
+       err      what went wrong with the last command, if it failed, in the form friendly() reads */
+  function session(lang, code, opts) {
+    var o = { setup: opts && opts.setup, live: true, world: lang }, r = (isSh(lang) ? SH : lang === 'git' ? GIT : lang === 'rs' ? RS : WIN).run(code, o), at = r.screen.lastIndexOf('\n');
+    return { screen: r.closed ? r.screen : at < 0 ? '' : r.screen.slice(0, at), prompt: r.closed ? '' : r.screen.slice(at + 1), more: r.more || 0, ask: !!r.ask, hide: !!r.hide, blank: !!r.blank, closed: !!r.closed, pend: r.pend || '',
+      err: r.err ? (isSh(lang) ? 'Shell: ' : lang === 'git' ? 'Git: ' : lang === 'rs' ? 'Device: ' : 'Windows: ') + r.err : null, sim: r.sim };
+  }
   function friendly(lang, err, code) {
     var m = String(err);
     if (/ENGINE_BLOCKED/.test(m)) return { name: 'Code can’t run here', line: null, detail: '', tip: 'This page isn’t being allowed to run code where it’s open. Let Claude know, and it can switch the app to a different engine.' };
@@ -2868,10 +2881,11 @@ var CORE = (function () {
       return this.fail(cmd + ': command not found');
     };
     /* cat > path << 'EOF' … EOF writes a whole file, lines and indents as typed. Hands back the next line to read, or -1 when the line isn't one. */
-    function heredoc(sim, lines, i) {
+    function heredoc(sim, lines, i, live) {
       var m = /^\$?\s*cat\s*>\s*(\S+)\s*<<\s*['"]?(\w+)['"]?\s*$/.exec(lines[i].trim()), body = [], j;
       if (!m) return -1;
       for (j = i + 1; j < lines.length && lines[j].trim() !== m[2]; j++) body.push(lines[j]);
+      if (j >= lines.length && live) { sim.lastDoc = body.length ? body : null; sim.more = body.length + 1; return lines.length; }      // at a terminal, it is waiting for its next line
       if (j >= lines.length) { sim.fail('bash: the here-document is never closed: a line saying just ' + m[2] + ' is missing'); return lines.length; }
       var w = spot(sim, m[1]); w.o[w.k] = body.join('\n') + '\n';
       sim.lastDoc = body;
@@ -2903,17 +2917,23 @@ var CORE = (function () {
       }
       sim.err = null;
     };
+    /* opts.live: the lines are a terminal session so far, not a finished script (the app's terminal runs the whole session again at each Enter).
+       Then the screen ends with the prompt the next line will be typed at; a here-document that isn't finished yet waits, with `more` the
+       number of its lines so far; a comment that was typed is shown; and `err` is the last command's alone. */
     function run(code, opts) {
-      var sim = new Sim(), screen = [], outs = [], lines = String(code || '').split('\n'), i, line, out, nx;
+      var live = !!(opts && opts.live), sim = new Sim(), screen = [], outs = [], lines = String(code || '').split('\n'), i, line, out, nx;
       sim.prepare(opts && opts.setup);
       for (i = 0; i < lines.length; i++) {
-        line = lines[i].trim(); if (!line || line.charAt(0) === '#') continue;
-        if ((nx = heredoc(sim, lines, i)) >= 0) { screen.push('$ ' + line.replace(/^\$\s*/, '') + (sim.lastDoc ? '\n' + sim.lastDoc.map(function (l) { return '> ' + l; }).join('\n') : '')); outs.push(''); sim.lastDoc = null; i = nx - 1; continue; }
+        line = lines[i].trim(); if (!line) continue;
+        if (live) sim.err = null;
+        if (line.charAt(0) === '#') { if (live) screen.push('$ ' + line); continue; }
+        if ((nx = heredoc(sim, lines, i, live)) >= 0) { screen.push('$ ' + line.replace(/^\$\s*/, '') + (sim.lastDoc ? '\n' + sim.lastDoc.map(function (l) { return '> ' + l; }).join('\n') : '')); outs.push(''); sim.lastDoc = null; i = nx - 1; continue; }
         out = sim.exec(line.replace(/^\$\s*/, ''));
         outs.push(out || '');
         screen.push('$ ' + line.replace(/^\$\s*/, '') + (out ? '\n' + out : ''));
       }
-      return { screen: screen.join('\n'), err: sim.err, sim: sim, outs: outs };
+      if (live) screen.push(sim.more ? '> ' : '$ ');
+      return { screen: screen.join('\n'), err: sim.err, sim: sim, outs: outs, more: sim.more || 0 };
     }
     /* A description of where things have ended up, for comparing an answer with the model answer. */
     /* A workflow is judged on what it says, not how it's laid out: quotes, indents and spacing inside a run: line don't matter. */
@@ -7335,7 +7355,7 @@ class SSD1306_SPI(SSD1306):
       pic: pic, strip: strip, headX: headX, now: now, tell: tell, goal: goal, span: span, stateAt: stateAt };
   })();
   return { LANG: LANG, esc: esc, tokenize: tokenize, hl: hl, stripComments: stripComments, cleanTyped: cleanTyped, xl: XL, git: GIT, cf: CF, tsql: TSQL, sh: SH, pc: PC, rs: RS, win: WIN, cw: CW, el: EL, isSh: isSh,
-    norm: norm, replaceVar: replaceVar, sqlReady: sqlReady, run: run, trace: trace, friendly: friendly, checkCode: checkCode, overLimit: overLimit, jsFmt: jsFmt, TRACE_CAP: TRACE_CAP };
+    norm: norm, replaceVar: replaceVar, sqlReady: sqlReady, run: run, session: session, trace: trace, friendly: friendly, checkCode: checkCode, overLimit: overLimit, jsFmt: jsFmt, TRACE_CAP: TRACE_CAP };
 })();
 if (typeof module !== 'undefined') module.exports = CORE;
 

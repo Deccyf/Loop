@@ -458,15 +458,18 @@ var LOOP_SH = (function () {
     }
     return d;
   }
-  function chunks(all) {                                 // the lines of a script, grouped into whole commands
-    var out = [], i = 0, start, depth, r;
+  function chunks(all, notes) {                          // the lines of a script, grouped into whole commands
+    var out = [], i = 0, start, depth, r, cut;
+    out.open = false;                                    // true when the last command is a loop or a here-document that the lines run out on (a terminal waits for more)
     while (i < all.length) {
-      if (!all[i].trim() || all[i].trim().charAt(0) === '#') { i++; continue; }
-      start = i; depth = 0;
+      if (!all[i].trim()) { i++; continue; }
+      if (all[i].trim().charAt(0) === '#') { if (notes) { r = [all[i]]; r.note = true; out.push(r); } i++; continue; }      // a terminal shows a comment that was typed; a script passes over it
+      start = i; depth = 0; cut = false;
       do {
-        try { r = lexLines(all, i); } catch (e) { if (!(e instanceof Fail)) throw e; i = e.eof ? all.length : i + 1; break; }
+        try { r = lexLines(all, i); } catch (e) { if (!(e instanceof Fail)) throw e; cut = !e.eof; out.open = !!e.eof; i = e.eof ? all.length : i + 1; break; }
         depth += nest(r.toks); i = r.next;
       } while (depth > 0 && i < all.length);
+      if (depth > 0 && !cut && i >= all.length) out.open = true;
       out.push(all.slice(start, i));
     }
     return out;
@@ -4865,17 +4868,27 @@ var LOOP_SH = (function () {
     (function old(n) { keys(n.kids).forEach(function (k) { var c = n.kids[k]; c.mt = OLD; if (c.t === 'd') old(c); }); })(sim.root);
     sim.setupMode = false; sim.su = false; sim.err = null; sim.status = 0; sim.hist = []; sim.cwd = sim.node(sim.cwd) ? sim.cwd : HOME; sim.env.PWD = sim.cwd; delete sim.env.OLDPWD;
   }
+  /* opts.live: the lines are a terminal session so far, not a finished script (the app's terminal runs the whole session again at each
+     Enter). Then the screen ends with the prompt the next line will be typed at; a loop or a here-document that isn't finished yet is
+     shown and not run, with `more` the number of its lines so far; a comment that was typed is shown; and `err` is the last command's alone. */
   function run(code, opts) {
-    var sim = new Sim(opts && opts.world), screen = [], runs = [], all = String(code || '').split('\n').slice(0, 200).map(function (l) { return l.replace(/^\s*\$\s+/, ''); });
+    var live = !!(opts && opts.live), sim = new Sim(opts && opts.world), screen = [], runs = [], all = String(code || '').split('\n').slice(0, live ? 600 : 200).map(function (l) { return l.replace(/^\s*\$\s+/, ''); }), list, open = null, res;
+    var show = function (c) { return tilde(sim.cwd) + '$ ' + c.map(function (l, k) { return k ? '> ' + l : l.trim(); }).join('\n'); };      // a loop or an if is shown the way a terminal shows it, with > on its later lines
     prepare(sim, opts && opts.setup);
-    chunks(all).forEach(function (c) {                    // a loop or an if is shown the way a terminal shows it, with > on its later lines
-      var text = c.join('\n'), shown = c.map(function (l, k) { return k ? '> ' + l : l.trim(); }).join('\n'), prompt = tilde(sim.cwd) + '$ ', out;
+    list = chunks(all, live);
+    if (live && list.open) open = list.pop();
+    list.forEach(function (c) {
+      var text = c.join('\n'), shown = show(c), out;
+      if (live) sim.err = null;
+      if (c.note) { screen.push(shown); return; }
       sim.flow = null;
       out = sim.exec(text);
       if (sim.cleared) { screen = []; sim.cleared = false; return; }
-      screen.push(prompt + shown + (out ? '\n' + out : '')); runs.push({ cmd: text, out: out });
+      screen.push(shown + (out ? '\n' + out : '')); runs.push({ cmd: text, out: out });
     });
-    return { screen: screen.join('\n'), err: sim.err, sim: sim, runs: runs };
+    res = { screen: screen.join('\n'), err: sim.err, sim: sim, runs: runs };
+    if (live) { if (open) { screen.push(show(open)); res.err = null; } screen.push(open ? '> ' : tilde(sim.cwd) + '$ '); res.screen = screen.join('\n'); res.more = open ? open.length : 0; }
+    return res;
   }
 
   /* ── judging an answer: where things end up, or what was shown ── */

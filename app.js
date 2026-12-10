@@ -42,8 +42,9 @@
   /* The calendar rules (streaks, freezes, review dates, levels) live in logic.js, where they are tested on their own. */
   const LG = LOOP_LOGIC;
   const dkey = d => LG.dkey(d || new Date()), addDays = LG.addDays, dayNum = () => LG.dayNum(new Date());
-  /* A code block too wide for the screen scrolls sideways. To be scrolled from a keyboard it has to be somewhere the Tab key can land. */
-  const scrollers = root => $$('.code', root).forEach(p => { if (p.scrollWidth > p.clientWidth + 1 && !p.hasAttribute('tabindex')) { p.tabIndex = 0; p.setAttribute('role', 'group'); p.setAttribute('aria-label', 'Code. It’s wider than the screen, and scrolls sideways.'); } });
+  /* A code block too wide for the screen scrolls sideways. To be scrolled from a keyboard it has to be somewhere the Tab key can land.
+     So does a goal box, which keeps its columns in the terminal courses. */
+  const scrollers = root => $$('.code, .goal-box pre', root).forEach(p => { if (p.scrollWidth > p.clientWidth + 1 && !p.hasAttribute('tabindex')) { p.tabIndex = 0; p.setAttribute('role', 'group'); p.setAttribute('aria-label', (p.classList.contains('code') ? 'Code' : 'What it should show') + '. It’s wider than the screen, and scrolls sideways.'); } });
   const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
   const coarse = () => { try { return matchMedia('(pointer: coarse)').matches; } catch (e) { return false; } };
   /* One element per line. The indent is drawn as padding, not as spaces, so that a line too long for the screen wraps under its own start (see v22 in the styles). */
@@ -131,6 +132,7 @@
     s.name = typeof s.name === 'string' ? s.name.slice(0, 40) : '';
     s.rec = Array.isArray(s.rec) ? s.rec.filter(r => Array.isArray(r) && isFinite(r[0]) && isFinite(r[1])).slice(-12).map(r => [Math.max(0, Math.min(100, Math.round(r[0]))), Math.round(r[1])]) : [];
     s.hi = Math.max(0, +s.hi || 0); s.nohello = s.nohello === true; s.hialways = s.hialways === true;
+    s.script = s.script === true;                            // terminal tasks shown as a script to write and run, not as a terminal
     s.wk = plain(s.wk) && /^\d{4}-\d\d-\d\d$/.test(s.wk.w) ? { w: s.wk.w, n: Math.max(0, Math.min(999, Math.round(+s.wk.n || 0))) } : null;
     s.v = 4;
     return s;
@@ -167,7 +169,7 @@
       calm: newer.calm, exp: newer.exp, wrap: newer.wrap, proj: Object.assign({}, older.proj, newer.proj), rb: both(R.rb, S.rb, Math.max),
       pj: both(R.pj, S.pj, (a, b) => a | b), real: Object.assign({}, R.real, S.real), fit: newer.fit, size: newer.size, hc: newer.hc, name: newer.name || older.name,
       wk: R.wk && S.wk && R.wk.w === S.wk.w ? { w: S.wk.w, n: Math.max(R.wk.n, S.wk.n) } : newer.wk,
-      rec: newer.rec, hi: Math.max(R.hi || 0, S.hi || 0), nohello: newer.nohello, hialways: newer.hialways });
+      rec: newer.rec, hi: Math.max(R.hi || 0, S.hi || 0), nohello: newer.nohello, hialways: newer.hialways, script: newer.script });
   }
   async function initCloud() {
     try {
@@ -1795,7 +1797,8 @@
     const MAXR = o.max > 9 ? Math.max(o.max, Math.min(28, Math.floor(((window.innerHeight || 0) - 430) / 24))) : o.max;
     const IND = K.LANG[o.lang].indent, opener = o.lang === 'py' || o.lang === 'mpy' ? /:\s*(#.*)?$/ : o.lang === 'lua' ? /(\b(then|do|else|repeat)|^(?!.*\bend\b).*\bfunction\b[^\n]*\)|[{(\[])\s*(--.*)?$/ : /[{(\[]\s*(\/\/.*)?$/;
     let WRAP = S.wrap !== false;                            // long lines fold on to the next row, unless that was switched off in the settings
-    host.innerHTML = '<div class="ed' + (WRAP ? ' wrap' : '') + '"><div class="ed-head"><span class="ed-file"><span>' + esc(o.file) + '</span></span><span class="ed-btns">' +
+    // in a terminal course, a task that could be a terminal session has the switch to it where the file's name would be (o.swap)
+    host.innerHTML = '<div class="ed' + (WRAP ? ' wrap' : '') + '"><div class="ed-head' + (o.swap ? ' tv' : '') + '">' + (o.swap ? viewSwitch('script', o.lang) : '<span class="ed-file"><span>' + esc(o.file) + '</span></span>') + '<span class="ed-btns">' +
       (o.onStep ? '<button type="button" class="key sm k2" data-step>' + ICON.steps + 'Step</button>' : '') +
       '<button type="button" class="key sm" data-run>' + ICON.play + 'Run</button></span></div>' +
       '<div class="ed-body"><div class="ed-mark" hidden></div><div class="ed-gut" aria-hidden="true"><div></div></div><div class="ed-code"><pre class="ed-hl" aria-hidden="true"></pre>' +
@@ -1918,6 +1921,7 @@
     });
     runBtn.onclick = () => { if (o.onRun) o.onRun(); };
     if (stepBtn) stepBtn.onclick = () => o.onStep();
+    if (o.swap) $('.tsw', host).onclick = e => { const b = e.target.closest('[data-view]'); if (b && b.dataset.view === 'term') o.swap(); };
     return {
       get value() { return ta.value; },
       set: v => { ta.value = v; ta.scrollTop = 0; ta.scrollLeft = 0; changed(); },
@@ -2056,6 +2060,262 @@
     $('[data-x]', host).onclick = () => { o.onLine(0); o.onDone(); };
     draw();
     if (L) bump('step', 1, true); else questEvent('step', 1, true);
+  }
+
+  /* ───────── terminal ─────────
+     The terminal courses' tasks and Playground: scrollback above, and one line to type on below, after the machine's own prompt.
+     Enter runs that one command and shows what it did, straight away, then a fresh prompt.
+
+     The engines run a whole script from the start each time, and are deterministic. So the session is kept as the list of lines entered
+     so far, which is exactly the script the editor used to hold, and each Enter runs the engine on all of it (K.session) and adds what
+     is new to the screen. That leaves one source of truth: the checker, the carried stage and the kept project all read the same text as
+     before, and switching to the script view and back loses nothing. The text after the last line break is the line begun and not entered.
+
+     o: lang, setup, title
+        start      text already entered when the task opens (a carried stage, or a starter): shown apart, and what Start again goes back to
+        value      the session to open with, when it isn't just the start (coming back from the script view; the Playground's saved session)
+        from       where the start came from, for its heading ("the stage before")
+        typeOnly   pasting and dropping are refused, as in a task's editor
+        swap()     the learner asks for the script view (the switch is only shown when this is given)
+        long       the session may run to 500 lines (the Playground); a task's stops at 200, which is as far as the checker reads
+        onEnter(code, sess)   a line has been entered and run        onType()   the line being typed changed        onReset()   Start again */
+  let termN = 0, termNow = null;      // termNow: the terminal on show, for the test scripts (window.__loop.term)
+  const TERM_FOLD = 6, TERM_REPLAY = 40;
+  const termName = lang => lang === 'rs' ? 'Console' : 'Terminal';
+  /* The switch between the terminal and the script view. It sits at the head of both, in the same place. */
+  const viewSwitch = (now, lang) => '<span class="tsw" role="group" aria-label="Terminal or script">' +
+    [['term', termName(lang), 'One command at a time'], ['script', 'Script', 'Every command in one script, to run together']].map(v =>
+      '<button type="button" data-view="' + v[0] + '" aria-pressed="' + (v[0] === now) + '" title="' + v[2] + '">' + v[1] + '</button>').join('') + '</span>';
+  const termSplit = t => { t = String(t === undefined || t === null ? '' : t).replace(/\r/g, ''); const at = t.lastIndexOf('\n'); return { lines: at < 0 ? [] : t.slice(0, at).split('\n'), draft: at < 0 ? t : t.slice(at + 1) }; };
+  function Term(host, o) {
+    const lang = o.lang, id = 'term' + (++termN), title = o.title || termName(lang), W = WORDS[lang] || { words: [], stems: {} }, MAX = o.long ? 500 : 200;
+    const st = termSplit(o.start), first = termSplit(o.value === undefined ? o.start : o.value);
+    let lines = first.lines.slice(), sess = null, shown = '', oldShown = null, locked = false, hi = 0, kept = '', names = [], sugN = 0;
+    const hist = [];
+    const remember = l => { if (l.trim() && hist[hist.length - 1] !== l) hist.push(l); hi = hist.length; };
+    lines.forEach(remember);
+    host.innerHTML = '<div class="term">' +
+      '<div class="term-head">' + (o.swap ? viewSwitch('term', lang) : '<span class="term-name">' + esc(title) + '</span>') +
+        '<span class="term-btns"><span class="term-act"></span><button type="button" class="key sm k2" data-again>Start again</button></span></div>' +
+      '<div class="term-screen"><div class="term-back" role="log" aria-live="polite" aria-label="' + esc(title) + ' output" tabindex="0">' +
+        '<div class="term-old"></div><pre class="term-out"></pre><div class="term-x"></div></div>' +
+        '<div class="term-line idle"><label class="term-pr" id="' + id + 'p" for="' + id + '"><span class="sr"></span><span class="term-pt"></span><i class="term-at"></i></label><i class="term-cur" aria-hidden="true"></i>' +
+        '<textarea class="term-ta" id="' + id + '" rows="1" wrap="soft" enterkeyhint="go" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" aria-labelledby="' + id + 'p"></textarea></div></div>' +
+      '<div class="keys" role="toolbar" aria-label="Earlier commands, and symbols"><span class="sugg"></span>' +
+        '<button type="button" tabindex="-1" class="hk" data-h="-1" aria-label="The command before">↑</button><button type="button" tabindex="-1" class="hk" data-h="1" aria-label="The command after">↓</button>' +
+        '<button type="button" tabindex="-1" class="hk" data-cc hidden aria-label="Give up this command, as Control and C would">^C</button>' +
+        (KEYS[lang] || []).filter(k => k !== '⇥').map(k => '<button type="button" tabindex="-1" data-k="' + esc(k) + '">' + esc(k) + '</button>').join('') + '</div></div>';
+    const box = host.firstChild, back = $('.term-back', box), oldBox = $('.term-old', box), out = $('.term-out', box), extra = $('.term-x', box), line = $('.term-line', box), ta = $('.term-ta', box),
+      pt = $('.term-pt', box), said = $('.term-pr .sr', box), at = $('.term-at', box), keys = $('.keys', box), sugBox = $('.sugg', box), act = $('.term-act', box), cc = $('[data-cc]', box);
+    const run0 = (l, n) => K.session(lang, l.slice(0, n).join('\n'), { setup: o.setup }), run = n => run0(lines, n);
+    /* What the task started with: its screen, once, so that it can be shown apart from what the learner goes on to type. */
+    const base = st.lines.length ? K.session(lang, st.lines.join('\n'), { setup: o.setup }).screen : '';
+    /* Add to a block of the screen what a session's text has that the block doesn't show yet (`had` is what it shows). What is already there
+       stays, so only what is new is added, which is also what a screen reader then hears. echo says which prompt and typed line the
+       addition should begin with, so that they can be picked out (and fold at the edge, as they did while being typed). If the text no
+       longer begins with what is shown (clear, cls), the block is drawn again. */
+    function draw(pre, had, text, echo) {
+      const put = (t, tag) => { if (!t) return; if (tag) { const n = document.createElement(tag); n.textContent = t; pre.appendChild(n); } else pre.appendChild(document.createTextNode(t)); };
+      const more = !!had && text.slice(0, had.length) === had, d = more ? text.slice(had.length) : text, nl = more && d.charAt(0) === '\n' ? '\n' : '', rest = d.slice(nl.length);
+      if (!more) pre.textContent = '';
+      if (echo && echo.p && rest.slice(0, echo.p.length) === echo.p) {
+        const after = rest.slice(echo.p.length), typed = [echo.typed, echo.typed.trim()].filter(x => x && after.slice(0, x.length) === x)[0] || '';
+        put(nl); put(echo.p, 'span'); put(typed, 'b'); put(after.slice(typed.length));
+      } else put(d);
+    }
+    /* Put a session's screen on show. What the task started with is kept apart, above: dimmed, and folded away if it is long. */
+    function show(s, echo) {
+      const full = s.screen, old = base && full.slice(0, base.length) === base && (full.length === base.length || full.charAt(base.length) === '\n') ? base : '';
+      const now = old ? full.slice(old.length + 1) : full;
+      if (old !== oldShown) {
+        oldShown = old; oldBox.innerHTML = '';
+        if (old) {
+          const pre = document.createElement('pre'), n = st.lines.filter(l => l.trim()).length;
+          pre.className = 'term-out old' + (/\n$/.test(old) ? ' tgap' : '');
+          if (st.lines.length > TERM_REPLAY) pre.textContent = old;
+          else { let had = '', prev = run0(st.lines, 0); for (let k = 1; k <= st.lines.length; k++) { const cur = run0(st.lines, k); draw(pre, had, cur.screen, { p: prev.prompt, typed: prev.hide ? '' : st.lines[k - 1] }); had = cur.screen; prev = cur; } }
+          if (old.split('\n').length > TERM_FOLD) {
+            const d = document.createElement('details'); d.className = 'term-fold';
+            d.innerHTML = '<summary><span>Already run' + (o.from ? ', from ' + esc(o.from) : '') + '</span><b>' + plural(n, 'line') + '</b></summary>';
+            d.appendChild(pre); oldBox.appendChild(d);
+          } else oldBox.appendChild(pre);
+        }
+      }
+      draw(out, shown, now, echo);
+      shown = now; out.classList.toggle('tgap', /\n$/.test(now)); out.hidden = !now;
+    }
+    /* The line to type on: the prompt, then the typing, which folds on to the next row as a terminal's does. The prompt is drawn under
+       the typing layer, and the first row of typing starts where the prompt ends (measured, since a long prompt folds too). */
+    function place() {
+      const a = at.getBoundingClientRect(), b = line.getBoundingClientRect(), z = ZOOM || 1, row = parseFloat(getComputedStyle(line).lineHeight) || 21;
+      if (!b.width) return;
+      line.style.setProperty('--tx', Math.max(0, (a.left - b.left) / z) + 'px'); line.style.setProperty('--ty', Math.max(0, Math.round((a.top - b.top) / z / row) * row) + 'px');      // whole rows down, for a prompt that has folded
+      grow();
+    }
+    function grow() { ta.style.height = 'auto'; ta.style.height = Math.max(ta.scrollHeight, line.querySelector('.term-pr').offsetHeight) + 'px'; }
+    const idle = () => line.classList.toggle('idle', !ta.value && document.activeElement !== ta && !locked);
+    function prompt() {
+      const closed = sess.closed;
+      pt.textContent = sess.prompt; said.textContent = closed ? '' : sess.ask ? 'Your answer. ' : sess.more ? 'The next line. ' : 'Command line. ';
+      line.hidden = closed; line.classList.toggle('hide', !!sess.hide); cc.hidden = !sess.more;
+      ta.readOnly = locked || closed;
+      place(); idle();
+    }
+    /* Under the screen: a tip for a command that has just failed, and anything else that isn't the machine talking. */
+    function notes(tip) {
+      extra.innerHTML = '';
+      if (!lines.length && !base && !locked) extra.innerHTML = '<p class="term-idle">' + (o.idle || 'Type a command, then press Enter.') + '</p>';
+      if (tip && sess.err && !sess.more) { const f = K.friendly(lang, sess.err, lines.join('\n')); if (f && f.tip) api.con.add('<div class="con-tip">' + inline(f.tip) + '</div>'); }
+      if (sess.pend) api.con.add('<p class="term-note">' + (sess.pend === 'r' ? 'The PC will restart when the time is up.' : 'The PC will shut down when the time is up.') + '</p>');
+      if (sess.closed) api.con.add('<p class="term-note">That closed the window. <b>Start again</b> opens a new one.</p>');
+    }
+    /* Output wider than the screen scrolls sideways. To be scrolled from a keyboard it has to be somewhere the Tab key can land (as code blocks are). */
+    const wide = () => $$('pre', back).forEach(p => {
+      const is = p.scrollWidth > p.clientWidth + 1;
+      if (is && !p.hasAttribute('tabindex')) { p.tabIndex = 0; p.setAttribute('role', 'group'); p.setAttribute('aria-label', 'Output. It’s wider than the screen, and scrolls sideways.'); }
+      else if (!is && p.hasAttribute('tabindex')) { p.removeAttribute('tabindex'); p.removeAttribute('role'); p.removeAttribute('aria-label'); }
+    });
+    const bottom = see => { wide(); back.scrollTop = back.scrollHeight; back.scrollLeft = 0; if (see) { try { (line.hidden ? back : line).scrollIntoView({ block: 'nearest' }); } catch (e) { } } };
+    function gather() {       // names on the screen and in what was typed, newest first, for finishing a word (as Tab does in a real terminal)
+      const seen = {}, all = [];
+      (lines.join('\n') + '\n' + (sess ? sess.screen : '')).replace(/[A-Za-z_][A-Za-z0-9_.-]{2,}/g, w => { w = w.replace(/[.-]+$/, ''); if (w.length > 2) all.push(w); return w; });
+      names = []; for (let i = all.length - 1; i >= 0 && names.length < 400; i--) if (!seen[all[i]]) { seen[all[i]] = 1; names.push(all[i]); }
+    }
+    /* Everything from the start: when the terminal opens, and after Start again. A short session is played a line at a time, so that
+       each prompt and command is picked out as it would have been when typed. */
+    function redraw() {
+      back.setAttribute('aria-live', 'off'); setTimeout(() => back.setAttribute('aria-live', 'polite'), 120);      // what is there when it opens isn't news: only what comes after is read out
+      shown = ''; out.textContent = '';
+      const k0 = base && lines.length >= st.lines.length && st.lines.every((l, i) => lines[i] === l) ? st.lines.length : 0;
+      sess = run(lines.length);
+      if (lines.length - k0 > TERM_REPLAY || lines.length === k0) show(sess);
+      else { let prev = run(k0); if (k0) show(prev); for (let n = k0 + 1; n <= lines.length; n++) { const cur = n === lines.length ? sess : run(n); show(cur, { p: prev.prompt, typed: prev.hide ? '' : lines[n - 1] }); prev = cur; } }
+      prompt(); notes(false); gather(); bottom(false);
+    }
+    const setInput = v => { ta.value = v; grow(); idle(); suggest(); };
+    /* Enter: the line joins the session, and the engine says what the screen shows now. */
+    function enter(quiet) {
+      if (locked || !sess || sess.closed) return false;
+      const typed = ta.value.replace(/\s+$/, ''), was = sess;
+      if (!typed.trim() && !(was.more || was.blank)) { setInput(''); return false; }       // nothing typed: nothing to run (in a here-document, an empty line is a line)
+      if (lines.length >= MAX) { toast('That’s a long session. Start again for a fresh machine.'); return false; }
+      lines.push(typed); if (!was.hide) remember(typed);
+      hi = hist.length; kept = '';
+      sess = run(lines.length);
+      show(sess, { p: was.prompt, typed: was.hide ? '' : typed });
+      setInput(''); prompt(); notes(true); gather(); bottom(true);
+      if (o.onEnter && !quiet) o.onEnter(api.code, sess);
+      return true;
+    }
+    function reset() {
+      if (locked) return;
+      lines = st.lines.slice(); redraw(); setInput(st.draft); hi = hist.length; kept = '';
+      if (o.onReset) o.onReset();
+    }
+    function recall(d) {
+      if (locked || !hist.length) return;
+      const to = Math.max(0, Math.min(hist.length, hi + d)); if (to === hi) return;
+      if (hi === hist.length) kept = ta.value;
+      hi = to; setInput(hi === hist.length ? kept : hist[hi]);
+      try { ta.setSelectionRange(ta.value.length, ta.value.length); } catch (e) { }
+    }
+    function giveUp() {       // Control and C, in a loop or a here-document that isn't finished: its lines are let go
+      if (locked || !sess || !sess.more) return;
+      lines.splice(lines.length - sess.more, sess.more); redraw(); setInput(''); bottom(true);
+      if (o.onType) o.onType();
+    }
+    /* Up to three ways to finish the word being typed: for the first word, commands; after that, names that are on the screen. */
+    function suggest() {
+      const pos = ta.selectionStart, v = ta.value, before = v.slice(0, pos), m = /[A-Za-z_][A-Za-z0-9_.-]*$/.exec(before), list = [];
+      if (m && document.activeElement === ta && pos === ta.selectionEnd && !/[A-Za-z0-9_]/.test(v.charAt(pos)) && sess && !sess.hide && !locked) {
+        const pre = m[0], low = pre.toLowerCase(), firstWord = !before.slice(0, before.length - pre.length).trim() && !sess.more && !sess.ask;
+        const pool = firstWord ? W.words.concat(names) : names.concat(W.words), seen = {};
+        for (let i = 0; i < pool.length && list.length < 3; i++) {
+          const w = pool[i], k = w.toLowerCase();
+          if (k.indexOf(low) === 0 && w.replace(/[^A-Za-z0-9_]+$/, '') !== pre && !seen[k]) { seen[k] = 1; list.push(w); }
+        }
+        sugN = pre.length;
+      }
+      const html = list.map(w => '<button type="button" tabindex="-1" class="sg" data-c="' + esc(w) + '" aria-label="Finish the word as ' + esc(w.trim()) + '">' + esc(w.trim()) + '</button>').join('');
+      if (sugBox.innerHTML !== html) { sugBox.innerHTML = html; if (html) keys.scrollLeft = 0; keysEdge(keys); }
+    }
+    const finish = c => { const pos = ta.selectionStart; ta.setRangeText(c, pos - sugN, pos, 'end'); grow(); idle(); suggest(); if (o.onType) o.onType(); };
+    const insert = t => { ta.setRangeText(t, ta.selectionStart, ta.selectionEnd, 'end'); grow(); idle(); suggest(); if (o.onType) o.onType(); };
+    // terminal tasks are typed, not pasted: typing a command out is how it's learned (their help shows commands to read, not to copy)
+    if (o.typeOnly) ['paste', 'drop'].forEach(ev => ta.addEventListener(ev, e => { e.preventDefault(); toast('Type it in yourself. Typing a command out is how it sticks.'); }));
+    ta.addEventListener('keydown', e => {
+      if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); enter(); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); recall(-1); }
+      else if (e.key === 'ArrowDown') { e.preventDefault(); recall(1); }
+      else if (e.key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) { const b = $('.sg', sugBox); if (b) { e.preventDefault(); finish(b.dataset.c); } }
+      else if ((e.key === 'c' || e.key === 'C') && e.ctrlKey && !e.metaKey && ta.selectionStart === ta.selectionEnd && sess && sess.more) { e.preventDefault(); giveUp(); }
+    });
+    // a phone's keyboard may not send Enter as a key: a line break on its way in is Enter too
+    ta.addEventListener('beforeinput', e => { if (e.inputType === 'insertLineBreak' || e.inputType === 'insertParagraph') { e.preventDefault(); enter(); } });
+    ta.addEventListener('input', e => {
+      let v = ta.value;
+      if (!e.isComposing) { const c = K.cleanTyped(v); if (c !== v) { const p = ta.selectionStart + (c.length - v.length); ta.value = c; try { ta.setSelectionRange(p, p); } catch (err) { } v = c; } }
+      if (/[\n\r]/.test(v)) {                             // several lines at once (pasted into the Playground, or a line break that slipped past): each is entered in turn
+        const parts = v.replace(/\r/g, '').split('\n'), last = parts.pop();
+        for (let i = 0; i < parts.length && !locked; i++) { ta.value = parts[i]; if (!enter() && lines.length >= MAX) break; }
+        if (!locked) setInput(last);
+      }
+      grow(); idle(); suggest(); if (o.onType) o.onType();
+    });
+    ['keyup', 'click', 'focus'].forEach(ev => ta.addEventListener(ev, () => { idle(); suggest(); }));
+    ta.addEventListener('blur', () => { idle(); setTimeout(() => { if (document.activeElement !== ta) sugBox.innerHTML = ''; }, 120); });
+    // a tap anywhere on the screen goes to the line being typed, as in a terminal window (unless text is being selected)
+    $('.term-screen', box).addEventListener('click', e => {
+      if (locked || e.target === ta || e.target.closest('summary, button, a')) return;
+      const sel = window.getSelection && window.getSelection(); if (sel && !sel.isCollapsed) return;
+      ta.focus();
+    });
+    keys.addEventListener('scroll', () => keysEdge(keys), { passive: true }); requestAnimationFrame(() => keysEdge(keys));
+    keys.addEventListener('pointerdown', e => { if (e.target.closest('button')) e.preventDefault(); });
+    keys.addEventListener('click', e => {
+      const b = e.target.closest('button'); if (!b || locked) return;
+      if (b.dataset.h) recall(+b.dataset.h); else if (b.hasAttribute('data-cc')) giveUp(); else if (b.dataset.c !== undefined) finish(b.dataset.c); else insert(b.dataset.k);
+      ta.focus();
+    });
+    const head = $('.term-head', box);
+    head.addEventListener('pointerdown', e => { if (e.target.closest('button')) e.preventDefault(); });      // the keyboard stays as it was: up if it was up
+    head.addEventListener('click', e => {
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.hasAttribute('data-again')) { reset(); toast(o.fresh || 'The machine is back as the task found it'); }
+      else if (b.dataset.view === 'script' && o.swap) o.swap();
+    });
+    /* With the keyboard up there is only part of a screen left (fit, in 13-chrome.js, calls this). The scrollback takes what remains once
+       the line being typed has its room, so that line stays in view however much has been printed; on the smallest screens the head goes too. */
+    box.room = on => {
+      box.classList.toggle('tight', on && main.clientHeight < 250);
+      back.style.maxHeight = on ? Math.max(42, main.clientHeight - (box.offsetHeight - back.offsetHeight) - 22) + 'px' : '';
+      back.scrollTop = back.scrollHeight;
+    };
+    if (typeof ResizeObserver === 'function') { let w = 0; new ResizeObserver(() => { if (line.offsetWidth !== w) { w = line.offsetWidth; place(); wide(); } }).observe(line); }
+    oldBox.addEventListener('toggle', wide, true);      // what was folded away may be wide too
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (box.isConnected) place(); });
+    const api = {
+      box: box,
+      get value() { return lines.join('\n') + (lines.length ? '\n' : '') + ta.value; },      // the session as a script: what the script view shows
+      get code() { return lines.join('\n') + (lines.length ? '\n' : ''); },                  // the lines entered, without the one being typed
+      get lines() { return lines.slice(); }, get sess() { return sess; }, get locked() { return locked; },
+      set(v) { const p = termSplit(v); lines = p.lines.slice(); lines.forEach(remember); redraw(); setInput(p.draft); bottom(false); if (o.onType) o.onType(); },
+      enter: enter, reset: reset, recall: recall, focus() { ta.focus(); },
+      lock() { locked = true; box.classList.add('done'); ta.readOnly = true; sugBox.innerHTML = ''; $$('button', head).forEach(b => { b.disabled = true; }); idle(); if (document.activeElement === ta) ta.blur(); setTimeout(() => peek(box), 160); },
+      /* The console's part, for the code that used to write to one: a comparison of outputs after a failed Check, a note, the tutor's button. */
+      con: {
+        clear() { extra.innerHTML = ''; act.innerHTML = ''; }, out() { }, flush() { },
+        add(html) { const d = document.createElement('div'); d.innerHTML = html; extra.appendChild(d); bottom(false); return d; },
+        error(f) { api.con.add('<div class="con-tip">' + inline(f.tip) + '</div>'); },
+        diff(want, got) { $$('.con-diff', extra).forEach(x => x.parentNode.remove()); api.con.add('<div class="con-diff"><div><span>Goal</span><pre>' + (want === '' ? '(nothing)' : esc(want)) + '</pre></div><div><span>Yours</span><pre>' + (got === '' ? '(nothing)' : esc(got)) + '</pre></div></div>'); },
+        input() { return Promise.resolve(''); },
+        action(label, fn) { act.innerHTML = '<button type="button" class="key sm k2" data-tutor>' + label + '</button>'; act.firstChild.onclick = fn; },
+        reveal() { peek(box); }
+      }
+    };
+    redraw(); setInput(first.draft);
+    termNow = api;
+    return api;
   }
 
   /* ───────── sheet & tutor ───────── */
@@ -2241,13 +2501,14 @@
     document.documentElement.style.setProperty('--vh', Math.round(h) + 'px');
     app.classList.toggle('typing', on);
     app.style.transform = on && vv && vv.offsetTop ? 'translateY(' + Math.round(vv.offsetTop / ZOOM) + 'px)' : '';
-    const ed = on && field.classList.contains('ed-ta') ? field.closest('.ed') : null;
+    const ed = on && (field.classList.contains('ed-ta') || field.classList.contains('term-ta')) ? field.closest('.ed, .term') : null;      // the editor, or the terminal
     const mine = ed && (ed.querySelector('.keys') || (dockHome === ed ? dock.firstChild : null));
     if (dock.firstChild && dock.firstChild !== mine) {             // put the keys back where they came from
       if (dockHome && document.contains(dockHome)) dockHome.appendChild(dock.firstChild); else dock.innerHTML = '';
       dockHome = null;
     }
     if (mine && mine.parentNode !== dock) { dockHome = ed; dock.appendChild(mine); }
+    $$('.term', main).forEach(t => { if (t.room) t.room(on && t.contains(field)); });      // a terminal fits its scrollback to the room that is left
     if (on && !wasTyping) {
       const box = field.closest('.ed-host') || field;
       requestAnimationFrame(() => { main.scrollTop += box.getBoundingClientRect().top - main.getBoundingClientRect().top - 10; });
@@ -2514,9 +2775,10 @@
   }
   function rebuildStep(l) {
     const st = stagesOf(l), first = st[0], last = st[st.length - 1];
-    return Object.assign({}, last, { carry: false, sid: null, tag: 'From a blank page', q: 'Rebuild ' + buildName(l) + ', in one go',
+    // a build that was written as a script, in the editor, is rebuilt as one; a build of commands is rebuilt in the terminal (see the note on terminal tasks in 18-step-code.js)
+    return Object.assign({}, last, { carry: false, sid: null, tag: 'From a blank page', q: 'Rebuild ' + buildName(l) + ', in one go', asScript: st.some(x => x.asScript),
       md: 'You built this in ' + st.length + ' stages. This time there are none. Here’s everything it has to do.\n\n' + st.map((x, i) => (i + 1) + '. ' + x.q.replace(/^Stage \d+\.\s*/, '')).join('\n\n'),
-      starter: first.starter || '', hint: 'Build it in the same order as before, and press Run after each part.' + (first.hint ? ' The first part: ' + first.hint : '') });
+      starter: first.starter || '', hint: 'Build it in the same order as before, and ' + (isTerm(l.course.lang) ? 'look at what each part does as you go.' : 'press Run after each part.') + (first.hint ? ' The first part: ' + first.hint : '') });
   }
   function startRebuild(l) { begin('rebuild', { id: 'rebuild', title: buildName(l), course: l.course, src: l }, [rebuildStep(l)], l.course.lang); }
   function startWeak() {
@@ -2895,41 +3157,47 @@
       '<ul class="oplist" aria-label="What it needs">' + s.checks.map(c => '<li><i></i><span>' + inline(c.text) + '<b class="sr"></b></span></li>').join('') + '</ul></details>' +
       '<p class="op-next" aria-live="polite"></p><div class="op-acts"></div><div class="ed-host"></div><div class="con-host"></div>';
     const items = $$('.oplist li', el), next = $('.op-next', el), acts = $('.op-acts', el), fold = $('.op-fold', el), count = $('.op-count', el);
-    let folded = false;
-    const bench = Bench($('.ed-host', el), $('.con-host', el), { value: s.starter || '', lang: lang, file: L.lesson.course.main, css: s.css || '', setup: s.setup || '', min: 6, max: 14,
-      net: s.net || null, stored: s.stored || null, env: s.env || null, cookies: s.cookies || null, headers: s.headers || null, cf: lang === 'cf' ? cfOf(s, s.reqs) : null });
-    const ed = bench.ed;
+    let folded = false, done = false, testN = 0;
+    // in a terminal course the project is a terminal session (unless the script view is on), and the list fills in as the commands are entered
+    const begin0 = isTerm(lang) ? termStart(s, '') : s.starter || '';
+    const bench = Bench($('.ed-host', el), $('.con-host', el), { value: begin0, start: begin0, lang: lang, file: L.lesson.course.main, css: s.css || '', setup: s.setup || '', min: 6, max: 14,
+      net: s.net || null, stored: s.stored || null, env: s.env || null, cookies: s.cookies || null, headers: s.headers || null, cf: lang === 'cf' ? cfOf(s, s.reqs) : null,
+      onEnter: (code, sess) => { if (!sess.more) setTimeout(() => check(false), 0); } });
     let tries = 0;
     const way = () => openSheet('<h3>One way to do it</h3><div class="sh-t"><p>There’s no single right answer to a project. This is one version that meets the brief, to compare with yours.</p><pre class="code sm">' + hl(s.sol, lang) + '</pre></div><div class="acts"><button type="button" class="key k2 wide" data-close>Close</button></div>');
     if (SAMPLE) {
       acts.insertAdjacentHTML('beforeend', '<button type="button" class="key sm k2" data-tutor data-review>Ask for a review</button>');
       $('[data-review]', acts).onclick = () => askTutor(lang, 'They are building an open-ended project, so there is no single right answer.\nBrief: ' + s.q + '\n' + (s.md || '') + '\nWhat it needs:\n' + s.checks.map(c => '- ' + c.text).join('\n') +
-        '\nTheir work so far:\n```\n' + ed.value + '\n```\nReview it as a friendly senior colleague would: say what works, then the one or two changes that would improve it most. Do not rewrite it for them.');
+        '\nTheir work so far:\n```\n' + bench.ed.value + '\n```\nReview it as a friendly senior colleague would: say what works, then the one or two changes that would improve it most. Do not rewrite it for them.');
     }
-    async function check() {
-      if (bench.busy) return;
-      const code = ed.value;
-      if (!code.trim()) { toast('Write something first'); return; }
-      const r = await bench.run([]); if (!r || !L) return;
-      if (r.err && /^ENGINE/.test(String(r.err))) { toast('That couldn’t be checked just now. Try again in a moment.'); return; }
+    /* pressed: the Check button. Without it, this is the quiet look after each command in a terminal, which ticks the list and says no more. */
+    async function check(pressed) {
+      if (bench.busy || done) return;
+      if (pressed && bench.term) bench.term.enter(true);
+      const code = bench.term ? bench.term.code : bench.ed.value, mine = ++testN;
+      if (!code.trim()) { if (pressed) toast(bench.term ? 'Type a command first' : 'Write something first'); return; }
+      const r = await bench.run([]); if (!r || !L || done || mine !== testN) return;
+      if (r.err && /^ENGINE/.test(String(r.err))) { if (pressed) toast('That couldn’t be checked just now. Try again in a moment.'); return; }
       const res = await openTest(lang, s, code, r);
-      if (!L || !el.isConnected) return;
+      if (!L || !el.isConnected || done || mine !== testN) return;
       res.forEach((ok, i) => { items[i].classList.toggle('ok', ok); $('.sr', items[i]).textContent = ok ? ', done' : ', still to do'; });
-      const done = res.filter(Boolean).length;
-      count.textContent = done + ' of ' + n + ' done';
-      if (!folded && done < n) { folded = true; fold.open = false; }
-      if (done === n) {
-        next.textContent = ''; L.carry = code; bump('code', 1);
+      const got = res.filter(Boolean).length;
+      count.textContent = got + ' of ' + n + ' done';
+      if (pressed && !folded && got < n) { folded = true; fold.open = false; }
+      if (got === n) {
+        done = true; next.textContent = ''; L.carry = code; bump('code', 1);
+        if (bench.term) bench.term.lock();
         good(s, idx, s.sol ? [{ label: 'One way', cls: 'k2', fn: way }] : null);
         return;
       }
+      if (!pressed) return;
       tries++;
       const miss = s.checks[res.indexOf(false)];
-      next.innerHTML = '<b>' + done + ' of ' + n + ' done.</b> Next: ' + inline(miss.tip || miss.text);
+      next.innerHTML = '<b>' + got + ' of ' + n + ' done.</b> Next: ' + inline(miss.tip || miss.text);
       if (tries >= 3 && s.sol && !$('[data-way]', acts)) { acts.insertAdjacentHTML('beforeend', '<button type="button" class="key sm k2" data-way>Stuck? See one way</button>'); $('[data-way]', acts).onclick = way; }
       if (next.scrollIntoView) next.scrollIntoView({ block: 'center' });
     }
-    footBtn('Check my project', check);
+    footBtn('Check my project', () => check(true));
   }
   /* Things to do on a real computer. The app can't see them, so the learner ticks each one off, and nothing is marked. */
   function stepDo(s, el) {
@@ -3019,18 +3287,93 @@
     draw();
   }
 
-  /* An editor wired to a console that can swap to the step-through viewer. */
+  /* ── Terminal tasks: a session of commands, or a script to edit? ──
+     In the six terminal courses a task is played in a terminal (Term): type a command, press Enter, see what it did. Some tasks are
+     truly a script to edit, and keep the editor (s.asScript):
+       a `fix`, which is a broken script to mend, and a tidy-up with a line limit, which is a script to shorten;
+       a task whose model answer changes what the task starts with, instead of only adding to it: a template to fill in, a script that
+         grows inside a here-document, a rewrite. In a terminal, what has been entered can't be edited;
+       an earlier stage of the same build, if a later stage will change a line that it wrote: then there is one clean script to edit,
+         and not a session with every slip still in it.
+     Everything else is commands to enter, one after another. A starter whose last line is begun and not finished (no line break after
+     it, and the model answer carries it on) is left on the terminal's line, ready to be finished. */
+  const solLines = t => { t = String(t || '').replace(/\s+$/, ''); return t ? t.split('\n') : []; };
+  /* Where a task's model answer first departs from what the task starts with: -1 if it only adds to it. */
+  function departs(s) {
+    const a = solLines(s.starter), b = solLines(s.sol);
+    for (let i = 0; i < a.length; i++) {
+      if (a[i] === b[i]) continue;
+      return i === a.length - 1 && !/\n\s*$/.test(s.starter) && b[i] !== undefined && b[i].indexOf(a[i]) === 0 ? -1 : i;
+    }
+    return -1;
+  }
+  const ownScript = s => s.t !== 'code' || !s.sol || !!s.maxLines || departs(s) >= 0;
+  COURSES.forEach(c => {
+    if (!isTerm(c.lang)) return;
+    c.lessons.forEach(l => {
+      let chain = [];
+      const settle = () => {
+        chain.forEach((y, k) => {
+          if (!ownScript(y)) return;
+          y.asScript = true;
+          const d = y.t === 'code' && y.sol && !y.maxLines ? departs(y) : 0;
+          chain.slice(0, k).forEach(x => { if (solLines(x.sol).length > d) x.asScript = true; });
+        });
+        chain = [];
+      };
+      l.steps.forEach(s => { if (s.t !== 'code' && s.t !== 'fix') return; if (!s.carry) settle(); chain.push(s); });
+      settle();
+    });
+  });
+  /* What a terminal task starts with, as text: every line that is already entered ends with a line break, and a line begun and not
+     finished comes last, without one. */
+  function termStart(s, carried) {
+    if (carried) return /\n$/.test(carried) ? carried : carried.replace(/\s*$/, '\n');
+    const t = String(s.starter || ''), a = solLines(t), b = solLines(s.sol);
+    if (!a.length) return '';
+    return a.length && a[a.length - 1] !== b[a.length - 1] && !/\n\s*$/.test(t) ? a.slice(0, -1).map(l => l + '\n').join('') + a[a.length - 1] : a.join('\n') + '\n';
+  }
+
+  /* An editor wired to a console that can swap to the step-through viewer. In a terminal course it is a terminal instead, unless the task
+     is a script to edit (o.script) or the learner has asked for the script view (S.script, the switch at the head of both): the same text
+     is in whichever is showing, and callers read it the same way (bench.ed.value, bench.run, bench.con). */
   function Bench(edHost, conHost, o) {
+    const canTerm = isTerm(o.lang) && !o.script;
+    let impl = null;
+    const make = value => { impl = canTerm && !S.script ? termBench(edHost, conHost, Object.assign({}, o, { value: value }), swap) : editBench(edHost, conHost, Object.assign({}, o, { value: value }), canTerm ? swap : null); };
+    function swap() {
+      if (impl.busy) return;
+      const text = impl.ed.value;
+      S.script = !S.script; save(true); make(text); fit();
+      toast(S.script ? 'Script view: write the commands, then press Run' : 'Terminal: one command at a time');
+      if (o.onSwap) o.onSwap();
+    }
+    make(o.value);
+    return { get ed() { return impl.ed; }, get con() { return impl.con; }, get busy() { return impl.busy; }, get term() { return impl.term || null; }, run: mode => impl.run(mode) };
+  }
+  /* The terminal's side of a bench. Nothing is run by a Run button: each Enter has already run its command. `run` hands back what the
+     whole session comes to, for the checker, as the editor's Run did. */
+  function termBench(edHost, conHost, o, swap) {
+    conHost.innerHTML = '';
+    const changed = () => { if (o.onChange) o.onChange(t.value); };
+    const t = Term(edHost, { lang: o.lang, setup: o.setup, start: o.start === undefined ? '' : o.start, value: o.value, from: o.from, typeOnly: !!o.typeOnly, swap: swap, fresh: o.fresh, long: !!o.long,
+      onType: changed, onReset: changed,
+      onEnter: (code, sess) => { changed(); if (o.afterRun) o.afterRun(code, { err: sess.err, screen: sess.screen, out: sess.screen }, t.con); if (o.onEnter) o.onEnter(code, sess); } });
+    return { term: t, con: t.con, busy: false,
+      ed: { get value() { return t.value; }, set: v => t.set(v), busy() { }, mark() { } },
+      run() { return runCode(o.lang, t.code, { setup: o.setup }); } };
+  }
+  function editBench(edHost, conHost, o, swap) {
     let con = makeOut(conHost, o.idle, o.lang, o.xl), busy = false, stepping = false;
     con.css = o.css || ''; con.setup = o.setup || ''; con.net = o.net || null; con.cf = o.cf || null; con.stored = o.stored || null; con.env = o.env || null; con.cookies = o.cookies || null; con.headers = o.headers || null; con.show = o.show || null;
     const closeStep = () => { if (!stepping) return; stepping = false; ed.mark(0); con = makeOut(conHost, o.idle, o.lang, o.xl); };
     const ed = Editor(edHost, {
-      value: o.value, file: o.file, lang: o.lang, min: o.min || 4, max: o.max || 12, typeOnly: !!o.typeOnly,
+      value: o.value, file: o.file, lang: o.lang, min: o.min || 4, max: o.max || 12, typeOnly: !!o.typeOnly, swap: swap,
       onRun: () => api.run('live'),
       onStep: o.lang !== 'py' && o.lang !== 'js' && o.lang !== 'ts' && o.lang !== 'lua' && o.lang !== 'cw' ? null : async () => {
         if (busy) return;
         const code = ed.value;
-        if (!code.trim()) { toast(lang === 'pc' ? 'Write a parts list first' : isTerm(lang) ? 'Type a command first' : 'Write some code first'); return; }
+        if (!code.trim()) { toast(o.lang === 'pc' ? 'Write a parts list first' : isTerm(o.lang) ? 'Type a command first' : 'Write some code first'); return; }
         closeStep(); busy = true; ed.busy(true);
         const tr = await runInto(con, o.lang, code, o.ins || 'live', true);
         busy = false; ed.busy(false);
@@ -3057,7 +3400,8 @@
 
   function stepCode(s, el, idx) {
     const lang = L.lang, xl = lang === 'xl', goal = s.hideGoal ? null : xl ? xlGoal(s) : (s.goal || s.expect);
-    const startCode = s.carry && L.carry ? L.carry.replace(/\s*$/, '\n') : (s.starter || '');
+    const live = isTerm(lang) && !!s.sol && !s.asScript;      // commands to enter in a terminal; if not, a script in the editor
+    const startCode = live ? termStart(s, s.carry && L.carry ? L.carry : '') : s.carry && L.carry ? L.carry.replace(/\s*$/, '\n') : (s.starter || '');
     const rx = isRx(lang), web = lang === 'html' || rx;
     el.classList.add('two');
     el.innerHTML = '<div class="pane-l"><h2 class="q">' + inline(s.q) + '</h2>' + (s.md ? '<details class="op-fold" open><summary><span>What it has to do</span></summary><div class="prose">' + rich(s.md) + '</div></details>' : '') + (web ? (s.sol && !s.hideGoal ? '<div class="goal-box"><span>' + esc(s.goalNote || (rx ? 'It should work like this. Try it.' : 'It should look like this')) + '</span><div class="pv-frame"></div></div>' : '')
@@ -3088,13 +3432,27 @@
       $('.thelp', el).onclick = () => termHelp(s, lang, false, () => { shown = true; });
     }
     const reset = () => footBtn('Check', check);
+    let done = false, quietN = 0;
+    /* In a terminal the task is judged quietly after each command, with the same checker as the Check button. The moment it passes, the
+       task completes as if Check had been pressed. A command that doesn't get there is not a miss: only a pressed Check can be. */
+    const quiet = (code, sess) => {
+      const mine = ++quietN, box = bench.term && bench.term.box;
+      if (box) box.classList.toggle('judging', !sess.more && !!code.trim());      // (the test scripts wait for this to go before they type the next command)
+      if (sess.more || !code.trim()) return;
+      setTimeout(async () => {                             // once what the command printed is on the screen
+        let res = null;
+        if (mine === quietN && !done && L && el.isConnected) res = await judge(code, null);
+        if (mine === quietN && box) box.classList.remove('judging');
+        if (mine === quietN && !done && L && el.isConnected && res && res.ok) won(code);
+      }, 0);
+    };
     const bench = Bench($('.ed-host', el), $('.con-host', el), {
+      script: !live, start: startCode, from: s.carry && L.carry ? 'the stage before' : '', onEnter: quiet,
       value: startCode, lang: lang, typeOnly: isTerm(lang), file: xl ? (s.asName ? 'Name Manager: ' + s.asName : 'fx  ' + (s.fill ? s.fill[0] : s.cell)) : L.lesson.course.main, ins: s.ins || null, css: s.css || '',
       xl: xl ? { sheet: s.sheet, cell: s.cell, fill: s.fill, names: s.names, asName: s.asName, use: s.use } : null, min: xl ? 1 : 0, max: xl ? 3 : 0, setup: s.setup || '', net: s.net || null, stored: s.stored || null, env: s.env || null, cookies: s.cookies || null, headers: s.headers || null, show: s.show || null, cf: lang === 'cf' ? cfOf(s, s.reqs) : null,
       idle: s.ins ? 'Press Run to try it and type your own answers.' : null,
       onChange: () => { if (foot.classList.contains('bad')) reset(); lim(); }
     });
-    const ed = bench.ed;
     // tidy-up tasks have a line limit: a counter beside the editor shows how far there is to go
     if (s.maxLines) $('.ed-host', el).insertAdjacentHTML('beforebegin', '<p class="lim" aria-live="polite"></p>');
     function lim() {
@@ -3108,19 +3466,22 @@
       (res.kind === 'err' ? 'It crashed with: ' + res.res.err : res.kind === 'out' ? 'It printed:\n' + res.got : res.kind === 'empty' ? 'It printed nothing.' :
         res.kind === 'must' || res.kind === 'dom' ? 'The app wanted: ' + res.msg :
           (res.kind === 'vary' ? 'With ' + res.name + ' = ' + res.val : 'When the user typed ' + (res.ins || []).join(' then ')) + ' it ' + (res.got === null ? 'crashed' : 'printed "' + res.got + '"') + ' but should print "' + res.want + '".');
+    function won(code) {
+      done = true; quietN++;
+      L.carry = code; bump('code', 1);
+      if (bench.term) { bench.term.box.classList.remove('judging'); bench.term.lock(); }
+      const same = code.replace(/\s+/g, '') === (s.sol || '').replace(/\s+/g, '');
+      good(s, idx, s.sol && !same ? [{ label: 'Another way', cls: 'k2', fn: () => openSheet('<h3>Another way to write it</h3><div class="sh-t"><p>Yours works. Here’s a second version to compare it with.</p><pre class="code sm">' + hl(s.sol, lang) + '</pre></div><div class="acts"><button type="button" class="key k2 wide" data-close>Close</button></div>') }] : null);
+    }
     async function check() {
-      if (bench.busy) return;
-      const code = ed.value;
+      if (bench.busy || done) return;
+      if (bench.term) { quietN++; bench.term.box.classList.remove('judging'); bench.term.enter(true); }      // a command typed and not yet entered is entered first, and this press does the judging
+      const code = bench.term ? bench.term.code : bench.ed.value;
       if (!code.trim()) { toast(lang === 'pc' ? 'Write a parts list first' : isTerm(lang) ? 'Type a command first' : 'Write some code first'); return; }
-      const r = await bench.run(s.ins || []); if (!r || !L) return;
+      const r = await bench.run(s.ins || []); if (!r || !L || done) return;
       const res = await judge(code, r);
-      if (!L) return;
-      if (res.ok) {
-        L.carry = code; bump('code', 1);
-        const same = code.replace(/\s+/g, '') === (s.sol || '').replace(/\s+/g, '');
-        good(s, idx, s.sol && !same ? [{ label: 'Another way', cls: 'k2', fn: () => openSheet('<h3>Another way to write it</h3><div class="sh-t"><p>Yours works. Here’s a second version to compare it with.</p><pre class="code sm">' + hl(s.sol, lang) + '</pre></div><div class="acts"><button type="button" class="key k2 wide" data-close>Close</button></div>') }] : null);
-        return;
-      }
+      if (!L || done) return;
+      if (res.ok) { won(code); return; }
       if (res.kind === 'err' && /^ENGINE/.test(String(res.res.err))) {
         // nothing ran, so this isn't a wrong answer: no penalty, and the next press tries the download again
         footFb(false, 'That couldn’t be checked', '<p>' + inline(res.res.err === 'ENGINE' ? 'The part of the app that runs code didn’t download, which usually means a patchy connection. Your answer hasn’t been marked wrong.' : 'Code isn’t being allowed to run where this page is open. Your answer hasn’t been marked wrong.') + '</p>', [{ label: 'Try again', cls: 'bad wide', fn: reset }]);
@@ -3136,7 +3497,7 @@
       else if (res.kind === 'out') {
         if (res.want !== null) { con.diff(res.want, res.got); con.reveal(); }
         msg = res.want === null ? 'That isn’t quite the output this task is after. Read the task again.'
-          : res.near ? 'So close. The words are right, but check the capitals, spaces and punctuation. Output has to match exactly.' : isSql(lang) ? (s.verify ? 'The table isn’t right yet. Compare what it should hold with what yours holds, underneath.' : 'Your result doesn’t match the goal yet. Compare the two underneath.') : 'Your output doesn’t match the goal yet. Compare the two in the console.';
+          : res.near ? 'So close. The words are right, but check the capitals, spaces and punctuation. Output has to match exactly.' : isSql(lang) ? (s.verify ? 'The table isn’t right yet. Compare what it should hold with what yours holds, underneath.' : 'Your result doesn’t match the goal yet. Compare the two underneath.') : bench.term ? 'Your output doesn’t match the goal yet. Compare the two, under what you typed.' : 'Your output doesn’t match the goal yet. Compare the two in the console.';
       }
       else if (res.kind === 'must') { title = 'Right output, different route'; msg = res.msg; }
       else if (res.kind === 'vary') { title = 'Nearly'; msg = 'It works for the value in your code. But with `' + res.name + ' = ' + res.val + '` it ' + say(res.got) + ', and it should ' + (res.want === '' ? 'print nothing' : 'print ' + res.want.replace(/\n/g, ', ')) + '.'; }
@@ -3150,14 +3511,16 @@
       if (giveHint) hinted = true;
       if (s.hint && !giveHint) acts.push({ label: 'Show a hint', cls: 'k2', fn: e => { hinted = true; const t = $('.fb-t', foot); if (t && !$('.hint.h2', t)) t.insertAdjacentHTML('beforeend', hintHtml.replace('class="hint"', 'class="hint h2"')); const b = e && e.currentTarget; if (b) b.remove(); reach(); } });
       // a terminal task never fills in or arranges its answer: the commands are shown to be typed in (pasting is off in its terminal)
-      const answer = term ? { label: 'Show the commands', cls: 'k2', fn: showCmds } : { label: 'Show answer', cls: 'k2', fn: () => { shown = true; ed.set(s.sol); reset(); toast('Answer filled in. Read it through, then check it.'); } };
+      const answer = term ? { label: 'Show the commands', cls: 'k2', fn: showCmds } : { label: 'Show answer', cls: 'k2', fn: () => { shown = true; bench.ed.set(s.sol); reset(); toast('Answer filled in. Read it through, then check it.'); } };
       if (s.long) { if (fails >= 4 && (term || !shown) && s.sol) acts.push(answer); }
       else if (fails === 2 && s.sol && !term && s.sol.split('\n').filter(x => x.trim()).length > 1) acts.push({ label: 'Give me the pieces', cls: 'k2', fn: pieces });
       else if (fails >= 2 && (term || !shown) && s.sol) acts.push(answer);
       acts.push({ label: 'Try again', cls: 'bad wide', fn: reset });
       const card = s.back && !s.long ? s.back.l.steps[s.back.i] : null, first = fails === 1 && !giveHint;
       const backHtml = !card ? '' : '<p class="hint bk">' + (first && !s.nudge ? '<b>A nudge:</b> this uses what you met in ‘' + esc(card.h) + '’. <button type="button" class="bk-btn" data-back>Read it again</button>' : '<button type="button" class="bk-btn" data-back>Read ‘' + esc(card.h) + '’ again</button>') + '</p>';
-      footFb(false, title, '<p>' + inline(msg) + '</p>' + (s.nudge && first ? '<p class="hint"><b>A nudge:</b> ' + inline(s.nudge) + '</p>' : '') + backHtml + (giveHint ? hintHtml : ''), acts);
+      // in a terminal, what has been entered can't be taken back, so a session that has gone astray needs to know about Start again
+      const againHtml = bench.term && fails >= 2 ? '<p class="hint ta">In a tangle? <b>Start again</b>, at the top of the terminal, puts the machine back as the task found it.</p>' : '';
+      footFb(false, title, '<p>' + inline(msg) + '</p>' + (s.nudge && first ? '<p class="hint"><b>A nudge:</b> ' + inline(s.nudge) + '</p>' : '') + backHtml + (giveHint ? hintHtml : '') + againHtml, acts);
       const bb = $('[data-back]', foot); if (bb) bb.onclick = () => lookBack(s.back, lang);
     }
     /* Stuck twice? Swap writing for arranging: every line of a working answer, shuffled. */
@@ -3349,10 +3712,12 @@
   function viewPlay() {
     renderTop();
     const lang = PG[S.pgLang] ? S.pgLang : 'py';
-    main.innerHTML = '<div class="page play" data-lang="' + lang + '"><div class="pane-l"><div class="vh-row"><h1 class="vh">Playground</h1><span class="vh-acts">' + (projectsFor(lang).length ? '<button type="button" class="key sm k2" data-projects>Projects</button>' : '') + '<button type="button" class="key sm k2" data-ideas>Ideas</button></span></div><p class="lead">Write anything you like. Nothing in here is marked.</p>' + langSeg(lang, 'data-pl') + pjCard(lang) + '</div><div class="pane-r"><div class="ed-host"></div><div class="con-host"></div></div></div>';
+    main.innerHTML = '<div class="page play" data-lang="' + lang + '"><div class="pane-l"><div class="vh-row"><h1 class="vh">Playground</h1><span class="vh-acts">' + (projectsFor(lang).length ? '<button type="button" class="key sm k2" data-projects>Projects</button>' : '') + '<button type="button" class="key sm k2" data-ideas>Ideas</button></span></div><p class="lead">' + (isTerm(lang) && !S.script ? 'Type any command you like. Nothing in here is marked.' : 'Write anything you like. Nothing in here is marked.') + '</p>' + langSeg(lang, 'data-pl') + pjCard(lang) + '</div><div class="pane-r"><div class="ed-host"></div><div class="con-host"></div></div></div>';
     const pjc = $('.pj-card', main); if (pjc) pjc.addEventListener('click', tickTap);
+    // in a terminal course the Playground is a terminal: what is kept is the session, which is the same text as the script it used to be
     const bench = Bench($('.ed-host', main), $('.con-host', main), {
       cf: lang === 'cf' ? { vars: { SHOP_NAME: 'Tea Shop' }, kv: { STORE: { greeting: 'Hello from KV' } } } : null,
+      start: '', fresh: 'A fresh start', long: true, onSwap: () => { const p = $('.lead', main); if (p) p.textContent = S.script ? 'Write anything you like. Nothing in here is marked.' : 'Type any command you like. Nothing in here is marked.'; },
       value: S.pg[lang], lang: lang, file: 'playground.' + K.LANG[lang].ext, min: 8, max: 16,
       idle: isSql(lang) ? 'The tables are games, studios and sales. Press Run to see the answer.' : '',
       onChange: v => { S.pg[lang] = v; clearTimeout(pgT); pgT = setTimeout(() => save(false), 600); },
@@ -3383,7 +3748,7 @@
       };
     };
     $('[data-ideas]', main).onclick = () => {
-      const sh = openSheet('<h3>Ideas to try</h3><div class="sh-t"><p>Pick one to load it into the editor, then change it and see what happens. It replaces what’s there now.</p></div><div class="ideas">' +
+      const sh = openSheet('<h3>Ideas to try</h3><div class="sh-t"><p>' + (bench.term ? 'Pick one to run it in the terminal, then carry on from where it leaves off. It replaces what’s there now.' : 'Pick one to load it into the editor, then change it and see what happens. It replaces what’s there now.') + '</p></div><div class="ideas">' +
         IDEAS[lang].map((d, i) => '<button type="button" class="nrow" data-idea="' + i + '"><b>' + esc(d[0]) + '</b><small>' + esc(d[1]) + '</small></button>').join('') +
         '</div><div class="acts"><button type="button" class="key k2 wide" data-close>Close</button></div>');
       sh.el.onclick = e => { const b = e.target.closest('[data-idea]'); if (!b) return; sh.close(); bench.ed.set(IDEAS[lang][+b.dataset.idea][2]); main.scrollTop = 0; };
@@ -3744,6 +4109,7 @@
       '<section class="sec"><div class="rowset"><p>High contrast<small>Stronger text, borders and colours, in light and dark</small></p><button type="button" class="key sm k2" data-hcset aria-pressed="' + S.hc + '">' + (S.hc ? 'On' : 'Off') + '</button></div></section>' +
       '<section class="sec"><div class="rowset"><p>Sounds<small>Chimes for right and wrong answers</small></p><button type="button" class="key sm k2" data-sound aria-pressed="' + S.sound + '">' + (S.sound ? 'On' : 'Off') + '</button></div></section>' +
       '<section class="sec"><div class="rowset"><p>Wrap long lines<small>In the editor, a line too long for the screen folds on to the next row</small></p><button type="button" class="key sm k2" data-wrapset aria-pressed="' + (S.wrap !== false) + '">' + (S.wrap !== false ? 'On' : 'Off') + '</button></div></section>' +
+      '<section class="sec"><div class="rowset"><p>Terminal, a command at a time<small>In the terminal courses, type one command and press Enter to see what it does. Off shows a script to write and run instead.</small></p><button type="button" class="key sm k2" data-termset aria-pressed="' + !S.script + '">' + (S.script ? 'Off' : 'On') + '</button></div></section>' +
       '<section class="sec"><h2>Opening screen</h2><p class="d-note">Blink says hello when you open Loop: every time, or now and then (at most once in three hours).</p><div class="seg">' +
         [['always', 'Every time'], ['hours', 'Now and then'], ['off', 'Off']].map(o => '<button type="button" class="key k2" data-hello="' + o[0] + '" aria-pressed="' + (helloMode() === o[0]) + '">' + o[1] + '</button>').join('') + '</div></section>' +
       '<section class="sec"><div class="rowset"><p>Calm mode<small>Hides streaks, XP, quests and combos. Everything you learn is still saved.</small></p><button type="button" class="key sm k2" data-calmset aria-pressed="' + S.calm + '">' + (S.calm ? 'On' : 'Off') + '</button></div></section>' +
@@ -3771,6 +4137,7 @@
       if (e.target.closest('[data-restore]')) { const f = $('[data-file]', main); if (f) { f.value = ''; f.click(); } return; }
       if (e.target.closest('[data-calmset]')) { S.calm = !S.calm; save(true); const y = main.scrollTop; go('stats'); main.scrollTop = y; toast(S.calm ? 'Calm mode is on' : 'Calm mode is off'); return; }
       if (e.target.closest('[data-wrapset]')) { S.wrap = S.wrap === false; save(true); const y = main.scrollTop; go('stats'); main.scrollTop = y; toast(S.wrap ? 'Long lines will wrap' : 'Long lines will scroll sideways'); return; }
+      if (e.target.closest('[data-termset]')) { S.script = !S.script; save(true); again(); toast(S.script ? 'Terminal tasks will show a script to write and run' : 'Terminal tasks will take one command at a time'); return; }
       if (e.target.closest('[data-sound]')) { S.sound = !S.sound; save(true); const y = main.scrollTop; go('stats'); main.scrollTop = y; if (S.sound) SND.ok(); return; }
       if (e.target.closest('[data-credits]')) { creditsSheet(); return; }
       const hm = e.target.closest('[data-hello]');
@@ -3778,7 +4145,7 @@
       if (e.target.closest('[data-reset]')) {
         const sh = openSheet('<h3>Reset all progress?</h3><div class="sh-t"><p>This wipes your streak, XP and finished lessons in every language. It can’t be undone.</p></div>' +
           '<div class="acts"><button type="button" class="key bad" data-yes>Reset</button><button type="button" class="key k2 wide" data-close>Cancel</button></div>');
-        $('[data-yes]', sh.el).onclick = () => { sh.close(); const snd = S.sound, wr = S.wrap, sz = S.size, hc = S.hc; S = fresh(); S.sound = snd; S.wrap = wr; S.size = sz; S.hc = hc; S.ob = 1; note = null; applyTheme(); save(true); go('home'); toast('Progress reset'); };
+        $('[data-yes]', sh.el).onclick = () => { sh.close(); const snd = S.sound, wr = S.wrap, sz = S.size, hc = S.hc, sc = S.script; S = fresh(); S.sound = snd; S.wrap = wr; S.size = sz; S.hc = hc; S.script = sc; S.ob = 1; note = null; applyTheme(); save(true); go('home'); toast('Progress reset'); };
       }
     };
   }
@@ -4227,7 +4594,7 @@
       if (window.claude && window.claude.use) { const d = await window.claude.use('downloads'); if (d && d.save) { DL = d; if (view === 'stats') { const y = main.scrollTop; go('stats'); main.scrollTop = y; } } }
     } catch (e) { }
   })();
-  window.__loop = { hello: () => helloScreen(), merge: R => { mergeState(R); return S; }, tidy: tidy, weekly: weekly, look: applyLook, finishNow: () => { if (L) { L.queue = []; finish(); } }, pwa: () => ({ on: PWA, standalone: standalone(), canPrompt: !!installEvt }), state: () => S, go: go, run: runCode, tier: () => engineTier, L: () => L, view: () => view, start: id => startLesson(ALL.find(l => l.id === id)), lessons: () => ALL.map(l => l.id), checkHtml: checkHtml, checkJsx: checkJsx, mountJsx: mountJsx, checkNext: checkNext, mountNext: mountNext, Editor: Editor, rebuild: { can: canRebuild, start: startRebuild, list: rebuilds, step: rebuildStep }, openTest: (id, code) => { const l = ALL.find(x => x.id === id), lang = l.course.lang, st = l.steps.find(x => x.t === 'open'); return (isRx(lang) ? Promise.resolve({}) : runCode(lang, code, lang === 'cf' ? cfOf(st, st.reqs) : st.setup ? { setup: st.setup } : {})).then(r => openTest(lang, st, code, r)); }, all: () => ALL,
+  window.__loop = { term: () => termNow && termNow.box.isConnected ? termNow : null, hello: () => helloScreen(), merge: R => { mergeState(R); return S; }, tidy: tidy, weekly: weekly, look: applyLook, finishNow: () => { if (L) { L.queue = []; finish(); } }, pwa: () => ({ on: PWA, standalone: standalone(), canPrompt: !!installEvt }), state: () => S, go: go, run: runCode, tier: () => engineTier, L: () => L, view: () => view, start: id => startLesson(ALL.find(l => l.id === id)), lessons: () => ALL.map(l => l.id), checkHtml: checkHtml, checkJsx: checkJsx, mountJsx: mountJsx, checkNext: checkNext, mountNext: mountNext, Editor: Editor, rebuild: { can: canRebuild, start: startRebuild, list: rebuilds, step: rebuildStep }, openTest: (id, code) => { const l = ALL.find(x => x.id === id), lang = l.course.lang, st = l.steps.find(x => x.t === 'open'); return (isRx(lang) ? Promise.resolve({}) : runCode(lang, code, lang === 'cf' ? cfOf(st, st.reqs) : st.setup ? { setup: st.setup } : {})).then(r => openTest(lang, st, code, r)); }, all: () => ALL,
     settle: () => { note = null; settle(); return note; }, streak: streak, review: startReview, weak: startWeak, quests: quests,
     puzzle: () => todaysPuzzle(cur()), bonus: () => traceBonus(cur()), speed: () => SP, speedPool: () => speedPool(cur()).length };
 })();
