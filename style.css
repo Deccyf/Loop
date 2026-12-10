@@ -1244,4 +1244,6 @@ table.xl td.spill { background: color-mix(in srgb, var(--ok) 8%, transparent); b
 /* Routers and switches, Levels 2 to 5 */
 /* IT support, Levels 2 to 5 */
 /* How computers work, Levels 2 to 5 */
+.fig.cw-wide > div { overflow-x: auto; -webkit-overflow-scrolling: touch; }      /* a big circuit keeps a size it can be read at, and slides sideways */
+.fig.cw-fig.cw-wide svg { width: 520px; max-width: none; margin: 0; }
 /* Electronics, Levels 2 to 5 */

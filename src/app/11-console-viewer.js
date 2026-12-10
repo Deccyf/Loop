@@ -36,8 +36,9 @@
     };
     return api;
   }
-  /* A circuit drawn by the How computers work engine (sim-cw.js), with words for screen readers. */
-  const drawHtml = d => '<figure class="fig cw-fig"><div role="img" aria-label="' + esc(d.alt).replace(/"/g, '&quot;') + '">' + d.svg + '</div><figcaption>' + esc(d.cap) + '</figcaption></figure>';
+  /* A circuit drawn by the How computers work engine (sim-cw.js), with words for screen readers.
+     A drawing too wide to read when shrunk to the screen (the bigger circuits of Level 2 and on) is kept larger, and slides sideways. */
+  const drawHtml = d => { const wide = d.w > 430; return '<figure class="fig cw-fig' + (wide ? ' cw-wide' : '') + '"><div role="img"' + (wide ? ' tabindex="0"' : '') + ' aria-label="' + esc(d.alt).replace(/"/g, '&quot;') + '">' + d.svg + '</div><figcaption>' + esc(d.cap) + (wide ? ' Slide it sideways to see it all.' : '') + '</figcaption></figure>'; };
   /* mode: 'live' (the learner types any input), or an array of preset inputs */
   async function runInto(con, lang, code, mode, trace) {
     if (lang === 'html') { con.clear(); con.render(code); con.reveal(); return K.run(lang, code); }

@@ -817,6 +817,31 @@ var LOOP_FIGS = (function () {
     'Fetch, decode, execute: the loop every CPU runs, billions of times a second.',
     B(100, 8, 120, 44, 'Fetch', 'k', 'the two bytes at PC') + B(192, 112, 120, 44, 'Decode', 'r', 'what does it mean?') + B(8, 112, 120, 44, 'Execute', 'r', 'do it') +
     A(222, 40, 262, 108) + A(190, 134, 132, 134) + A(58, 108, 98, 40) + T(250, 66, 'PC + 2', 's m l') + T(160, 176, 'and round again, until HALT', 's m'));
+  F['cw-signed'] = fig(320, 150, 'A table with two columns. Bytes whose top bit is off read as 0 to 127, whether they are taken as unsigned or as signed. Bytes whose top bit is on read as 128 to 255 unsigned, and as minus 128 to minus 1 signed, which is 256 less.',
+    'The same byte, read two ways. The readings differ only when the top bit is on.',
+    T(8, 27, 'the byte', 'b s l') + B(84, 10, 112, 34, '0xxxxxxx', 'r', 'top bit off') + B(202, 10, 112, 34, '1xxxxxxx', 'r', 'top bit on') +
+    T(8, 71, 'unsigned', 'b s l') + B(84, 58, 112, 26, '0 to 127') + B(202, 58, 112, 26, '128 to 255') +
+    T(8, 105, 'signed', 'b s l') + B(84, 92, 112, 26, '0 to 127') + B(202, 92, 112, 26, '−128 to −1', 'k') +
+    T(160, 136, 'with the top bit on, the signed reading is 256 less', 's m'));
+  F['cw-addsub'] = fig(320, 172, 'The number a goes straight into an adder. The number b goes through a row of XOR gates first. A wire called sub goes to the XOR gates, and also to the adder’s carry input. With sub at 0, the adder gets b unchanged and no carry, so it adds. With sub at 1, it gets b with every bit flipped and a carry of 1, so it works out a minus b.',
+    'One wire, sub, flips b and adds the 1, and the adder subtracts.',
+    T(135, 12, 'a', 'b mono') + A(135, 22, 135, 94) + T(198, 12, 'b', 'b mono') + A(198, 22, 198, 40) + B(150, 42, 96, 32, 'XOR gates', 'r') + A(198, 74, 198, 94) +
+    B(110, 96, 110, 40, 'Adder', 'k') + T(292, 50, 'sub', 'b mono') + A(292, 58, 248, 58) + L(292, 58, 292, 116) + A(292, 116, 222, 116) + T(258, 127, 'carry in', 's m') +
+    T(8, 52, 'sub is 0: b as it is', 's m l') + T(8, 66, 'sub is 1: b flipped', 's m l') + A(165, 136, 165, 150) + T(165, 162, 'a + b, or a − b', 'b'));
+  F['cw-alu'] = fig(320, 190, 'The numbers a and b go into three parts at once: an AND, an OR and an adder. All three answers go into a multiplexer. Wires called op, from the instruction decoder, tell the multiplexer which answer to let through as the result. Beside the result come four flags: Z, N, C and V.',
+    'An ALU works out every answer at once, and a multiplexer lets one of them out.',
+    T(160, 12, 'a and b go to all three', 's m') + A(62, 22, 62, 38) + A(160, 22, 160, 38) + A(258, 22, 258, 38) +
+    B(20, 40, 84, 30, 'AND') + B(118, 40, 84, 30, 'OR') + B(216, 40, 84, 30, 'Adder', 'r') + A(62, 70, 104, 98) + A(160, 70, 160, 98) + A(258, 70, 216, 98) +
+    B(70, 100, 180, 34, 'Multiplexer', 'k', 'lets one through') + T(8, 117, 'op', 'b mono l') + A(30, 117, 68, 117) + A(160, 134, 160, 150) +
+    B(110, 152, 100, 28, 'result', 'r') + A(212, 166, 244, 166) + B(246, 152, 68, 28, 'Z N C V', 'dash'));
+  F['cw-opcode'] = fig(320, 176, 'Three instructions with their opcodes written as eight bits. LOAD x is 1, which is 00 00 0001. LOADI 5 is 17, which is 00 01 0001. LOAD B is 33, which is 00 10 0001. The last four bits, 0001, are the same in all three, and mean load. The two bits before them say where the number comes from: 00 for a cell, 01 for the number in the instruction itself, and 10 for register B.',
+    'One part of the opcode says what to do, and another says where the number comes from.',
+    T(8, 14, 'instruction', 'b s l') + T(100, 14, 'opcode', 'b s') + T(184, 14, 'as eight bits', 'b s') + T(254, 14, 'it uses', 'b s l') +
+    [['LOAD x', '1', '00', 'a cell'], ['LOADI 5', '17', '01', 'the number'], ['LOAD B', '33', '10', 'register B']].map(function (r, i) {
+      var y = 26 + i * 34;
+      return T(8, y + 13, r[0], 'mono l') + T(100, y + 13, r[1], 'mono b') + B(120, y, 34, 26, '00', 'dash') + B(158, y, 34, 26, r[2], 'k') + B(196, y, 52, 26, '0001', 'r') + T(254, y + 13, r[3], 's l');
+    }).join('') +
+    T(160, 144, 'the middle two bits: where the number comes from', 's m') + T(160, 160, 'the last four: what to do with it (0001 is load)', 's m'));
   /* ── Electronics ── */
   F['el-circuit'] = fig(320, 168, 'A circuit drawn as a loop. From the 3.3 volt supply on the left, a wire goes up and across to a switch, on to a 330 ohm resistor on the right, down and back along the bottom through an LED, and returns to the other side of the supply. Arrows show the current going round.',
     'A circuit is one loop. Break it anywhere, at the switch or at any other point, and the flow stops everywhere.',

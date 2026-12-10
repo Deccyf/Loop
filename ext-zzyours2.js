@@ -320,6 +320,10 @@
     it: [
     ],
     cw: [
+      S('cw5', 'A number below zero', 'Pick a temperature below zero, such as −7. In the Playground, show it on eight lights with `signed` on the first line. Then write a program that adds a change to it, and prints the answer as a signed number.', ['The lights show your number, with `signed` on', 'The program is right for a rise, and for a fall', 'You can say what the same bits are when read unsigned']),
+      S('cw6', 'A choice in your circuit', 'Give the circuit from stage two a second mode. Add a select input, and a multiplexer that lets through either the old output or a new one of your own. Use `show` if the table gets long.', ['With the select at 0, it behaves as it did', 'With the select at 1, the new output comes through', 'You can point to the four gates that make the mux']),
+      S('cw7', 'A sum with flags', 'In the Playground, build an adder for two 2-bit numbers, and give it a zero flag and a carry out. Then add a `sub` input, so that the same adder takes away.', ['The zero flag is 1 only when the answer is 0', 'With `sub` at 1, it subtracts', 'You can say what the carry means after a subtraction']),
+      S('cw8', 'Your program, on the bigger CPU', 'Rewrite your program from stage four for the bigger CPU. Make the numbers that never change immediate values, keep a count or a spare number in B, and use `CMP` where it compares. Run both versions with `trace`, and count the steps.', ['No cell holds a number that never changes', 'B does a job that a cell did before', 'The new version runs fewer instructions']),
     ],
     el: [
     ]
@@ -588,6 +592,10 @@
     /* Routers and switches: rs5 to rs20 */
     /* IT support: it5 to it20 */
     /* How computers work: cw5 to cw20 */
+    cw5: ['Two’s complement in Python', 'In Python on your own computer, type `-5 & 0xFF` and see 251: the byte that −5 is stored as. Then `bin(251)` shows its bits. Do the same for −1 and −128, and work out each answer before you press Enter.'],
+    cw6: ['A multiplexer off the shelf', 'In Logisim Evolution, open the Plexers library and place a Multiplexer and a Decoder. Wire inputs and outputs to them, and check their tables against the ones you built from gates.'],
+    cw7: ['Build the Nand to Tetris ALU', 'Project 2 of Nand to Tetris, free at nand2tetris.org, builds a half adder, a full adder, a 16-bit adder and then an ALU. Its ALU has two flags of its own, for a result of zero and for one below zero. Build the adders first.'],
+    cw8: ['Watch a real compiler choose its jump', 'Open Compiler Explorer at godbolt.org, which is free, with no optimisation set. Type a small C function that returns the smaller of two `int` values, using `if (a < b)`. Find the `cmp` and the jump after it. Then change `int` to `unsigned`, and see which of the two changes.'],
     /* Electronics: el5 to el20 */
   };
   Object.keys(REAL).forEach(function (k) { LOOP_REAL[k] = REAL[k]; });
