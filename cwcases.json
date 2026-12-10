@@ -742,5 +742,287 @@
   "code": "LOAD y\nJUMPZ yzero\nSTORE B\nLOAD x\nJUMPZ xzero\nloop: CMP B\nJUMPZ done\nJUMPNC big\nSWAP\nbig: SUB B\nJUMP loop\nxzero: LOAD x\ndone: OUT\nHALT\nyzero: LOAD x\nOUT\nHALT\nx: DATA 18\ny: DATA 48",
   "ok": false,
   "msg": "With x = 0 and y = 12, it should print 12, and yours prints 0"
+ },
+ {
+  "step": "cw9l1#9",
+  "code": "LOAD i\nADDI list\nSTORE B\nLOAD (B)\nOUT\nHALT\ni: DATA 2\nlist: DATA 3, 9, 4, 7",
+  "ok": true
+ },
+ {
+  "step": "cw9l1#9",
+  "code": "LOADI list\nADDI 2\nSTORE B\nLOAD (B)\nOUT\nHALT\ni: DATA 2\nlist: DATA 3, 9, 4, 7",
+  "ok": false,
+  "msg": "With i = 0, it should print 3, and yours prints 4"
+ },
+ {
+  "step": "cw9l1#9",
+  "code": "LOADI list\nADD i\nSTORE B\nLOAD B\nOUT\nHALT\ni: DATA 2\nlist: DATA 3, 9, 4, 7",
+  "ok": false,
+  "msg": "It should print 4, and yours printed 15\\."
+ },
+ {
+  "step": "cw9l1#9",
+  "code": "LOAD 15\nOUT\nHALT\ni: DATA 2\nlist: DATA 3, 9, 4, 7",
+  "ok": false,
+  "msg": "It should print 4, and yours printed 0\\."
+ },
+ {
+  "step": "cw9l2#9",
+  "code": "LOAD n\nADDI list\nSTORE end\nLOADI list\nSTORE B\nloop: LOAD B\nCMP end\nJUMPZ done\nLOAD total\nADD (B)\nSTORE total\nINC B\nJUMP loop\ndone: LOAD total\nOUT\nHALT\nn: DATA 4\ntotal: DATA 0\nend: DATA 0\nlist: DATA 3, 9, 4, 7",
+  "ok": true
+ },
+ {
+  "step": "cw9l2#9",
+  "code": "LOADI list\nSTORE B\nloop: LOAD n\nJUMPZ done\nSUBI 1\nSTORE n\nLOAD total\nADD (B)\nSTORE total\nJUMP loop\ndone: LOAD total\nOUT\nHALT\nn: DATA 4\ntotal: DATA 0\nlist: DATA 3, 9, 4, 7",
+  "ok": false,
+  "msg": "It should print 23, and yours printed 12\\."
+ },
+ {
+  "step": "cw9l2#9",
+  "code": "LOADI list\nSTORE B\nloop: LOAD n\nJUMPZ done\nSUBI 1\nSTORE n\nLOAD total\nADD (B)\nINC B\nJUMP loop\ndone: OUT\nHALT\nn: DATA 4\ntotal: DATA 0\nlist: DATA 3, 9, 4, 7",
+  "ok": false,
+  "msg": "It should print 23, and yours printed 0\\."
+ },
+ {
+  "step": "cw9l3#2",
+  "code": "LOADI list\nSTORE B\nloop: LOAD n\nJUMPZ done\nSUBI 1\nSTORE n\nLOAD (B)\nCMP max\nJUMPC next\nJUMPZ next\nSTORE max\nOUT\nnext: INC B\nJUMP loop\ndone: HALT\nn: DATA 5\nmax: DATA 0\nlist: DATA 12, 40, 7, 40, 31",
+  "ok": true
+ },
+ {
+  "step": "cw9l3#2",
+  "code": "LOADI list\nSTORE B\nloop: LOAD n\nJUMPZ done\nSUBI 1\nSTORE n\nLOAD (B)\nOUT\nINC B\nJUMP loop\ndone: HALT\nn: DATA 5\nmax: DATA 0\nlist: DATA 12, 40, 7, 40, 31",
+  "ok": false,
+  "msg": "It should print 12, 40, and yours printed 12, 40, 7, 40, 31\\."
+ },
+ {
+  "step": "cw9l3#3",
+  "code": "LOADI list\nSTORE B\nloop: LOAD n\nJUMPZ done\nSUBI 1\nSTORE n\nLOAD max\nCMP (B)\nJUMPNC next\nLOAD (B)\nSTORE max\nOUT\nnext: INC B\nJUMP loop\ndone: LOAD max\nOUT\nHALT\nn: DATA 5\nmax: DATA 0\nlist: DATA 12, 40, 7, 40, 31",
+  "ok": false,
+  "msg": "It should print 40, and yours printed 12, 40, 40\\."
+ },
+ {
+  "step": "cw9l3#4",
+  "code": "LOADI list\nSTORE B\nloop: LOAD n\nJUMPZ done\nSUBI 1\nSTORE n\nLOAD (B)\nCMP max\nJUMPC next\nSTORE max\nLOAD B\nSTORE at\nnext: INC B\nJUMP loop\ndone: LOAD max\nOUT\nLOAD at\nSUBI list\nOUT\nHALT\nn: DATA 5\nmax: DATA 0\nat: DATA 0\nlist: DATA 12, 40, 7, 40, 31",
+  "ok": false,
+  "msg": "It should print 40, 1, and yours printed 40, 3\\."
+ },
+ {
+  "step": "cw9l3#4",
+  "code": "LOADI list\nSTORE B\nloop: LOAD n\nJUMPZ done\nSUBI 1\nSTORE n\nLOAD max\nCMP (B)\nJUMPNC next\nLOAD (B)\nSTORE max\nLOAD B\nSTORE at\nnext: INC B\nJUMP loop\ndone: LOAD max\nOUT\nLOAD at\nOUT\nHALT\nn: DATA 5\nmax: DATA 0\nat: DATA 0\nlist: DATA 12, 40, 7, 40, 31",
+  "ok": false,
+  "msg": "It should print 40, 1, and yours printed 40, 44\\."
+ },
+ {
+  "step": "cw10l1#9",
+  "code": "LOADI msg\nSTORE B\nloop: LOAD (B)\nJUMPZ done\nINC B\nLOAD count\nADDI 1\nSTORE count\nJUMP loop\ndone: LOAD count\nOUT\nHALT\ncount: DATA 0\nmsg: DATA \"Hello, world\", 0",
+  "ok": true
+ },
+ {
+  "step": "cw10l1#9",
+  "code": "LOADI 12\nOUT\nHALT\nmsg: DATA \"Hello, world\", 0",
+  "ok": false,
+  "msg": "With msg = `\"Hi\", 0`, it should print 2, and yours prints 12"
+ },
+ {
+  "step": "cw10l1#9",
+  "code": "LOADI msg\nSTORE B\nloop: LOAD (B)\nINC B\nJUMPZ done\nJUMP loop\ndone: LOAD B\nSUBI msg\nOUT\nHALT\nmsg: DATA \"Hello, world\", 0",
+  "ok": false,
+  "msg": "It should print 12, and yours printed 236\\."
+ },
+ {
+  "step": "cw10l2#9",
+  "code": "next: LOAD keys\nJUMPZ end\nCMPI 32\nJUMPZ under\nSTORE screen\nJUMP next\nunder: LOADI \"_\"\nSTORE screen\nJUMP next\nend: HALT",
+  "ok": true
+ },
+ {
+  "step": "cw10l2#9",
+  "code": "loop: LOAD keys\nJUMPZ done\nSTORE screen\nJUMP loop\ndone: HALT",
+  "ok": false,
+  "msg": "It should show `to_be_or_not` on the screen, and yours shows `to be or not`\\."
+ },
+ {
+  "step": "cw10l2#9",
+  "code": "loop: LOAD keys\nJUMPZ done\nCMPI \" \"\nJUMPNZ show\nLOADI \"_\"\nshow: OUT\nJUMP loop\ndone: HALT",
+  "ok": false,
+  "msg": "It should print nothing, and yours printed 116, 111, 95, 98, 101, 95, 111, 114, "
+ },
+ {
+  "step": "cw10l3#2",
+  "code": "loop: LOAD keys\nJUMPZ done\nSTORE keys\nJUMP loop\ndone: HALT",
+  "ok": false,
+  "msg": "It should show `Hello, world!` on the screen, and yours shows nothing\\. Each byte"
+ },
+ {
+  "step": "cw10l3#3",
+  "code": "loop: LOAD keys\nJUMPZ done\nORI 32\nSTORE screen\nJUMP loop\ndone: HALT",
+  "ok": false,
+  "msg": "It should show `HELLO` on the screen, and yours shows `hello`\\."
+ },
+ {
+  "step": "cw10l3#3",
+  "code": "loop: LOAD keys\nJUMPZ done\nSUBI 32\nSTORE screen\nJUMP loop\ndone: HALT",
+  "ok": false,
+  "msg": "With `LoOp` typed, it should show `LOOP` on the screen, and yours shows `,O/P`\\."
+ },
+ {
+  "step": "cw10l3#4",
+  "code": "loop: LOAD keys\nJUMPZ done\nANDI 0b11011111\nSTORE screen\nJUMP loop\ndone: HALT",
+  "ok": false,
+  "msg": "It should show `HI, BOB!` on the screen, and yours shows `HI··BOB·`\\."
+ },
+ {
+  "step": "cw10l3#4",
+  "code": "loop: LOAD keys\nJUMPZ done\nCMPI \"a\"\nJUMPLT show\nCMPI \"z\"\nJUMPGE show\nANDI 0b11011111\nshow: STORE screen\nJUMP loop\ndone: HALT",
+  "ok": false,
+  "msg": "With `a to z` typed, it should show `A TO Z` on the screen, and yours shows `A T"
+ },
+ {
+  "step": "cw10l3#4",
+  "code": "loop: LOAD keys\nJUMPZ done\nCMPI \"a\"\nJUMPC show\nCMPI \"{\"\nJUMPNC show\nSUBI 32\nshow: STORE screen\nJUMP loop\ndone: HALT",
+  "ok": true
+ },
+ {
+  "step": "cw11l1#9",
+  "code": "LOAD y\nPUSH\nLOAD x\nSTORE y\nPOP\nSTORE x\nHALT\nx: DATA 3\ny: DATA 8",
+  "ok": true
+ },
+ {
+  "step": "cw11l1#9",
+  "code": "LOAD x\nSTORE B\nLOAD y\nSTORE x\nLOAD B\nSTORE y\nPUSH\nPOP\nHALT\nx: DATA 3\ny: DATA 8",
+  "ok": false,
+  "msg": "Use the stack this time, not register B\\."
+ },
+ {
+  "step": "cw11l1#9",
+  "code": "LOAD x\nPUSH\nLOAD y\nSTORE x\nPOP\nPOP\nSTORE y\nHALT\nx: DATA 3\ny: DATA 8",
+  "ok": false,
+  "msg": "`POP` found nothing on the stack\\."
+ },
+ {
+  "step": "cw11l2#10",
+  "code": "LOADI a\nCALL show\nLOADI b\nCALL show\nHALT\nshow: STORE B\nnext: LOAD (B)\nJUMPZ back\nSTORE screen\nINC B\nJUMP next\nback: RET\na: DATA \"Hello, \", 0\nb: DATA \"world\", 0",
+  "ok": true
+ },
+ {
+  "step": "cw11l2#10",
+  "code": "LOADI a\nSTORE B\nCALL show\nHALT\nshow: LOAD (B)\nJUMPZ back\nSTORE screen\nINC B\nJUMP show\nback: RET\na: DATA \"Hello, \", 0\nb: DATA \"world\", 0",
+  "ok": false,
+  "msg": "It should show `Hello, world` on the screen, and yours shows `Hello, `\\."
+ },
+ {
+  "step": "cw11l2#10",
+  "code": "LOADI a\nSTORE B\nJUMP show\nLOADI b\nSTORE B\nCALL show\nHALT\nshow: LOAD (B)\nJUMPZ back\nSTORE screen\nINC B\nJUMP show\nback: RET\na: DATA \"Hello, \", 0\nb: DATA \"world\", 0",
+  "ok": false,
+  "msg": "`RET` found no address on the stack to go back to\\."
+ },
+ {
+  "step": "cw11l3#2",
+  "code": "LOAD n\nCALL digit\nHALT\ndigit: STORE screen\nRET\nn: DATA 7",
+  "ok": false,
+  "msg": "It should show `7` on the screen, and yours shows `·`\\."
+ },
+ {
+  "step": "cw11l3#2",
+  "code": "LOAD n\nADDI 48\nSTORE screen\nHALT\nn: DATA 7",
+  "ok": false,
+  "msg": "Show the digit by calling your subroutine, with `CALL digit`\\."
+ },
+ {
+  "step": "cw11l3#3",
+  "code": "LOADI 0\nSTORE B\nLOAD n\ntens: CMPI 10\nJUMPC ones\nSUBI 10\nINC B\nJUMP tens\nones: CALL digit\nLOAD B\nCALL digit\nHALT\ndigit: ADDI \"0\"\nSTORE screen\nRET\nn: DATA 47",
+  "ok": false,
+  "msg": "It should show `47` on the screen, and yours shows `74`\\."
+ },
+ {
+  "step": "cw11l3#3",
+  "code": "LOAD n\nSTORE B\nLOADI 0\nSWAP\ntens: CMPI 10\nJUMPC ones\nSUBI 10\nINC B\nJUMP tens\nones: PUSH\nLOAD B\nCALL digit\nPOP\nCALL digit\nHALT\ndigit: ADDI \"0\"\nSTORE screen\nRET\nn: DATA 47",
+  "ok": true
+ },
+ {
+  "step": "cw11l3#4",
+  "code": "LOADI 0\nSTORE B\nLOAD n\ntens: CMPI 10\nJUMPC ones\nSUBI 10\nINC B\nJUMP tens\nones: PUSH\nLOAD B\nCALL digit\nPOP\nCALL digit\nHALT\ndigit: ADDI \"0\"\nSTORE screen\nRET\nn: DATA 147",
+  "ok": false,
+  "msg": "It should show `147` on the screen, and yours shows `>7`\\."
+ },
+ {
+  "step": "cw11l3#4",
+  "code": "split: LOADI 0\nSTORE B\nLOAD n\ntens: CMPI 10\nJUMPC ones\nSUBI 10\nINC B\nJUMP tens\nones: PUSH\nLOAD B\nSTORE n\nJUMPNZ split\nshow: POP\nCALL digit\nJUMP show\ndigit: ADDI \"0\"\nSTORE screen\nRET\nn: DATA 147",
+  "ok": false,
+  "msg": "`POP` found nothing on the stack\\."
+ },
+ {
+  "step": "cw12l1#9",
+  "code": "LOADI 3\nOUT\nSUBI 1\nJUMPNZ 2\nHALT",
+  "ok": true
+ },
+ {
+  "step": "cw12l1#9",
+  "code": "loop: LOADI 3\nOUT\nSUBI 1\nJUMPNZ loop\nHALT",
+  "ok": false,
+  "msg": "The program was still going after 5,000 instructions, so it was stopped\\."
+ },
+ {
+  "step": "cw12l1#9",
+  "code": "LOADI 3\nloop: OUT\nADDI -1\nJUMPNZ loop\nHALT",
+  "ok": false,
+  "msg": "Your program assembles to 17 3 8 0 19 255 64 2 0 0\\. The bytes to match are 17 3 "
+ },
+ {
+  "step": "cw12l2#9",
+  "code": "LOADI msg\nSTORE B\nnext: LOAD (B)\nJUMPZ end\nSTORE screen\nINC B\nJUMP nxt\nend: HALT\nmsg: DATA \"Hi, 0",
+  "ok": false,
+  "msg": "The string \"Hi, 0 has no closing quote\\."
+ },
+ {
+  "step": "cw12l2#9",
+  "code": "LOADI msg\nSTORE B\nnext: LOAD (B)\nJUMPZ end\nSTORE screen\nINC B\nJUMP nxt\nend: HALT\nmsg: DATA \"Hi\", 0",
+  "ok": false,
+  "msg": "There’s no label called nxt\\."
+ },
+ {
+  "step": "cw12l2#9",
+  "code": "LOADI text\nSTORE B\nnext: LOAD (B)\nJUMPZ end\nSTORE screen\nINC B\nJUMP next\nend: HALT\nmsg: DATA \"Hi\", 0\ntext: DATA \"Hi\", 0",
+  "ok": false,
+  "msg": "With msg = `\"OK\", 0`, it should show `OK` on the screen, and yours shows `Hi`\\."
+ },
+ {
+  "step": "cw12l3#2",
+  "code": "LOADI list\nSTORE B\nCALL order\nHALT\norder: LOAD (B)\nINC B\nCMP (B)\nJUMPC back\nJUMPZ back\nPUSH\nLOAD (B)\nDEC B\nSTORE (B)\nPOP\nINC B\nSTORE (B)\nback: DEC B\nRET\nlist: DATA 9, 4, 7, 1, 5",
+  "ok": true
+ },
+ {
+  "step": "cw12l3#2",
+  "code": "LOADI list\nSTORE B\nCALL order\nHALT\norder: INC B\nLOAD (B)\nDEC B\nCMP (B)\nJUMPC fine\nPUSH\nLOAD (B)\nINC B\nSTORE (B)\nDEC B\nPOP\nSTORE (B)\nfine: RET\nlist: DATA 9, 4, 7, 1, 5",
+  "ok": false,
+  "msg": "At the end, `list` should hold 4, 9, 7, 1, 5, and yours holds 9, 4, 7, 1, 5\\."
+ },
+ {
+  "step": "cw12l3#2",
+  "code": "LOADI list\nSTORE B\nCALL order\nHALT\norder: INC B\nLOAD (B)\nDEC B\nCMP (B)\nJUMPNC fine\nLOAD (B)\nINC B\nSTORE (B)\nDEC B\nSTORE (B)\nfine: RET\nlist: DATA 9, 4, 7, 1, 5",
+  "ok": false,
+  "msg": "At the end, `list` should hold 4, 9, 7, 1, 5, and yours holds 9, 9, 7, 1, 5\\."
+ },
+ {
+  "step": "cw12l3#3",
+  "code": "LOAD n\nSUBI 1\nSTORE left\nLOADI list\nSTORE B\npass: CALL order\nLOAD left\nSUBI 1\nSTORE left\nJUMPNZ pass\nHALT\norder: INC B\nLOAD (B)\nDEC B\nCMP (B)\nJUMPNC fine\nPUSH\nLOAD (B)\nINC B\nSTORE (B)\nDEC B\nPOP\nSTORE (B)\nfine: RET\nn: DATA 5\nleft: DATA 0\nlist: DATA 9, 4, 7, 1, 5",
+  "ok": false,
+  "msg": "At the end, `list` should hold 4, 7, 1, 5, 9, and yours holds 4, 9, 7, 1, 5\\."
+ },
+ {
+  "step": "cw12l3#3",
+  "code": "LOAD n\nSTORE left\nLOADI list\nSTORE B\npass: CALL order\nINC B\nLOAD left\nSUBI 1\nSTORE left\nJUMPNZ pass\nHALT\norder: INC B\nLOAD (B)\nDEC B\nCMP (B)\nJUMPNC fine\nPUSH\nLOAD (B)\nINC B\nSTORE (B)\nDEC B\nPOP\nSTORE (B)\nfine: RET\nn: DATA 5\nleft: DATA 0\nlist: DATA 9, 4, 7, 1, 5",
+  "ok": false,
+  "msg": "At the end, `list` should hold 4, 7, 1, 5, 9, and yours holds 4, 7, 1, 5, 0\\."
+ },
+ {
+  "step": "cw12l3#4",
+  "code": "LOAD n\nSUBI 1\nSTORE times\nouter: LOAD times\nSUBI 1\nJUMPZ done\nSTORE times\nSTORE left\nLOADI list\nSTORE B\npass: CALL order\nINC B\nLOAD left\nSUBI 1\nSTORE left\nJUMPNZ pass\nJUMP outer\ndone: HALT\norder: INC B\nLOAD (B)\nDEC B\nCMP (B)\nJUMPNC fine\nPUSH\nLOAD (B)\nINC B\nSTORE (B)\nDEC B\nPOP\nSTORE (B)\nfine: RET\nn: DATA 5\ntimes: DATA 0\nleft: DATA 0\nlist: DATA 9, 4, 7, 1, 5",
+  "ok": false,
+  "msg": "At the end, `list` should hold 1, 4, 5, 7, 9, and yours holds 1, 4, 7, 9, 5\\."
+ },
+ {
+  "step": "cw12l3#4",
+  "code": "LOAD n\nSUBI 1\nSTORE times\nouter: LOAD n\nSUBI 1\nSTORE left\nLOADI list\nSTORE B\npass: CALL order\nINC B\nLOAD left\nSUBI 1\nSTORE left\nJUMPNZ pass\nLOAD times\nSUBI 1\nSTORE times\nJUMPNZ outer\nHALT\norder: INC B\nLOAD (B)\nDEC B\nCMP (B)\nJUMPNC fine\nPUSH\nLOAD (B)\nINC B\nSTORE (B)\nDEC B\nPOP\nSTORE (B)\nfine: RET\nn: DATA 5\ntimes: DATA 0\nleft: DATA 0\nlist: DATA 9, 4, 7, 1, 5",
+  "ok": true
  }
 ]

@@ -209,7 +209,7 @@ COURSE_CW.units.push(
             hint: 'Put `ANDI 0b11011111` after `JUMPZ done`, before `STORE screen`.',
             sol: CW3_UP2 },
           { t: 'code', carry: true, q: 'Stage 3. Now anything can be typed. Change only the small letters, from `"a"` to `"z"`, and show everything else just as it came.', setup: 'typed "Hi, Bob!"',
-            starter: CW3_UP2 + '\n', alt: [{ typed: 'abc' }, { typed: 'Zoo 7!' }, { typed: '{yes}' }, { typed: '' }],
+            starter: CW3_UP2 + '\n', alt: [{ typed: 'a to z' }, { typed: 'Zoo 7!' }, { typed: '{yes}`' }, { typed: '' }],
             nudge: 'Compare with `"a"` and with `"z"`. A character below the one or above the other jumps straight to the `STORE`.',
             hint: 'After `JUMPZ done`: `CMPI "a"` and `JUMPLT show`, then `CMPI "z"` and `JUMPGT show`. Label the `STORE screen` line `show:`.',
             sol: CW3_UP3,
