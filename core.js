@@ -90,10 +90,11 @@ var CORE = (function () {
     });
     return out;
   };
-  /* How computers work: circuits (`c = AND a b`) and programs for a tiny CPU (`LOAD x`), with # for notes. Gates and instructions are keywords. */
+  /* How computers work: circuits (`c = AND a b`) and programs for a tiny CPU (`LOAD x`), with # for notes. Gates and instructions are keywords.
+     A string or a character in quotes (`DATA "Hi", 0`, `CMPI "a"`) is coloured as a string, and a # inside one is part of it. */
   LANG.cw = { name: 'How computers work', ext: 'txt', indent: '', ci: true, cmt: function (t) { return '# ' + t; }, CONST: {},
-    KW: set('AND OR NOT XOR NAND NOR XNOR LOAD STORE ADD SUB JUMP JUMPZ JUMPC OUT HALT LOADI ADDI SUBI ANDI ORI XORI CMP CMPI INC DEC SWAP JUMPNZ JUMPNC JUMPN JUMPNN JUMPV JUMPNV JUMPLT JUMPGE'), BI: set('INPUTS OUTPUTS TRY DATA TRACE LISTING SHOW SIGNED'),
-    re: /(#[^\n]*)|(\u0000)|(\b0[bB][01]+\b|\b0[xX][0-9a-fA-F]+\b|\b\d+\b)|([A-Za-z_]\w*)|(\s+)|([^\sA-Za-z_0-9#]+)/g };
+    KW: set('AND OR NOT XOR NAND NOR XNOR LOAD STORE ADD SUB JUMP JUMPZ JUMPC OUT HALT LOADI ADDI SUBI ANDI ORI XORI CMP CMPI INC DEC SWAP JUMPNZ JUMPNC JUMPN JUMPNN JUMPV JUMPNV JUMPLT JUMPGE JUMPLE JUMPGT PUSH POP CALL RET'), BI: set('INPUTS OUTPUTS TRY DATA TRACE LISTING SHOW SIGNED SYMBOLS TYPED'),
+    re: /(#[^\n]*)|("[^"\n]*"?|'[^'\n]*'?)|(\b0[bB][01]+\b|\b0[xX][0-9a-fA-F]+\b|\b\d+\b)|([A-Za-z_]\w*)|(\s+)|([^\sA-Za-z_0-9#"']+)/g };
   /* IT support: Windows' Command Prompt. A line starting with `rem` or `::` is a comment, as in a batch file. */
   LANG.win = { name: 'IT support', ext: 'cmd', indent: '', CONST: {}, cmt: function (t) { return 'rem ' + t; },
     KW: set('dir cd chdir type copy move del erase mkdir md rd rmdir ren rename echo cls ver help hostname whoami ipconfig ping tracert nslookup systeminfo tasklist taskkill sc net sfc dism chkdsk shutdown find findstr exit'),
