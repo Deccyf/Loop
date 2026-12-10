@@ -1245,3 +1245,14 @@ backupNow() saves through DL.save({ filename, data }), which asks the learner fi
 couldn't be saved here". Restoring uses the same file input as the installed version. To do at the next publish: declare downloads beside db,
 sample and user (declare first, then publish). t_hello.py: 54 checks (four new, with a stand-in for the capability); pwa_test 35 on this build.
 
+## The pointers back to a card, checked by hand (10 December 2026, on the branch)
+All 500 were read against the task's question, model answer and the lesson's cards (497 pointers, and the three capture-the-flag steps kept
+at null). 34 corrected in back-overrides.json (28 new, 6 earlier ones changed; the file now holds 93): python 4, js 3, sql 5, web 9, react 3,
+excel 3, git 2, net 1, sec 1, cw 2, el 1. Typical faults: a match on an incidental name (the class Dog) rather than the idea (overriding a
+method); a card that only mentions a command in passing; an exact tie won by the earlier card. gen_back.js itself is unchanged.
+Left as known limits: a pointer can only name a card in the task's own lesson (02-courses.js and check-new.js both hold it to that), so a
+few tasks that want an earlier lesson's card keep a weaker one (u1l3#6 and j1l3#6 want "Text goes in quotes"; nw7l2#8 wants the card with
+curl ifconfig.me; s16l2#7 may deserve a written nudge). In the matcher: for the web course tokens() blanks everything between > and <, which
+wipes the CSS inside <style> (keeping it fixed 5 choices and broke 5, so it stays); and df is a plain object, so the tokens constructor
+and toString score NaN (two tasks, both acceptable as they stand). t_back 42, check-all and check-new clean.
+

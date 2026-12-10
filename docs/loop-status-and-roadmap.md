@@ -36,7 +36,6 @@ version at https://deccyf.github.io/Loop/, and is published inside Claude too (w
 - The workspace has a personal cloud environment, "Loop", that can reach Wikimedia Commons.
 
 ## Proposed order of next work
-1. Check the pointers back to a card (see Known gaps), as a job for a helper.
 2. A trial with a real learner, on a real phone. Only the owner can do it, and it remains the most useful next step.
 3. Level 2 of the four hardware courses. Routers and switches: trunks, a router between VLANs, static routes, DHCP and access lists.
    IT support: PowerShell. Electronics: I2C sensors, a display and motors. How computers work: a bigger CPU, and memory and storage.
@@ -44,7 +43,7 @@ version at https://deccyf.github.io/Loop/, and is published inside Claude too (w
 5. Learning with others. Needs a server.
 
 ## Known gaps
-- The pointers back to a card were chosen by matching code. A few may point at the second-best card.
+- A pointer back to a card can only name a card in the task's own lesson, so a handful that want an earlier lesson's card keep a weaker one.
 - The practice Next.js is a simulation. Its sign-in keeps a plain name in the cookie, which the lessons say outright.
 - The practice routers and switches have one console per task; a real engineer would also reach other devices over SSH.
 - The practice Windows PC has Command Prompt only; PowerShell is left for IT support Level 2.
