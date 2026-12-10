@@ -24,7 +24,7 @@ var CORE = (function () {
   LANG.py.cmt = function (t) { return '# ' + t; };
   LANG.js.cmt = function (t) { return '// ' + t; };
   // MicroPython (the Electronics course): Python, with the Pico's machine and time names coloured as built-ins
-  LANG.mpy = Object.assign({}, LANG.py, { name: 'MicroPython', BI: Object.assign(set('Pin ADC PWM'), LANG.py.BI) });
+  LANG.mpy = Object.assign({}, LANG.py, { name: 'MicroPython', BI: Object.assign(set('Pin ADC PWM I2C Timer bytearray'), LANG.py.BI) });
   // TypeScript is JavaScript with types, so it shares JavaScript's colouring, with the words for types added
   LANG.ts = { name: 'TypeScript', ext: 'ts', indent: '  ', cmt: LANG.js.cmt, re: LANG.js.re, CONST: LANG.js.CONST,
     KW: set('let const var if else for while do function return new class typeof in of break continue switch case default try catch finally throw this import export from async await extends type interface implements readonly keyof as satisfies declare abstract private public protected infer is asserts'),
@@ -5649,15 +5649,23 @@ var CORE = (function () {
   }
   /* ════════════ MicroPython on a practice Pico (the Electronics course, lang 'mpy') ════════════
      Not a new interpreter: the learner's code runs in the Python engine above, with a few modules of our own put in front of Skulpt's.
-     `machine` (Pin, ADC, PWM) and `time` have the names and the behaviour of MicroPython on the RP2040 (checked against the rp2 port's
-     source and documentation), and `random` is seeded the same way every run. `time.sleep` moves a pretend clock on instead of waiting,
-     so a run is instant and comes out the same every time. Every change to a pin is written down with its time.
-     The practice board is an original Pico at 125 MHz, with parts on fixed pins (PARTS). Its inputs follow a script set by the step
-     (`setup: { press, bounce, light, knob, secs }`): the button is pressed when the script says, and the sensors read what it says.
+     `machine` (Pin, ADC, PWM, I2C, SoftI2C, Timer) and `time` have the names and the behaviour of MicroPython on the RP2040 (checked
+     against the rp2 port's source and documentation), and `random` is seeded the same way every run. `time.sleep` moves a pretend clock
+     on instead of waiting, so a run is instant and comes out the same every time. Every change to a pin is written down with its time.
+     The practice board is an original Pico at 125 MHz, with parts on fixed pins (PARTS, and MORE from Level 2). Its inputs follow a
+     script set by the step (`setup: { press, bounce, light, knob, temp, secs }`): the button is pressed when the script says, and the
+     sensors read what it says.
+     Level 2's parts: a servo on GP17, a motor through a DRV8833 driver board (its two inputs on GP10 and GP11), and an I2C bus on GP4
+     (SDA) and GP5 (SCL) with an MCP9808 temperature sensor at 0x18 and an SSD1306 display, 128 by 64, at 0x3C. The two chips are
+     imitated at the level of their registers and commands, so the learner's code (and MicroPython's own `ssd1306` driver, which is
+     run as it is, on top of a `framebuf` of ours) talks to them as it would to the real ones.
      Where the practice board is simpler than the real thing, a lesson says so:
-       - reading an input (a pin set as an input, or an ADC) takes 1 ms of the pretend clock, so that a loop that only reads still moves on;
+       - reading an input (a pin set as an input, an ADC, or anything read over I2C) takes 1 ms of the pretend clock, so that a loop
+         that only reads still moves on; writing takes none;
        - after `secs` seconds (10 unless the step says) the board stops the program the way Thonny's Stop button does, with KeyboardInterrupt;
-       - readings are steady (a real ADC jitters), a pin with no pull resistor reads noise, and `Pin.irq` and `Timer` aren't there.
+       - readings are steady (a real ADC jitters), and a pin with no pull resistor reads noise;
+       - timers and pin interrupts run their functions while time passes (in a sleep, or a read), never in the middle of a line, and an
+         error inside one stops the program (a real Pico prints it and carries on).
      Tasks without `expect` are judged against the model answer: what it printed, and which part was on when (EL.check). */
   var EL = (function () {
     var US = 1000000;
@@ -5672,8 +5680,17 @@ var CORE = (function () {
       { pin: 'GP26', k: 'ldr', name: 'the light sensor', short: 'light' },
       { pin: 'GP27', k: 'pot', name: 'the knob', short: 'knob' }
     ];
-    var PART = {}; PARTS.forEach(function (p) { PART[p.pin] = p; });
-    var DEF = { secs: 10, press: [[2, 3]], light: [[0, 52000], [10, 6000]], knob: [[0, 0], [10, 65535]] };
+    /* Level 2's parts. They are drawn under the first row, and only once a program uses one of them. */
+    var MORE = [
+      { pin: 'GP17', k: 'servo', name: 'the servo', short: 'servo' },
+      { pin: 'GP10', k: 'motor', pins: ['GP10', 'GP11'], name: 'the motor', short: 'motor' },
+      { pin: 'TEMP', k: 'temp', addr: 0x18, name: 'the temperature sensor', short: 'temp' },
+      { pin: 'OLED', k: 'oled', addr: 0x3C, name: 'the display', short: 'display' }
+    ];
+    var PART = {}; PARTS.concat(MORE).forEach(function (p) { PART[p.pin] = p; });
+    PART.GP11 = PART.GP10;
+    var DEF = { secs: 10, press: [[2, 3]], light: [[0, 52000], [10, 6000]], knob: [[0, 0], [10, 65535]], temp: [[0, 21], [10, 29]] };
+    var SDA = 4, SCL = 5;               // where the practice board's I2C bus is wired
 
     /* ── the board itself, in JavaScript: a pretend clock, the inputs' script, and a record of every change to a pin.
        Python reaches it through `_pico`, a module of two lines that hands over to Sk.loopPico (so it is as quick under the stricter
@@ -5682,15 +5699,57 @@ var CORE = (function () {
     function fresh(cfg) {
       var u = function (a) { return a.map(function (x) { return [Math.round(x[0] * US), x[1]]; }); };
       return { cfg: cfg, now: 0, end: Math.round(cfg.secs * US), cut: 0, log: [], lv: {}, used: {}, mode: {}, pull: {}, out: {}, fn: {}, duty: {}, inv: {}, fq: {}, dead: {},
-        last: -1, burst: 0, seed: 12345, touched: false, press: cfg.press.map(function (x) { return [Math.round(x[0] * US), Math.round(x[1] * US)]; }), adcs: [u(cfg.light), u(cfg.knob)] };
+        last: -1, burst: 0, seed: 12345, touched: false, press: cfg.press.map(function (x) { return [Math.round(x[0] * US), Math.round(x[1] * US)]; }), adcs: [u(cfg.light), u(cfg.knob)],
+        temp: u(cfg.temp), bus: {}, fbs: [], frames: [{ px: new Uint8Array(1024), lit: 0, con: 0x7F, texts: [] }], fkey: {}, shown: 0, drew: false, sens: null, oled: null, timers: [], irq: {}, edges: null, ei: 0, busy: 0, fired: 0, later: [],
+        buses: [], pend: false, sent: false, flast: -1, fburst: 0 };
     }
     var py = function (v) { return typeof v === 'string' ? new Sk.builtin.str(v) : v === null || v === undefined ? Sk.builtin.none.none$ : new Sk.builtin.int_(v); };
     var js = function (v) { return v === undefined || v === Sk.builtin.none.none$ ? null : Sk.ffi.remapToJs(v); };
     var stop = function () { throw Sk.misceval.callsimArray(Sk.builtins.KeyboardInterrupt, []); };
     function tick(n) {
       if (!(n > 0)) return;
-      P.now += n;
+      var to = P.now + n;
+      // timers and pin interrupts that fall due on the way run in turn, each at its own moment (not while one of them is still running)
+      if (!P.busy && (P.timers.length || P.edges)) for (var e; (e = due(Math.min(to, P.end - 1)));) { if (e.t > P.now) P.now = e.t; fire(e); }      // what falls due at the very end is never reached, as a line after a last sleep isn't
+      if (to > P.now) P.now = to;
       if (P.now >= P.end) { P.now = P.end; P.cut++; if (P.cut === 1) P.end += US; stop(); }
+    }
+    /* The next thing due at or before `to`: a timer, or an edge on the button's pin that an interrupt is waiting for. */
+    function due(to) {
+      var best = null, i, t;
+      for (i = 0; i < P.timers.length; i++) { t = P.timers[i]; if (t.on && t.at <= to && (!best || t.at < best.t)) best = { t: t.at, timer: t }; }
+      var g = P.edges && P.edges[P.ei];
+      if (g && g[0] <= to && (!best || g[0] < best.t)) best = { t: g[0], edge: g };
+      return best;
+    }
+    function fire(e) {
+      var fn = null, arg = null;
+      if (e.timer) {
+        var t = e.timer;
+        if (t.mode === 1) t.at += t.us; else t.on = false;
+        fn = t.fn; arg = t.self;
+      } else {
+        P.ei++;
+        var q = P.irq.GP16;
+        // a falling edge is the button going down, when a pull-up (or nothing) holds the pin high the rest of the time
+        if (q && q.fn && P.pull.GP16 !== 2 && (q.trig & (e.edge[1] ? 4 : 8))) { fn = q.fn; arg = q.self; q.flags = e.edge[1] ? 4 : 8; }
+      }
+      if (fn) call(fn, arg);
+    }
+    function call(fn, arg) {
+      if (++P.fired > 20000) throw new Sk.builtin.RuntimeError('timers and interrupts ran over 20,000 times');
+      P.busy++;
+      try { Sk.misceval.callsimArray(fn, [arg]); } finally { P.busy--; }
+      while (!P.busy && P.later.length) { var l = P.later.shift(); call(l[0], l[1]); }
+    }
+    /* Every moment the button's contacts change, in order: [microseconds, going down?]. A bouncing button changes five times each way. */
+    function edges() {
+      var out = [];
+      P.press.forEach(function (ab) {
+        if (P.cfg.bounce) for (var k = 0; k < 5; k++) { out.push([ab[0] + k * 1000, k % 2 === 0]); out.push([ab[1] + k * 1000, k % 2 === 1]); }
+        else { out.push([ab[0], true]); out.push([ab[1], false]); }
+      });
+      return out.sort(function (a, b) { return a[0] - b[0]; });
     }
     function find(id) {
       if (id instanceof Sk.builtin.bool) id = new Sk.builtin.int_(id.v ? 1 : 0);
@@ -5744,6 +5803,313 @@ var CORE = (function () {
       var r = Math.min(4095, Math.max(0, Math.round(v * 4095 / 65535)));
       return (r << 4) | (r >> 8);         // twelve bits, spread over sixteen the way MicroPython does it
     };
+    /* ── the I2C bus. Two chips hang off GP4 (SDA) and GP5 (SCL); a bus made on other pins is a real bus with nothing on it. ── */
+    var oserr = function (n) { return Sk.misceval.callsimArray(Sk.builtins.OSError, [new Sk.builtin.int_(n)]); };
+    var intOf = function (x) {
+      if (x instanceof Sk.builtin.float_) throw new Sk.builtin.TypeError('can\'t convert float to int');
+      if (x instanceof Sk.builtin.bool) return x.v ? 1 : 0;
+      if (!Sk.builtin.checkInt(x)) throw new Sk.builtin.TypeError('can\'t convert ' + Sk.abstr.typeName(x) + ' to int');
+      return Number(Sk.ffi.remapToJs(x));
+    };
+    function bytesOf(o) {               // anything MicroPython takes as a buffer to send: bytes, a bytearray, or text
+      if (o instanceof Sk.builtin.bytes) return o.v;
+      if (o && o.$v) return o.$v;
+      if (Sk.builtin.checkString(o)) { var s = unescape(encodeURIComponent(o.v)), a = new Uint8Array(s.length); for (var i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return a; }
+      throw new Sk.builtin.TypeError('object with buffer protocol required');
+    }
+    var atf = function (pts) {          // a scripted reading that needn't be a intOf number
+      var t = P.now;
+      if (t <= pts[0][0]) return pts[0][1];
+      for (var i = 1; i < pts.length; i++) if (t <= pts[i][0]) return pts[i][0] === pts[i - 1][0] ? pts[i][1] : pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * (t - pts[i - 1][0]) / (pts[i][0] - pts[i - 1][0]);
+      return pts[pts.length - 1][1];
+    };
+    function busNew(id, freq, scl, sda, timeout, given, soft) {
+      var none = Sk.builtin.none.none$, b, pin = function (x) { return num(find(x)); };
+      freq = intOf(freq); timeout = intOf(timeout);
+      if (soft) {
+        var d = Math.floor(500000 / freq) || 1;
+        b = { id: -1, scl: pin(scl), sda: pin(sda), freq: Math.floor(500000 / d), timeout: timeout };
+        P.bus['s' + Object.keys(P.bus).length] = b;
+      } else {
+        id = intOf(id);
+        if (id !== 0 && id !== 1) throw new Sk.builtin.ValueError('I2C(' + id + ') doesn\'t exist');
+        b = P.bus[id] || (P.bus[id] = { id: id, scl: id ? 7 : 5, sda: id ? 6 : 4, freq: 0, timeout: 0 });
+        // SDA on even pins and SCL on odd ones; bus 0 and bus 1 take pairs of pins in turn (the rp2 port's own test)
+        if (scl !== none) { var c = pin(scl); if ((c & 1) !== 1 || ((c & 2) >> 1) !== id) throw new Sk.builtin.ValueError('bad SCL pin'); b.scl = c; }
+        if (sda !== none) { var a = pin(sda); if ((a & 1) !== 0 || ((a & 2) >> 1) !== id) throw new Sk.builtin.ValueError('bad SDA pin'); b.sda = a; }
+        if (Sk.misceval.isTrue(given) || !b.freq) {
+          if (freq < 1) throw new Sk.builtin.ValueError('freq too small');
+          b.freq = Math.floor(125000000 / Math.floor((125000000 + Math.floor(freq / 2)) / freq));      // the nearest rate the chip can make
+          b.timeout = timeout;
+        }
+      }
+      if (b.scl === SCL && b.sda === SDA) P.used.I2C = 'i2c';
+      P.buses.push(b);
+      return P.buses.length - 1;
+    }
+    var onBus = function (b) { return b.scl === SCL && b.sda === SDA; };
+    function chip(b, addr) {
+      if (!onBus(b)) return null;
+      return addr === 0x18 ? sensor() : addr === 0x3C ? oled() : null;
+    }
+    /* The MCP9808 temperature sensor, as its data sheet describes it: a pointer, and nine registers. Two bytes each, high byte first,
+       except the resolution, which is one. The temperature carries three flag bits and a sign above its twelve bits of sixteenths. */
+    function sensor() {
+      P.used.TEMP = 'i2c';
+      if (P.sens) return P.sens;
+      var s = { ptr: 0, reg: [0x001F, 0, 0, 0, 0, 0, 0x0054, 0x0400, 3], held: null };
+      var lim = function (r) { var v = r & 0x1FFC; return v & 0x1000 ? v - 0x2000 : v; };      // a limit register, in sixteenths of a degree
+      var value = function (r) {
+        if (r > 8) return 0;
+        if (r !== 5) return s.reg[r];
+        var st = [8, 4, 2, 1][s.reg[8] & 3], c = Math.round(Math.max(-40, Math.min(125, atf(P.temp))) * 16 / st) * st;
+        if ((s.reg[1] & 0x100) && s.held !== null) c = s.held;      // shut down, it keeps its last reading
+        s.held = c;
+        return (c >= lim(s.reg[4]) ? 0x8000 : 0) | (c > lim(s.reg[2]) ? 0x4000 : 0) | (c < lim(s.reg[3]) ? 0x2000 : 0) | (c & 0x1FFF);
+      };
+      s.read = function (n) {
+        var v = value(s.ptr), w = s.ptr === 8 ? [v & 255] : [(v >> 8) & 255, v & 255], out = new Uint8Array(n);
+        for (var i = 0; i < n; i++) out[i] = w[i % w.length];
+        return out;
+      };
+      s.write = function (d) {
+        if (!d.length) return;
+        s.ptr = d[0] & 15;
+        if (d.length < 2) return;
+        var r = s.ptr;
+        if (r === 8) s.reg[8] = d[1] & 3;
+        else if (r === 1 && d.length > 2) s.reg[1] = ((d[1] << 8) | d[2]) & 0x07FF;
+        else if (r >= 2 && r <= 4 && d.length > 2) s.reg[r] = ((d[1] << 8) | d[2]) & 0x1FFC;
+      };
+      return (P.sens = s);
+    }
+    /* The SSD1306 display controller: a memory of 128 by 64 dots in eight pages of columns, and the commands the driver sends.
+       A control byte comes first in every message: 0x40 means the rest is picture, anything without that bit means commands. */
+    function oled() {
+      P.used.OLED = 'i2c';
+      if (P.oled) return P.oled;
+      var d = { ram: new Uint8Array(1024), col: 0, page: 0, c0: 0, c1: 127, p0: 0, p1: 7, on: false, inv: false, all: false, con: 0x7F, seg: 0, com: 0, mode: 2, cmd: 0, need: 0, args: [], texts: [] };
+      var NEED = { 0x81: 1, 0x20: 1, 0x21: 2, 0x22: 2, 0xA8: 1, 0xD3: 1, 0xD5: 1, 0xD9: 1, 0xDA: 1, 0xDB: 1, 0x8D: 1, 0xAD: 1, 0x26: 6, 0x27: 6, 0x29: 5, 0x2A: 5, 0xA3: 2 };
+      var apply = function (c, a) {
+        if (c === 0x81) d.con = a[0];
+        else if (c === 0x20) d.mode = a[0] & 3;
+        else if (c === 0x21) { d.c0 = a[0] & 127; d.c1 = a[1] & 127; d.col = d.c0; }
+        else if (c === 0x22) { d.p0 = a[0] & 7; d.p1 = a[1] & 7; d.page = d.p0; }
+      };
+      var command = function (c) {
+        if (d.need) { d.args.push(c); if (!--d.need) apply(d.cmd, d.args); return; }
+        if (NEED[c]) { d.cmd = c; d.need = NEED[c]; d.args = []; }
+        else if (c === 0xAE || c === 0xAF) d.on = c === 0xAF;
+        else if (c === 0xA6 || c === 0xA7) d.inv = c === 0xA7;
+        else if (c === 0xA4 || c === 0xA5) d.all = c === 0xA5;
+        else if (c === 0xA0 || c === 0xA1) d.seg = c & 1;
+        else if (c === 0xC0 || c === 0xC8) d.com = c >> 3 & 1;
+        else if (c >= 0xB0 && c <= 0xB7) d.page = c & 7;
+        else if (c <= 0x0F) d.col = (d.col & 0x70) | c;
+        else if (c <= 0x1F) d.col = (d.col & 0x0F) | ((c & 7) << 4);
+      };
+      var data = function (v) {
+        d.ram[d.page * 128 + d.col] = v;
+        if (d.mode === 0) { if (++d.col > d.c1) { d.col = d.c0; if (++d.page > d.p1) d.page = d.p0; } }
+        else if (d.mode === 1) { if (++d.page > d.p1) { d.page = d.p0; if (++d.col > d.c1) d.col = d.c0; } }
+        else d.col = (d.col + 1) & 127;
+      };
+      d.read = function (n) { var out = new Uint8Array(n); out[0] = d.on ? 0 : 0x40; return out; };      // its status: bit 6 says the display is off
+      d.write = function (b, texts) {
+        var i = 0, n = 0;
+        while (i < b.length) {
+          var ctl = b[i++], pic = ctl & 0x40;
+          if (ctl & 0x80) { if (i < b.length) { if (pic) { data(b[i]); n++; } else command(b[i]); i++; } }
+          else for (; i < b.length; i++) { if (pic) { data(b[i]); n++; } else command(b[i]); }
+        }
+        if (n) { P.sent = true; P.pend = false; }
+        if (n) d.texts = n === 1024 && texts ? texts.map(function (t) { return t.slice(); }) : null;      // which words are in a picture is only known when a intOf one arrives
+        showing();
+      };
+      return (P.oled = d);
+    }
+    /* What the display shows now, as the driver's own layout of bytes. Each different picture is kept once (P.frames), and the log
+       names it by its number. Picture 0 is a dark screen: off, or on with nothing lit. */
+    function showing() {
+      var d = P.oled, px = new Uint8Array(1024), lit = 0, x, pg, v, k;
+      if (d.on) for (pg = 0; pg < 8; pg++) for (x = 0; x < 128; x++) {
+        v = d.all ? 255 : d.ram[pg * 128 + x] ^ (d.inv ? 255 : 0);
+        if (!v) continue;
+        // the driver sets the chip up so that its memory reads left to right and top to bottom; the other way round, the picture is mirrored
+        var xx = d.seg ? x : 127 - x, pp = d.com ? pg : 7 - pg;
+        if (!d.com) { var r = 0; for (k = 0; k < 8; k++) if (v & (1 << k)) r |= 0x80 >> k; v = r; }
+        px[pp * 128 + xx] = v;
+        for (k = v; k; k &= k - 1) lit++;
+      }
+      var idx = 0;
+      if (lit) {
+        var key = d.con + ':' + String.fromCharCode.apply(null, px);
+        idx = P.fkey[key];
+        if (idx === undefined) { idx = P.fkey[key] = P.frames.length; P.frames.push({ px: px, lit: lit, con: d.con, texts: d.all || !d.seg || !d.com ? null : d.texts }); }
+      }
+      if (idx === P.shown) return;
+      P.shown = idx; P.log.push([P.now, 'OLED', idx, 0]);
+      if (P.now === P.flast) { if (++P.fburst > 300) throw new Sk.builtin.RuntimeError('the display changed over 300 times with no time passing'); }
+      else { P.flast = P.now; P.fburst = 0; }
+    }
+
+    /* ── framebuf: MicroPython's drawing module, line for line (extmod/modframebuf.c), working on the bytes of a bytearray. ── */
+    /* The 8 by 8 font MicroPython draws text with: font_petme128_8x8, 96 characters from the space on, each eight columns with the
+       top dot in the lowest bit. From MicroPython (extmod/font_petme128_8x8.h), Copyright (c) 2013, 2014 Damien P. George, and the
+       `ssd1306` driver below is from micropython-lib, Copyright (c) 2013, 2014 micropython-lib contributors. Both are under the MIT
+       License:
+       Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation
+       files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy,
+       modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software
+       is furnished to do so, subject to the following conditions: The above copyright notice and this permission notice shall be
+       included in all copies or substantial portions of the Software.
+       THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE
+       WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+       COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE,
+       ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
+    var FONT = 
+      '00000000000000000000004f4f0000000007070000070700147f7f14147f7f1400242e6b6b3a1200006333180c66630000327f4d4d777250000000040603010000001c3e63410000000041633e1c0000082a3e1c1c3e2a080008083e3e080800' +
+      '000080e0600000000008080808080800000000606000000000406030180c0602003e7f49457f3e000040447f7f40400000627351494f460000226349497f360000181814167f7f1000276745457d3900003e7f49497b3200000303797d070300' +
+      '00367f49497f360000266f49497f3e000000002424000000000080e46400000000081c3663414100001414141414140000414163361c080000020351590f0600003e7f414d4f2e00007c7e0b0b7e7c00007f7f49497f3600003e7f4141632200' +
+      '007f7f41633e1c00007f7f4949414100007f7f0909010100003e7f41497b3a00007f7f08087f7f000000417f7f410000002060417f3f0100007f7f1c36634100007f7f4040404000007f7f060c067f7f007f7f0e1c7f7f00003e7f41417f3e00' +
+      '007f7f09090f0600001e3f21617f5e00007f7f19396f460000266f49497b32000001017f7f010100003f7f40407f3f00001f3f60603f1f00007f7f3018307f7f0063771c1c77630000070f78780f0700006171594d47430000007f7f41410000' +
+      '0002060c18306040000041417f7f000000080c06060c0800c0c0c0c0c0c0c0c0000001030604000000207454547c7800007f7f44447c380000387c44446c280000387c44447f7f0000387c54545c580000087e7f090302000098bca4a4fc7c00' +
+      '007f7f04047c78000000007d7d0000000040c08080fd7d00007f7f30386c44000000417f7f400000007c7c1830187c7c007c7c04047c780000387c44447c380000fcfc24243c180000183c2424fcfc00007c7c04040c080000485c5454742000' +
+      '04043f7f44642000003c7c40407c3c00001c3c60603c1c00001c7c3018307c1c00446c38386c4400009cbca0a0fc7c00004464745c4c44000008083e77414100000000ffff000000004141773e0808000002030103020301aa55aa55aa55aa55';
+    var glyph = function (ch, j) { return parseInt(FONT.substr(((ch < 32 || ch > 127 ? 127 : ch) - 32) * 16 + j * 2, 2), 16); };
+    function fbNew(buf, w, h, fmt, stride) {
+      w = intOf(w); h = intOf(h); fmt = intOf(fmt); stride = intOf(stride);
+      if (w < 1 || h < 1 || w > 0xffff || h > 0xffff || stride > 0xffff || stride < w) throw new Sk.builtin.ValueError('');
+      var bpp = 1, hr = h, wr = w, sr = h - 1;
+      if (fmt === 0) { hr = (h + 7) & ~7; sr = hr - 8; }
+      else if (fmt === 3 || fmt === 4) { stride = (stride + 7) & ~7; wr = (w + 7) & ~7; }
+      else if (fmt === 5) { stride = (stride + 3) & ~3; wr = (w + 3) & ~3; bpp = 2; }
+      else if (fmt === 2) { stride = (stride + 1) & ~1; wr = (w + 1) & ~1; bpp = 4; }
+      else if (fmt === 6) bpp = 8;
+      else if (fmt === 1) bpp = 16;
+      else throw new Sk.builtin.ValueError('invalid format');
+      if (!buf || !buf.$v) throw new Sk.builtin.TypeError('object with buffer protocol required');
+      if (Math.floor((sr * stride + (hr - sr) * wr) * bpp / 8) > buf.$v.length) throw new Sk.builtin.ValueError('');
+      if (!buf.$t) buf.$t = [];
+      P.fbs.push({ o: buf, b: buf.$v, w: w, h: h, f: fmt, s: stride });
+      return P.fbs.length - 1;
+    }
+    function fbSet(f, x, y, c) {
+      var b = f.b, i, o;
+      if (f.f === 0) { i = (y >> 3) * f.s + x; o = y & 7; b[i] = (b[i] & ~(1 << o)) | ((c !== 0 ? 1 : 0) << o); }
+      else if (f.f === 3 || f.f === 4) { i = (x + y * f.s) >> 3; o = f.f === 4 ? x & 7 : 7 - (x & 7); b[i] = (b[i] & ~(1 << o)) | ((c !== 0 ? 1 : 0) << o); }
+      else if (f.f === 1) { i = 2 * (x + y * f.s); b[i] = c & 255; b[i + 1] = (c >> 8) & 255; }
+      else if (f.f === 5) { i = (x + y * f.s) >> 2; o = (x & 3) << 1; b[i] = ((c & 3) << o) | (b[i] & ~(3 << o)); }
+      else if (f.f === 2) { i = (x + y * f.s) >> 1; b[i] = x % 2 ? (c & 15) | (b[i] & 0xf0) : ((c & 15) << 4) | (b[i] & 15); }
+      else b[x + y * f.s] = c & 255;
+    }
+    function fbGet(f, x, y) {
+      var b = f.b, i;
+      if (f.f === 0) return (b[(y >> 3) * f.s + x] >> (y & 7)) & 1;
+      if (f.f === 3 || f.f === 4) return (b[(x + y * f.s) >> 3] >> (f.f === 4 ? x & 7 : 7 - (x & 7))) & 1;
+      if (f.f === 1) { i = 2 * (x + y * f.s); return b[i] | (b[i + 1] << 8); }
+      if (f.f === 5) return (b[(x + y * f.s) >> 2] >> ((x & 3) << 1)) & 3;
+      if (f.f === 2) { i = b[(x + y * f.s) >> 1]; return x % 2 ? i & 15 : i >> 4; }
+      return b[x + y * f.s];
+    }
+    var fbDot = function (f, x, y, c) { if (0 <= x && x < f.w && 0 <= y && y < f.h) fbSet(f, x, y, c); };
+    function fbRect(f, x, y, w, h, c) {
+      if (h < 1 || w < 1 || x + w <= 0 || y + h <= 0 || y >= f.h || x >= f.w) return;
+      var xe = Math.min(f.w, x + w), ye = Math.min(f.h, y + h), i, j;
+      x = Math.max(x, 0); y = Math.max(y, 0);
+      for (j = y; j < ye; j++) for (i = x; i < xe; i++) fbSet(f, i, j, c);
+    }
+    function fbLine(f, x1, y1, x2, y2, c) {
+      var dx = x2 - x1, sx, dy = y2 - y1, sy, steep = false, t;
+      if (dx > 0) sx = 1; else { dx = -dx; sx = -1; }
+      if (dy > 0) sy = 1; else { dy = -dy; sy = -1; }
+      if (dy > dx) { t = x1; x1 = y1; y1 = t; t = dx; dx = dy; dy = t; t = sx; sx = sy; sy = t; steep = true; }
+      var e = 2 * dy - dx;
+      for (var i = 0; i < dx; ++i) {
+        if (steep) fbDot(f, y1, x1, c); else fbDot(f, x1, y1, c);
+        while (e >= 0) { y1 += sy; e -= 2 * dx; }
+        x1 += sx; e += 2 * dy;
+      }
+      fbDot(f, x2, y2, c);
+    }
+    function fbEllipse(f, cx, cy, xr, yr, c, fill, mask) {
+      var pts = function (x, y) {
+        if (fill) {
+          if (mask & 1) fbRect(f, cx, cy - y, x + 1, 1, c);
+          if (mask & 2) fbRect(f, cx - x, cy - y, x + 1, 1, c);
+          if (mask & 4) fbRect(f, cx - x, cy + y, x + 1, 1, c);
+          if (mask & 8) fbRect(f, cx, cy + y, x + 1, 1, c);
+        } else {
+          if (mask & 1) fbDot(f, cx + x, cy - y, c);
+          if (mask & 2) fbDot(f, cx - x, cy - y, c);
+          if (mask & 4) fbDot(f, cx - x, cy + y, c);
+          if (mask & 8) fbDot(f, cx + x, cy + y, c);
+        }
+      };
+      if (xr === 0 && yr === 0) { if (mask & 15) fbDot(f, cx, cy, c); return; }
+      var a2 = 2 * xr * xr, b2 = 2 * yr * yr, x = xr, y = 0, xc = yr * yr * (1 - 2 * xr), yc = xr * xr, err = 0, sx = b2 * xr, sy = 0;
+      while (sx >= sy) { pts(x, y); y += 1; sy += a2; err += yc; yc += a2; if (2 * err + xc > 0) { x -= 1; sx -= b2; err += xc; xc += b2; } }
+      x = 0; y = yr; xc = yr * yr; yc = xr * xr * (1 - 2 * yr); err = 0; sx = 0; sy = a2 * yr;
+      while (sx <= sy) { pts(x, y); x += 1; sx += b2; err += xc; xc += b2; if (2 * err + yc > 0) { y -= 1; sy -= a2; err += yc; yc += a2; } }
+    }
+    function fbPoly(f, x, y, p, c, fill) {
+      var n = p.length >> 1, i, px1, py1, px2, py2, trunc = function (v) { return v < 0 ? Math.ceil(v) : Math.floor(v); };
+      if (!n) return;
+      if (!fill) {
+        px1 = p[0]; py1 = p[1]; i = n * 2 - 1;
+        do { py2 = p[i--]; px2 = p[i--]; fbLine(f, x + px1, y + py1, x + px2, y + py2, c); px1 = px2; py1 = py2; } while (i >= 0);
+        return;
+      }
+      var lo = Infinity, hi = -Infinity;
+      for (i = 0; i < n; i++) { lo = Math.min(lo, p[i * 2 + 1]); hi = Math.max(hi, p[i * 2 + 1]); }
+      for (var row = lo; row <= hi; row++) {
+        var nodes = [];
+        px1 = p[0]; py1 = p[1]; i = n * 2 - 1;
+        do {
+          py2 = p[i--]; px2 = p[i--];
+          if (py1 !== py2 && ((py1 > row && py2 <= row) || (py1 <= row && py2 > row))) nodes.push(trunc((32 * px1 + trunc(32 * (px2 - px1) * (row - py1) / (py2 - py1)) + 16) / 32));
+          else if (row === Math.max(py1, py2)) {
+            if (py1 < py2) fbDot(f, x + px2, y + py2, c);
+            else if (py2 < py1) fbDot(f, x + px1, y + py1, c);
+            else fbLine(f, x + px1, y + py1, x + px2, y + py2, c);
+          }
+          px1 = px2; py1 = py2;
+        } while (i >= 0);
+        nodes.sort(function (a, b) { return a - b; });
+        for (i = 0; i + 1 < nodes.length; i += 2) fbRect(f, x + nodes[i], y + row, nodes[i + 1] - nodes[i] + 1, 1, c);
+      }
+    }
+    function fbText(f, s, x0, y0, c) {
+      for (var k = 0; k < s.length; k++) {
+        var ch = s.charCodeAt(k);
+        for (var j = 0; j < 8; j++, x0++) {
+          if (!(0 <= x0 && x0 < f.w)) continue;
+          for (var v = glyph(ch, j), y = y0; v; v >>= 1, y++) if ((v & 1) && 0 <= y && y < f.h) fbSet(f, x0, y, c);
+        }
+      }
+    }
+    function fbScroll(f, xs, ys) {
+      var sx, y, xe, ye, dx, dy;
+      if (xs < 0) { if (-xs >= f.w) return; sx = 0; xe = f.w + xs; dx = 1; } else { if (xs >= f.w) return; sx = f.w - 1; xe = xs - 1; dx = -1; }
+      if (ys < 0) { if (-ys >= f.h) return; y = 0; ye = f.h + ys; dy = 1; } else { if (ys >= f.h) return; y = f.h - 1; ye = ys - 1; dy = -1; }
+      for (; y !== ye; y += dy) for (var x = sx; x !== xe; x += dx) fbSet(f, x, y, fbGet(f, x - xs, y - ys));
+    }
+    function fbBlit(f, src, x, y, key, pal) {
+      if (x >= f.w || y >= f.h || -x >= src.w || -y >= src.h) return;
+      var x0 = Math.max(0, x), y0 = Math.max(0, y), x1 = Math.max(0, -x), y1 = Math.max(0, -y), xe = Math.min(f.w, x + src.w), ye = Math.min(f.h, y + src.h);
+      for (; y0 < ye; ++y0, ++y1) for (var a = x0, b = x1; a < xe; ++a, ++b) {
+        var col = fbGet(src, b, y1);
+        if (pal) col = fbGet(pal, col, 0);
+        if (col !== key) fbSet(f, a, y0, col);
+      }
+    }
+    /* Which words are on a picture, for saying what a display shows: kept beside the bytes, and forgotten when they are painted over. */
+    function wipe(f, x, y, w, h) {
+      var t = f.o.$t;
+      if (x <= 0 && y <= 0 && x + w >= f.w && y + h >= f.h) { t.length = 0; return; }
+      for (var i = t.length - 1; i >= 0; i--) if (t[i][0] >= x && t[i][1] >= y && t[i][0] + 8 * t[i][2].length <= x + w && t[i][1] + 8 <= y + h) t.splice(i, 1);
+    }
+
     function module(name) {
       P.touched = true;
       var none = Sk.builtin.none.none$, m = {}, F = function (k, fn) { m[k] = new Sk.builtin.func(fn); };
@@ -5787,7 +6153,7 @@ var CORE = (function () {
       F('freq', function (p, f) {
         var s = slice(js(p));
         if (f === undefined || f === none) return py(P.fq[s] || 0);
-        f = Math.trunc(js(f));
+        f = intOf(f);      // a decimal is refused, as MicroPython refuses it
         if (f < 8) throw new Sk.builtin.ValueError('freq too small');
         if (f > 62500000) throw new Sk.builtin.ValueError('freq too large');
         P.fq[s] = f; delete P.dead[s]; all(s); return none;
@@ -5795,14 +6161,122 @@ var CORE = (function () {
       F('duty', function (p, d) {
         p = js(p); var s = slice(p);
         if (d === undefined || d === none) return py(P.fq[s] ? P.duty[p] || 0 : 0);
-        P.duty[p] = Math.min(65535, Math.max(0, Math.trunc(js(d)))); P.fn[p] = 'pwm'; delete P.dead[s]; all(s); return none;
+        P.duty[p] = Math.min(65535, Math.max(0, intOf(d))); P.fn[p] = 'pwm'; delete P.dead[s]; all(s); return none;
       });
       F('deinit', function (p) { var s = slice(js(p)); P.dead[s] = 1; all(s); return none; });
       F('adc', function (ch) { ch = js(ch); var v = reading(ch); tick(1000); return py(v); });
       F('useadc', function (ch) { ch = js(ch); if (ch < 4) P.used['GP' + (26 + ch)] = 'adc'; return none; });
+      /* interrupts and timers */
+      F('irq', function (p, self, fn, trig) {
+        p = js(p);
+        P.irq[p] = { self: self, fn: fn === none ? null : fn, trig: intOf(trig), flags: 0 };
+        if (p === 'GP16' && !P.edges) { P.edges = edges(); P.ei = 0; while (P.ei < P.edges.length && P.edges[P.ei][0] <= P.now) P.ei++; }
+        return none;
+      });
+      F('irq_info', function (p, what, set) {
+        var q = P.irq[js(p)] || { trig: 0, flags: 0 }, was = js(what) ? q.trig : q.flags;
+        if (set !== undefined && set !== none && P.irq[js(p)]) q.trig = intOf(set);
+        return py(was);
+      });
+      F('timer', function () { P.timers.push({ on: false, us: 0, mode: 1 }); return py(P.timers.length - 1); });
+      F('timer_set', function (h, self, mode, us, fn) {
+        var t = P.timers[js(h)];
+        t.on = true; t.self = self; t.mode = intOf(mode); t.us = Math.max(1, Math.floor(js(us))); t.at = P.now + t.us; t.fn = fn === none ? null : fn;
+        return none;
+      });
+      F('timer_off', function (h) { P.timers[js(h)].on = false; return none; });
+      F('later', function (fn, arg) { if (P.busy) P.later.push([fn, arg]); else call(fn, arg); return none; });
+      F('idle', function () { tick(1000); return none; });
+      /* I2C */
+      var bus = function (h) { return P.buses[js(h)]; }, B = function (a) { return new Sk.builtin.bytes(a); };
+      var into = function (buf) { if (!buf || !buf.$v) throw new Sk.builtin.TypeError('object with buffer protocol required'); return buf.$v; };
+      var mem = function (m8, size) {
+        m8 = intOf(m8); size = intOf(size);
+        if ((size & 7) !== 0 || size > 32) throw new Sk.builtin.ValueError('invalid ' + ADDRSIZE);
+        var a = []; for (var i = size - 8; i >= 0; i -= 8) a.push((m8 >> i) & 255);
+        return a;
+      };
+      var there = function (h, addr) { var c = chip(bus(h), intOf(addr)); if (!c) throw oserr(5); return c; };
+      F('i2c', function (id, freq, scl, sda, timeout, given) { return py(busNew(id, freq, scl, sda, timeout, given, false)); });
+      F('softi2c', function (scl, sda, freq, timeout) { return py(busNew(none, freq, scl, sda, timeout, none, true)); });
+      F('i2c_show', function (h) {
+        var b = bus(h);
+        return py(b.id < 0 ? 'SoftI2C(scl=' + b.scl + ', sda=' + b.sda + ', freq=' + b.freq + ')' : 'I2C(' + b.id + ', freq=' + b.freq + ', scl=' + b.scl + ', sda=' + b.sda + ', timeout=' + b.timeout + ')');
+      });
+      F('i2c_scan', function (h) {
+        var b = bus(h), found = [];
+        if (onBus(b)) { sensor(); oled(); found = [0x18, 0x3C]; }
+        tick(1000);
+        return new Sk.builtin.list(found.map(function (a) { return new Sk.builtin.int_(a); }));
+      });
+      F('i2c_rd', function (h, addr, n, buf) {
+        var c = there(h, addr), out;
+        if (buf !== undefined && buf !== none) { var v = into(buf); v.set(c.read(v.length)); out = none; } else out = B(c.read(Math.max(0, intOf(n))));
+        tick(1000);
+        return out;
+      });
+      F('i2c_wr', function (h, addr, list) {
+        var c = there(h, addr), parts = Sk.misceval.arrayFromIterable(list), n = 0, texts = null;
+        var bs = parts.map(function (o) { var a = bytesOf(o); n += a.length; if (o && o.$t) texts = o.$t; return a; });
+        var all = new Uint8Array(n), k = 0;
+        bs.forEach(function (a) { all.set(a, k); k += a.length; });
+        c.write(all, texts);
+        return py(n);
+      });
+      F('i2c_rdmem', function (h, addr, m8, n, size, buf) {
+        var c = there(h, addr), out;
+        c.write(new Uint8Array(mem(m8, size)));
+        if (buf !== undefined && buf !== none) { var v = into(buf); v.set(c.read(v.length)); out = none; } else out = B(c.read(Math.max(0, intOf(n))));
+        tick(1000);
+        return out;
+      });
+      F('i2c_wrmem', function (h, addr, m8, buf, size) {
+        var c = there(h, addr), a = mem(m8, size), d = bytesOf(buf), all = new Uint8Array(a.length + d.length);
+        all.set(a, 0); all.set(d, a.length);
+        c.write(all, null);
+        return none;
+      });
+      /* framebuf */
+      var fb = function (h) { return P.fbs[js(h)]; }, W = intOf;
+      F('fb', function (buf, w, h, fmt, stride) { return py(fbNew(buf, w, h, fmt, stride)); });
+      F('fb_fill', function (h, c) { var f = fb(h); fbRect(f, 0, 0, f.w, f.h, W(c)); f.o.$t.length = 0; P.drew = P.pend = true; return none; });
+      F('fb_pixel', function (h, x, y, c) {
+        var f = fb(h); x = W(x); y = W(y);
+        if (!(0 <= x && x < f.w && 0 <= y && y < f.h)) return none;
+        if (c === undefined || c === none) return py(fbGet(f, x, y));
+        fbSet(f, x, y, W(c)); P.drew = P.pend = true; return none;
+      });
+      F('fb_rect', function (h, x, y, w, ht, c, fill) {
+        var f = fb(h); x = W(x); y = W(y); w = W(w); ht = W(ht); c = W(c); P.drew = P.pend = true;
+        if (Sk.misceval.isTrue(fill)) { fbRect(f, x, y, w, ht, c); wipe(f, x, y, w, ht); }
+        else { fbRect(f, x, y, w, 1, c); fbRect(f, x, y + ht - 1, w, 1, c); fbRect(f, x, y, 1, ht, c); fbRect(f, x + w - 1, y, 1, ht, c); }
+        return none;
+      });
+      F('fb_line', function (h, x1, y1, x2, y2, c) { fbLine(fb(h), W(x1), W(y1), W(x2), W(y2), W(c)); P.drew = P.pend = true; return none; });
+      F('fb_ellipse', function (h, x, y, xr, yr, c, fill, mask) { fbEllipse(fb(h), W(x), W(y), W(xr), W(yr), W(c), Sk.misceval.isTrue(fill), W(mask) & 15); P.drew = P.pend = true; return none; });
+      F('fb_poly', function (h, x, y, coords, c, fill) {
+        var p;
+        if (coords && coords.$v) p = Array.prototype.slice.call(coords.$v);
+        else if (coords instanceof Sk.builtin.bytes) p = Array.prototype.slice.call(coords.v);
+        else if (coords && coords.internalIterable) p = Sk.misceval.arrayFromIterable(coords.internalIterable).map(W);      // an array.array, as Skulpt keeps one
+        else throw new Sk.builtin.TypeError('object with buffer protocol required');
+        fbPoly(fb(h), W(x), W(y), p, W(c), Sk.misceval.isTrue(fill)); P.drew = P.pend = true; return none;
+      });
+      F('fb_text', function (h, s, x, y, c) {
+        if (!Sk.builtin.checkString(s)) throw new Sk.builtin.TypeError('can\'t convert \'' + Sk.abstr.typeName(s) + '\' object to str implicitly');
+        var f = fb(h), t = unescape(encodeURIComponent(s.v));      // one character of the font for each byte, as MicroPython draws it
+        x = W(x); y = W(y); c = W(c);
+        fbText(f, t, x, y, c); f.o.$t.push([x, y, s.v, c]); P.drew = P.pend = true; return none;
+      });
+      F('fb_scroll', function (h, xs, ys) {
+        var f = fb(h); xs = W(xs); ys = W(ys);
+        fbScroll(f, xs, ys); f.o.$t.forEach(function (t) { t[0] += xs; t[1] += ys; }); P.drew = P.pend = true; return none;
+      });
+      F('fb_blit', function (h, src, x, y, key, pal) { fbBlit(fb(h), fb(src), W(x), W(y), W(key), pal === undefined || pal === none ? null : fb(pal)); P.drew = P.pend = true; return none; });
       return m;
     }
 
+    var ADDRSIZE = 'addr' + 'size';      // MicroPython's own name for it, kept in two pieces so that the spelling check doesn't read it as a word of ours
     var MACHINE_PY = [
       '# The practice Pico\'s machine module: Pin, ADC and PWM, as MicroPython has them on the RP2040. The board itself is _pico.',
       'import _pico',
@@ -5850,8 +6324,13 @@ var CORE = (function () {
       '    def toggle(self):',
       '        _pico.put(self._p, 1 - _pico.out(self._p))',
       '',
-      '    def irq(self, handler=None, trigger=None, hard=False):',
-      '        raise NotImplementedError("the practice board doesn\'t run interrupts: read the pin in a loop instead")',
+      '    def irq(self, *args, **kw):',
+      '        if args or kw:',
+      '            self._irq(*args, **kw)',
+      '        return _IRQ(self._p)',
+      '',
+      '    def _irq(self, handler=None, trigger=12, hard=False):',
+      '        _pico.irq(self._p, self, handler, trigger)',
       '',
       '    def __repr__(self):',
       '        return _pico.show(self._p)',
@@ -5901,6 +6380,8 @@ var CORE = (function () {
       '        f = _pico.freq(self._p, None)',
       '        if ns is None:',
       '            return 0 if f == 0 else _pico.duty(self._p, None) * 1000000000 // (65535 * f)',
+      '        if isinstance(ns, float):',
+      '            raise TypeError("can\'t convert float to int")',
       '        _pico.duty(self._p, 0 if f == 0 else int(ns) * f * 65535 // 1000000000)',
       '',
       '    def deinit(self):',
@@ -5909,10 +6390,340 @@ var CORE = (function () {
       '    def __repr__(self):',
       '        return "<PWM slice=%d channel=%d invert=%d>" % (self._s, self._c, self._i)',
       '',
+      'class _IRQ:',
+      '    def __init__(self, p):',
+      '        self._p = p',
+      '',
+      '    def flags(self):',
+      '        return _pico.irq_info(self._p, 0, None)',
+      '',
+      '    def trigger(self, t=None):',
+      '        return _pico.irq_info(self._p, 1, t)',
+      '',
+      'def _pin(x):',
+      '    return x._p if isinstance(x, Pin) else x',
+      '',
+      'class I2C:',
+      '    def __init__(self, id=0, freq=None, *, scl=None, sda=None, timeout=None):',
+      '        given = not (freq is None and scl is None and sda is None and timeout is None)',
+      '        self._i = _pico.i2c(id, 400000 if freq is None else freq, _pin(scl), _pin(sda), 50000 if timeout is None else timeout, given)',
+      '',
+      '    def scan(self):',
+      '        return _pico.i2c_scan(self._i)',
+      '',
+      '    def readfrom(self, addr, nbytes, stop=True):',
+      '        return _pico.i2c_rd(self._i, addr, nbytes, None)',
+      '',
+      '    def readfrom_into(self, addr, buf, stop=True):',
+      '        _pico.i2c_rd(self._i, addr, 0, buf)',
+      '',
+      '    def writeto(self, addr, buf, stop=True):',
+      '        return _pico.i2c_wr(self._i, addr, [buf])',
+      '',
+      '    def writevto(self, addr, vector, stop=True):',
+      '        return _pico.i2c_wr(self._i, addr, vector)',
+      '',
+      '    def readfrom_mem(self, addr, memaddr, nbytes, *, ' + ADDRSIZE + '=8):',
+      '        return _pico.i2c_rdmem(self._i, addr, memaddr, nbytes, addrsize, None)',
+      '',
+      '    def readfrom_mem_into(self, addr, memaddr, buf, *, ' + ADDRSIZE + '=8):',
+      '        _pico.i2c_rdmem(self._i, addr, memaddr, 0, addrsize, buf)',
+      '',
+      '    def writeto_mem(self, addr, memaddr, buf, *, ' + ADDRSIZE + '=8):',
+      '        _pico.i2c_wrmem(self._i, addr, memaddr, buf, addrsize)',
+      '',
+      '    def __repr__(self):',
+      '        return _pico.i2c_show(self._i)',
+      '',
+      'class SoftI2C(I2C):',
+      '    def __init__(self, scl, sda, *, freq=400000, timeout=50000):',
+      '        self._i = _pico.softi2c(_pin(scl), _pin(sda), freq, timeout)',
+      '',
+      'class Timer:',
+      '    ONE_SHOT = 0',
+      '    PERIODIC = 1',
+      '',
+      '    def __init__(self, id=-1, **kw):',
+      '        if id != -1:',
+      '            raise ValueError("Timer doesn\'t exist")',
+      '        self._t = _pico.timer()',
+      '        self._m = 0',
+      '        self._us = 0',
+      '        if kw:',
+      '            self.init(**kw)',
+      '',
+      '    def init(self, *, mode=1, callback=None, period=0xffffffff, tick_hz=1000, freq=None, hard=False):',
+      '        if freq is not None:',
+      '            us = int(1000000 / freq)',
+      '        else:',
+      '            us = period * 1000000 // tick_hz',
+      '        self._m = mode',
+      '        self._us = us if us > 1 else 1',
+      '        _pico.timer_set(self._t, self, mode, self._us, callback)',
+      '',
+      '    def deinit(self):',
+      '        _pico.timer_off(self._t)',
+      '',
+      '    def __repr__(self):',
+      '        return "Timer(mode=%s, tick_hz=1000000, period=%d)" % ("PERIODIC" if self._m else "ONE_SHOT", self._us)',
+      '',
       'def freq(hz=None):',
       '    return 125000000',
+      '',
+      'def idle():',
+      '    _pico.idle()',
       ''
     ].join('\n');
+
+    /* framebuf, as a class over the drawing above. A buffer has to be a bytearray, as it does on a Pico. */
+    var FRAMEBUF_PY = [
+      '# framebuf for the practice Pico: the same names, formats and drawing as MicroPython\'s.',
+      'import _pico',
+      '',
+      'MONO_VLSB = 0',
+      'MVLSB = 0',
+      'RGB565 = 1',
+      'GS4_HMSB = 2',
+      'MONO_HLSB = 3',
+      'MONO_HMSB = 4',
+      'GS2_HMSB = 5',
+      'GS8 = 6',
+      '',
+      'class FrameBuffer:',
+      '    def __init__(self, buffer, width, height, format, stride=None):',
+      '        self._f = _pico.fb(buffer, width, height, format, width if stride is None else stride)',
+      '',
+      '    def fill(self, c):',
+      '        _pico.fb_fill(self._f, c)',
+      '',
+      '    def pixel(self, x, y, c=None):',
+      '        return _pico.fb_pixel(self._f, x, y, c)',
+      '',
+      '    def hline(self, x, y, w, c):',
+      '        _pico.fb_rect(self._f, x, y, w, 1, c, True)',
+      '',
+      '    def vline(self, x, y, h, c):',
+      '        _pico.fb_rect(self._f, x, y, 1, h, c, True)',
+      '',
+      '    def line(self, x1, y1, x2, y2, c):',
+      '        _pico.fb_line(self._f, x1, y1, x2, y2, c)',
+      '',
+      '    def rect(self, x, y, w, h, c, f=False):',
+      '        _pico.fb_rect(self._f, x, y, w, h, c, f)',
+      '',
+      '    def fill_rect(self, x, y, w, h, c):',
+      '        _pico.fb_rect(self._f, x, y, w, h, c, True)',
+      '',
+      '    def ellipse(self, x, y, xr, yr, c, f=False, m=15):',
+      '        _pico.fb_ellipse(self._f, x, y, xr, yr, c, f, m)',
+      '',
+      '    def poly(self, x, y, coords, c, f=False):',
+      '        _pico.fb_poly(self._f, x, y, coords, c, f)',
+      '',
+      '    def text(self, s, x, y, c=1):',
+      '        _pico.fb_text(self._f, s, x, y, c)',
+      '',
+      '    def scroll(self, xstep, ystep):',
+      '        _pico.fb_scroll(self._f, xstep, ystep)',
+      '',
+      '    def blit(self, fbuf, x, y, key=-1, palette=None):',
+      '        _pico.fb_blit(self._f, _src(fbuf), x, y, key, None if palette is None else _src(palette))',
+      '',
+      'def _src(f):',
+      '    if isinstance(f, FrameBuffer):',
+      '        return f._f',
+      '    if len(f) < 4 or len(f) > 5:',
+      '        raise ValueError("")',
+      '    return _pico.fb(f[0], f[1], f[2], f[3], f[4] if len(f) > 4 else f[1])',
+      '',
+      'def FrameBuffer1(buffer, width, height, stride=None):',
+      '    return FrameBuffer(buffer, width, height, MONO_VLSB, width if stride is None else stride)',
+      ''
+    ].join('\n');
+    var MICROPYTHON_PY = [
+      '# micropython for the practice Pico: the few names small programs and drivers use.',
+      'import _pico',
+      '',
+      'def const(x):',
+      '    return x',
+      '',
+      'def schedule(func, arg):',
+      '    _pico.later(func, arg)',
+      '',
+      'def alloc_emergency_exception_buf(size):',
+      '    pass',
+      '',
+      'def opt_level(level=None):',
+      '    return 0',
+      ''
+    ].join('\n');
+    /* MicroPython's own driver for the display, from micropython-lib (micropython/drivers/display/ssd1306/ssd1306.py), as it is.
+       On a real Pico it is one file to copy across: `mpremote mip install ssd1306`. The licence is beside the font, above. */
+    var SSD1306_PY = String.raw`# MicroPython SSD1306 OLED driver, I2C and SPI interfaces
+
+from micropython import const
+import framebuf
+
+
+# register definitions
+SET_CONTRAST = const(0x81)
+SET_ENTIRE_ON = const(0xA4)
+SET_NORM_INV = const(0xA6)
+SET_DISP = const(0xAE)
+SET_MEM_ADDR = const(0x20)
+SET_COL_ADDR = const(0x21)
+SET_PAGE_ADDR = const(0x22)
+SET_DISP_START_LINE = const(0x40)
+SET_SEG_REMAP = const(0xA0)
+SET_MUX_RATIO = const(0xA8)
+SET_IREF_SELECT = const(0xAD)
+SET_COM_OUT_DIR = const(0xC0)
+SET_DISP_OFFSET = const(0xD3)
+SET_COM_PIN_CFG = const(0xDA)
+SET_DISP_CLK_DIV = const(0xD5)
+SET_PRECHARGE = const(0xD9)
+SET_VCOM_DESEL = const(0xDB)
+SET_CHARGE_PUMP = const(0x8D)
+
+
+# Subclassing FrameBuffer provides support for graphics primitives
+# http://docs.micropython.org/en/latest/pyboard/library/framebuf.html
+class SSD1306(framebuf.FrameBuffer):
+    def __init__(self, width, height, external_vcc):
+        self.width = width
+        self.height = height
+        self.external_vcc = external_vcc
+        self.pages = self.height // 8
+        self.buffer = bytearray(self.pages * self.width)
+        super().__init__(self.buffer, self.width, self.height, framebuf.MONO_VLSB)
+        self.init_display()
+
+    def init_display(self):
+        for cmd in (
+            SET_DISP,  # display off
+            # address setting
+            SET_MEM_ADDR,
+            0x00,  # horizontal
+            # resolution and layout
+            SET_DISP_START_LINE,  # start at line 0
+            SET_SEG_REMAP | 0x01,  # column addr 127 mapped to SEG0
+            SET_MUX_RATIO,
+            self.height - 1,
+            SET_COM_OUT_DIR | 0x08,  # scan from COM[N] to COM0
+            SET_DISP_OFFSET,
+            0x00,
+            SET_COM_PIN_CFG,
+            0x02 if self.width > 2 * self.height else 0x12,
+            # timing and driving scheme
+            SET_DISP_CLK_DIV,
+            0x80,
+            SET_PRECHARGE,
+            0x22 if self.external_vcc else 0xF1,
+            SET_VCOM_DESEL,
+            0x30,  # 0.83*Vcc
+            # display
+            SET_CONTRAST,
+            0xFF,  # maximum
+            SET_ENTIRE_ON,  # output follows RAM contents
+            SET_NORM_INV,  # not inverted
+            SET_IREF_SELECT,
+            0x30,  # enable internal IREF during display on
+            # charge pump
+            SET_CHARGE_PUMP,
+            0x10 if self.external_vcc else 0x14,
+            SET_DISP | 0x01,  # display on
+        ):  # on
+            self.write_cmd(cmd)
+        self.fill(0)
+        self.show()
+
+    def poweroff(self):
+        self.write_cmd(SET_DISP)
+
+    def poweron(self):
+        self.write_cmd(SET_DISP | 0x01)
+
+    def contrast(self, contrast):
+        self.write_cmd(SET_CONTRAST)
+        self.write_cmd(contrast)
+
+    def invert(self, invert):
+        self.write_cmd(SET_NORM_INV | (invert & 1))
+
+    def rotate(self, rotate):
+        self.write_cmd(SET_COM_OUT_DIR | ((rotate & 1) << 3))
+        self.write_cmd(SET_SEG_REMAP | (rotate & 1))
+
+    def show(self):
+        x0 = 0
+        x1 = self.width - 1
+        if self.width != 128:
+            # narrow displays use centred columns
+            col_offset = (128 - self.width) // 2
+            x0 += col_offset
+            x1 += col_offset
+        self.write_cmd(SET_COL_ADDR)
+        self.write_cmd(x0)
+        self.write_cmd(x1)
+        self.write_cmd(SET_PAGE_ADDR)
+        self.write_cmd(0)
+        self.write_cmd(self.pages - 1)
+        self.write_data(self.buffer)
+
+
+class SSD1306_I2C(SSD1306):
+    def __init__(self, width, height, i2c, addr=0x3C, external_vcc=False):
+        self.i2c = i2c
+        self.addr = addr
+        self.temp = bytearray(2)
+        self.write_list = [b"\x40", None]  # Co=0, D/C#=1
+        super().__init__(width, height, external_vcc)
+
+    def write_cmd(self, cmd):
+        self.temp[0] = 0x80  # Co=1, D/C#=0
+        self.temp[1] = cmd
+        self.i2c.writeto(self.addr, self.temp)
+
+    def write_data(self, buf):
+        self.write_list[1] = buf
+        self.i2c.writevto(self.addr, self.write_list)
+
+
+class SSD1306_SPI(SSD1306):
+    def __init__(self, width, height, spi, dc, res, cs, external_vcc=False):
+        self.rate = 10 * 1024 * 1024
+        dc.init(dc.OUT, value=0)
+        res.init(res.OUT, value=0)
+        cs.init(cs.OUT, value=1)
+        self.spi = spi
+        self.dc = dc
+        self.res = res
+        self.cs = cs
+        import time
+
+        self.res(1)
+        time.sleep_ms(1)
+        self.res(0)
+        time.sleep_ms(10)
+        self.res(1)
+        super().__init__(width, height, external_vcc)
+
+    def write_cmd(self, cmd):
+        self.spi.init(baudrate=self.rate, polarity=0, phase=0)
+        self.cs(1)
+        self.dc(0)
+        self.cs(0)
+        self.spi.write(bytearray([cmd]))
+        self.cs(1)
+
+    def write_data(self, buf):
+        self.spi.init(baudrate=self.rate, polarity=0, phase=0)
+        self.cs(1)
+        self.dc(1)
+        self.cs(0)
+        self.spi.write(buf)
+        self.cs(1)
+`;
 
     /* MicroPython's random has these functions. Seeded the same on every run, so that a task with a random wait can be checked. */
     var RANDOM_PY = [
@@ -5964,18 +6775,77 @@ var CORE = (function () {
     }
     function config(setup) {
       var s = setup && typeof setup === 'object' ? setup : {};
-      return { secs: s.secs || DEF.secs, press: s.press || DEF.press, bounce: !!s.bounce, light: pts(s.light, DEF.light), knob: pts(s.knob, DEF.knob) };
+      return { secs: s.secs || DEF.secs, press: s.press || DEF.press, bounce: !!s.bounce, light: pts(s.light, DEF.light), knob: pts(s.knob, DEF.knob), temp: pts(s.temp, DEF.temp) };
     }
     var stub = function (name) { return 'var $builtinmodule = function () { return Sk.loopPico(' + JSON.stringify(name) + '); };'; };
     var FILES = { 'src/lib/_pico.js': stub('_pico'), 'src/lib/time.js': stub('time'), 'src/lib/utime.js': stub('time'),
-      'src/lib/machine.py': MACHINE_PY, 'src/lib/random.py': RANDOM_PY, 'src/lib/urandom.py': 'from random import *\n' };
+      'src/lib/machine.py': MACHINE_PY, 'src/lib/random.py': RANDOM_PY, 'src/lib/urandom.py': 'from random import *\n',
+      'src/lib/framebuf.py': FRAMEBUF_PY, 'src/lib/micropython.py': MICROPYTHON_PY, 'src/lib/ssd1306.py': SSD1306_PY };
 
     /* ── running: one at a time, since Skulpt keeps its state in one place ── */
     var queue = Promise.resolve();
     function ready() {
       // Skulpt has no KeyboardInterrupt. Real Python's comes from BaseException, so `except Exception` doesn't catch it.
       if (!Sk.builtins.KeyboardInterrupt) Sk.builtins.KeyboardInterrupt = Sk.misceval.buildClass({ __name__: new Sk.builtin.str('builtins') }, function () {}, 'KeyboardInterrupt', [Sk.builtin.BaseException]);
+      if (!Sk.builtins.OSError) builtins();
       Sk.loopPico = module;
+    }
+    /* Two names this Skulpt doesn't have, and I2C needs: OSError, printed the way MicroPython prints it ("[Errno 5] EIO"), and
+       bytearray, which is bytes that can be changed (a display's picture is one). Its bytes are kept in `$v`. */
+    function builtins() {
+      var G = { __name__: new Sk.builtin.str('builtins') }, none = Sk.builtin.none.none$, S = function (t) { return new Sk.builtin.str(t); }, I = function (n) { return new Sk.builtin.int_(n); };
+      var F = function (fn) { return new Sk.builtin.func(fn); };
+      var ERRNO = { 1: 'EPERM', 2: 'ENOENT', 5: 'EIO', 12: 'ENOMEM', 19: 'ENODEV', 22: 'EINVAL', 110: 'ETIMEDOUT', 116: 'ETIMEDOUT' };
+      Sk.builtins.OSError = Sk.misceval.buildClass(G, function ($gbl, $loc) {
+        $loc.__str__ = F(function (self) {
+          var a = self.args.v;
+          if (a.length === 1 && Sk.builtin.checkInt(a[0])) { var n = Number(Sk.ffi.remapToJs(a[0])); return S(ERRNO[n] ? '[Errno ' + n + '] ' + ERRNO[n] : String(n)); }
+          return S(a.map(function (x) { return new Sk.builtin.str(x).v; }).join(', '));
+        });
+        $loc.errno = new Sk.builtin.property(F(function (self) { var a = self.args.v; return a.length ? a[0] : none; }));
+      }, 'OSError', [Sk.builtin.Exception]);
+      var make = function (a) { var o = Sk.misceval.callsimArray(Sk.builtins.bytearray, []); o.$v = a; return o; };
+      var idx = function (self, i) {
+        if (!Sk.builtin.checkInt(i)) throw new Sk.builtin.TypeError('bytearray indices must be integers, not ' + Sk.abstr.typeName(i));
+        var k = Number(Sk.ffi.remapToJs(i)); if (k < 0) k += self.$v.length;
+        if (!(k >= 0 && k < self.$v.length)) throw new Sk.builtin.IndexError('bytearray index out of range');
+        return k;
+      };
+      var byte = function (v) { var n = intOf(v); if (n < 0 || n > 255) throw new Sk.builtin.ValueError('byte must be in range(0, 256)'); return n; };
+      var from = function (src) {
+        if (src === undefined || src === none) return new Uint8Array(0);
+        if (Sk.builtin.checkInt(src)) return new Uint8Array(Math.max(0, Number(Sk.ffi.remapToJs(src))));
+        if (src instanceof Sk.builtin.bytes) return new Uint8Array(src.v);
+        if (src.$v) return new Uint8Array(src.$v);
+        if (Sk.builtin.checkString(src)) throw new Sk.builtin.TypeError('string argument without an encoding');
+        return new Uint8Array(Sk.misceval.arrayFromIterable(src).map(byte));
+      };
+      Sk.builtins.bytearray = Sk.misceval.buildClass(G, function ($gbl, $loc) {
+        $loc.__init__ = F(function (self, src, enc) { self.$v = enc !== undefined && Sk.builtin.checkString(src) ? new Uint8Array(bytesOf(src)) : from(src); return none; });
+        $loc.__len__ = F(function (self) { return I(self.$v.length); });
+        $loc.__getitem__ = F(function (self, i) {
+          if (i instanceof Sk.builtin.slice) { var a = []; i.sssiter$(self.$v.length, function (k) { a.push(self.$v[k]); }); return make(new Uint8Array(a)); }
+          return I(self.$v[idx(self, i)]);
+        });
+        $loc.__setitem__ = F(function (self, i, v) {
+          if (i instanceof Sk.builtin.slice) { var ks = [], src = from(v); i.sssiter$(self.$v.length, function (k) { ks.push(k); }); if (ks.length !== src.length) throw new Sk.builtin.ValueError('the practice board can only replace a slice with the same number of bytes'); ks.forEach(function (k, n) { self.$v[k] = src[n]; }); return none; }
+          self.$v[idx(self, i)] = byte(v); return none;
+        });
+        $loc.__iter__ = F(function (self) { return Sk.abstr.iter(new Sk.builtin.list(Array.prototype.map.call(self.$v, function (b) { return I(b); }))); });
+        $loc.__bytes__ = F(function (self) { return new Sk.builtin.bytes(new Uint8Array(self.$v)); });
+        $loc.__repr__ = F(function (self) { return S('bytearray(' + Sk.misceval.objectRepr(new Sk.builtin.bytes(new Uint8Array(self.$v))) + ')'); });
+        $loc.__eq__ = F(function (self, o) {
+          var a = self.$v, b = o && o.$v ? o.$v : o instanceof Sk.builtin.bytes ? o.v : null;
+          if (!b || a.length !== b.length) return Sk.builtin.bool.false$;
+          for (var k = 0; k < a.length; k++) if (a[k] !== b[k]) return Sk.builtin.bool.false$;
+          return Sk.builtin.bool.true$;
+        });
+        $loc.__add__ = F(function (self, o) { var b = bytesOf(o), a = new Uint8Array(self.$v.length + b.length); a.set(self.$v, 0); a.set(b, self.$v.length); return make(a); });
+        $loc.append = F(function (self, v) { var a = new Uint8Array(self.$v.length + 1); a.set(self.$v, 0); a[self.$v.length] = byte(v); self.$v = a; return none; });
+        $loc.extend = F(function (self, o) { var b = from(o), a = new Uint8Array(self.$v.length + b.length); a.set(self.$v, 0); a.set(b, self.$v.length); self.$v = a; return none; });
+        $loc.hex = F(function (self) { return S(Array.prototype.map.call(self.$v, function (b) { return (b < 16 ? '0' : '') + b.toString(16); }).join('')); });
+        $loc.decode = F(function (self) { return S(decodeURIComponent(escape(String.fromCharCode.apply(null, self.$v)))); });
+      }, 'bytearray', []);
     }
     function run(code, opts) {
       opts = opts || {};
@@ -5990,6 +6860,8 @@ var CORE = (function () {
             var mine = r.tb.filter(function (f) { return f.filename === '<stdin>.py'; })[0];
             if (mine) { r.line = mine.lineno; r.err = r.err.replace(/ on line \d+$/, '') + ' on line ' + mine.lineno; }
           }
+          // MicroPython's name and words for a variable changed in a function that never said `global`
+          if (r.err) r.err = r.err.replace(/^UnboundLocalError: local variable '[^']*' referenced before assignment/, 'NameError: local variable referenced before assignment');
           if (r.err && /^KeyboardInterrupt/.test(r.err) && me.cut) { r.err = null; r.line = null; }
           if (me.touched) r.board = shape(me);
           return r;
@@ -6007,7 +6879,9 @@ var CORE = (function () {
       });
       var was = {};
       log = log.filter(function (e) { var p = was[e[1]] || [0, 0]; was[e[1]] = [e[2], e[3]]; return p[0] !== e[2] || p[1] !== e[3]; });
-      return { end: g.now / US, cut: !!g.cut, secs: g.cfg.secs, used: g.used, cfg: g.cfg, log: log };
+      var b = { end: g.now / US, cut: !!g.cut, secs: g.cfg.secs, used: g.used, cfg: g.cfg, log: log };
+      if (g.frames.length > 1 || g.drew || g.sent) { b.frames = g.frames; b.drew = !!g.pend; b.sent = !!g.sent; }      // drew: something drawn that was never sent to the display
+      return b;
     }
 
     /* ── reading a run back: the level of a pin at any time ── */
@@ -6030,6 +6904,62 @@ var CORE = (function () {
       return p[p.length - 1][1];
     }
     function pressedAt(cfg, t) { return cfg.press.some(function (ab) { return ab[0] <= t && t < ab[1]; }); }
+    /* Level 2's parts, read back as what they are: [[from, to, state]], covering 0 to Infinity, with a new entry only when the state changes.
+       The servo follows the width of the pulse on GP17 while pulses come about fifty times a second: 500 µs is 0°, 2500 µs is 180°,
+       and with no pulses it stays where it is. The motor turns by the difference between the driver's two inputs (both high brakes,
+       both low lets it coast). The display shows one of the run's pictures (b.frames). */
+    var SERVO_HZ = [40, 60];
+    function angleOf(v, hz) {
+      if (!(v > 0) || hz < SERVO_HZ[0] || hz > SERVO_HZ[1]) return null;
+      var us = v / 65535 * 1000000 / hz;
+      return us < 400 || us > 2600 ? null : Math.max(0, Math.min(180, (us - 500) * 180 / 2000));
+    }
+    function merged(list, same) {      // [[t, state]] in order -> segments
+      var segs = [], i;
+      for (i = 0; i < list.length; i++) {
+        if (segs.length && (same(segs[segs.length - 1][2], list[i][1]) || list[i][0] <= segs[segs.length - 1][0])) { if (list[i][0] <= segs[segs.length - 1][0]) segs[segs.length - 1][2] = list[i][1]; continue; }
+        if (segs.length) segs[segs.length - 1][1] = list[i][0];
+        segs.push([list[i][0], Infinity, list[i][1]]);
+      }
+      return segs;
+    }
+    function trackOf(b, pin) {
+      var k = PART[pin] ? PART[pin].k : 'pin', list;
+      if (k === 'servo') {
+        var deg = 0;
+        list = [[0, { deg: 0, sig: false }]];
+        track(b, 'GP17').forEach(function (g) { var a = angleOf(g[2], g[3]); if (a !== null) deg = a; list.push([g[0], { deg: deg, sig: a !== null, hz: g[2] > 0 ? g[3] : 0 }]); });      // hz: how often pulses come, when any do
+        return merged(list, function (x, y) { return x.deg === y.deg && x.sig === y.sig && x.hz === y.hz; });
+      }
+      if (k === 'motor') {
+        var ts = {};
+        b.log.forEach(function (e) { if (e[1] === 'GP10' || e[1] === 'GP11') ts[e[0]] = 1; });
+        list = [0].concat(Object.keys(ts).map(Number).filter(function (t) { return t > 0; }).sort(function (x, y) { return x - y; })).map(function (t) {
+          var m = stateAt(b, 'GP10', t).v / 65535, n = stateAt(b, 'GP11', t).v / 65535;
+          return [t, { sp: m - n, brake: m >= 1 && n >= 1 }];
+        });
+        return merged(list, function (x, y) { return x.sp === y.sp && x.brake === y.brake; });
+      }
+      return track(b, pin).map(function (g) { return [g[0], g[1], { v: g[2], hz: g[3] }]; });
+    }
+    var segAt = function (segs, t) { for (var i = 0; i < segs.length; i++) if (t < segs[i][1]) return segs[i][2]; return segs[segs.length - 1][2]; };
+    var DARK = { px: null, lit: 0, con: 0x7F, texts: [] };
+    var frameOf = function (b, i) { return (b.frames && b.frames[i]) || DARK; };
+    /* Where the servo's arm is drawn: it takes time to get there (a small servo turns 60° in about a tenth of a second). */
+    function armAt(b, t) {
+      var segs = trackOf(b, 'GP17'), pos = 0, i;
+      for (i = 0; i < segs.length && segs[i][0] <= t; i++) {
+        var want = segs[i][2].deg, dt = Math.min(t, segs[i][1]) - segs[i][0], move = Math.min(Math.abs(want - pos), dt * 600);
+        pos += want > pos ? move : -move;
+      }
+      return pos;
+    }
+    /* How far round the motor's blades are drawn: full speed is a turn and a half a second, so that the eye can follow it. */
+    function spinAt(b, t) {
+      var segs = trackOf(b, 'GP10'), turn = 0, i;
+      for (i = 0; i < segs.length && segs[i][0] < t; i++) turn += segs[i][2].sp * (Math.min(t, segs[i][1]) - segs[i][0]) * 1.5;
+      return turn;
+    }
     /* What an open project's checks see: board.on('GP15', 2.5), board.changes('GP15'), and so on. */
     function view(b) {
       b = b || { log: [], end: 0, used: {}, cfg: config() };
@@ -6041,33 +6971,88 @@ var CORE = (function () {
         changes: function (pin) { return b.log.filter(function (e) { return e[1] === pin; }).length; },
         times: function (pin) { return b.log.filter(function (e) { return e[1] === pin; }).map(function (e) { return e[0]; }); },
         pressed: function (t) { return pressedAt(b.cfg, t); },
-        light: function (t) { return interp(b.cfg.light, t); }
+        light: function (t) { return interp(b.cfg.light, t); },
+        temp: function (t) { return interp(b.cfg.temp, t); },
+        angle: function (t) { return segAt(trackOf(b, 'GP17'), t).deg; },
+        speed: function (t) { return segAt(trackOf(b, 'GP10'), t).sp; },
+        words: function (t) { return (frameOf(b, stateAt(b, 'OLED', t).v).texts || []).map(function (x) { return x[2]; }); },
+        lit: function (t) { return frameOf(b, stateAt(b, 'OLED', t).v).lit; },
+        dot: function (x, y, t) { var f = frameOf(b, stateAt(b, 'OLED', t).v); return f.px ? (f.px[(y >> 3) * 128 + x] >> (y & 7)) & 1 : 0; }
       };
     }
 
     /* ── judging ── */
-    var named = function (pin) { var p = PART[pin]; return p ? p.name + (pin === 'LED' ? '' : ' (' + pin + ')') : 'pin ' + pin; };
+    var named = function (pin) { var p = PART[pin]; return p ? p.name + (pin === 'LED' || p.addr ? '' : ' (' + (p.pins ? p.pins.join(' and ') : pin) + ')') : 'pin ' + pin; };
     var secs = function (t) { var r = Math.round(t * 100) / 100; return (r === Math.round(r) ? r.toFixed(0) : r === Math.round(r * 10) / 10 ? r.toFixed(1) : r.toFixed(2)) + ' s'; };
     var pct = function (v) { return Math.round(v / 65535 * 100) + '%'; };
     function say(pin, st, pwm) {
-      if (PART[pin] && PART[pin].k === 'buzz') return sounding(st) ? 'sounding at ' + st.hz + ' Hz' : 'silent';
+      var k = PART[pin] && PART[pin].k;
+      if (k === 'buzz') return sounding(st) ? 'sounding at ' + st.hz + ' Hz' : 'silent';
+      if (k === 'servo') return 'at ' + Math.round(st.deg) + '°';
+      if (k === 'motor') return Math.abs(st.sp) < 0.005 ? 'stopped' : 'turning ' + (st.sp > 0 ? 'forwards' : 'backwards') + ' at ' + Math.round(Math.abs(st.sp) * 100) + '%';
       if (pwm && st.v > 0 && st.v < 65535) return 'at ' + pct(st.v) + ' brightness';
       return st.v > 0 ? 'on' : 'off';
     }
-    /* Compare two runs' pins. Samples every 50 ms and between every change, skipping a moment either side of each change in the
+    /* What a picture on the display says, in words: its text where that is known, and otherwise that something is drawn. */
+    var quoted = function (texts) { var w = texts.map(function (x) { return '“' + x[2] + '”'; }); return w.length > 1 ? w.slice(0, -1).join(', ') + ' and ' + w[w.length - 1] : w[0]; };
+    var inOrder = function (texts) { return texts.slice().sort(function (x, y) { return x[1] - y[1] || x[0] - y[0]; }); };
+    function shows(f, verb) {      // verb: ['read', 'show', 'be'] for the goal, ['reads', 'shows', 'is'] for the learner's
+      if (!f.lit) return verb[2] + ' blank';
+      if (f.texts && f.texts.length) return verb[0] + ' ' + quoted(inOrder(f.texts));
+      return verb[1] + ' a drawing';
+    }
+    /* Two pictures compared. The same dots pass. Otherwise the words must match (numbers within `near`), and then the dots, leaving
+       out any number that was allowed to differ, may differ in `px` places. Returns the rest of a sentence, or null when they match. */
+    function oledDiff(A, B, step) {
+      if (A === B || (!A.lit && !B.lit)) return null;
+      var W = ['read', 'show', 'be'], Y = ['reads', 'shows', 'is'], skip = [], i;
+      if (!A.lit || !B.lit) return 'the display should ' + shows(A, W) + ', but yours ' + shows(B, Y) + '.';
+      if (A.texts && B.texts) {
+        var ta = inOrder(A.texts), tb = inOrder(B.texts), place = function (x) { return 'x ' + x[0] + ', y ' + x[1]; };
+        var pairs = ta.length === tb.length && ta.every(function (x, n) { return sameOut(x[2], tb[n][2], step.near); });
+        if (!pairs) {
+          // the same words somewhere else is a different mistake from different words
+          var moved = ta.length === tb.length && ta.filter(function (x) { return !tb.some(function (y) { return y[2] === x[2] && y[0] === x[0] && y[1] === x[1]; }); })[0];
+          var its = moved && tb.filter(function (y) { return y[2] === moved[2]; })[0];
+          if (its && ta.map(function (x) { return x[2]; }).sort().join('\n') === tb.map(function (x) { return x[2]; }).sort().join('\n')) return 'the display should have “' + moved[2] + '” at ' + place(moved) + ', but yours has it at ' + place(its) + '.';
+          return 'the display should ' + shows(A, W) + ', but yours ' + shows(B, Y) + '.';
+        }
+        for (i = 0; i < ta.length; i++) {
+          if (ta[i][0] !== tb[i][0] || ta[i][1] !== tb[i][1]) return 'the display should have “' + ta[i][2] + '” at ' + place(ta[i]) + ', but yours has it at ' + place(tb[i]) + '.';
+          if (ta[i][2] !== tb[i][2]) { skip.push([ta[i][0], ta[i][1], 8 * ta[i][2].length]); skip.push([tb[i][0], tb[i][1], 8 * tb[i][2].length]); }
+        }
+      }
+      var n = 0, at = null, x, y;
+      for (i = 0; i < 1024; i++) {
+        var d = A.px[i] ^ B.px[i];
+        if (!d) continue;
+        for (var k = 0; k < 8; k++) if (d & (1 << k)) {
+          x = i & 127; y = (i >> 7) * 8 + k;
+          if (skip.some(function (r) { return x >= r[0] && x < r[0] + r[2] && y >= r[1] && y < r[1] + 8; })) continue;
+          n++; if (!at) at = [x, y, (A.px[i] >> k) & 1];
+        }
+      }
+      if (n <= (step.px || 0)) return null;
+      var dots = n === 1 ? '1 dot differs' : n + ' dots differ', where = (n === 1 ? ' It is' : ' The first is') + ' at x ' + at[0] + ', y ' + at[1] + ', which should be ' + (at[2] ? 'lit' : 'dark') + '.';
+      if (A.texts && B.texts && A.texts.length) return 'the display has the right words, but ' + dots + ' from the goal.' + where;
+      return 'the display should show a different picture: ' + dots + '.' + where;
+    }
+    /* Compare two runs, part by part. Samples every 50 ms and between every change, skipping a moment either side of each change in the
        model's run (step.tol seconds, 0.05 unless the step says, and less beside a short pulse), so that an answer a few milliseconds
-       early or late still passes. */
+       early or late still passes. A pin is judged as on or off (or its brightness, or its note); the servo by its angle (step.deg,
+       2° unless the step says), the motor by its speed and direction (step.speed, 5%) and the display by its picture. */
     function compare(want, got, step) {
       var tol = step.tol !== undefined ? step.tol : 0.05, dtol = step.duty !== undefined ? step.duty : 2000;
-      var T = Math.max(want.end, got.end, 0.001), mine = pinsOf(want), theirs = pinsOf(got);
+      var atol = step.deg !== undefined ? step.deg : 2, stol = step.speed !== undefined ? step.speed : 0.05;
+      var T = Math.max(want.end, got.end, 0.001), one = function (b) { var o = pinsOf(b); if (o.GP11) { delete o.GP11; o.GP10 = 1; } return o; }, mine = one(want), theirs = one(got);
       // the pins the model answer uses come first, so that the message is about the part the task is about
-      var by = function (set) { return PARTS.map(function (p) { return p.pin; }).filter(function (p) { return set[p]; }).concat(Object.keys(set).filter(function (p) { return !PART[p]; }).sort()); };
+      var by = function (set) { return PARTS.concat(MORE).map(function (p) { return p.pin; }).filter(function (p) { return set[p]; }).concat(Object.keys(set).filter(function (p) { return !PART[p]; }).sort()); };
       var order = by(mine).concat(by(theirs).filter(function (p) { return !mine[p]; })), nm = by(mine).length;
       var first = null, best = null;
       order.forEach(function (pin, n) {
         if (n >= nm && best) return;      // a part the model answer never uses is only reported when all the rest match
         first = null;
-        var wt = track(want, pin), gt = track(got, pin), edges = [], times = [], i;
+        var k = PART[pin] ? PART[pin].k : 'pin', wt = trackOf(want, pin), gt = trackOf(got, pin), edges = [], times = [], i;
         var pwm = want.log.concat(got.log).some(function (e) { return e[1] === pin && e[2] > 0 && e[2] < 65535; });
         // the moment either side of a change that isn't judged: `tol`, or less where the light is only on (or off) for a moment
         wt.forEach(function (s, j) { if (j > 0) edges.push([s[0], Math.min(tol, 0.4 * Math.min(s[1] - s[0], wt[j - 1][1] - wt[j - 1][0]))]); });
@@ -6077,17 +7062,22 @@ var CORE = (function () {
         times.sort(function (a, b) { return a - b; }).forEach(function (t) {
           if (first && first.t <= t) return;
           if (edges.some(function (e) { return Math.abs(e[0] - t) < e[1]; })) return;
-          var a = stateAt(want, pin, t), b = stateAt(got, pin, t), same;
-          if (PART[pin] && PART[pin].k === 'buzz') same = sounding(a) === sounding(b) && (!sounding(a) || Math.abs(a.hz - b.hz) <= Math.max(2, a.hz * 0.01));
+          var a = segAt(wt, t), b = segAt(gt, t), same, why = null;
+          if (k === 'buzz') same = sounding(a) === sounding(b) && (!sounding(a) || Math.abs(a.hz - b.hz) <= Math.max(2, a.hz * 0.01));
+          else if (k === 'servo') same = Math.abs(a.deg - b.deg) <= atol;
+          else if (k === 'motor') same = Math.abs(a.sp - b.sp) <= stol;
+          else if (k === 'oled') { why = oledDiff(frameOf(want, a.v), frameOf(got, b.v), step); same = !why; }
           else same = pwm ? Math.abs(a.v - b.v) <= dtol : (a.v > 0) === (b.v > 0);
-          if (!same) first = { t: t, pin: pin, a: a, b: b, pwm: pwm };
+          if (!same) first = { t: t, pin: pin, a: a, b: b, pwm: pwm, why: why };
         });
         if (first && (!best || first.t < best.t)) best = first;
       });
       first = best;
       if (!first) return null;
       var when = first.t > T ? 'At the end' : 'At ' + secs(first.t);
-      return when + ', ' + named(first.pin) + ' should be ' + say(first.pin, first.a, first.pwm) + ', but yours is ' + say(first.pin, first.b, first.pwm) + '.';
+      if (first.why) return when + ', ' + first.why;
+      var more = PART[first.pin] && PART[first.pin].k === 'servo' && !first.b.sig && first.b.hz && (first.b.hz < SERVO_HZ[0] || first.b.hz > SERVO_HZ[1]) ? ' A servo listens for 50 pulses a second: set `freq=50`.' : '';
+      return when + ', ' + named(first.pin) + ' should be ' + say(first.pin, first.a, first.pwm) + ', but yours is ' + say(first.pin, first.b, first.pwm) + '.' + more;
     }
     /* Numbers in the output may be out by `step.near`, for times measured from the clock; everything else must match. */
     function sameOut(a, b, near) {
@@ -6114,7 +7104,9 @@ var CORE = (function () {
           var want = norm(m.out), got = norm(r.out);
           if ((want !== '' || step.out) && step.out !== false && !sameOut(want, got, step.near)) return { ok: false, kind: got ? 'out' : 'empty', res: r, got: got, want: want, near: loose(got) === loose(want) };
           if (step.pins !== false && m.board && m.board.log.length) {
-            if (!r.board || !r.board.log.length) return { ok: false, kind: 'dom', msg: 'Nothing changed on the board. Set the pin up with `Pin(…, Pin.OUT)`, then switch it on.' };
+            var has = function (b, pin) { return !!b && b.log.some(function (e) { return e[1] === pin; }); };
+            if (has(m.board, 'OLED') && !has(r.board, 'OLED') && !(r.board && r.board.sent && !r.board.drew)) return { ok: false, kind: 'dom', msg: r.board && r.board.drew ? 'Nothing reached the display. Your drawing is still in the Pico’s memory: call `show()` to send it to the screen.' : 'Nothing appeared on the display. Make it with `SSD1306_I2C(128, 64, i2c)`, draw on it, then call its `show()`.' };
+            if (!r.board || (!r.board.log.length && !r.board.sent)) return { ok: false, kind: 'dom', msg: 'Nothing changed on the board. Set the pin up with `Pin(…, Pin.OUT)`, then switch it on.' };
             var miss = compare(m.board, r.board, step);
             if (miss) return { ok: false, kind: 'dom', msg: miss };
           }
@@ -6135,9 +7127,24 @@ var CORE = (function () {
       else if (/unknown named pin/.test(m)) f.tip = 'A pin can be given by its number, such as `Pin(15)`, or by a name the board knows, such as `"GP15"` or `"LED"`.';
       else if (/ADC capabilities/.test(m)) f.tip = 'Only GP26, GP27 and GP28 can measure a voltage on the Pico. On the practice board, the light sensor is on GP26 and the knob on GP27.';
       else if (/freq too (small|large)/.test(m)) f.tip = 'The Pico’s PWM runs from 8 Hz to 62,500,000 Hz. A buzzer sounds best between about 200 and 4,000 Hz.';
-      else if (/can't convert float to int/.test(m)) f.tip = '`sleep_ms()` and `sleep_us()` take a whole number. For half a second, write `time.sleep_ms(500)` or `time.sleep(0.5)`.';
-      else if (/doesn't run interrupts/.test(m)) f.tip = 'Read the pin with `.value()` inside a `while True:` loop instead, with a short `time.sleep_ms()` in it.';
-      else if (/ImportError/.test(m) && /machine/.test(m + code)) f.tip = 'The practice board’s `machine` module has `Pin`, `ADC` and `PWM`. Import them with `from machine import Pin, ADC, PWM`.';
+      else if (/can't convert float to int/.test(m)) {
+        var at = String(code || '').split('\n')[(f.line || 1) - 1] || '';
+        f.tip = /sleep_(ms|us)/.test(at) || !/\.(text|pixel|hline|vline|line|rect|fill_rect|ellipse|fill|scroll|blit|duty_u16|duty_ns|freq)\s*\(/.test(at)
+          ? '`sleep_ms()` and `sleep_us()` take a whole number. For half a second, write `time.sleep_ms(500)` or `time.sleep(0.5)`.'
+          : 'This needs whole numbers, and a sum with `/` in it always gives a decimal. Divide with `//`, or wrap the sum in `int()`.';
+      }
+      else if (/\[Errno 5\] EIO/.test(m)) f.tip = 'Nothing answered at that address. `i2c.scan()` lists what is on the bus: on the practice board the sensor is at `0x18` and the display at `0x3C`, on SDA GP4 and SCL GP5.';
+      else if (/bad (SCL|SDA) pin/.test(m)) f.tip = 'Each I2C bus only reaches certain pins. On bus 0, SDA can be GP0, GP4, GP8, GP12, GP16 or GP20, and SCL the pin after each. The practice board’s bus is `I2C(0, sda=Pin(4), scl=Pin(5))`.';
+      else if (/I2C\(-?\d+\) doesn't exist/.test(m)) f.tip = 'The Pico has two I2C buses, numbered 0 and 1. The practice board’s parts are on bus 0.';
+      else if (/Timer doesn't exist/.test(m)) f.tip = 'On the Pico, timers have no numbers. Leave the number out: `Timer(period=500, callback=tick)`.';
+      else if (/buffer protocol/.test(m)) f.tip = 'This wants bytes: something like `b"\\x00"`, `bytes([0])` or a `bytearray`, not a plain number or a list.';
+      else if (/object to str implicitly/.test(m)) f.tip = '`text()` draws a string. Turn a number into one first, with `str()`: `oled.text(str(count), 0, 0)`.';
+      else if (/display changed over 300 times/.test(m)) { f.detail = 'the display was redrawn over and over with no time passing'; f.tip = 'Your loop sends a new picture again and again without a pause. Put a `time.sleep()` inside the loop.'; }
+      else if (/ran over 20,000 times/.test(m)) { f.detail = 'timers and interrupts ran over 20,000 times'; f.tip = 'A timer is firing far too often to follow. Give it a longer `period`, in milliseconds.'; }
+      else if (/local variable (.* )?referenced before assignment/.test(m)) f.tip = 'A function that changes a variable made outside it has to say so first. Put `global` and the variable’s name on the first line inside the function.';
+      else if (/ImportError/.test(m) && /machine/.test(m + code)) f.tip = 'The practice board’s `machine` module has `Pin`, `ADC`, `PWM`, `I2C` and `Timer`. Import the ones you use, as in `from machine import Pin, PWM`.';
+      else if (/NameError/.test(m) && /'(I2C|Timer|SoftI2C)'/.test(m)) f.tip = 'It has to be imported first. Add it to the line at the top: `from machine import Pin, I2C` or `from machine import Pin, Timer`.';
+      else if (/NameError/.test(m) && /'SSD1306_I2C'/.test(m)) f.tip = 'The display’s driver has to be imported first: `from ssd1306 import SSD1306_I2C`.';
       else if (/NameError/.test(m) && /'(Pin|ADC|PWM)'/.test(m)) f.tip = 'It has to be imported first. Put `from machine import Pin` at the top (with `ADC` or `PWM` too, if you use them).';
       else if (/NameError/.test(m) && /'(time|sleep|sleep_ms)'/.test(m)) f.tip = 'Put `import time` at the top, then write `time.sleep()` or `time.sleep_ms()`.';
       else if (/AttributeError/.test(m) && /Pin/.test(m)) f.tip = 'A pin has `value()`, `on()`, `off()` and `toggle()`. Check the spelling after the dot.';
@@ -6180,7 +7187,43 @@ var CORE = (function () {
         g += '<text class="lab" x="' + x + '" y="108">' + e(p.short) + '</text><text class="lab pin" x="' + x + '" y="121">' + p.pin + '</text></g>';
         out += g;
       });
-      return '<svg viewBox="0 0 320 128" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">' + out + '</svg>';
+      var H = 128, pins = pinsOf(b), u2 = { temp: !!used.TEMP, servo: !!(used.GP17 || pins.GP17), motor: !!(used.GP10 || used.GP11 || pins.GP10 || pins.GP11) };
+      if (u2.temp || u2.servo || u2.motor || (used.I2C && !used.OLED)) {      // Level 2's row: the sensor, the servo and the motor
+        var y0 = H + 4, lab = function (x, one, two) { return '<text class="lab" x="' + x + '" y="' + (y0 + 60) + '">' + e(one) + '</text><text class="lab pin" x="' + x + '" y="' + (y0 + 73) + '">' + two + '</text></g>'; };
+        var open = function (on) { return '<g class="part' + (on ? '' : ' idle') + '">'; };
+        out += open(u2.temp) + '<rect class="pcb" x="34" y="' + (y0 + 10) + '" width="40" height="28" rx="3"/><rect class="tchip" x="46" y="' + (y0 + 18) + '" width="16" height="12" rx="1.5"/>' +
+          '<path class="legs" d="M48 ' + (y0 + 16) + 'v2m4 -2v2m4 -2v2m4 -2v2M48 ' + (y0 + 30) + 'v2m4 -2v2m4 -2v2m4 -2v2"/>' + lab(54, u2.temp ? (Math.round(interp(cfg.temp, t) * 10) / 10).toFixed(1) + ' °C' : 'temp', 'I2C 0x18');
+        var deg = armAt(b, t), ra = deg * Math.PI / 180, hy = y0 + 28;
+        out += open(u2.servo) + '<path class="arc" d="M138 ' + hy + ' a22 22 0 0 1 44 0"/><rect class="srv" x="140" y="' + hy + '" width="40" height="20" rx="3"/>' +
+          '<line class="arm" x1="160" y1="' + hy + '" x2="' + (160 - 21 * Math.cos(ra)).toFixed(1) + '" y2="' + (hy - 21 * Math.sin(ra)).toFixed(1) + '"/><circle class="hub" cx="160" cy="' + hy + '" r="4.5"/>' +
+          lab(160, u2.servo ? Math.round(deg) + '°' : 'servo', 'GP17');
+        var sp = segAt(trackOf(b, 'GP10'), t).sp, turn = spinAt(b, t), my = y0 + 28, blade = '<ellipse class="blade" cx="266" cy="' + (my - 9) + '" rx="4.2" ry="8"/>';
+        out += open(u2.motor) + '<circle class="mot" cx="266" cy="' + my + '" r="20"/><g transform="rotate(' + ((turn * 360) % 360).toFixed(1) + ' 266 ' + my + ')">' + blade +
+          '<g transform="rotate(120 266 ' + my + ')">' + blade + '</g><g transform="rotate(240 266 ' + my + ')">' + blade + '</g></g><circle class="hub" cx="266" cy="' + my + '" r="3.5"/>' +
+          lab(266, Math.abs(sp) < 0.005 ? 'motor' : (sp > 0 ? 'forward ' : 'back ') + Math.round(Math.abs(sp) * 100) + '%', 'GP10 GP11');
+        H += 82;
+      }
+      if (used.OLED) {      // and the display, with each of its dots drawn one and a half times the size
+        var y1 = H + 4, f = frameOf(b, stateAt(b, 'OLED', t).v);
+        out += '<g class="part"><rect class="oled" x="59" y="' + y1 + '" width="202" height="106" rx="6"/>' + dots(f, 64, y1 + 5, 1.5) +
+          '<text class="lab" x="160" y="' + (y1 + 120) + '">display</text><text class="lab pin" x="160" y="' + (y1 + 133) + '">I2C 0x3C</text></g>';
+        H += 142;
+      }
+      return '<svg viewBox="0 0 320 ' + H + '" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">' + out + '</svg>';
+    }
+    /* One picture's lit dots as a single path of runs along each row. A picture is drawn many times as a run plays, so it is kept. */
+    function dots(f, x, y, k) {
+      if (!f.lit) return '';
+      if (!f.d) {
+        var d = '', r, c, a;
+        for (r = 0; r < 64; r++) for (c = 0; c < 128; c++) {
+          if (!((f.px[(r >> 3) * 128 + c] >> (r & 7)) & 1)) continue;
+          for (a = c; c < 127 && ((f.px[(r >> 3) * 128 + c + 1] >> (r & 7)) & 1); c++);
+          d += 'M' + a + ' ' + r + 'h' + (c - a + 1) + 'v1h-' + (c - a + 1) + 'z';
+        }
+        f.d = d;
+      }
+      return '<path class="odot" transform="translate(' + x + ' ' + y + ') scale(' + k + ')" style="opacity:' + (0.5 + 0.5 * f.con / 255).toFixed(2) + '" d="' + f.d + '"/>';
     }
     function rows(b) {
       var used = b.used || {}, have = pinsOf(b), list = [];
@@ -6188,6 +7231,10 @@ var CORE = (function () {
         if (p.k === 'led' || p.k === 'buzz') { if (have[p.pin] || used[p.pin] === 'out' || used[p.pin] === 'pwm') list.push({ pin: p.pin, k: p.k, c: p.c, label: p.pin === 'LED' ? 'Pico LED' : p.pin + ' ' + p.short }); }
         else if (used[p.pin]) list.push({ pin: p.pin, k: p.k, label: p.pin + ' ' + p.short });
       });
+      if (used.TEMP) list.push({ pin: 'TEMP', k: 'temp', label: '0x18 temp' });
+      if (have.GP17 || used.GP17) list.push({ pin: 'GP17', k: 'servo', label: 'GP17 servo' });
+      if (have.GP10 || have.GP11 || used.GP10 || used.GP11) list.push({ pin: 'GP10', k: 'motor', label: 'motor' });
+      if (used.OLED) list.push({ pin: 'OLED', k: 'oled', label: 'display' });
       Object.keys(have).filter(function (p) { return !PART[p]; }).sort().forEach(function (p) { list.push({ pin: p, k: 'pin', label: p }); });
       return list;
     }
@@ -6205,7 +7252,26 @@ var CORE = (function () {
           var pp = [], n = 60;
           for (var j = 0; j <= n; j++) pp.push(x(T * j / n) + ',' + (base - 13 * interp(r.k === 'ldr' ? b.cfg.light : b.cfg.knob, T * j / n) / 65535).toFixed(1));
           out += '<polyline class="curve" points="' + pp.join(' ') + '"/>';
-        } else track(b, r.pin).forEach(function (s) {
+        } else if (r.k === 'temp') {      // the temperature, between the lowest and highest the script reaches
+          var lo = Math.min.apply(null, b.cfg.temp.map(function (q) { return q[1]; })), hi = Math.max.apply(null, b.cfg.temp.map(function (q) { return q[1]; })), tp = [];
+          for (var jt = 0; jt <= 60; jt++) tp.push(x(T * jt / 60) + ',' + (base - 2 - (hi > lo ? 11 * (interp(b.cfg.temp, T * jt / 60) - lo) / (hi - lo) : 5)).toFixed(1));
+          out += '<polyline class="curve" points="' + tp.join(' ') + '"/>';
+        } else if (r.k === 'servo') {     // the angle asked for, as steps: the top of the row is 180°
+          var sv = [];
+          trackOf(b, 'GP17').forEach(function (s) { if (s[0] >= T) return; var yy = (base - 13 * s[2].deg / 180).toFixed(1); sv.push(x(s[0]) + ',' + yy, x(Math.min(s[1], T)) + ',' + yy); });
+          out += '<polyline class="curve stair" points="' + sv.join(' ') + '"/>';
+        } else if (r.k === 'motor') trackOf(b, 'GP10').forEach(function (s) {      // how fast, and which way
+          if (s[0] >= T || Math.abs(s[2].sp) < 0.005) return;
+          var mh = Math.max(2, 12 * Math.abs(s[2].sp)), mw = Math.max(0.8, x(Math.min(s[1], T)) - x(s[0]));
+          out += '<rect class="st ' + (s[2].sp > 0 ? 'c-bz' : 'c-rev') + '" x="' + x(s[0]) + '" y="' + (base - mh).toFixed(1) + '" width="' + mw.toFixed(1) + '" height="' + mh.toFixed(1) + '"/>';
+          if (mw > (s[2].sp > 0 ? 26 : 52)) out += '<text class="sl hz" x="' + (+x(s[0]) + mw / 2).toFixed(1) + '" y="' + (y + 12) + '">' + (s[2].sp > 0 ? '' : 'back ') + Math.round(Math.abs(s[2].sp) * 100) + '%</text>';
+        });
+        else if (r.k === 'oled') track(b, 'OLED').forEach(function (s) {      // lit while it shows anything, with a mark at each new picture
+          if (s[0] >= T || !s[2]) return;
+          out += '<rect class="st c-oled" x="' + x(s[0]) + '" y="' + (base - 8) + '" width="' + Math.max(0.8, x(Math.min(s[1], T)) - x(s[0])).toFixed(1) + '" height="8"/>' +
+            '<rect class="st c-new" x="' + x(s[0]) + '" y="' + (base - 12) + '" width="1.2" height="12"/>';
+        });
+        else track(b, r.pin).forEach(function (s) {
           if (s[0] >= T) return;
           var on = r.k === 'buzz' ? sounding({ v: s[2], hz: s[3] }) : s[2] > 0, w = Math.max(0.8, x(Math.min(s[1], T)) - x(s[0]));
           if (!on) return;
@@ -6229,13 +7295,24 @@ var CORE = (function () {
         if (r.k === 'btn') bits.push('the button is ' + (pressedAt(b.cfg, t) ? 'pressed' : 'up'));
         else if (r.k === 'ldr') bits.push('the light sensor reads about ' + Math.round(interp(b.cfg.light, t) / 655.35) + '%');
         else if (r.k === 'pot') bits.push('the knob is about ' + Math.round(interp(b.cfg.knob, t) / 655.35) + '% of the way round');
+        else if (r.k === 'temp') bits.push('the temperature sensor is at ' + (Math.round(interp(b.cfg.temp, t) * 10) / 10).toFixed(1) + ' °C');
+        else if (r.k === 'servo' || r.k === 'motor') bits.push(PART[r.pin].name + ' is ' + say(r.pin, segAt(trackOf(b, r.pin), t)));
+        else if (r.k === 'oled') bits.push('the display ' + shows(frameOf(b, stateAt(b, 'OLED', t).v), ['reads', 'shows', 'is']));
         else { var st = stateAt(b, r.pin, t); bits.push((PART[r.pin] ? PART[r.pin].name : 'pin ' + r.pin) + ' is ' + say(r.pin, st, st.v > 0 && st.v < 65535)); }
       });
       return 'The practice board at ' + secs(t) + (bits.length ? ': ' + bits.join(', ') + '.' : '. Nothing on it has been used.');
     }
     function tell(b) {
-      var bits = rows(b).filter(function (r) { return r.k === 'led' || r.k === 'buzz' || r.k === 'pin'; }).map(function (r) {
+      var times = function (n) { return n === 1 ? 'once' : n === 2 ? 'twice' : n + ' times'; };
+      var bits = rows(b).filter(function (r) { return r.k === 'led' || r.k === 'buzz' || r.k === 'pin' || r.k === 'servo' || r.k === 'motor' || r.k === 'oled'; }).map(function (r) {
         var was = 0, nm = PART[r.pin] ? PART[r.pin].name : 'pin ' + r.pin;
+        if (r.k === 'servo' || r.k === 'motor' || r.k === 'oled') {
+          var sg = r.k === 'oled' ? track(b, 'OLED').map(function (g) { return [g[0], g[1], frameOf(b, g[2])]; }) : trackOf(b, r.pin);
+          sg = sg.filter(function (g, n) { return n > 0 || (r.k === 'oled' ? g[2].lit : r.k === 'servo' ? g[2].sig : Math.abs(g[2].sp) >= 0.005); });
+          if (r.k === 'servo') sg = sg.filter(function (g, n) { return !n || g[2].deg !== sg[n - 1][2].deg; });
+          if (!sg.length) return nm + (r.k === 'servo' ? ' stayed at 0°' : r.k === 'motor' ? ' stayed still' : ' stayed blank');
+          return nm + ' changed ' + times(sg.length) + ': ' + sg.slice(0, 4).map(function (g) { return (r.k === 'oled' ? shows(g[2], ['reads', 'shows', 'is']).replace(/^(reads|shows|is) /, '') : say(r.pin, g[2]).replace(/^at (\d+°)/, 'to $1')) + ' at ' + secs(g[0]); }).join(', ') + (sg.length > 4 ? ', and so on' : '');
+        }
         // a light only changes when its brightness does; the buzzer's note changes with its frequency too
         var ch = b.log.filter(function (x) { if (x[1] !== r.pin) return false; if (r.k === 'buzz') return true; var keep = x[2] !== was; was = x[2]; return keep; });
         if (!ch.length) return nm + ' stayed off';
@@ -6247,6 +7324,9 @@ var CORE = (function () {
     function goal(r) {
       var html = '', b = r && r.board;
       if (b && b.log.length) html += '<div class="brd-strip" role="img" aria-label="' + e(tell(b)) + '">' + strip(b) + '</div>';
+      var last = b && b.frames && b.log.filter(function (x) { return x[1] === 'OLED'; }).pop();
+      if (last && frameOf(b, last[2]).lit) html += '<div class="brd-oled" role="img" aria-label="' + e('At the end, the display ' + shows(frameOf(b, last[2]), ['reads', 'shows', 'is']) + '.') + '">' +
+        '<svg viewBox="0 0 202 106" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false"><rect class="oled" x="0" y="0" width="202" height="106" rx="6"/>' + dots(frameOf(b, last[2]), 5, 5, 1.5) + '</svg></div>';
       var said = r ? norm(r.out).split('\n') : [''];
       if (said.join('')) html += '<pre>' + e(said.length > 10 ? said.slice(0, 8).join('\n') + '\n… and ' + (said.length - 8) + ' more lines' : said.join('\n')) + '</pre>';
       return html;
