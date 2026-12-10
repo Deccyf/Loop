@@ -1283,6 +1283,8 @@ table.xl td.spill { background: color-mix(in srgb, var(--ok) 8%, transparent); b
 @supports (-webkit-touch-callout: none) { .term-line { font-size: 16px; line-height: 23px; } .term-ta { height: 23px; } .term-cur { height: 19px; } }      /* an iPhone zooms the page for a smaller field */
 .keys button.hk { min-width: 42px; background: var(--key); color: var(--on-key); box-shadow: 0 3px 0 var(--key-edge); }
 .term.done .keys { display: none; }
+.tsw button:disabled { cursor: default; }
+.tsw button:disabled:not([aria-pressed="true"]) { opacity: .55; }
 .term.done .term-screen { cursor: default; }
 @media (max-width: 359px) {
   .tsw button { padding: 0 8px; font-size: 13.5px; }

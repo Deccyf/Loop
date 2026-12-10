@@ -13,9 +13,10 @@
         from       where the start came from, for its heading ("the stage before")
         typeOnly   pasting and dropping are refused, as in a task's editor
         swap()     the learner asks for the script view (the switch is only shown when this is given)
+        long       the session may run to 500 lines (the Playground); a task's stops at 200, which is as far as the checker reads
         onEnter(code, sess)   a line has been entered and run        onType()   the line being typed changed        onReset()   Start again */
   let termN = 0, termNow = null;      // termNow: the terminal on show, for the test scripts (window.__loop.term)
-  const TERM_MAX = 500, TERM_FOLD = 6, TERM_REPLAY = 40;
+  const TERM_FOLD = 6, TERM_REPLAY = 40;
   const termName = lang => lang === 'rs' ? 'Console' : 'Terminal';
   /* The switch between the terminal and the script view. It sits at the head of both, in the same place. */
   const viewSwitch = (now, lang) => '<span class="tsw" role="group" aria-label="Terminal or script">' +
@@ -23,7 +24,7 @@
       '<button type="button" data-view="' + v[0] + '" aria-pressed="' + (v[0] === now) + '" title="' + v[2] + '">' + v[1] + '</button>').join('') + '</span>';
   const termSplit = t => { t = String(t === undefined || t === null ? '' : t).replace(/\r/g, ''); const at = t.lastIndexOf('\n'); return { lines: at < 0 ? [] : t.slice(0, at).split('\n'), draft: at < 0 ? t : t.slice(at + 1) }; };
   function Term(host, o) {
-    const lang = o.lang, id = 'term' + (++termN), title = o.title || termName(lang), W = WORDS[lang] || { words: [], stems: {} };
+    const lang = o.lang, id = 'term' + (++termN), title = o.title || termName(lang), W = WORDS[lang] || { words: [], stems: {} }, MAX = o.long ? 500 : 200;
     const st = termSplit(o.start), first = termSplit(o.value === undefined ? o.start : o.value);
     let lines = first.lines.slice(), sess = null, shown = '', oldShown = null, locked = false, hi = 0, kept = '', names = [], sugN = 0, tipFor = -1;
     const hist = [];
@@ -104,6 +105,7 @@
     /* Everything from the start: when the terminal opens, and after Start again. A short session is played a line at a time, so that
        each prompt and command is picked out as it would have been when typed. */
     function redraw() {
+      back.setAttribute('aria-live', 'off'); setTimeout(() => back.setAttribute('aria-live', 'polite'), 120);      // what is there when it opens isn't news: only what comes after is read out
       shown = ''; out.textContent = '';
       const k0 = base && lines.length >= st.lines.length && st.lines.every((l, i) => lines[i] === l) ? st.lines.length : 0;
       sess = run(lines.length);
@@ -117,7 +119,7 @@
       if (locked || !sess || sess.closed) return false;
       const typed = ta.value.replace(/\s+$/, ''), was = sess;
       if (!typed.trim() && !(was.more || was.blank)) { setInput(''); return false; }       // nothing typed: nothing to run (in a here-document, an empty line is a line)
-      if (lines.length >= TERM_MAX) { toast('That’s a long session. Start again for a fresh machine.'); return false; }
+      if (lines.length >= MAX) { toast('That’s a long session. Start again for a fresh machine.'); return false; }
       lines.push(typed); if (!was.hide) remember(typed);
       hi = hist.length; kept = '';
       sess = run(lines.length);
@@ -176,7 +178,7 @@
       if (!e.isComposing) { const c = K.cleanTyped(v); if (c !== v) { const p = ta.selectionStart + (c.length - v.length); ta.value = c; try { ta.setSelectionRange(p, p); } catch (err) { } v = c; } }
       if (/[\n\r]/.test(v)) {                             // several lines at once (pasted into the Playground, or a line break that slipped past): each is entered in turn
         const parts = v.replace(/\r/g, '').split('\n'), last = parts.pop();
-        for (let i = 0; i < parts.length && !locked; i++) { ta.value = parts[i]; if (!enter() && lines.length >= TERM_MAX) break; }
+        for (let i = 0; i < parts.length && !locked; i++) { ta.value = parts[i]; if (!enter() && lines.length >= MAX) break; }
         if (!locked) setInput(last);
       }
       grow(); idle(); suggest(); if (o.onType) o.onType();
@@ -219,7 +221,7 @@
       get lines() { return lines.slice(); }, get sess() { return sess; }, get locked() { return locked; },
       set(v) { const p = termSplit(v); lines = p.lines.slice(); lines.forEach(remember); redraw(); setInput(p.draft); bottom(false); if (o.onType) o.onType(); },
       enter: enter, reset: reset, recall: recall, focus() { ta.focus(); },
-      lock() { locked = true; box.classList.add('done'); ta.readOnly = true; sugBox.innerHTML = ''; idle(); if (document.activeElement === ta) ta.blur(); setTimeout(() => peek(box), 160); },
+      lock() { locked = true; box.classList.add('done'); ta.readOnly = true; sugBox.innerHTML = ''; $$('button', head).forEach(b => { b.disabled = true; }); idle(); if (document.activeElement === ta) ta.blur(); setTimeout(() => peek(box), 160); },
       /* The console's part, for the code that used to write to one: a comparison of outputs after a failed Check, a note, the tutor's button. */
       con: {
         clear() { extra.innerHTML = ''; act.innerHTML = ''; }, out() { }, flush() { },

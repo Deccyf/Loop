@@ -102,17 +102,17 @@ Three of them are written by scripts and never by hand: `ext-zzback.js` (`gen_ba
 | File | What it checks |
 | --- | --- |
 | `suite.sh` | Runs everything below, four browsers at once for the walks and three groups at once for the rest; its log gathers them in order and ends with `finished` |
-| `walk.py` | Plays lessons through the real interface in a phone-sized browser, answering right, or wrong first |
+| `walk.py` | Plays lessons through the real interface in a phone-sized browser, answering right, or wrong first. Terminal tasks are typed a command at a time; add `script` to play them in the script view |
 | `sweep.py` | Accessibility scan (`axe`), random tapping (`monkey`), old saved data (`store`) |
 | `layout.py` | Every screen at 320, 360 and 412 pixels wide, for text cut short or spilling over |
 | `e2e_sets.py`, `e2e_opt.py`, `pwa_test.py` | Reviews and checkpoints (`everycp` takes every checkpoint and level test of a course), first-run choices, the installable version |
-| `t_*.py` | One feature each: the editor, rebuilds, wrapping, Blink (`t_blink.py`, `t_hello.py`), the back button and terminal help (`t_help.py`), the learner’s own things (`t_yours.py`, `t_project.py`), the first step of help (`t_back.py`), the record of proof (`t_can.py`) |
+| `t_*.py` | One feature each: the editor, the terminal (`t_term.py`), rebuilds, wrapping, Blink (`t_blink.py`, `t_hello.py`), the back button and terminal help (`t_help.py`), the learner’s own things (`t_yours.py`, `t_project.py`), the first step of help (`t_back.py`), the record of proof (`t_can.py`) |
 | `t_*.js` | The rules and simulators, without a browser: `t_logic.js`, `t_sh*.js`, `t_git.js`, `t_xl2.js`, `t_rs.js`, `t_it.js`, `t_cw.js`, `t_el.js` |
 | `check-all.js` | The shape of every step of every course: nothing missing, answers that point at something real, unique ids |
 | `check-<course>.js`, `check-py.py`, `check-rx.py` | Every step of a course in its engine: examples run, model answers pass, starters and wrong answers fail. `check-rs.js` also tries the other answers in `rscases.json`, `check-it.js` those in `itcases.json`, `check-cw.js` those in `cwcases.json`, and `check-el.js` those in `elcases.json` |
 | `check-spell.js`, `check-blink.js` | Spelling and house style of every lesson; Blink's lines |
 | `cases-*.json` with `pycases.py`, `rxcases.py` | Other right answers that must pass, and wrong ones that must fail |
-| `shot.py` | The shared browser set-up the Python tests use |
+| `shot.py` | The shared browser set-up the Python tests use, and their shared way of answering a task that is a terminal |
 
 ## Tools for writing lessons
 

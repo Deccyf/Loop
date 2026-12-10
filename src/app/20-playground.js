@@ -9,7 +9,7 @@
     // in a terminal course the Playground is a terminal: what is kept is the session, which is the same text as the script it used to be
     const bench = Bench($('.ed-host', main), $('.con-host', main), {
       cf: lang === 'cf' ? { vars: { SHOP_NAME: 'Tea Shop' }, kv: { STORE: { greeting: 'Hello from KV' } } } : null,
-      start: '', fresh: 'A fresh start', onSwap: () => { const p = $('.lead', main); if (p) p.textContent = S.script ? 'Write anything you like. Nothing in here is marked.' : 'Type any command you like. Nothing in here is marked.'; },
+      start: '', fresh: 'A fresh start', long: true, onSwap: () => { const p = $('.lead', main); if (p) p.textContent = S.script ? 'Write anything you like. Nothing in here is marked.' : 'Type any command you like. Nothing in here is marked.'; },
       value: S.pg[lang], lang: lang, file: 'playground.' + K.LANG[lang].ext, min: 8, max: 16,
       idle: isSql(lang) ? 'The tables are games, studios and sales. Press Run to see the answer.' : '',
       onChange: v => { S.pg[lang] = v; clearTimeout(pgT); pgT = setTimeout(() => save(false), 600); },

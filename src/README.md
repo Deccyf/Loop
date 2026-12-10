@@ -28,13 +28,14 @@ which has no access to the page or the saved data and is tested directly by `nod
 | 09-engine-excel | The spreadsheet grid |
 | 10-editor | The code editor and its keyboard row |
 | 11-console-viewer | The console, and the step-through viewer |
+| 11b-terminal | The terminal that the terminal courses' tasks and Playground use: scrollback, the machine's prompt, one command at each Enter |
 | 12-sheet-tutor | Bottom sheets, and the tutor that explains an error |
 | 13-chrome | Top bar, navigation, moving between views |
 | 14-home | The home screen |
 | 15-lesson-start | Starting a lesson, review, rebuilds, checkpoints, course sheets |
 | 16-lesson-run | Running a lesson: progress bar, footer, feedback, scoring, the smaller step types |
 | 17-steps | Teaching cards, open projects, “Now for real” steps, choice, blank and order steps |
-| 18-step-code | Coding tasks: the editor and console together, checking, the three steps of help; awarding XP |
+| 18-step-code | Coding tasks: the editor and console together (or the terminal, and which tasks keep the editor), checking, the three steps of help; awarding XP |
 | 19-result-practise | The result screen and the practise tab |
 | 20-playground | The playground |
 | 21-progress | The progress tab and the dashboard |

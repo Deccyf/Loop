@@ -67,7 +67,7 @@
   function termBench(edHost, conHost, o, swap) {
     conHost.innerHTML = '';
     const changed = () => { if (o.onChange) o.onChange(t.value); };
-    const t = Term(edHost, { lang: o.lang, setup: o.setup, start: o.start === undefined ? '' : o.start, value: o.value, from: o.from, typeOnly: !!o.typeOnly, swap: swap, fresh: o.fresh, idle: o.idle,
+    const t = Term(edHost, { lang: o.lang, setup: o.setup, start: o.start === undefined ? '' : o.start, value: o.value, from: o.from, typeOnly: !!o.typeOnly, swap: swap, fresh: o.fresh, long: !!o.long,
       onType: changed, onReset: changed,
       onEnter: (code, sess) => { changed(); if (o.afterRun) o.afterRun(code, { err: sess.err, screen: sess.screen, out: sess.screen }, t.con); if (o.onEnter) o.onEnter(code, sess); } });
     return { term: t, con: t.con, busy: false,

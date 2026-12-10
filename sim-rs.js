@@ -1000,6 +1000,7 @@ var LOOP_RS = (function () {
       }
       if (!line) continue;
       var prompt = sim.prompt();
+      if (line.charAt(0) === '!') { screen.push(prompt + line); continue; }      // a note, as in a device's saved settings: it is shown, and nothing is run
       out = sim.exec(line);
       outs.push(out || '');
       screen.push(prompt + line + (out ? '\n' + out : ''));
