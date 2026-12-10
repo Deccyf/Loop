@@ -43,32 +43,41 @@
         (KEYS[lang] || []).filter(k => k !== '⇥').map(k => '<button type="button" tabindex="-1" data-k="' + esc(k) + '">' + esc(k) + '</button>').join('') + '</div></div>';
     const box = host.firstChild, back = $('.term-back', box), oldBox = $('.term-old', box), out = $('.term-out', box), extra = $('.term-x', box), line = $('.term-line', box), ta = $('.term-ta', box),
       pt = $('.term-pt', box), said = $('.term-pr .sr', box), at = $('.term-at', box), keys = $('.keys', box), sugBox = $('.sugg', box), act = $('.term-act', box), cc = $('[data-cc]', box);
-    const run = n => K.session(lang, lines.slice(0, n).join('\n'), { setup: o.setup });
+    const run0 = (l, n) => K.session(lang, l.slice(0, n).join('\n'), { setup: o.setup }), run = n => run0(lines, n);
     /* What the task started with: its screen, once, so that it can be shown apart from what the learner goes on to type. */
     const base = st.lines.length ? K.session(lang, st.lines.join('\n'), { setup: o.setup }).screen : '';
-    const add = (t, tag) => { if (!t) return; if (tag) { const n = document.createElement(tag); n.textContent = t; out.appendChild(n); } else out.appendChild(document.createTextNode(t)); };
-    /* Put a session's screen on show. What is already there stays, and only what is new is added (which is also what a screen reader then
-       hears): echo says which prompt and typed line the addition should begin with, so that they can be picked out. If the screen no
-       longer begins with what is shown (clear, cls), it is drawn again. */
+    /* Add to a block of the screen what a session's text has that the block doesn't show yet (`had` is what it shows). What is already there
+       stays, so only what is new is added, which is also what a screen reader then hears. echo says which prompt and typed line the
+       addition should begin with, so that they can be picked out (and fold at the edge, as they did while being typed). If the text no
+       longer begins with what is shown (clear, cls), the block is drawn again. */
+    function draw(pre, had, text, echo) {
+      const put = (t, tag) => { if (!t) return; if (tag) { const n = document.createElement(tag); n.textContent = t; pre.appendChild(n); } else pre.appendChild(document.createTextNode(t)); };
+      const more = !!had && text.slice(0, had.length) === had, d = more ? text.slice(had.length) : text, nl = more && d.charAt(0) === '\n' ? '\n' : '', rest = d.slice(nl.length);
+      if (!more) pre.textContent = '';
+      if (echo && echo.p && rest.slice(0, echo.p.length) === echo.p) {
+        const after = rest.slice(echo.p.length), typed = [echo.typed, echo.typed.trim()].filter(x => x && after.slice(0, x.length) === x)[0] || '';
+        put(nl); put(echo.p, 'span'); put(typed, 'b'); put(after.slice(typed.length));
+      } else put(d);
+    }
+    /* Put a session's screen on show. What the task started with is kept apart, above: dimmed, and folded away if it is long. */
     function show(s, echo) {
       const full = s.screen, old = base && full.slice(0, base.length) === base && (full.length === base.length || full.charAt(base.length) === '\n') ? base : '';
       const now = old ? full.slice(old.length + 1) : full;
       if (old !== oldShown) {
-        oldShown = old;
-        const n = st.lines.filter(l => l.trim()).length, pre = '<pre class="term-out old' + (/\n$/.test(old) ? ' tgap' : '') + '">' + esc(old) + '</pre>';
-        oldBox.innerHTML = !old ? '' : old.split('\n').length > TERM_FOLD ? '<details class="term-fold"><summary><span>Already run' + (o.from ? ', from ' + esc(o.from) : '') + '</span><b>' + plural(n, 'line') + '</b></summary>' + pre + '</details>' : pre;
+        oldShown = old; oldBox.innerHTML = '';
+        if (old) {
+          const pre = document.createElement('pre'), n = st.lines.filter(l => l.trim()).length;
+          pre.className = 'term-out old' + (/\n$/.test(old) ? ' tgap' : '');
+          if (st.lines.length > TERM_REPLAY) pre.textContent = old;
+          else { let had = '', prev = run0(st.lines, 0); for (let k = 1; k <= st.lines.length; k++) { const cur = run0(st.lines, k); draw(pre, had, cur.screen, { p: prev.prompt, typed: prev.hide ? '' : st.lines[k - 1] }); had = cur.screen; prev = cur; } }
+          if (old.split('\n').length > TERM_FOLD) {
+            const d = document.createElement('details'); d.className = 'term-fold';
+            d.innerHTML = '<summary><span>Already run' + (o.from ? ', from ' + esc(o.from) : '') + '</span><b>' + plural(n, 'line') + '</b></summary>';
+            d.appendChild(pre); oldBox.appendChild(d);
+          } else oldBox.appendChild(pre);
+        }
       }
-      if (shown && now.slice(0, shown.length) === shown) {
-        const d = now.slice(shown.length), nl = d.charAt(0) === '\n' ? '\n' : '', rest = d.slice(nl.length);
-        if (echo && echo.p && rest.slice(0, echo.p.length) === echo.p) {
-          const after = rest.slice(echo.p.length), typed = [echo.typed, echo.typed.trim()].filter(x => x && after.slice(0, x.length) === x)[0] || '';
-          add(nl); add(echo.p, 'span'); add(typed, 'b'); add(after.slice(typed.length));
-        } else add(d);
-      } else {
-        out.textContent = '';
-        if (echo && echo.p && now.slice(0, echo.p.length) === echo.p) { const after = now.slice(echo.p.length), typed = [echo.typed, echo.typed.trim()].filter(x => x && after.slice(0, x.length) === x)[0] || ''; add(echo.p, 'span'); add(typed, 'b'); add(after.slice(typed.length)); }
-        else add(now);
-      }
+      draw(out, shown, now, echo);
       shown = now; out.classList.toggle('tgap', /\n$/.test(now)); out.hidden = !now;
     }
     /* The line to type on: the prompt, then the typing, which folds on to the next row as a terminal's does. The prompt is drawn under
