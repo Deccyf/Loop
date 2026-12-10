@@ -197,6 +197,8 @@ while True:
 var EL2_TAPS = { press: [[1, 1.3], [3, 3.4], [5, 5.2]], secs: 7 };
 var EL2_BOUNCY = { bounce: true, press: [[1, 1.5], [3, 3.4], [5, 6]], secs: 7 };
 var EL2_OVERRIDE = { press: [[6.2, 6.5], [8.2, 8.5]] };
+/* The knob rests while the button is held, so that an answer which looks at the button a moment earlier or later than the model is still in step with it. */
+var EL2_HELD = { knob: [[0, 0], [3, 40000], [7, 40000], [10, 65535]], press: [[4, 6]] };
 COURSE_EL.units.push(
   /* ───────────────────────── Unit 5 ───────────────────────── */
   {
@@ -208,7 +210,7 @@ COURSE_EL.units.push(
           { t: 'learn', h: 'One bus for many parts', fig: 'el-i2c',
             md: 'So far every part has had a pin to itself, and a Pico only has so many. I2C, said “eye squared see”, joins many parts to the same two wires. SDA carries the data. SCL carries a clock, a steady tick that keeps both ends in step.\n\nAdd power and ground, and a sensor or a small screen needs only four wires, however much it has to say.\n\nThe Pico is in charge of the bus. It starts every exchange, and a part only speaks when it’s spoken to.' },
           { t: 'learn', h: 'Every part has an address',
-            md: 'Each part on the bus has an address, a number from 8 to 119, set where it was made. The Pico begins each message with an address, and only that part answers.\n\nAddresses are nearly always written in hexadecimal, base 16, which Python marks with `0x`. `0x18` means 1 sixteen and 8 ones: 24. The digits after 9 are the letters A to F, so `0x3C` is 3 sixteens and 12 ones. `hex()` turns a number into that form.',
+            md: 'Each part on the bus has an address, a number from 8 to 119, fixed by its maker or set by a link on its board. The Pico begins each message with an address, and only that part answers.\n\nAddresses are nearly always written in hexadecimal, base 16, which Python marks with `0x`. `0x18` means 1 sixteen and 8 ones: 24. The digits after 9 are the letters A to F, so `0x3C` is 3 sixteens and 12 ones. `hex()` turns a number into that form.',
             code: `print(0x18)
 print(0x3C)
 print(hex(24), hex(60))` },
@@ -243,6 +245,7 @@ i2c = I2C(0, sda=Pin(4), scl=Pin(5))
 print(i2c)` },
           { t: 'code', q: 'Make the bus, scan it, and print each address that answers in hexadecimal, one to a line.',
             starter: `from machine import Pin, I2C\n\n`, expect: '0x18\n0x3c',
+            nudge: 'Make the bus as the cards did, then loop over the list that `scan()` gives back.',
             must: [[/\.scan\s*\(/, 'Find the addresses with `i2c.scan()`, so that it works for any parts.'], [/hex\s*\(/, 'Turn each address into hexadecimal with `hex()`.']],
             hint: '`i2c = I2C(0, sda=Pin(4), scl=Pin(5))`. Then `for address in i2c.scan():` with `print(hex(address))` inside.',
             sol: `from machine import Pin, I2C
@@ -464,11 +467,12 @@ oled.contrast(20)
 time.sleep(1)
 oled.poweroff()` },
           { t: 'code', q: 'Draw a frame: the outline of a box right round the edge of the screen, with `Loop` inside it at x 48, y 28.', starter: EL2_SCREEN,
+            nudge: 'An outline is `rect()`, starting at the top left corner and as big as the screen. The words go on after it.',
             hint: '`oled.rect(0, 0, 128, 64, 1)`, then `oled.text("Loop", 48, 28)`, then `oled.show()`.',
             sol: EL2_SCREEN + `oled.rect(0, 0, 128, 64, 1)
 oled.text("Loop", 48, 28)
 oled.show()` },
-          { t: 'code', q: 'Show the light level as a bar. Five times a second: clear the picture, write `Light` at the top left, and draw a solid box at x 0, y 16, 12 dots tall, as wide as the light reading times 128 `//` 65536.', px: 14,
+          { t: 'code', q: 'Show the light level as a bar. Five times a second: clear the picture, write `Light` at the top left, and draw a solid box at x 0, y 16, 12 dots tall, as wide as the light reading times 128 `//` 65536.', px: 30,
             starter: `from machine import Pin, I2C, ADC
 from ssd1306 import SSD1306_I2C
 import time
@@ -661,7 +665,7 @@ in1.duty_u16(0)` },
             nudge: 'The servo and its function are set up once, above the loop. Inside the loop it’s one more line.',
             hint: 'Above the loop, `servo = PWM(Pin(17), freq=50)` and `def set_angle(degrees):` with `servo.duty_ns(500_000 + degrees * 2_000_000 // 180)`. Inside it, `set_angle(reading * 180 // 65535)`.',
             sol: EL2_FAN2 },
-          { t: 'code', carry: true, deg: 5, setup: { press: [[4, 6]] }, tol: 0.12, q: 'Stage 3. Add a stop button: while it’s held, the fan stops and the pointer drops to 0. When it’s let go, both carry on following the knob.', starter: EL2_FAN2,
+          { t: 'code', carry: true, deg: 5, setup: EL2_HELD, tol: 0.12, q: 'Stage 3. Add a stop button: while it’s held, the fan stops and the pointer drops to 0. When it’s let go, both carry on following the knob. For this stage the knob is left alone, partway round, while the button is down.', starter: EL2_FAN2,
             nudge: 'If the button is down, treat the reading as 0. Everything after that already does the right thing.',
             hint: 'Above the loop, `button = Pin(16, Pin.IN, Pin.PULL_UP)`. Inside it, straight after the reading: `if button.value() == 0:` with `reading = 0`.',
             sol: EL2_FAN3,
@@ -708,7 +712,7 @@ while True:
         last = now
     time.sleep_ms(1)` },
           { t: 'learn', h: 'Now nothing is missed',
-            md: 'With no long sleep, the loop comes round a thousand times a second, and can look at the button every time. This is the first program again, done properly: the light keeps its beat, and the press is caught.\n\n`was` holds the last reading, so that one press is reported once and not a thousand times.',
+            md: 'With no long sleep, the loop comes round at least a thousand times a second, and can look at the button every time. This is the first program again, done properly: the light keeps its beat, and the press is caught.\n\n`was` holds the last reading, so that one press is reported once and not a thousand times.',
             setup: { press: [[2.2, 2.7]], secs: 5 },
             code: `from machine import Pin
 import time
@@ -730,23 +734,23 @@ while True:
             lines: ['last = time.ticks_ms()', 'while True:', '    now = time.ticks_ms()', '    if time.ticks_diff(now, last) >= 500:', '        led.toggle()', '        last = now'],
             why: 'Note the time once before the loop. Inside it, read the clock, and act only when enough has passed, noting the new time as you do.' },
           { t: 'learn', h: 'A clock for every job',
-            md: 'Each job gets its own `last` and its own gap. This changes the red LED every 300 ms and the green one every 500 ms: two beats that no arrangement of sleeps could keep together.',
+            md: 'Each job gets its own gap, and its own variable to remember when it last happened. This changes the red LED every 300 ms and the green one every 500 ms: two beats that no arrangement of sleeps could keep together.',
             setup: { secs: 4 },
             code: `from machine import Pin
 import time
 
 red = Pin(15, Pin.OUT)
 green = Pin(13, Pin.OUT)
-last_red = time.ticks_ms()
-last_green = last_red
+red_at = time.ticks_ms()
+green_at = red_at
 while True:
     now = time.ticks_ms()
-    if time.ticks_diff(now, last_red) >= 300:
+    if time.ticks_diff(now, red_at) >= 300:
         red.toggle()
-        last_red = now
-    if time.ticks_diff(now, last_green) >= 500:
+        red_at = now
+    if time.ticks_diff(now, green_at) >= 500:
         green.toggle()
-        last_green = now
+        green_at = now
     time.sleep_ms(1)` },
           { t: 'learn', h: 'A beat that doesn’t slip',
             md: '`last = now` starts the next gap from the moment the loop noticed, which may be a little late, and the lateness adds up. Moving `last` on by exactly the gap keeps the beat true however long the rest of the loop takes.\n\n`ticks_add(last, 500)` does that. It’s `+` for the clock, and like `ticks_diff()` it copes when the count starts again from zero.',
@@ -768,6 +772,7 @@ while True:
           { t: 'code', q: 'The red LED starts off. Change it every 400 ms, for ever, by asking the clock: no sleep longer than `sleep_ms(1)`.', setup: { secs: 4 },
             starter: `from machine import Pin\nimport time\n\nred = Pin(15, Pin.OUT)\n`,
             must: [[/ticks_ms\s*\(/, 'Read the clock with `time.ticks_ms()`.']],
+            nudge: 'Note the time once, before the loop. Each time round, ask how long it’s been, and act only when 400 ms have gone by.',
             mustNot: [[/time\.sleep\s*\(|sleep_ms\s*\(\s*(?:[2-9]|\d\d)/, 'No waiting here: the only pause allowed is `time.sleep_ms(1)`.']],
             hint: '`last = time.ticks_ms()` before `while True:`. Inside, `now = time.ticks_ms()`, then `if time.ticks_diff(now, last) >= 400:` with `red.toggle()` and `last = now`, and `time.sleep_ms(1)` at the end.',
             sol: `from machine import Pin

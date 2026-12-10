@@ -703,5 +703,50 @@
   "code": "from machine import Pin, PWM, I2C\nfrom ssd1306 import SSD1306_I2C\nimport time\n\ni2c = I2C(0, sda=Pin(4), scl=Pin(5))\noled = SSD1306_I2C(128, 64, i2c)\n\ndef read_temp():\n    data = i2c.readfrom_mem(0x18, 0x05, 2)\n    temp = (data[0] & 0x0F) * 16\n    temp += data[1] / 16\n    if data[0] & 0x10:\n        temp -= 256\n    return temp\n\nfan = PWM(Pin(10), freq=1000)\nPin(11, Pin.OUT).off()\nbutton = Pin(16, Pin.IN, Pin.PULL_UP)\nauto = True\nwas = 1\nlast = time.ticks_ms()\nwhile True:\n    now = time.ticks_ms()\n    if time.ticks_diff(now, last) >= 500:\n        last = now\n        temp = read_temp()\n        oled.fill(0)\n        words = str(round(temp, 1)) + \" C\"\n        oled.text(words, 0, 0)\n        if not auto:\n            fan.duty_u16(0)\n            oled.text(\"Off\", 0, 16)\n        elif temp > 24:\n            fan.duty_u16(65535)\n            oled.text(\"Fan on\", 0, 16)\n        else:\n            fan.duty_u16(0)\n            oled.text(\"Fan off\", 0, 16)\n        oled.show()\n    state = button.value()\n    if state == 0 and was == 1:\n        auto = not auto\n    was = state",
   "ok": false,
   "msg": "Catch the press"
+ },
+ {
+  "step": "el7l3#3",
+  "code": "from machine import Pin, ADC, PWM\nimport time\n\nknob = ADC(27)\nin1 = PWM(Pin(10), freq=1000)\nin2 = Pin(11, Pin.OUT)\nin2.off()\nservo = PWM(Pin(17), freq=50)\n\ndef set_angle(degrees):\n    ns = 500_000 + degrees * 2_000_000 // 180\n    servo.duty_ns(ns)\n\nwhile True:\n    in1.duty_u16(knob.read_u16())\n    set_angle(knob.read_u16() * 180 // 65535)\n    time.sleep(0.1)",
+  "ok": true
+ },
+ {
+  "step": "el7l3#4",
+  "code": "from machine import Pin, ADC, PWM\nimport time\n\nknob = ADC(27)\nin1 = PWM(Pin(10), freq=1000)\nin2 = Pin(11, Pin.OUT)\nin2.off()\nservo = PWM(Pin(17), freq=50)\nbutton = Pin(16, Pin.IN, Pin.PULL_UP)\n\ndef set_angle(degrees):\n    ns = 500_000 + degrees * 2_000_000 // 180\n    servo.duty_ns(ns)\n\nwhile True:\n    if button.value() == 0:\n        in1.duty_u16(0)\n        set_angle(0)\n    else:\n        in1.duty_u16(knob.read_u16())\n        set_angle(knob.read_u16() * 180 // 65535)\n    time.sleep_ms(100)",
+  "ok": true
+ },
+ {
+  "step": "el8l3#4",
+  "code": "from machine import Pin, PWM, I2C\nfrom ssd1306 import SSD1306_I2C\nimport time\n\ni2c = I2C(0, sda=Pin(4), scl=Pin(5))\noled = SSD1306_I2C(128, 64, i2c)\n\ndef read_temp():\n    data = i2c.readfrom_mem(0x18, 0x05, 2)\n    temp = (data[0] & 0x0F) * 16\n    temp += data[1] / 16\n    if data[0] & 0x10:\n        temp -= 256\n    return temp\n\nfan = PWM(Pin(10), freq=1000)\nPin(11, Pin.OUT, value=0)\nbutton = Pin(16, Pin.IN, Pin.PULL_UP)\nauto = True\n\ndef pressed(pin):\n    global auto\n    if auto:\n        auto = False\n    else:\n        auto = True\n\nbutton.irq(pressed, Pin.IRQ_FALLING)\nlast = time.ticks_ms()\nwhile True:\n    if time.ticks_diff(time.ticks_ms(), last) >= 500:\n        last = time.ticks_add(last, 500)\n        temp = read_temp()\n        oled.fill(0)\n        oled.text(f\"{temp:.1f} C\", 0, 0)\n        if auto and temp > 24:\n            fan.duty_u16(65535)\n            oled.text(\"Fan on\", 0, 16)\n        elif auto:\n            fan.duty_u16(0)\n            oled.text(\"Fan off\", 0, 16)\n        else:\n            fan.duty_u16(0)\n            oled.text(\"Off\", 0, 16)\n        oled.show()\n    time.sleep_ms(1)",
+  "ok": true
+ },
+ {
+  "step": "el8l3#2",
+  "code": "from machine import Pin, PWM, I2C\nfrom ssd1306 import SSD1306_I2C\nimport time\n\ni2c = I2C(0, sda=Pin(4), scl=Pin(5))\noled = SSD1306_I2C(128, 64, i2c)\n\ndef read_temp():\n    data = i2c.readfrom_mem(0x18, 0x05, 2)\n    temp = (data[0] & 0x0F) * 16\n    temp += data[1] / 16\n    if data[0] & 0x10:\n        temp -= 256\n    return temp\n\nfrom machine import Timer\n\ndef beat(t):\n    oled.fill(0)\n    oled.text(str(round(read_temp(), 1)) + \" C\", 0, 0)\n    oled.show()\n\nTimer(period=500, callback=beat)\nwhile True:\n    time.sleep_ms(1)",
+  "ok": true
+ },
+ {
+  "step": "el6l3#3",
+  "code": "from machine import Pin, I2C\nfrom ssd1306 import SSD1306_I2C\nimport time\n\ni2c = I2C(0, sda=Pin(4), scl=Pin(5))\noled = SSD1306_I2C(128, 64, i2c)\n\ndef read_temp():\n    data = i2c.readfrom_mem(0x18, 0x05, 2)\n    temp = (data[0] & 0x0F) * 16\n    temp += data[1] / 16\n    if data[0] & 0x10:\n        temp -= 256\n    return temp\n\nwhile True:\n    oled.fill(0)\n    oled.text(\"Room temp\", 0, 0)\n    oled.hline(0, 10, 128, 1)\n    oled.text(\"{:.1f} C\".format(read_temp()), 0, 20)\n    oled.show()\n    time.sleep_ms(500)",
+  "ok": true
+ },
+ {
+  "step": "el5l3#3",
+  "code": "from machine import Pin, I2C\nimport time\n\ni2c = I2C(0, sda=Pin(4), scl=Pin(5))\n\ndef read_temp():\n    data = i2c.readfrom_mem(0x18, 0x05, 2)\n    temp = (data[0] & 0x0F) * 16\n    temp += data[1] / 16\n    if data[0] & 0x10:\n        temp -= 256\n    return temp\n\nwhile True:\n    t = round(read_temp(), 1)\n    print(str(t) + \" C\")\n    time.sleep(0.5)",
+  "ok": true
+ },
+ {
+  "step": "el8l2#10",
+  "code": "from machine import Pin, Timer\nimport time\n\ngreen = Pin(13, Pin.OUT)\n\ndef blink(timer):\n    green.value(not green.value())\n\nt = Timer(freq=4, mode=Timer.PERIODIC, callback=blink)\nwhile True:\n    time.sleep_ms(100)",
+  "ok": true
+ },
+ {
+  "step": "el8l1#10",
+  "code": "from machine import Pin\nimport time\n\nred = Pin(15, Pin.OUT)\ngreen = Pin(13, Pin.OUT)\nbutton = Pin(16, Pin.IN, Pin.PULL_UP)\nlast = time.ticks_ms()\nwhile True:\n    if time.ticks_diff(time.ticks_ms(), last) >= 400:\n        red.value(not red.value())\n        last = time.ticks_ms()\n    if not button.value():\n        green.on()\n    if button.value():\n        green.off()",
+  "ok": true
+ },
+ {
+  "step": "el6l1#10",
+  "code": "from machine import Pin, I2C\nfrom ssd1306 import SSD1306_I2C\nimport time\n\ni2c = I2C(0, sda=Pin(4), scl=Pin(5))\noled = SSD1306_I2C(128, 64, i2c)\nfor n in range(3, 0, -1):\n    oled.fill(0)\n    oled.text(str(n), 0, 0)\n    oled.show()\n    time.sleep(1)\noled.fill(0)\noled.text(\"Go!\", 0, 0)\noled.show()\ntime.sleep(1)",
+  "ok": true
  }
 ]

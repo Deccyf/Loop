@@ -1322,3 +1322,78 @@ Next: Level 3 (cw9 to cw12), programming the machine properly. Memory as data fi
 then `STORE B` to hold an address, the cell B points at (the 48 group), `INC B` to walk it, and `CMP` to find the end; builds such as the
 largest of a list and a string's length. Then a stack pointer with PUSH, POP, CALL and RET, input and output through chosen addresses, and
 the two passes of an assembler, which `listing` already half shows.
+
+## Electronics, Level 2 (10 December 2026, on its own branch, not yet merged or published)
+Units el5 to el8, Improver: sensors, a screen and movement, on the same practice Pico.
+What went in: ext-el2.js (12 lessons, 98 steps, 27 tasks). I2C (two wires, addresses in hexadecimal, `machine.I2C` on GP4 and GP5, `scan()`,
+`OSError: [Errno 5] EIO`, the pins a bus can reach, pull-ups, 400 kHz); a real sensor read from its data sheet, the MCP9808 (registers,
+`readfrom_mem`, bytes, `&` and `0x0F`, sixteens and sixteenths, the flag bits and the sign bit, `writeto_mem` and the resolution register);
+build: a thermometer with a warning light. A small OLED display, the SSD1306, through MicroPython's own `ssd1306` driver (draw then
+`show()`, coordinates, 8 by 8 letters, `fill(0)`, `str()`, plain letters only; `framebuf`'s `pixel`, `hline`, `vline`, `line`, `rect`,
+`fill_rect`; no decimals; a bar that follows the knob; `invert`, `contrast`, `poweroff`); build: a thermometer you can read. A servo (50 Hz,
+the width of the pulse as the angle, `duty_ns`, a `set_angle()` function, power from VBUS and never from 3V3); a DC motor (why never from
+a pin, a transistor as a switch in outline, the flyback diode, a DRV8833 driver board and its two inputs, forwards, backwards, coast and
+brake, PWM for speed); build: a fan with a dial. Doing two things at once (what `sleep` costs, `ticks_ms` and `ticks_diff` as a beat, a
+clock for every job, `ticks_add`; `Timer`, periodic and one-shot, callbacks; `Pin.irq`, `IRQ_FALLING`, short handlers and `global`, bounce
+with a flag and a second look); build: a fan that thinks (sensor, display and motor in a loop that never waits, with the button on an
+interrupt). Three `oops` cards (EIO, a decimal given to a drawing method, a missing `global`). Diagrams el-i2c, el-oled, el-servo and
+el-motor. Four project stages and four "Try it for real" cards in ext-zzyours2.js. Three tasks carry a nudge of their own where the
+matching in gen_back.js chose the wrong card.
+Engine (src/core/12-micropython.js): the practice board gains an I2C bus on GP4 (SDA) and GP5 (SCL), a servo on GP17 and a motor
+through a driver on GP10 and GP11. `machine.I2C` (buses 0 and 1, "I2C(2) doesn't exist", "bad SCL pin" and "bad SDA pin" by the rp2
+port's own test, the Pico's default pins, the rate rounded as the Pico SDK rounds it so that 400000 prints as 399361, the repr),
+`SoftI2C`, `scan`, `readfrom`, `readfrom_into`, `writeto`, `writevto`, `readfrom_mem`, `readfrom_mem_into`, `writeto_mem` and `addrsize`.
+A bus made on other pins is a real bus with nothing on it. Two chips are imitated at the level of their registers and commands. The
+MCP9808 at 0x18: its pointer, configuration (shutdown holds the last reading), the three limits and the flags they set, the temperature
+with its sign, the maker's and device's numbers (0x0054, 0x0400) and the resolution. The SSD1306 at 0x3C: control bytes, the commands
+the driver sends (on and off, invert, contrast, the addressing modes and windows, segment remap and scan direction) and its memory of 128
+by 64 dots. MicroPython's `ssd1306.py` is run as it is, from micropython-lib, on a `framebuf` ported line for line from
+extmod/modframebuf.c (all seven formats; fill, pixel, hline, vline, line, rect, fill_rect, ellipse, poly, text, scroll, blit) with
+MicroPython's own 8 by 8 font, and a small `micropython` module (const, schedule). The font and the driver are MIT-licensed, and their
+notice is in the source beside them. This Skulpt has no `bytearray` and no `OSError`, so both are made (OSError prints as
+"[Errno 5] EIO" and has `errno`). `machine.Timer` (virtual timers only, as on rp2: period, freq, ONE_SHOT and PERIODIC, init, deinit,
+the repr, "Timer doesn't exist") and `Pin.irq` (handler, trigger, the pin handed over, flags and trigger on what it returns) run their
+functions while the pretend clock moves, each at its own moment, and never one inside another; `machine.idle()` lets a millisecond pass.
+PWM now refuses a decimal for freq, duty_u16 and duty_ns, as MicroPython does ("can't convert float to int"), and a variable changed
+without `global` stops with MicroPython's "NameError: local variable referenced before assignment".
+The practice board's simplifications, each said in a lesson: reading over I2C takes 1 ms and writing none (a real screenful takes about
+25 ms); the servo's 0.5 ms is 0 degrees and its 2.5 ms is 180, it only listens between 40 and 60 pulses a second, and stays put when the
+pulses stop; the motor's speed is the difference between the driver's two inputs, exactly; timers and interrupts only run while time
+passes; an error inside a callback stops the program, where a real Pico prints it and carries on. Safeguards: over 300 new pictures or
+20,000 callbacks with no time passing is an error with its own explanation. A step's `setup` gains `temp` (degrees, or [[seconds,
+degrees]]; it warms from 21 to 29 over 10 s unless told).
+Drawing and judging: the new parts are drawn under the first row, and only once a program uses one, so Level 1's boards are as they were
+(check-el.js --show prints the same for every Level 1 step as before). The servo's arm takes time to arrive, the motor's blades turn, and
+the display is drawn dot for dot at one and a half times the size. Each has a row in the timeline, words for screen readers, and the goal
+box of a display task shows the last picture. Tasks are judged against the model answer as before: the servo by its angle (`deg`, 2
+unless the step says), the motor by its speed and direction (`speed`, 5%), the display by its picture (words first, with `near` for
+numbers, then dots, with `px` allowed to differ). Messages name the part: "the servo (GP17) should be at 90°, but yours is at 45°",
+"the display should read …, but yours reads …", "Nothing reached the display … call `show()`". EL.view gains temp, angle, speed, words,
+lit and dot, for open projects.
+App, kept small: the editor's words (I2C, Timer, duty_ns, scan, show and so on), three names coloured as built in, the Playground's start
+text names the new parts and it has two more examples, and the new parts' styles are under the Electronics line at the end of style.css.
+Checks: t_el2.js (140 tests) beside t_el.js (91: one test, which said the board had no interrupts, now says it has); check-el.js (201
+steps, 51 tasks, 135 other answers in elcases.json, 62 of them new); check-all, check-spell, check-choice and check-blink clean. Walked:
+the 12 lessons right and wrong (74 wrong answers), console clean, and Level 1's 14 lessons right; three of the builds under the
+strict policy; reviews, weak spots and all ten checkpoints and level tests; layout clean at 320 px (layout.py, and its search run on
+every step of the new lessons); accessibility 0 problems (sweep.py axe, and the same scan on every card, board and goal box of the new
+lessons, in both themes).
+Checked on 10 December 2026. docs.micropython.org and the makers' data sheet sites couldn't be fetched here, so MicroPython's facts come
+from its source and its docs' source on GitHub (ports/rp2/machine_i2c.c and .h, machine_timer.c, machine_pin.c, machine_pwm.c,
+extmod/machine_i2c.c, modframebuf.c, font_petme128_8x8.h, shared/runtime/mpirq.c, docs/rp2/quickref.rst, docs/library and
+docs/reference), the Pico SDK's i2c.c and pico.h, and micropython-lib's ssd1306.py. The MCP9808's registers, flags, numbers and sum were
+checked against Adafruit's two drivers on GitHub and Microchip's online data sheet through web search (0.0625 degrees and 250 ms at
+power-up, about a quarter of a degree typical); the DRV8833's truth table and 2.7 to 10.8 V through TI's data sheet and Adafruit's guide
+by search; the SG90's wires, 50 Hz and 4.8 V the same way; the Pico's 300 mA on 3V3 from copies of its data sheet. UK prices from
+search results: a 0.96 inch SSD1306 module about £4 and an Adafruit MCP9808 board £4.80 (The Pi Hut), an Adafruit DRV8833 board £5.80,
+an SG90-class servo about £5.
+Not confirmed: what the MCP9808's reserved register 0 reads (0x001F here) and what it sends when more bytes are asked for than a register
+holds (it repeats here); its conversion times other than 250 ms, so the lesson says only "much more quickly"; how MicroPython rounds a
+tie when it formats a decimal, so the lessons use `round()` and the judging allows a tenth; the true ends of an SG90's travel, which vary
+by source (0.5 to 2.4 ms, or 1 to 2 ms), so the lesson says the practice board's numbers are its own; how far a real Pico falls behind
+when a timer's callback overruns; a small motor's stall current, so the lesson gives no figure.
+Next: Level 3 (transistors and MOSFETs as switches, relays and never mains; capacitors and RC timing; voltage dividers and 5 V parts;
+batteries and regulators; UART with a GPS's sentences, SPI in outline, addressable LEDs with `neopixel`; state machines). The practice
+board will want a second serial device to talk to, a strip of addressable LEDs, and a load switched through a transistor. Worth knowing:
+this Skulpt has no `struct` and no `int.from_bytes`, which UART and SPI code will reach for; interrupts fire only on the button's pin;
+the display, servo and motor are judged through `deg`, `speed`, `px` and `near`.
