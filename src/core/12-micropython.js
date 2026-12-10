@@ -51,7 +51,8 @@
       var u = function (a) { return a.map(function (x) { return [Math.round(x[0] * US), x[1]]; }); };
       return { cfg: cfg, now: 0, end: Math.round(cfg.secs * US), cut: 0, log: [], lv: {}, used: {}, mode: {}, pull: {}, out: {}, fn: {}, duty: {}, inv: {}, fq: {}, dead: {},
         last: -1, burst: 0, seed: 12345, touched: false, press: cfg.press.map(function (x) { return [Math.round(x[0] * US), Math.round(x[1] * US)]; }), adcs: [u(cfg.light), u(cfg.knob)],
-        temp: u(cfg.temp), bus: {}, fbs: [], frames: [{ px: new Uint8Array(1024), lit: 0, con: 0x7F, texts: [] }], fkey: {}, shown: 0, drew: false, sens: null, oled: null, timers: [], irq: {}, edges: null, ei: 0, busy: 0, fired: 0, later: [] };
+        temp: u(cfg.temp), bus: {}, fbs: [], frames: [{ px: new Uint8Array(1024), lit: 0, con: 0x7F, texts: [] }], fkey: {}, shown: 0, drew: false, sens: null, oled: null, timers: [], irq: {}, edges: null, ei: 0, busy: 0, fired: 0, later: [],
+        buses: [], pend: false, sent: false, flast: -1, fburst: 0 };
     }
     var py = function (v) { return typeof v === 'string' ? new Sk.builtin.str(v) : v === null || v === undefined ? Sk.builtin.none.none$ : new Sk.builtin.int_(v); };
     var js = function (v) { return v === undefined || v === Sk.builtin.none.none$ ? null : Sk.ffi.remapToJs(v); };
@@ -194,7 +195,7 @@
         }
       }
       if (b.scl === SCL && b.sda === SDA) P.used.I2C = 'i2c';
-      P.buses = P.buses || []; P.buses.push(b);
+      P.buses.push(b);
       return P.buses.length - 1;
     }
     var onBus = function (b) { return b.scl === SCL && b.sda === SDA; };
@@ -539,7 +540,7 @@
       F('idle', function () { tick(1000); return none; });
       /* I2C */
       var bus = function (h) { return P.buses[js(h)]; }, B = function (a) { return new Sk.builtin.bytes(a); };
-      var into = function (buf, a) { if (!buf || !buf.$v) throw new Sk.builtin.TypeError('object with buffer protocol required'); return buf.$v; };
+      var into = function (buf) { if (!buf || !buf.$v) throw new Sk.builtin.TypeError('object with buffer protocol required'); return buf.$v; };
       var mem = function (m8, size) {
         m8 = intOf(m8); size = intOf(size);
         if ((size & 7) !== 0 || size > 32) throw new Sk.builtin.ValueError('invalid ' + ADDRSIZE);

@@ -48,6 +48,7 @@ const dot = (b, x, y, i) => { const f = b.frames[i === undefined ? b.frames.leng
   t('limits set the flags', await out(B + 'i2c.writeto_mem(0x18, 2, bytes([0x01, 0xE0]))\ni2c.writeto_mem(0x18, 4, bytes([0x02, 0x80]))\nprint(i2c.readfrom_mem(0x18, 5, 2)[0] >> 5, i2c.readfrom_mem(0x18, 2, 2))'), "0 b'\\x01\\xe0'");
   t('shut down, it holds its reading', await out(B + 'i2c.readfrom_mem(0x18, 5, 2)\ni2c.writeto_mem(0x18, 1, bytes([0x01, 0x00]))\ntime.sleep(5)\nd = i2c.readfrom_mem(0x18, 5, 2)\nprint((d[0] & 0x0F) * 16 + d[1] / 16)'), '21.0');
   t('read-only registers stay', await out(B + 'i2c.writeto_mem(0x18, 6, b"\\x12\\x34")\nprint(i2c.readfrom_mem(0x18, 6, 2))'), "b'\\x00T'");
+  t('readfrom_into', await out(B + 'i2c.writeto(0x18, b"\\x07")\nb = bytearray(2)\ni2c.readfrom_into(0x18, b)\nprint(list(b))'), '[4, 0]');
   t('readfrom_mem_into', await out(B + 'b = bytearray(2)\ni2c.readfrom_mem_into(0x18, 5, b)\nprint(b, b[0], len(b))'), "bytearray(b'\\xc1P') 193 2");
   t('used, for the picture', JSON.stringify((await run(B + 'i2c.readfrom_mem(0x18, 5, 2)')).board.used), '{"I2C":"i2c","TEMP":"i2c"}');
   // bytearray
@@ -157,6 +158,8 @@ const dot = (b, x, y, i) => { const f = b.frames[i === undefined ? b.frames.leng
   t('servo: another way to the same angles', (await K.checkCode('mpy', servoStep, H + 's = PWM(Pin(17))\ns.freq(50)\nfor d in [4915, 8192]:\n    s.duty_u16(d)\n    time.sleep(1)')).ok, true);
   t('servo: the wrong angle', (await K.checkCode('mpy', servoStep, H + 's = PWM(Pin(17), freq=50)\ns.duty_ns(1000000)\ntime.sleep(1)\ns.duty_ns(2500000)\ntime.sleep(1)')).msg, 'At 0 s, the servo (GP17) should be at 90°, but yours is at 45°.');
   t('servo: the wrong frequency gets a hint', (await K.checkCode('mpy', servoStep, H + 's = PWM(Pin(17), freq=1000)\ns.duty_ns(150000)\ntime.sleep(1)\ns.duty_ns(250000)\ntime.sleep(1)')).msg, 'At 0 s, the servo (GP17) should be at 90°, but yours is at 0°. A servo listens for 50 pulses a second: set `freq=50`.');
+  t('servo: the hint comes even when the pulse is too long to fit', (await K.checkCode('mpy', servoStep, H + 's = PWM(Pin(17), freq=1000)\ns.duty_ns(1500000)\ntime.sleep(1)\ns.duty_ns(2500000)\ntime.sleep(1)')).msg, /should be at 90°, but yours is at 0°\. A servo listens for 50 pulses a second/);
+  t('servo: no hint when the frequency is right and only the pulse is missing', (await K.checkCode('mpy', servoStep, H + 's = PWM(Pin(17), freq=50)\ntime.sleep(2)')).msg, 'At 0 s, the servo (GP17) should be at 90°, but yours is at 0°.');
   t('servo: a degree or two is near enough', (await K.checkCode('mpy', servoStep, H + 's = PWM(Pin(17), freq=50)\ns.duty_ns(1515000)\ntime.sleep(1)\ns.duty_ns(2490000)\ntime.sleep(1)')).ok, true);
   const motorStep = { sol: H + 'a = PWM(Pin(10), freq=1000)\nb = PWM(Pin(11), freq=1000)\na.duty_u16(32768)\ntime.sleep(1)\na.duty_u16(0)\nb.duty_u16(32768)\ntime.sleep(1)\nb.duty_u16(0)' };
   t('motor: plain pins for the low side', (await K.checkCode('mpy', motorStep, H + 'a = PWM(Pin(10), freq=1000)\nb = Pin(11, Pin.OUT)\na.duty_u16(32768)\ntime.sleep(1)\na = Pin(10, Pin.OUT, value=0)\nb = PWM(Pin(11), freq=1000, duty_u16=32768)\ntime.sleep(1)\nb.duty_u16(0)')).ok, true);

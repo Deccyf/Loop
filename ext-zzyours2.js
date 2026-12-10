@@ -602,7 +602,7 @@
     cw8: ['Watch a real compiler choose its jump', 'Open Compiler Explorer at godbolt.org, which is free, with no optimisation set. Type a small C function that returns the smaller of two `int` values, using `if (a < b)`. Find the `cmp` and the jump after it. Then change `int` to `unsigned`, and see which of the two changes.'],
     /* Electronics: el5 to el20 */
     el5: ['Wire up a real sensor', 'An MCP9808 on a small board costs about £5. Join its power pin to 3V3, GND to GND, SDA to GP4 and SCL to GP5. Run `i2c.scan()` in Thonny and look for `24`, then run your `read_temp()` and warm the chip with a finger.'],
-    el6: ['Install a real driver', 'Wire a 128 by 64 SSD1306 display to the same four pins. Copy the driver across once: in Thonny, Tools then Manage packages, and search for `ssd1306`, or from a computer with mpremote, `mpremote mip install ssd1306`. Then run your Hello program.'],
+    el6: ['Install a real driver', 'Wire a 128 by 64 SSD1306 display to the same four pins, then copy the driver across once. From a computer with mpremote, `mpremote mip install ssd1306` does it. Or download `ssd1306.py` from micropython-lib on GitHub, open it in Thonny, and save it to the Pico. Then run your Hello program.'],
     el7: ['Find your servo’s ends', 'Join an SG90’s red wire to VBUS, brown to GND and orange to GP17. Start at `duty_ns(1_500_000)`, then move out in small steps each way. Note the widths where your servo stops turning, and use them in your `set_angle()`.'],
     el8: ['Catch a real bounce', 'On a real Pico, count presses with an interrupt and no debouncing, printing the count once a second. Press the button ten times and see what it says. Then add the flag and the 20 ms check, and try again.'],
   };

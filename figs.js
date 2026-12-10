@@ -874,8 +874,8 @@ var LOOP_FIGS = (function () {
     'Two wires shared by every part. The address says which part a message is for.',
     T(196, 12, 'every part hears every message,', 'm s') + T(196, 26, 'and only the one that is named answers', 'm s') +
     L(78, 62, 308, 62, 'cool') + L(78, 92, 308, 92, 'warm') + T(84, 52, 'SDA, from GP4', 's l') + T(84, 104, 'SCL, from GP5', 's l') +
-    L(142, 62, 142, 126, 'cool') + L(178, 92, 178, 126, 'warm') + L(240, 62, 240, 126, 'cool') + L(284, 92, 284, 126, 'warm') +
-    [[142, 62], [178, 92], [240, 62], [284, 92]].map(function (d) { return '<circle class="fn" cx="' + d[0] + '" cy="' + d[1] + '" r="3"/>'; }).join('') +
+    L(168, 62, 168, 126, 'cool') + L(190, 92, 190, 126, 'warm') + L(240, 62, 240, 126, 'cool') + L(284, 92, 284, 126, 'warm') +
+    [[168, 62], [190, 92], [240, 62], [284, 92]].map(function (d) { return '<circle class="fn" cx="' + d[0] + '" cy="' + d[1] + '" r="3"/>'; }).join('') +
     B(8, 44, 70, 66, 'Pico', 'k', 'in charge') + B(120, 126, 80, 40, 'sensor', 'r', 'address 0x18') + B(220, 126, 86, 40, 'display', 'r', 'address 0x3C'));
   F['el-oled'] = fig(320, 176, 'The display as a grid, 128 dots across and 64 down. The x numbers run from 0 on the left to 127 on the right, and the y numbers from 0 at the top to 63 at the bottom. Letters are squares of 8 by 8 dots, so 16 fit across and 8 lines fit down. A letter drawn at x 16, y 24 starts two letters in and three lines down.',
     'Positions count dots from the top left corner: x across, then y down. Each letter fills a square of 8 by 8.',

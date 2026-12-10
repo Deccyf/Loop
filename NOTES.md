@@ -1372,7 +1372,7 @@ numbers, then dots, with `px` allowed to differ). Messages name the part: "the s
 lit and dot, for open projects.
 App, kept small: the editor's words (I2C, Timer, duty_ns, scan, show and so on), three names coloured as built in, the Playground's start
 text names the new parts and it has two more examples, and the new parts' styles are under the Electronics line at the end of style.css.
-Checks: t_el2.js (140 tests) beside t_el.js (91: one test, which said the board had no interrupts, now says it has); check-el.js (201
+Checks: t_el2.js (143 tests) beside t_el.js (91: one test, which said the board had no interrupts, now says it has); check-el.js (201
 steps, 51 tasks, 135 other answers in elcases.json, 62 of them new); check-all, check-spell, check-choice and check-blink clean. Walked:
 the 12 lessons right and wrong (74 wrong answers), console clean, and Level 1's 14 lessons right; three of the builds under the
 strict policy; reviews, weak spots and all ten checkpoints and level tests; layout clean at 320 px (layout.py, and its search run on
