@@ -439,11 +439,11 @@ var LOOP_CW = (function () {
        none   nothing                         cell   a cell (a label or an address), or register B, which adds 32 to the opcode
        imm    the number itself               reg    register B                        jump   a label or an address to go to
      Below 64 the opcode is in two parts. The low four bits say what to do, and the two above them say where the second number comes
-     from: 0 a cell, 16 the instruction's own second byte, 32 register B. 48 is kept for the cell that B points at (indirect
-     addressing), 72 and on for more jumps, and 128 and on for a stack: PUSH, POP, CALL and RET. A later level adds a row here, a
-     case in execute(), and its name to MORE. */
-  /* Level 3 filled in the cell that B points at (48 more, written `(B)`), two more jumps, and the stack from 128. Those opcodes
-     (L3) are instructions only in a program that uses something of Level 3's, so that a Level 2 program runs as it always did. */
+     from: 0 a cell, 16 the instruction's own second byte, 32 register B, 48 the cell that B points at (indirect addressing).
+     Level 3 filled in 48 (written `(B)`), JUMPLE 72 and JUMPGT 73, and the stack from 128: PUSH, POP, CALL and RET. Those opcodes
+     (L3) are instructions only in a program that uses something of Level 3's, so that a Level 2 program runs as it always did.
+     Still free: 13 and 14 (INC and DEC of a cell), 74 and on for more jumps, and 132 and on (PUSH B and POP B would be 160 and 161,
+     as B adds 32). A later level adds a row here, a case in execute(), and its name to MORE; and to L3, or a level of its own. */
   var INS = {}, CODE_NAME = {}, VALID = {}, MORE = [], L3 = {};
   (function () {
     var def = function (names, kind, codes, l3) { names.split(' ').forEach(function (nm, i) { INS[nm] = { code: codes[i], kind: kind, l3: !!l3 }; if (OPS[nm] === undefined) MORE.push(nm); }); };

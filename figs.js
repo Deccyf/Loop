@@ -848,7 +848,7 @@ var LOOP_FIGS = (function () {
     [['10', '3'], ['11', '9'], ['12', '4'], ['13', '7']].map(function (c, i) {
       var x = 92 + i * 56;
       return T(x + 25, 30, c[0], 's m') + B(x, 38, 50, 34, c[1], i === 1 ? 'k' : '');
-    }).join('') + T(70, 59, 'address', 's m e') +
+    }).join('') + T(84, 30, 'address', 's m e') + T(84, 59, 'holds', 's m e') +
     B(8, 98, 76, 36, 'B', 'r', 'holds 11') + A(84, 116, 170, 76) +
     T(200, 112, 'LOAD (B) loads the 9', 's l') + T(200, 128, 'INC B moves on to 12', 's l m'));
   F['cw-map'] = fig(320, 196, 'A tall bar standing for the 256 addresses of memory. At the bottom, from address 0 up, are the program and its data. Above them is free space. Above that is the stack, starting at 253 and growing down into the free space. At the very top are two devices, not memory: the keyboard at 254 and the screen at 255.',

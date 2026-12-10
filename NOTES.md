@@ -1483,3 +1483,72 @@ scan 0 problems; random tapping and old saved data clean; check-all, check-spell
 files and every node test of the engines clean. (t_blink.py borrows e2e_opt.py's lesson-solving script, so it fills in the shared
 terminal helper too; look.py, the picture tool, enters a terminal task's answer through the terminal.)
 Ideas not done: taking back the last command (a real terminal has none, but a phone might want it); finishing a path a folder at a time.
+## After Version 59: How computers work, Level 3 (10 December 2026, on a branch, not yet published)
+Level 3, Intermediate: programming the machine properly. The learner arrives from Level 2 with a CPU of two registers, four flags and a
+jump for every flag, and leaves able to walk lists and strings through a pointer, talk to a screen and a keyboard at memory addresses,
+write subroutines on a stack, and say what an assembler's two passes do.
+What went in: ext-cw3.js (units cw9 to cw12, 12 lessons, 89 steps): lists in memory (`DATA` with several numbers, `LOADI list` and
+`STORE B`, the cell B points at with `LOAD (B)`, opcode 49 as the fourth way to find a number, counting from 0 as start plus position;
+walking with a count, writing back with `STORE (B)`, running off the end and Heartbleed; build: the largest in a list, as each new largest,
+the largest at the end, then where it was); text, the screen and the keyboard (strings as ASCII with a 0 at the end, Turbo Pascal's length
+byte, characters in quotes and the new `JUMPGT` and `JUMPLE`, a string's length as end minus start; memory-mapped devices, `screen` at 255
+and `keys` at 254, polling and status registers, a memory map with the RP2040's output register and x86's separate `in` and `out`; build:
+capitals, as echo, everything shouted, then small letters only); the stack and subroutines (PUSH and POP, SP starting at 254 and pointing
+at the top item, turning "stressed" round, swapping through the stack; CALL and RET, the return address on the stack, a missing `HALT`,
+numbers in and answers out in A beside the x86-64 and Arm64 calling conventions, calls inside calls and Arm's link register, interrupts in
+outline; build: showing a number, as one digit, two digits with a push, then any byte by splitting digits onto the stack); the assembler
+(the listing as its work, the second byte of each kind of operand, what never reaches memory, directives beside NASM's `db` and GNU's
+`.byte` and `.asciz`, disassembling bytes by hand; forward references, the two passes and `symbols`, mistakes found in each pass, a label as
+a number, object files, the linker and the loader, and a fix task with three assembler errors; build: a bubble sort, as an `order`
+subroutine, one pass, then the whole list). Instructive mistakes on cards marked oops: a `POP` with nothing pushed, a program that runs
+on into its subroutine, and a misspelt label.
+The syllabus puts the stack before input and output. Here strings and the devices come first (unit 10), so that a string has a screen to
+go to, and interrupts follow the stack (unit 11), since an interrupt saves PC there. A string's length is a lesson's task, not a build.
+ext-zzyours2.js: four more stages of A machine of your own, and four Try it for real cards (a pointer load in Compiler Explorer at -O1, the
+memory-mapped screen and key of Easy 6502, a browser's call stack, and a NASM listing). figs.js: cw-pointer, cw-map, cw-stack, cw-passes.
+back-overrides.json: three of the new tasks point at a better card than the matching chose (cw9l1#9, cw11l1#9, cw12l2#9).
+Engine (sim-cw.js). Only a program that uses something of Level 3's is run the Level 3 way (P.l3), so Levels 1 and 2 run as they did:
+`(B)` after LOAD, STORE, ADD, SUB, AND, OR, XOR and CMP, 48 more than the cell form (49 to 60); `DATA` with several numbers (commas or
+spaces) and strings in double or single quotes (ASCII only, one byte a character; the 0 is the learner's to add), its label naming the
+first byte, the listing showing the whole row, and the memory list showing a row as `3, 9, 4, 7` and a string as `"Hi", 0`; a character in
+quotes as a number in an instruction (`CMPI "a"`); JUMPLE 72 and JUMPGT 73 (signed, like JUMPLT and JUMPGE); PUSH 128, POP 129, CALL 130
+and RET 131, with SP from 254 (full descending, as on x86 and Arm), POP setting Z and N as LOAD does, and messages for a POP or RET with
+nothing on the stack and for a stack that grows down into the program; `screen` (255) and `keys` (254), names unless the program has
+labels of its own called that, with `typed "..."` for what was typed (in the setup or the program); `symbols`, the symbol table. A # in
+quotes isn't a note. The trace has an SP column when the stack is used; the step viewer shows SP and rows; the output is the screen and
+what OUT printed, in order. The opcodes from 48 up and from 72 are instructions only in a Level 3 program, so a Level 2 program that stores
+49 over itself still stops as it did. Judging: a row of cells is judged whole (`cells: ['list']`), alt can give a row a list or a string
+(`{ list: [5, 2, 9] }`, `{ msg: 'Hi' }`, which gets its 0) and say what was typed (`{ typed: 'abc' }`), a learner's row too short for
+the checks says so, what was shown on the screen is judged beside what was printed, and `bytes` gives the bytes a disassembly task must
+assemble to. INS in sim-cw.js says what's still free.
+Level 1 and Level 2 are untouched, checked rather than assumed: 276 pieces of their text (every example, model answer, starter and case)
+and changed copies of each, 13,028 runs and 3,570 checks, gave the same screen, error, drawing, steps, cells and verdict in the base
+commit's engine and this one wherever the old engine ran them. Of 1,841 texts the old engine refused, the 105 that now behave differently
+are all `DATA` lines with two numbers, which are now rows.
+App: the new words and strings in quotes coloured (01-languages.js), keys for `(`, `)` and `"` on the workbench's row (10-editor.js), and
+no Step through it for a program the assembler refused (17-steps.js, beside the TypeScript type error): there's nothing to step through.
+check-cw.js takes fix tasks as well as code tasks.
+Checked on the web on 10 December 2026: the RP2040's SIO block at `0xd0000000`, with its output register at `0xd0000010` (from register
+listings and the Rust register crate, not the datasheet itself); Kathleen Booth credited with the first assembly language, described in
+1947 for the ARC2 at Birkbeck in London; Easy 6502 by Nick Morgan, free and in a browser, with its screen at `$200` to `$5ff`, one byte a
+dot, and the last key's code at `$ff`. Run here: NASM 2.16’s listing (`-l`), with addresses and bytes beside each line, `db "Hi", 0` as
+48 69 00, and a data address shown as `[00000000]` for the linker; gcc 13 on x86-64 at `-O0`, with the argument in `edi`, `call`, the
+answer in `eax` and `ret`; and at `-O1`, a pointer loop as `movzx edx, BYTE PTR [rdi]` and `add rdi, 1`.
+Not confirmed: docs.micropython.org and skilldrick.github.io couldn't be opened from this workspace, so Easy 6502's memory map rests on
+search results, and that colour 1 is white (in the real card) is from memory. From general knowledge: the address syntax of x86, Arm
+and the 68000; Heartbleed's 64 kilobytes; Turbo Pascal's length byte; the 16550's status register; the System V and Arm64 calling
+conventions beyond what gcc showed; Arm's link register; `iret` and `RTI`; the browsers' call stack panes; GNU's `.byte` and `.asciz`,
+NASM's `equ`; C's `toupper` in the "C" locale; Python's `max()` giving the first; `objdump -d`. A card about poking the Pico's
+registers with MicroPython's `mem32` was left out, because MicroPython's own documentation couldn't be read.
+Checks: t_cw3.js (159 tests) beside t_cw.js (177) and t_cw2.js (180), both unchanged; check-cw.js (273 steps, 83 examples, 62 tasks, and
+181 other answers in cwcases.json, 49 of them new: 12 right and 37 wrong); check-all, check-spell, check-choice, check-blink and check-new
+clean. The 12 new lessons walked right, and wrong (72 wrong answers), and Levels 1 and 2's 26 walked right and wrong (154), console clean;
+layout.py clean at 320 px, and every step of the new lessons clean at 320, 360 and 412 px, with examples run, a wrong answer's feedback and
+the model answer passing in the app; sweep.py axe 0 problems, and axe on every step of the new lessons, dark and light, 0 problems once
+the traced CALL example kept its number in a cell, so that its trace fits a phone (a trace with B and SP both is 41 characters, and
+scrolls).
+Next: Level 4 (cw13 to cw16), from the code people write down to the machine. The compiler lessons have what they need: JUMPLE and JUMPGT
+for every `if`, `(B)` for arrays and pointers, and CALL, RET and the stack for functions. Local variables want a way to reach into the
+stack, such as `LOAD (SP+2)`, and saving B in a function wants `PUSH B` and `POP B` (160 and 161, by the rule that B adds 32); opcodes from
+132 are free. UTF-8 can use `DATA` strings and the screen, which shows a byte it can't draw as a replacement character. A system call can
+be shown as a CALL to a fixed address that the program doesn't own.

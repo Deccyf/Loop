@@ -156,6 +156,7 @@ t('steps after the table count past it', (r => r.screen.slice(0, r.steps[r.steps
 /* ── the trace and the step viewer ── */
 const TR = out('LOADI 3\nCALL twice\nOUT\nHALT\ntwice: STORE B\nADD B\nRET', 'trace');
 t('trace has SP when the stack is used', TR, /step instruction PC  A   B   SP  ZNCV out\n1    LOADI 3     2   3   0   254 0000\n2    CALL twice  8   3   0   253 0000\n3    STORE B     10  3   3   253 0000\n4    ADD B       12  6   3   253 0000\n5    RET         4   6   3   254 0000\n6    OUT         6   6   3   254 0000 6/);
+t('a stack trace without B fits in 40', Math.max(...out('LOADI 3\nCALL twice\nOUT\nHALT\ntwice: STORE t\nADD t\nRET\nt: DATA 0', 'trace').split('\n').filter(l => /^\d/.test(l)).map(l => l.length)) <= 40, true);
 t('no SP otherwise', out(PTR + 'LOAD (B)\nHALT\nlist: DATA 1', 'trace'), /step instruction PC  A   B   ZNCV out/);
 t('the widest trace line still fits', Math.max(...out('LOADI 0\nPUSH\nLOADI msg\nSTORE B\nfill: LOAD (B)\nJUMPZ empty\nPUSH\nINC B\nJUMP fill\nempty: POP\nJUMPZ done\nSTORE screen\nJUMP empty\ndone: HALT\nmsg: DATA "abc", 0', 'trace').split('\n').filter(l => /^\d/.test(l)).map(l => l.length)) <= 42, true);
 const ST = run('LOADI 5\nPUSH\nHALT\nlist: DATA 1, 2', '', { trace: true });
