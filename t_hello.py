@@ -161,6 +161,23 @@ with sync_playwright() as p:
     check('merging the account’s copy keeps the newer record and setting, and the later time', merged == [[[90, 5]], 900, True], merged)
     allerrs += errs(logs); b.close()
 
+    # ── a backup inside Claude: offered only where Claude's downloads capability answers, and saved through it ──
+    DL = ("window.__saved = []; window.claude = { use: n => new Promise(r => setTimeout(() => r(n === 'downloads' ? { save: o => window.__no ? Promise.reject({ code: window.__no }) : "
+          "(window.__saved.push([o.filename, JSON.parse(o.data).ob]), Promise.resolve({ status: 'saved' })) } : null), 100)) };")
+    b, pg, logs = opened(p, 9, [1], hello=False)
+    pg.evaluate("window.__loop.go('stats')"); pg.wait_for_timeout(400)
+    check('outside Claude and outside the installed app, no backup is offered', pg.locator('[data-backup]').count() == 0)
+    allerrs += errs(logs); b.close()
+    b, pg, logs = opened(p, 9, [1], extra=DL, hello=False)
+    pg.evaluate("window.__loop.go('stats')"); pg.wait_for_timeout(500)
+    check('inside Claude, with downloads, the backup is offered', pg.locator('[data-backup]').count() == 1 and 'Claude account' in pg.locator('[data-backup]').locator('xpath=ancestor::section[1]').inner_text())
+    pg.locator('[data-backup]').tap(); pg.wait_for_timeout(300)
+    saved = pg.evaluate("window.__saved")
+    check('Save a backup hands Claude a .json file of the progress', len(saved) == 1 and re.match(r'loop-progress-\d{4}-\d\d-\d\d\.json$', saved[0][0]) and saved[0][1] == 1 and 'Backup saved' in pg.locator('#toast').inner_text(), saved)
+    pg.evaluate("window.__no = 'unavailable'"); pg.locator('[data-backup]').tap(); pg.wait_for_timeout(300)
+    check('if Claude can’t save it, the learner is told', 'couldn’t be saved' in pg.locator('#toast').inner_text(), pg.locator('#toast').inner_text())
+    allerrs += errs(logs); b.close()
+
     # ── picture credits ──
     b, pg, logs = opened(p, 10, [1], hello=False, scheme='light')
     ev = pg.evaluate

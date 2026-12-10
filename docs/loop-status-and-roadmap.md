@@ -48,7 +48,6 @@ version at https://deccyf.github.io/Loop/, and is published inside Claude too (w
 - The practice Next.js is a simulation. Its sign-in keeps a plain name in the cookie, which the lessons say outright.
 - The practice routers and switches have one console per task; a real engineer would also reach other devices over SSH.
 - The practice Windows PC has Command Prompt only; PowerShell is left for IT support Level 2.
-- Inside Claude, saving progress to a file does nothing: the viewer allows no downloads unless the page declares the downloads capability.
 
 ## Not yet tested
 A real phone, a real beginner, Safari and Firefox, and saving progress between two devices.

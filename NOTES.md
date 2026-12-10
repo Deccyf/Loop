@@ -1235,3 +1235,13 @@ check-all and check-spell clean; timings measured with and without reduced motio
   into LOG at the end. LOOP_URL defaults to this folder's test.html, and the strict-policy walks use this folder too (they named
   /home/claude/app before).
 
+## A backup inside Claude (10 December 2026, on the branch)
+A correction first: the note above said saving progress to a file "has never worked inside Claude". In fact it was never offered there: the
+Backup section belongs to the installed version (pwaHtml), and inside Claude progress is kept with the learner's account (the db capability).
+Claude's warning was about the download link in the code, which only the installed version reaches.
+Now the Claude version offers the backup too, so that progress can be copied out or moved to the installed app: DL (21-progress.js) is Claude's
+downloads capability once it answers (25-start.js asks for it); the Backup section shows only then, with words about the Claude account, and
+backupNow() saves through DL.save({ filename, data }), which asks the learner first. Declined: nothing is said. Any other refusal: "The backup
+couldn't be saved here". Restoring uses the same file input as the installed version. To do at the next publish: declare downloads beside db,
+sample and user (declare first, then publish). t_hello.py: 54 checks (four new, with a stand-in for the capability); pwa_test 35 on this build.
+

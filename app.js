@@ -3625,18 +3625,25 @@
       if (c) { if (c.dataset.course !== S.course) { S.course = c.dataset.course; save(true); } go('home'); }
     };
   }
+  /* Inside Claude, a page may hand the learner a file only through Claude's downloads capability (the viewer blocks ordinary download
+     links). DL is that capability once Claude has answered (25-start.js); until then, and anywhere it isn't offered, it is null. */
+  let DL = null;
+  const backupHtml = lead => '<section class="sec"><h2>Backup</h2><p class="sync">' + lead + '</p>' +
+    '<div class="seg two"><button type="button" class="key k2" data-backup>Save a backup</button><button type="button" class="key k2" data-restore>Restore a backup</button></div><input type="file" accept="application/json,.json" class="vh-file" data-file aria-label="Backup file to restore" tabindex="-1"></section>';
   function pwaHtml() {
-    if (!PWA) return '';
+    if (!PWA) return DL ? backupHtml('Your progress is kept with your Claude account. A backup file gives you a copy of your own, or moves it to Loop on another device.') : '';
     const how = standalone() ? '<p class="sync">Loop is installed on this device, and works without a connection.</p>'
       : installEvt ? '<p class="sync">Add Loop to your home screen. It opens full screen, like any other app, and works without a connection.</p><button type="button" class="key wide" data-install>Add to home screen</button>'
       : isIOS() ? '<p class="sync">Add Loop to your home screen. It opens full screen, like any other app, and works without a connection.</p><ol class="how"><li>Tap the Share button in Safari’s toolbar.</li><li>Choose <b>Add to Home Screen</b>.</li><li>Tap <b>Add</b>.</li></ol>'
       : '<p class="sync">Add Loop to your home screen. It opens full screen, like any other app, and works without a connection.</p><ol class="how"><li>Open your browser’s menu.</li><li>Choose <b>Install app</b> or <b>Add to Home screen</b>.</li></ol>';
-    return '<section class="sec"><h2>App</h2>' + how + '</section>' +
-      '<section class="sec"><h2>Backup</h2><p class="sync">Your progress is kept on this device. A backup file lets you keep it safe, or move it to another phone.</p>' +
-      '<div class="seg two"><button type="button" class="key k2" data-backup>Save a backup</button><button type="button" class="key k2" data-restore>Restore a backup</button></div><input type="file" accept="application/json,.json" class="vh-file" data-file aria-label="Backup file to restore" tabindex="-1"></section>';
+    return '<section class="sec"><h2>App</h2>' + how + '</section>' + backupHtml('Your progress is kept on this device. A backup file lets you keep it safe, or move it to another phone.');
   }
   function backupNow() {
     const name = 'loop-progress-' + dkey() + '.json', text = JSON.stringify(S);
+    if (DL) {                                              // inside Claude: Claude asks the learner, and saves the file if they agree
+      DL.save({ filename: name, data: text }).then(() => toast('Backup saved as ' + name), e => { if (!e || e.code !== 'declined') toast('The backup couldn’t be saved here'); });
+      return;
+    }
     try {
       const file = typeof File === 'function' ? new File([text], name, { type: 'application/json' }) : null;
       if (file && navigator.canShare && navigator.canShare({ files: [file] }) && isIOS()) { navigator.share({ files: [file], title: 'Loop progress' }).catch(() => { }); return; }
@@ -4210,6 +4217,11 @@
   (async () => {
     try {
       if (window.claude && window.claude.use) { const s = await window.claude.use('sample'); if (s) { SAMPLE = s; if (view === 'practice') go('practice'); } }
+    } catch (e) { }
+  })();
+  (async () => {                                         // Claude's way of handing over a file, where there is one: the backup in settings appears with it
+    try {
+      if (window.claude && window.claude.use) { const d = await window.claude.use('downloads'); if (d && d.save) { DL = d; if (view === 'stats') { const y = main.scrollTop; go('stats'); main.scrollTop = y; } } }
     } catch (e) { }
   })();
   window.__loop = { hello: () => helloScreen(), merge: R => { mergeState(R); return S; }, tidy: tidy, weekly: weekly, look: applyLook, finishNow: () => { if (L) { L.queue = []; finish(); } }, pwa: () => ({ on: PWA, standalone: standalone(), canPrompt: !!installEvt }), state: () => S, go: go, run: runCode, tier: () => engineTier, L: () => L, view: () => view, start: id => startLesson(ALL.find(l => l.id === id)), lessons: () => ALL.map(l => l.id), checkHtml: checkHtml, checkJsx: checkJsx, mountJsx: mountJsx, checkNext: checkNext, mountNext: mountNext, Editor: Editor, rebuild: { can: canRebuild, start: startRebuild, list: rebuilds, step: rebuildStep }, openTest: (id, code) => { const l = ALL.find(x => x.id === id), lang = l.course.lang, st = l.steps.find(x => x.t === 'open'); return (isRx(lang) ? Promise.resolve({}) : runCode(lang, code, lang === 'cf' ? cfOf(st, st.reqs) : st.setup ? { setup: st.setup } : {})).then(r => openTest(lang, st, code, r)); }, all: () => ALL,
