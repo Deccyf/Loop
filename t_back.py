@@ -8,7 +8,8 @@ def check(name, cond, extra=''):
     if cond: ok += 1
     else: bad += 1; print('FAIL ' + name + (' :: ' + str(extra) if extra else ''))
 OPEN = """([id, i]) => { const b = document.querySelector('#sheet [data-begin]'); if (b) b.click(); const s = document.querySelector('.ob-skip'); if (s) s.click(); window.__loop.start(id); const L = window.__loop.L(); L.queue = L.queue.filter(x => x >= i); window.__loop.go('lesson'); }"""
-TYPE = """(code) => { const ta = document.querySelector('.ed-ta'); ta.value = code; ta.dispatchEvent(new Event('input', { bubbles: true })); }"""
+# (in a terminal course the task is a terminal: the command is typed on its line, and Check enters it before it judges)
+TYPE = """(code) => { const ta = document.querySelector('.ed-ta, .term-ta'); ta.value = code; ta.dispatchEvent(new Event('input', { bubbles: true })); }"""
 FOOT = "[...document.querySelectorAll('#foot .key.wide')].pop().click()"
 with sync_playwright() as p:
     b, pg, logs = new(p, 'dark')

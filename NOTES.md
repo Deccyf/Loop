@@ -1397,3 +1397,82 @@ batteries and regulators; UART with a GPS's sentences, SPI in outline, addressab
 board will want a second serial device to talk to, a strip of addressable LEDs, and a load switched through a transistor. Worth knowing:
 this Skulpt has no `struct` and no `int.from_bytes`, which UART and SPI code will reach for; interrupts fire only on the button's pin;
 the display, servo and motor are judged through `deg`, `speed`, `px` and `near`.
+## Terminal tasks work like a terminal (10 December 2026, on a branch of its own, not yet published)
+Why: a learner on the Linux course said "the fact that it doesn't actually work like a terminal is a bit of a friction point for me. Like
+having to enter the sequential commands one per line and then run to check the solution is odd." A task in the six terminal courses (Linux,
+Networking, Ethical hacking, Git & GitHub, Routers and switches, IT support: sh, net, sec, git, rs, win) was an editor: every command on a
+line of its own, then Run for a transcript and Check to be judged. No lesson's content has changed.
+
+What it is now (Term, in src/app/11b-terminal.js): scrollback, then one line to type on after the machine's own prompt. Enter runs that one
+command and shows what it did at once, then a fresh prompt. The prompt is the engine's, so it follows the machine: the folder after cd
+(~/projects$, C:\Users\Sam\Documents>), the mode (Router(config-if)#), and whatever a command is waiting on: the > of a loop or a
+here-document, a password (typed as dots, never shown, never recalled), a question that Enter alone answers. A cursor blinks after the
+prompt; the phone keyboard's Enter key runs the command (as a key, as a line break on its way in, or as one that slipped into the text);
+capitals, correction and spell checking are off; pasting is off in a task, with the same message, and allowed in the Playground and in open
+projects as before (several lines run one after another). In the key row: the up and down keys recall earlier commands (the arrows do it on
+a keyboard, and commands from before Start again are still there), ^C gives up a loop or here-document that isn't finished (Control and C
+does too), then the course's symbols, with up to three ways to finish the word being typed (commands for the first word, names on the
+screen after it; Tab takes the first, as in a real terminal). Start again puts the machine back as the task found it. A command that
+fails gets the engine's tip under it, until the next command. A session stops at 200 lines (500 in the Playground) and says so.
+
+How it works: the engines run a whole script from the start each time and are deterministic, so the session is kept as the list of lines
+entered, which is exactly the script the editor used to hold. Each Enter runs the engine on all of it (K.session, in src/core/05-check.js)
+and adds to the screen only what is new, which is also what a screen reader then hears (the scrollback is a polite live region; what is on
+it when the terminal opens is not read out; the line has a label with the prompt in it). So there is one source of truth: the checker, the
+carried stage (L.carry) and the kept project (S.proj) read the same text as before, and the script view shows the same content. An Enter
+on a 200-line session takes the engines 1 to 7 ms here.
+What each engine gained, all behind `live` in its run and nowhere else: sim-sh (run, and chunks, which now says when the last command is a
+loop or here-document that the lines run out on, and can keep comment lines): the screen ends with the next prompt, an unfinished command is
+shown and not run (`more` is how many lines of it there are), a typed comment is shown, and `err` is the last command's alone. Git (run and
+heredoc): the same. sim-rs (run only): the screen ends with the prompt or the question waiting (`ask`, `hide` for a password, `blank` if
+Enter answers it), and `err` is the last line's. sim-win (run only): the screen always ends with the prompt or the question, a restart or
+shutdown that is counting down stays waiting (`pend`) where a script's end plays it, and `closed` says the window has gone (the terminal
+then says that Start again opens a new one). One change is not behind `live`: in sim-rs's run a line that starts with ! is a note, shown
+and not run, as the Routers Playground's own opening text has always said. It used to draw "Invalid input" in every mode, which in a
+terminal was the first thing on the screen.
+
+Checking: after each command the session is judged quietly with the task's own checker (K.checkCode, unchanged), once what the command
+printed is on the screen. The moment it passes, the task completes as if Check had been pressed and passed: the same feedback, score, run
+of right answers and Another way; the terminal stops taking commands. Check is still there: pressed before the task is right it gives the
+same feedback and is a miss, as before; a command typed and not entered is entered first. A mistyped command on its own is never a miss.
+From the second miss the feedback also points at Start again, since a session can't be edited. An open project's list fills in as the
+commands go in, and the last tick finishes it; Check my project still says what to do next.
+A task completes when the checker passes, which can be before the model answer's last line: about 65 of the 416 do, nearly always one
+command early, where the last command only looks at the result (./count.sh notes.txt, crontab -l, a router's end). Every later stage of a
+build still passes when the learner never types those lines (tried for all eleven such stages).
+
+Where the editor stays, and why (s.asScript, worked out when the app starts, in 18-step-code.js): a `fix` (a broken script to mend, 58 of
+them); a tidy-up with a line limit; a task whose model answer changes what it starts with instead of adding to it (a template to fill in,
+a script that grows inside a here-document, a rewrite), because what has been entered in a terminal can't be edited; and an earlier stage
+of the same build when a later stage will change a line it wrote, so that the later stage has one clean script to edit and not a session
+with every slip in it. That is 63 of the 479 code tasks (Linux 29, Networking 21, Ethical hacking 13: the script builds of Levels 2 to 5,
+two tidy-ups, the templates, and sc10l3#3, whose starter holds a `cat` that its answer leaves out). The other 416, the six open projects
+and the Playground are terminals. A rebuild is a terminal unless its build was a script (33 of the 209 rebuilds). A task that writes a
+new file with a here-document is a terminal task (30 of them): the lines go in at the > prompt as they do at a real one, and the script
+view is one tap away for anyone who would rather edit. A starter whose last line is begun and not finished (sc4l4#4) waits on the
+terminal's line, ready to be carried on.
+The switch: Terminal | Script, at the head of the terminal and of the editor of any task that can be either, and in Settings ("Terminal, a
+command at a time"). It is remembered (S.script, saved and merged like the other settings, kept by Reset). What was entered in one is the
+script in the other; a line with no line break after it waits at the prompt. The script view is the old one in every respect.
+
+On a phone: with the keyboard up the page is already in its typing layout (13-chrome.js), and the terminal's keys dock above the keyboard
+like the editor's. The scrollback is given whatever height leaves the line being typed in view (Term's room, called by fit); on the
+smallest screens the terminal's head steps aside too; long output scrolls inside the terminal; and the line doesn't move when more is
+printed. What the machine prints keeps its columns and scrolls sideways, as the console does (v16; Git's wraps); a command that was typed
+folds at the edge, as it did while being typed, so it is never cut short. A long prompt folds, and the typing carries on from where it
+ends. Colours are the console's tokens, so light, dark and high contrast follow; the three text sizes are the app's zoom.
+Two older faults turned up on the way and are put right for every course: with the keyboard up and a larger text size, the app was a
+tenth or a fifth taller than the room above the keyboard, so Check sat behind it (the typing layout's height is now asked for unzoomed);
+and a goal box that keeps its columns couldn't be scrolled from a keyboard (it is now somewhere Tab can land, like wide code, and so is
+wide output in the terminal).
+
+Decisions worth knowing: the prompt is exactly what the engine prints (~$, not sam@loop:~$), so learn cards and the terminal agree.
+Learn cards are untouched: they are demonstrations, with Run. What is carried to the next stage, and kept as the project, is the whole
+session, slips included, as a terminal's history would be. Nothing is focused when a task opens (on a phone that would raise the keyboard
+over the question): a tap anywhere on the terminal goes to the line.
+Tests: walk.py types each command of the model answer and presses Enter, and expects the task to complete by itself; in wrong mode it
+enters a wrong command, presses Check, expects to be told, then carries on in the same session (no task needed Start again). The word
+script walks the script view, and the suite walks every fifth lesson of the six courses that way. t_term.py is new. shot.py has the
+shared way to answer a task that is a terminal, used by e2e_sets, e2e_opt and t_rebuild; layout.py and sweep.py look at the terminal's
+states; t_help.py and t_back.py type into the terminal where their task is one.
+Ideas not done: taking back the last command (a real terminal has none, but a phone might want it); finishing a path a folder at a time.
