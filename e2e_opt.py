@@ -1,9 +1,10 @@
 # The changes made after the user-research pass: first run, calm mode, kinder streak message, speed round, projects, chips.
 from playwright.sync_api import sync_playwright
-from shot import new, URL, errs
+from shot import new, URL, errs, term
 ok = lambda c, m: print(('PASS ' if c else 'FAIL ') + m.encode('ascii', 'replace').decode(), flush=True)
 SOLVE = """async () => { const sleep = ms => new Promise(r => setTimeout(r, ms)); const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)]; const foot = () => [...document.querySelectorAll('#foot .key.wide')].pop();
   const waitFor = async fn => { for (let i = 0; i < 600; i++) { if (fn()) return; await sleep(25); } };
+  __TERM__
   let g = 0; while (window.__loop.view() === 'lesson' && g++ < 60) { const L = window.__loop.L(), s = L.steps[L.queue[0]];
     if (s.t === 'learn') { if (s.code && !s.norun) { foot().click(); await waitFor(() => /Continue/.test(foot().textContent)); } foot().click(); }
     else if (s.t === 'choice') { $$('.opt').find(o => +o.dataset.i === s.a).click(); foot().click(); await waitFor(() => $('#foot.fb.ok')); foot().click(); }
@@ -11,8 +12,10 @@ SOLVE = """async () => { const sleep = ms => new Promise(r => setTimeout(r, ms))
     else if (s.t === 'spot') { $$('.pick .cl').find(c => +c.dataset.l === s.a).click(); foot().click(); await waitFor(() => $('#foot.fb.ok')); foot().click(); }
     else if (s.t === 'blank') { for (const x of s.gaps) $$('.bank .cap').find(c => !c.disabled && c.textContent === x).click(); foot().click(); await waitFor(() => $('#foot.fb.ok')); foot().click(); }
     else if (s.t === 'order') { for (const x of s.lines) $$('.bank .cap').find(c => !c.disabled && c.textContent === x).click(); foot().click(); await waitFor(() => $('#foot.fb.ok')); foot().click(); }
+    else if (await answerTerm(s.sol)) { await waitFor(() => $('#foot.fb')); foot().click(); }
     else { const ta = $('.ed-ta'); ta.value = s.sol; ta.dispatchEvent(new Event('input', { bubbles: true })); foot().click(); await waitFor(() => $('#foot.fb')); foot().click(); }
     await sleep(30); } return window.__loop.view(); }"""
+SOLVE = term(SOLVE)
 DAYS = "const d = n => { const x = new Date(); x.setDate(x.getDate() - n); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };"
 STILL = '.brand i,.blink i{animation:none!important}'
 with sync_playwright() as p:

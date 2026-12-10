@@ -1,7 +1,7 @@
 # As a learner would after finishing a course's lessons: reviews, weak-spot sessions and unit checkpoints, for every course.
 #   python3 e2e_sets.py [courses,comma,separated] [review,weak,checkpoint]      (everycp in place of checkpoint takes every unit checkpoint and level test)
 from playwright.sync_api import sync_playwright
-from shot import new, URL, QUIET, errs
+from shot import new, URL, QUIET, errs, term
 import sys
 JS = r"""
 async ([course, what]) => {
@@ -10,6 +10,7 @@ async ([course, what]) => {
   const foot = () => { const b = [...document.querySelectorAll('#foot .key.wide')].pop(); if (!b) throw new Error('no footer button'); return b; };
   const waitFor = async (fn, what) => { for (let i = 0; i < 800; i++) { const v = fn(); if (v) return v; await sleep(25); } throw new Error('timeout waiting for ' + what); };
   const set = (el, v) => { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); };
+  __TERM__
   const S = window.__loop.state(), t = Math.floor((Date.now() - new Date().getTimezoneOffset() * 60000) / 864e5);
   if ($('#sheet [data-begin]')) { $('#sheet [data-begin]').click(); await sleep(30); }
   S.sound = false; S.course = course;
@@ -29,6 +30,7 @@ async ([course, what]) => {
         else if (s.t === 'blank') { for (const g of s.gaps) $$('.bank .cap').find(c => !c.disabled && c.textContent === g).click(); foot().click(); await waitFor(() => $('#foot.fb.ok'), 'ok'); foot().click(); }
         else if (s.t === 'order') { for (const line of s.lines) $$('.bank .cap').find(c => !c.disabled && c.textContent === line).click(); foot().click(); await waitFor(() => $('#foot.fb.ok'), 'ok'); foot().click(); }
         else if (s.t === 'explain') { throw new Error('an explain-it question appeared with no tutor available'); }
+        else if (await answerTerm(s.sol)) { await waitFor(() => $('#foot.fb.ok'), 'the terminal task to complete by itself'); foot().click(); }
         else { const ta = $('.ed-ta'); if (!ta) throw new Error('no editor'); set(ta, s.sol); foot().click(); await waitFor(() => $('#foot.fb'), 'check result'); if (!$('#foot.fb.ok')) throw new Error('solution rejected: ' + $('#foot').textContent.slice(0, 170)); foot().click(); }
       } catch (e) { throw new Error(where + ': ' + e.message); }
       await sleep(20);
@@ -75,7 +77,7 @@ if __name__ == '__main__':
             for w in whats:
                 b, pg, logs = new(p, 'dark')
                 pg.goto(URL); pg.wait_for_timeout(700); pg.add_style_tag(content=QUIET)
-                try: print(('PASS %s %s: ' % (c, w)) + str(pg.evaluate(JS, [c, w])), flush=True)
+                try: print(('PASS %s %s: ' % (c, w)) + str(pg.evaluate(term(JS), [c, w])), flush=True)
                 except Exception as e: print(('FAIL %s %s: ' % (c, w)) + str(e)[:330].replace('\n', ' '), flush=True); pg.screenshot(path='s_sets_fail_%s_%s.png' % (c, w))
                 if errs(logs): print('   console: ' + ' | '.join(errs(logs)[:3])[:300])
                 b.close()

@@ -1265,7 +1265,7 @@ table.xl td.spill { background: color-mix(in srgb, var(--ok) 8%, transparent); b
 .term-idle, .term-note { margin: 0; color: var(--faint); font-size: 14px; line-height: 21px; }
 .term-note b { color: var(--muted); }
 .term-x .con-tip { margin: 8px 0 6px; font-size: 14.5px; }
-.term-x .con-diff { margin: 8px 0 6px; }
+.term-x .con-diff { margin: 8px 0 6px; grid-template-columns: minmax(0, 1fr); }      /* a wide line scrolls inside its own box, and doesn't widen the terminal */
 .term-line { position: relative; margin: 0 14px; min-height: 21px; font-size: 14px; line-height: 21px; }
 .term-line[hidden] { display: none; }
 .term-pr { --mono: 1; position: absolute; left: 0; top: 0; right: 0; margin: 0; color: var(--muted); font-family: "Recursive", ui-monospace, "SFMono-Regular", "Roboto Mono", Menlo, Consolas, monospace; font-weight: 500; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-all; pointer-events: none; }

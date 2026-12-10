@@ -64,6 +64,12 @@ with sync_playwright() as p:
         ev("window.__loop.go('home')"); pg.locator('[data-more]').tap(); pg.wait_for_timeout(200); look('course list'); pg.locator('#sheet [data-close]').first.tap()
         ev("window.__loop.state().course = 'python'; window.__loop.go('play')"); pg.wait_for_timeout(150); pg.locator('[data-projects]').tap(); pg.wait_for_timeout(200); look('projects'); pg.locator('#sheet [data-close]').first.tap()
         pg.locator('[data-ideas]').tap(); pg.wait_for_timeout(200); look('ideas'); pg.locator('#sheet [data-close]').first.tap()
+        # the terminal: wide output, a long prompt and a tip under a slip, in the Playground of three terminal courses; and the script view
+        for lang, cmds in (('sh', ('ls -l', 'cd /var/log', 'lss')), ('win', ('dir', 'cd Documents\\Invoices')), ('rs', ('enable', 'show running-config'))):
+            ev("l => { window.__loop.state().pgLang = l; window.__loop.go('play'); }", lang); pg.wait_for_timeout(200); look(f'terminal ({lang})')
+            for c in cmds: pg.locator('.term-ta').fill(c); pg.locator('.term-ta').press('Enter'); pg.wait_for_timeout(120)
+            look(f'terminal ({lang}) after commands')
+        pg.locator('.term .tsw [data-view="script"]').tap(); pg.wait_for_timeout(250); look('script view'); pg.locator('.ed .tsw [data-view="term"]').tap(); pg.wait_for_timeout(250)
         # every step of the first two lessons of each course, and what the feedback panel does to the screen
         ids = ev("(() => { const out = []; const seen = {}; window.__loop.all().forEach(l => { const c = l.course.id; seen[c] = (seen[c] || 0) + 1; if (seen[c] <= 2 || (l.build && !seen[c + 'b'] && (seen[c + 'b'] = 1))) out.push(l.id); }); return out; })()")
         for lid in ids:
@@ -77,7 +83,10 @@ with sync_playwright() as p:
                 elif kind == 'learn' and pg.locator('#foot .key.wide', has_text='Run').count():
                     pg.locator('#foot .key.wide').last.tap(); pg.wait_for_timeout(700); look(f'{lid} step {i + 1} after running')
                 elif kind in ('code', 'fix'):
-                    pg.locator('.ed-ta').fill('zzz'); pg.locator('#foot .key.wide').last.tap()
+                    if pg.locator('.term-ta').count():           # a terminal: the command is entered, and what it prints is looked at too
+                        pg.locator('.term-ta').fill('zzz'); pg.locator('.term-ta').press('Enter'); pg.wait_for_timeout(150); look(f'{lid} step {i + 1} after a command')
+                    else: pg.locator('.ed-ta').fill('zzz')
+                    pg.locator('#foot .key.wide').last.tap()
                     try: pg.wait_for_selector('#foot.fb', timeout=9000)
                     except Exception: pass
                     pg.wait_for_timeout(150); look(f'{lid} step {i + 1} feedback')

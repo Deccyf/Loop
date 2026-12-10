@@ -50,14 +50,17 @@ JS = r"""async () => {
   ok(cmds && cmds.textContent.replace(/\s+/g, '').indexOf(tl.steps[ti].sol.split('\n')[0].replace(/\s+/g, '')) >= 0, 'asking shows the commands');
   ok(cmds && getComputedStyle(cmds).userSelect === 'none', 'the commands shown cannot be selected to copy');
   $('#sheet [data-close]').click(); await sleep(120);
-  const ta = $('.ed-ta'), was = ta.value;
+  // the task is a terminal now: a command is typed and entered, and Check is pressed before the task is right
+  const ta = $('.term-ta'), was = ta.value, typed = () => window.__loop.term().lines;
+  const cmd = async c => { ta.value = c; ta.dispatchEvent(new Event('input', { bubbles: true })); ta.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); await sleep(60); };
+  ok(!!ta && !$('.ed-ta'), 'the task is a terminal, not an editor');
   let ev = new Event('paste', { bubbles: true, cancelable: true }); ta.dispatchEvent(ev);
   ok(ev.defaultPrevented, 'pasting into a terminal task is refused');
   ev = new Event('drop', { bubbles: true, cancelable: true }); ta.dispatchEvent(ev);
   ok(ev.defaultPrevented && ta.value === was, 'dropping text in is refused too');
   // two misses: the commands are offered, never filled in or handed over as pieces
   for (let k = 0; k < 3; k++) {
-    ta.value = 'ls -z'; ta.dispatchEvent(new Event('input', { bubbles: true })); await sleep(60);
+    await cmd('ls -z');
     foot().click(); await sleep(500);
     const labels = $$('#foot button').map(b => b.textContent.trim());
     if (k >= 1) {
@@ -67,10 +70,10 @@ JS = r"""async () => {
     const again = $$('#foot button').find(b => /Try again/.test(b.textContent)); if (again) { again.click(); await sleep(80); }
   }
   const sc = $$('#foot button').find(b => b.textContent.trim() === 'Show the commands');
-  ta.value = 'ls -z'; ta.dispatchEvent(new Event('input', { bubbles: true })); foot().click(); await sleep(500);
+  await cmd('ls -z'); foot().click(); await sleep(500);
   const sc2 = $$('#foot button').find(b => b.textContent.trim() === 'Show the commands');
   if (sc2) { sc2.click(); await sleep(150); }
-  ok(!!$('#sheet .th-cmds') && ta.value === 'ls -z', 'Show the commands opens them to read, and leaves the terminal as typed');
+  ok(!!$('#sheet .th-cmds') && typed().length === 4 && typed().every(l => l === 'ls -z') && ta.value === '', 'Show the commands opens them to read, and leaves the terminal as typed');
   $('#sheet [data-close]') && $('#sheet [data-close]').click(); await sleep(100);
   // 3. Python keeps its old help: paste allowed, Show answer after two misses
   window.__loop.go('home'); await sleep(100);

@@ -3,7 +3,7 @@
 #   and its first-stage starter is checked not to pass.
 import sys
 from playwright.sync_api import sync_playwright
-from shot import new, URL, QUIET
+from shot import new, URL, QUIET, term
 ok = lambda c, m: print(('PASS ' if c else 'FAIL ') + m, flush=True)
 SET = """(v) => { const ta = document.querySelector('.ed-ta'); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(ta, v); ta.dispatchEvent(new Event('input', { bubbles: true })); }"""
 with sync_playwright() as p:
@@ -46,8 +46,9 @@ with sync_playwright() as p:
     if len(sys.argv) > 1 and sys.argv[1] == 'all':
         pg.add_style_tag(content=QUIET)
         ids = pg.evaluate("window.__loop.lessons().filter(id => { const l = window.__loop.all ? null : null; return true; })")
-        res = pg.evaluate("""async () => {
-          const out = { n: 0, bad: [], skipped: 0 };
+        res = pg.evaluate(term("""async () => {
+          __TERM__
+          const out = { n: 0, bad: [], skipped: 0, term: 0 };
           const wait = ms => new Promise(r => setTimeout(r, ms));
           const set = v => { const ta = document.querySelector('.ed-ta'); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(ta, v); ta.dispatchEvent(new Event('input', { bubbles: true })); };
           const until = async (f, ms) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (f()) return true; await wait(40); } return false; };
@@ -61,14 +62,14 @@ with sync_playwright() as p:
               if (document.querySelector('#foot.fb.ok')) { out.bad.push(l.id + ': the starter alone passes'); continue; }
               const again = [...document.querySelectorAll('#foot .key')].find(b => /Try again/.test(b.textContent)); if (again) again.click(); await wait(120);
             }
-            if (!document.querySelector('.ed-ta')) { out.bad.push(l.id + ': no editor after a miss'); continue; }
-            set(s.sol); foot().click();
+            if (!document.querySelector('.ed-ta, .term-ta')) { out.bad.push(l.id + ': no editor or terminal after a miss'); continue; }
+            if (await answerTerm(s.sol)) out.term++; else { set(s.sol); foot().click(); }       // in a terminal, the commands a line at a time: it completes by itself
             const okk = await until(() => document.querySelector('#foot.fb'), 12000);
             if (!okk || !document.querySelector('#foot.fb.ok')) out.bad.push(l.id + ': model answer not accepted: ' + (document.querySelector('#foot') || {}).textContent.slice(0, 140));
             out.n++;
           }
-          return out; }""")
-        ok(not res['bad'], 'every build that can come back: %d rebuilt with the model answer, %d left out (Excel, or stages that do not carry over)' % (res['n'], res['skipped']))
+          return out; }"""))
+        ok(not res['bad'], 'every build that can come back: %d rebuilt with the model answer (%d of them in the terminal, a command at a time), %d left out (Excel, or stages that do not carry over)' % (res['n'], res['term'], res['skipped']))
         for x in res['bad'][:12]: print('   ', x)
     bad = [l for l in logs if 'error' in l.lower()]
     print('console:', 'clean' if not bad else bad[:3])

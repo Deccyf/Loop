@@ -35,13 +35,14 @@ with sync_playwright() as p:
             r = pg.evaluate("""async seed => {
               let x = seed; const rnd = () => { x = (x * 1103515245 + 12345) & 0x7fffffff; return x / 0x7fffffff; };
               const sleep = ms => new Promise(r => setTimeout(r, ms)), views = {}; let n = 0; window.__loop.state().sound = false;
-              const WORDS = ['print(1)', 'SELECT 1;', '<p>x</p>', 'git status', '=1+1', 'zzz', '', 'x = [', 'while True: pass', "print('", '{{{', 'console.log(1)'];
+              const WORDS = ['print(1)', 'SELECT 1;', '<p>x</p>', 'git status', '=1+1', 'zzz', '', 'x = [', 'while True: pass', "print('", '{{{', 'console.log(1)', 'ls -l', 'cat > a << EOF', 'for f in *; do', 'enable', 'exit', 'cd ..', 'clear'];
               for (let i = 0; i < 1500; i++) {
                 const v = window.__loop.view(); views[v] = (views[v] || 0) + 1;
                 const els = [...document.querySelectorAll('button:not([disabled]), [data-go], .cap:not([disabled]), .opt, .cl')].filter(e => e.offsetParent !== null && !e.closest('[data-reset]') && !e.matches('[data-reset], [data-backup], [data-restore], [data-install]'));
                 const roll = rnd();
                 if (roll < 0.06) window.__loop.go(['dash', 'home', 'practice', 'play', 'stats', 'can'][Math.floor(rnd() * 6)]);
-                else if (roll < 0.16 && document.querySelector('.ed-ta, .tin')) { const t = document.querySelector('.ed-ta, .tin'); t.value = WORDS[Math.floor(rnd() * WORDS.length)]; t.dispatchEvent(new Event('input', { bubbles: true })); }
+                else if (roll < 0.16 && document.querySelector('.ed-ta, .tin, .term-ta')) { const t = document.querySelector('.ed-ta, .tin, .term-ta'); t.value = WORDS[Math.floor(rnd() * WORDS.length)]; t.dispatchEvent(new Event('input', { bubbles: true }));
+                  if (t.matches('.term-ta') && rnd() < 0.8) t.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); }
                 else if (roll < 0.19) { const all = window.__loop.lessons(); window.__loop.start(all[Math.floor(rnd() * all.length)]); }
                 else if (els.length) { els[Math.floor(rnd() * els.length)].click(); n++; }
                 await sleep(rnd() < 0.1 ? 60 : 8);
@@ -100,6 +101,20 @@ with sync_playwright() as p:
                     if not step(lid, k): continue
                     run(f'{lid} {k}')
                     if k == 'choice': pg.locator('.opt').first.tap(); pg.locator('#foot .key.wide').last.tap(); run(f'{lid} {k} feedback')
+            # the terminal: waiting, after commands (one of them a slip, with its tip), after a failed Check, a carried stage folded away, a here-document,
+            # a password question, the Playground, and the script view with its switch
+            def cmd(c): pg.locator('.term-ta').fill(c); pg.locator('.term-ta').press('Enter'); pg.wait_for_timeout(120)
+            if step('lx1l2', 'code'):
+                run('terminal task'); cmd('pwd'); cmd('lss'); run('terminal after commands'); pg.locator('#foot .key.wide').last.tap(); run('terminal after a failed Check')
+            ev("() => { window.__loop.start('lx2l3'); const L = window.__loop.L(); L.carry = 'mkdir invoices photos\\nls -l\\nls -l\\n'; const i = L.steps.findIndex(s => s.carry); L.queue = L.queue.slice(L.queue.indexOf(i)); window.__loop.go('lesson'); }"); run('terminal with a carried stage folded away')
+            ev("() => { window.__loop.state().pgLang = 'sh'; window.__loop.go('play'); }"); cmd('cat > a.txt << EOF'); cmd('tea'); run('terminal in a here-document (Playground)')
+            ev("() => { window.__loop.state().pgLang = 'rs'; window.__loop.go('play'); }")
+            for c in ('enable', 'configure terminal', 'enable secret Teal4Door', 'end', 'disable', 'enable'): cmd(c)
+            run('terminal at a password question')
+            pg.locator('.term .tsw [data-view="script"]').tap(); run('script view, with its switch'); pg.locator('.ed .tsw [data-view="term"]').tap(); pg.wait_for_timeout(200)
+            ev("() => { const S = window.__loop.state(); S.hc = true; window.__loop.look(); }")
+            if step('it1l2', 'code'): cmd('dir'); run('terminal (high contrast)')
+            ev("() => { const S = window.__loop.state(); S.hc = false; window.__loop.look(); }")
             # the practice Pico (Electronics): a board played back under an example, and a task's goal as a timeline
             if step('el2l2', 'learn'): pg.locator('#foot .key.wide').last.tap(); pg.wait_for_timeout(700); run('el2l2 board')
             if step('el2l2', 'code'): pg.wait_for_timeout(700); run('el2l2 goal timeline')
@@ -109,7 +124,7 @@ with sync_playwright() as p:
             # a first miss on a task, with its nudge or its card to read again, and the card's sheet
             for lid, k, code in (('u4l1', 6, 'print(1)'), ('x3l3', 5, '=1'), ('lx6l2', 7, 'ls'), ('u7l3', 1, 'print(1)'), ('lx6lh', 3, 'ls'), ('s3l2', 6, 'SELECT 1;'), ('pc2l2', 7, 'cpu: am5-6')):
                 ev("([id, i]) => { window.__loop.start(id); const L = window.__loop.L(), at = L.steps.findIndex(s => s.sid === id + '.' + i); L.queue = L.queue.slice(L.queue.indexOf(at)); window.__loop.go('lesson'); }", [lid, k]); pg.wait_for_timeout(250)
-                ev("code => { const ta = document.querySelector('.ed-ta'); ta.value = code; ta.dispatchEvent(new Event('input', { bubbles: true })); [...document.querySelectorAll('#foot .key.wide')].pop().click(); }", code); pg.wait_for_timeout(900)
+                ev("code => { const ta = document.querySelector('.ed-ta, .term-ta'); ta.value = code; ta.dispatchEvent(new Event('input', { bubbles: true })); [...document.querySelectorAll('#foot .key.wide')].pop().click(); }", code); pg.wait_for_timeout(900)
                 run('first miss on ' + lid)
                 if pg.query_selector('#foot [data-back]'): pg.click('#foot [data-back]'); run('card read again from ' + lid); pg.click('#sheet [data-close]')
             b.close()
