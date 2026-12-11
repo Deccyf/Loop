@@ -37,7 +37,8 @@
         '<div class="term-old"></div><pre class="term-out"></pre><div class="term-x"></div></div>' +
         '<div class="term-line idle"><label class="term-pr" id="' + id + 'p" for="' + id + '"><span class="sr"></span><span class="term-pt"></span><i class="term-at"></i></label><i class="term-cur" aria-hidden="true"></i>' +
         '<textarea class="term-ta" id="' + id + '" rows="1" wrap="soft" enterkeyhint="go" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" aria-labelledby="' + id + 'p"></textarea></div></div>' +
-      '<div class="keys" role="toolbar" aria-label="Earlier commands, and symbols"><span class="sugg"></span>' +
+      // Enter as a key of its own: a phone's keyboard may hide its Enter, label it oddly, or be closed altogether
+      '<div class="keys" role="toolbar" aria-label="Enter, earlier commands, and symbols"><button type="button" tabindex="-1" class="hk ent" data-ent aria-label="Enter: run this line">Enter ⏎</button><span class="sugg"></span>' +
         '<button type="button" tabindex="-1" class="hk" data-h="-1" aria-label="The command before">↑</button><button type="button" tabindex="-1" class="hk" data-h="1" aria-label="The command after">↓</button>' +
         '<button type="button" tabindex="-1" class="hk" data-cc hidden aria-label="Give up this command, as Control and C would">^C</button>' +
         (KEYS[lang] || []).filter(k => k !== '⇥').map(k => '<button type="button" tabindex="-1" data-k="' + esc(k) + '">' + esc(k) + '</button>').join('') + '</div></div>';
@@ -210,7 +211,7 @@
     keys.addEventListener('pointerdown', e => { if (e.target.closest('button')) e.preventDefault(); });
     keys.addEventListener('click', e => {
       const b = e.target.closest('button'); if (!b || locked) return;
-      if (b.dataset.h) recall(+b.dataset.h); else if (b.hasAttribute('data-cc')) giveUp(); else if (b.dataset.c !== undefined) finish(b.dataset.c); else insert(b.dataset.k);
+      if (b.hasAttribute('data-ent')) enter(); else if (b.dataset.h) recall(+b.dataset.h); else if (b.hasAttribute('data-cc')) giveUp(); else if (b.dataset.c !== undefined) finish(b.dataset.c); else insert(b.dataset.k);
       ta.focus();
     });
     const head = $('.term-head', box);

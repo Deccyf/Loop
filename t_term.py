@@ -37,6 +37,9 @@ with sync_playwright() as p:
     ok(ev("document.querySelector('.term-line').classList.contains('idle') && getComputedStyle(document.querySelector('.term-cur')).animationName === 'term-blink'"), 'a cursor blinks after the prompt while nothing is being typed')
 
     # 2. Enter runs one command, and shows what it did straight away
+    # (first with the Enter key in the key row, for a phone whose own keyboard hides Enter or is closed)
+    typ('whoami'); ev("document.querySelector('.term-ta').blur()"); pg.locator('.keys [data-ent]').click(); pg.wait_for_timeout(160)
+    ok(ev("document.querySelector('.keys button').hasAttribute('data-ent')") and '~$ whoami\nsam' in screen() and typed() == '', 'the Enter key at the front of the key row runs the line, even with the keyboard closed: ' + repr(screen()[-40:]))
     enter('pwd')
     ok('~$ pwd\n/home/sam' in screen() and typed() == '' and prompt() == '~$ ', 'Enter runs the one command and shows its output, then a fresh prompt')
     first = ev("(() => { const o = document.querySelector('.term-out'); o.firstChild.__kept = true; return o.childNodes.length; })()")
