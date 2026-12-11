@@ -92,7 +92,7 @@
     var THONNY = Date.UTC(2026, 11, 10, 10, 15, 0) / 1000;      // what Thonny set the clock to: the GPS's day and time (10 December 2026, GMT, which is UTC)
     var DEF = { secs: 10, press: [[2, 3]], light: [[0, 52000], [10, 6000]], knob: [[0, 0], [10, 65535]], temp: [[0, 21], [10, 29]],
       vsys: [[0, 4.8]], cap: 100, gps: { fix: 3, speed: [[0, 0], [3, 2.6], [6, 8.1], [10, 13.5]] },
-      files: { 'secrets.py': SECRETS }, visits: [[2, '/'], [5, '/']] };
+      files: { 'secrets.py': SECRETS }, visits: [[3, '/'], [6, '/']] };
     var SDA = 4, SCL = 5;               // where the practice board's I2C bus is wired
     var RC_OHMS = 10000, PULL_OHMS = 50000, STRIP_N = 8;
 
@@ -2226,7 +2226,10 @@ class NeoPixel:
     function builtins() {
       var G = { __name__: new Sk.builtin.str('builtins') }, none = Sk.builtin.none.none$, S = function (t) { return new Sk.builtin.str(t); }, I = function (n) { return new Sk.builtin.int_(n); };
       var F = function (fn) { return new Sk.builtin.func(fn); };
-      var ERRNO = { 1: 'EPERM', 2: 'ENOENT', 5: 'EIO', 12: 'ENOMEM', 19: 'ENODEV', 22: 'EINVAL', 110: 'ETIMEDOUT', 116: 'ETIMEDOUT' };
+      var ERRNO = { 1: 'EPERM', 2: 'ENOENT', 5: 'EIO', 12: 'ENOMEM', 19: 'ENODEV', 22: 'EINVAL', 110: 'ETIMEDOUT', 116: 'ETIMEDOUT',
+        // and the rest that MicroPython has names for (py/moderrno.c); any other number prints as it is
+        9: 'EBADF', 11: 'EAGAIN', 13: 'EACCES', 16: 'EBUSY', 17: 'EEXIST', 21: 'EISDIR', 95: 'EOPNOTSUPP', 98: 'EADDRINUSE', 103: 'ECONNABORTED',
+        104: 'ECONNRESET', 105: 'ENOBUFS', 107: 'ENOTCONN', 113: 'EHOSTUNREACH', 114: 'EALREADY', 115: 'EINPROGRESS' };
       Sk.builtins.OSError = Sk.misceval.buildClass(G, function ($gbl, $loc) {
         $loc.__str__ = F(function (self) {
           var a = self.args.v;
@@ -2364,7 +2367,8 @@ class NeoPixel:
             if (b && (me.resetting || /^KeyboardInterrupt/.test(b.err || ''))) return b;
             return runPy(code, o).then(function (r) { add(r); return r; });
           }).then(function (r) {
-            if (me.resetting) { me.resetting = false; return start(); }
+            // the Pico takes a moment to start again (the practice board's millisecond), and its program counts its time from there
+            if (me.resetting) { me.resetting = false; if (me.now + 1000 >= me.end) { me.now = me.end; me.cut++; r.err = null; r.line = null; return r; } me.now += 1000; me.t0 = me.now; return start(); }
             return r;
           });
         };
@@ -2808,7 +2812,7 @@ class NeoPixel:
       else if (/the Pico reset over and over/.test(m)) { f.detail = 'the Pico kept resetting with no time passing'; f.tip = 'Each start ends in a reset straight away. Give it something to do, or a sleep, before the reset.'; }
       else if (/over 300 messages/.test(m)) { f.detail = 'the broker was sent message after message with no time passing'; f.tip = 'Your loop publishes again and again without a pause. Put a `time.sleep()` inside the loop.'; }
       else if (/^ValueError: *( on line \d+)?$/.test(m) && /open\s*\(/.test(code || '')) f.tip = 'That file has already been closed. Read or write it inside the `with` block, or before `close()`.';
-      else if (/'NoneType' object has no attribute 'read'/.test(m) && /requests/.test(code || '')) f.tip = 'Read `r.text` or `r.json()` before `r.close()`: once it’s closed, the answer has gone.';
+      else if (/'NoneType' object has no attribute '(read|close)'/.test(m) && /requests/.test(code || '')) f.tip = 'Read `r.text` or `r.json()` before `r.close()`: once it’s closed, the answer has gone.';
       else if (/'NoneType' object has no attribute 'write'/.test(m) && /MQTTClient/.test(code || '')) f.tip = 'The client isn’t connected to the broker. Call `connect()` before `publish()`.';
       else if (/ImportError/.test(m) && /'secrets'/.test(m)) f.tip = 'There’s no `secrets.py` on this Pico. Make one with the Wi-Fi’s name and password in it, and save it to the Pico.';
       else if (/NameError/.test(m) && /'(network|socket|requests|ntptime|json|os)'/.test(m)) f.tip = 'It has to be imported first: put `import ' + /'(\w+)'/.exec(m)[1] + '` at the top.';
@@ -3113,7 +3117,9 @@ class NeoPixel:
         if (r.k === 'fs') return (b.fslog.length > 1 ? 'the Pico’s files changed ' + times(b.fslog.length - 1) : 'the Pico’s files stayed as they were') + ', and at the end ' + fsWords(b.fsnaps[b.fslog[b.fslog.length - 1][1]]).replace(/^the Pico has /, 'it has ');
         if (r.k === 'phone') {
           var got = b.visits.filter(function (v) { return v.st === 'done'; });
-          return 'the phone visited ' + times(b.visits.filter(function (v) { return v.t <= span(b); }).length) + (got.length ? ', and got ' + got.slice(0, 3).map(function (v) { return quote(pageText(v.page)) + ' from ' + v.path + ' at ' + secs(v.done); }).join(', ') + (got.length > 3 ? ', and so on' : '') : ', and got no page');
+          var came = b.visits.filter(function (v) { return v.t <= span(b); }).length;
+          if (!came) return 'the phone hasn’t visited yet';
+          return 'the phone visited ' + times(came) + (got.length ? ', and got ' + got.slice(0, 3).map(function (v) { return quote(pageText(v.page)) + ' from ' + v.path + ' at ' + secs(v.done); }).join(', ') + (got.length > 3 ? ', and so on' : '') : ', and got no page');
         }
         if (r.k === 'mqtt') return b.mqtt.msgs.length ? 'the broker got ' + (b.mqtt.msgs.length === 1 ? 'one message' : b.mqtt.msgs.length + ' messages') + ': ' + b.mqtt.msgs.slice(0, 4).map(function (q) { return quote(q[2]) + ' on ' + q[1] + ' at ' + secs(q[0]); }).join(', ') + (b.mqtt.msgs.length > 4 ? ', and so on' : '') : 'the broker got no messages';
         if (r.k === 'wifi') {

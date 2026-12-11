@@ -794,7 +794,7 @@ print(f"{t[3]:02d}:{t[4]:02d}:{t[5]:02d}")` }
         id: 'el15l2', title: 'A page from the Pico', blurb: 'A small web server, and MQTT in outline',
         steps: [
           { t: 'learn', h: 'The Pico as a server',
-            md: 'Now the other way round: the Pico as the server, and a phone’s browser asking. The Pico listens on port 80, the usual one for web pages, and a phone on the same Wi-Fi visits its address. On the practice board, a phone visits `http://192.168.1.42/` at 2 and 5 seconds.\n\nThe pieces come from `socket`, which everything on a network is built on: `bind()` chooses the port, with the address `0.0.0.0` for any of the Pico’s own, `listen()` starts listening, and `accept()` waits for a visitor.' },
+            md: 'Now the other way round: the Pico as the server, and a phone’s browser asking. The Pico listens on port 80, the usual one for web pages, and a phone on the same Wi-Fi visits its address. On the practice board, a phone visits `http://192.168.1.42/` at 3 and 6 seconds.\n\nThe pieces come from `socket`, which everything on a network is built on: `bind()` chooses the port, with the address `0.0.0.0` for any of the Pico’s own, `listen()` starts listening, and `accept()` waits for a visitor.' },
           { t: 'learn', h: 'A page',
             md: '`accept()` gives a new socket for each visit, and the visitor’s address. `recv()` reads what the browser asked for. The answer starts with a status line and a header saying what’s coming, then a blank line. The page follows, and `close()` ends the visit.',
             code: EL4_SRV + `while True:
