@@ -27,11 +27,11 @@
   --hero-text: #F5F6FF; --hero-muted: #BCC2EC; --hero-faint: #A1A8D8; --hero-raise: rgba(255, 255, 255, .13); --hero-line: rgba(255, 255, 255, .16);
   --i-chev: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9.5 6l6 6-6 6'/%3E%3C/svg%3E");
   --i-check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E");
-  --hero-surface: rgba(255, 255, 255, .08); --hero-ok: #6EE0A8; --hero-on-ok: #0B2219; --hero-key: #FFC83D; --hero-on-key: #15172E; --hero-edge: inset 0 1px 0 rgba(255, 255, 255, .1);
+  --hero-surface: rgba(255, 255, 255, .08); --hero-ok: #6EE0A8; --hero-on-ok: #0B2219; --hero-key: var(--key); --hero-on-key: #15172E; --hero-edge: inset 0 1px 0 rgba(255, 255, 255, .1);
   color-scheme: light;
   --bg: #F5F4F0; --surface: #FFFFFF; --raise: #ECEAE4; --line: #E3E0D8; --edge: #C9C5BA;
   --text: #121530; --muted: #4E536F; --faint: #5F647D;
-  --key: #FFC83D; --key-edge: #D29600; --key-ink: #8A5E00; --on-key: #15172E;
+  --key: #FFC83D; --key-edge: #D29600; --key-ink: color-mix(in srgb, var(--key-edge) 66%, #000); --on-key: #15172E;
   --ok: #08784B; --ok-bg: #E1F3E9; --ok-edge: #055C39; --on-ok: #FFFFFF;
   --bad: #BF2D45; --bad-bg: #FBE6E9; --bad-edge: #96203A; --on-bad: #FFFFFF;
   --kw: #6A3FD0; --str: #AE4419; --num: #0A6AB0; --fn: #855B00; --cm: #5E6596;
@@ -47,7 +47,7 @@
     color-scheme: dark;
     --bg: #0B0E26; --surface: #151A3B; --raise: #20264F; --line: #2B3263; --edge: #3A4275;
     --text: #EEF0FF; --muted: #A9B0DA; --faint: #8D94C2;
-    --key: #FFC83D; --key-edge: #B47E00; --key-ink: #FFC83D; --on-key: #15172E;
+    --key: #FFC83D; --key-edge: #B47E00; --key-ink: var(--key); --on-key: #15172E;
     --ok: #5BD99A; --ok-bg: #123A2E; --ok-edge: #2C9463; --on-ok: #0B2219;
     --bad: #FF8A8A; --bad-bg: #3D1729; --bad-edge: #B64A58; --on-bad: #2A0A12;
     --kw: #C4A8FF; --str: #FFAE8F; --num: #7CCBFF; --fn: #FFD466; --cm: #8C93C4;
@@ -67,7 +67,7 @@
   color-scheme: dark;
   --bg: #0B0E26; --surface: #151A3B; --raise: #20264F; --line: #2B3263; --edge: #3A4275;
   --text: #EEF0FF; --muted: #A9B0DA; --faint: #8D94C2;
-  --key: #FFC83D; --key-edge: #B47E00; --key-ink: #FFC83D; --on-key: #15172E;
+  --key: #FFC83D; --key-edge: #B47E00; --key-ink: var(--key); --on-key: #15172E;
   --ok: #5BD99A; --ok-bg: #123A2E; --ok-edge: #2C9463; --on-ok: #0B2219;
   --bad: #FF8A8A; --bad-bg: #3D1729; --bad-edge: #B64A58; --on-bad: #2A0A12;
   --kw: #C4A8FF; --str: #FFAE8F; --num: #7CCBFF; --fn: #FFD466; --cm: #8C93C4;
@@ -104,7 +104,7 @@ code, pre, textarea, .mono, .code {
 }
 button, input { font-family: inherit; font-size: inherit; font-weight: inherit; line-height: inherit; letter-spacing: inherit; }
 button { color: inherit; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
-button:focus-visible, textarea:focus-visible, input:focus-visible { outline: 2.5px solid var(--key); outline-offset: 2px; }
+button:focus-visible, textarea:focus-visible, input:focus-visible { outline: 2.5px solid var(--key-ink); outline-offset: 2px; }
 h1, h2, h3, p { margin: 0; }
 svg { display: block; flex: none; }
 
@@ -387,6 +387,13 @@ code.ic { background: var(--raise); padding: 1.5px 6px; border-radius: 6px; font
 @keyframes shake { 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
 
 /* Moving between screens: what comes in rises a little and fades up. Short, and only transform and opacity. */
+/* With a mouse, what can be pressed lifts a little under the pointer */
+@media (hover: hover) and (pointer: fine) {
+  .key:hover:not(:disabled) { filter: brightness(1.04); }
+  .key.k2:not([aria-pressed="true"]):hover:not(:disabled), .opt:not(.sel):hover:not(:disabled), .cap:not(.used):hover:not(:disabled), .nrow:not(.on):hover, .d-act:hover, .d-course:not(.on):not(.add):hover, .doit:not([aria-checked="true"]):hover { box-shadow: var(--card-edge), var(--ring), var(--sh-2); }
+  .les-btn:hover { background: color-mix(in srgb, var(--raise) 55%, transparent); }
+  .les.next .les-btn:hover { background: var(--band); }
+}
 :where(#main.enter) > * { animation: view-in var(--t-mid) var(--ease-out) backwards; }      /* :where keeps it weaker than a screen's own entrance, such as a lesson step's */
 @keyframes view-in { from { opacity: 0; transform: translateY(10px); } }
 
@@ -762,7 +769,7 @@ table.xl td.new { box-shadow: inset 0 0 0 2px var(--ok); background: color-mix(i
 .xl-host.ask { margin: 0 0 14px; }
 table.xl td.corner { background: var(--raise); border: 1px solid var(--line); min-width: 26px; }
 table.xl td.e.new, table.xl td.e.hot { box-shadow: inset 0 0 0 2px var(--bad); background: color-mix(in srgb, var(--bad) 7%, transparent); }
-.xl-wrap:focus-visible, .code.lines:focus-visible { outline: 2px solid var(--key); outline-offset: 2px; }
+.xl-wrap:focus-visible, .code.lines:focus-visible { outline: 2px solid var(--key-ink); outline-offset: 2px; }
 
 /* ── v13: dashboard ── */
 .d-hello { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 6px 0 16px; }
@@ -860,7 +867,7 @@ h1.d-hi { margin: 0; }
 .ob-list.long .key { padding: 9px 14px 10px; }
 .vh-acts { display: flex; gap: 8px; }
 
-#main[tabindex="0"]:focus-visible { outline: 2px solid var(--key); outline-offset: -3px; }
+#main[tabindex="0"]:focus-visible { outline: 2px solid var(--key-ink); outline-offset: -3px; }
 #app[data-calm="1"] .today { padding-bottom: 18px; }
 #app[data-calm="1"] .today .say { margin-bottom: 0; }
 .vh-row { flex-wrap: wrap; row-gap: 10px; }
@@ -991,7 +998,7 @@ table.xl td.spill { background: color-mix(in srgb, var(--ok) 8%, transparent); b
 .op-fold > summary::after { content: ''; flex: none; width: 18px; height: 18px; background: var(--muted); -webkit-mask: var(--i-chev) center / contain no-repeat; mask: var(--i-chev) center / contain no-repeat; transform: rotate(90deg); transition: transform var(--t-mid) var(--ease); }
 .op-fold[open] > summary::after { transform: rotate(-90deg); }
 .op-fold[open] > summary { margin-bottom: 12px; }
-.op-fold > summary:focus-visible { outline: 2.5px solid var(--key); outline-offset: 2px; }
+.op-fold > summary:focus-visible { outline: 2.5px solid var(--key-ink); outline-offset: 2px; }
 .op-fold .oplist { margin-bottom: 0; }
 .op-fold:not([open]) + .op-next { margin-top: -6px; }
 .op-fold[open] + .op-next { margin-top: 0; }
@@ -1021,7 +1028,7 @@ table.xl td.spill { background: color-mix(in srgb, var(--ok) 8%, transparent); b
 .sheet .lb-more { margin-top: 18px; }
 .sheet .lb-list { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .sheet .lb-list .key { text-align: left; }
-.con-body:focus-visible, .code:focus-visible, .goal-box pre:focus-visible { outline: 2px solid var(--key); outline-offset: -2px; }
+.con-body:focus-visible, .code:focus-visible, .goal-box pre:focus-visible { outline: 2px solid var(--key-ink); outline-offset: -2px; }
 
 /* v26: what you can do */
 .can-lead { margin-top: 6px; }
@@ -1033,7 +1040,7 @@ table.xl td.spill { background: color-mix(in srgb, var(--ok) 8%, transparent); b
 .can-n { margin: 0; font: inherit; }
 .can-c > summary b { display: block; font-size: 17.5px; font-weight: 800; letter-spacing: -.01em; }
 .can-c > summary small { display: block; font-size: 13.5px; color: var(--muted); }
-.can-c > summary:focus-visible { outline: 2.5px solid var(--key); outline-offset: 2px; }
+.can-c > summary:focus-visible { outline: 2.5px solid var(--key-ink); outline-offset: 2px; }
 .can-h { font-size: 13.5px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); margin: 6px 14px 8px; }
 .can-l { padding: 0 10px 12px; }
 .can-l li { background: var(--bg); align-items: start; }

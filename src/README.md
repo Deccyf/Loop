@@ -18,6 +18,7 @@ which has no access to the page or the saved data and is tested directly by `nod
 | Part | What it holds |
 |---|---|
 | 01-icons-helpers | Icons, small helpers, the prose formatter, and the bridge to `logic.js` |
+| 01b-art | The course illustrations: a small drawing for each course on a tile of its own tint (`artTile`) |
 | 02-courses | Indexing the courses, units and lessons; attaching nudges and card pointers to steps |
 | 03-saving | The saved state: its shape, tidying an old save, saving on the device and between devices |
 | 04-progress-rules | XP, streak and freezes (through `logic.js`), spaced review, levels, daily quests, Blink’s messages |
