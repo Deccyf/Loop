@@ -2903,7 +2903,8 @@ check-choice and check-blink clean; t_term.py 131 (seven new: OSPF's prompt with
 at show ip ospf neighbor, clear ip ospf process answered by Enter, the colon key and an IPv6 route and ping, and HSRP's state change and
 summary). check-spell.js allows `neighbor`, IOS's spelling in show ip ospf neighbor.
 Walked: the 12 new lessons in the terminal, right and wrong (65 wrong answers), and the same in the script view; Levels 1 to 3's 39
-lessons right in the terminal and in the script view, as before; console clean each time.
+lessons right in the terminal and in the script view, as before; console clean each time. layout.py 320 clean (1,115 screens); sweep.py
+axe 0 problems.
 Next: Level 5 (rs17 to rs20), running a network as a job. The engine has what a broken office needs already: set-up directions can shut
 a port, put a port in the wrong VLAN, a network statement in the wrong area or a list on the wrong interface (RS4_BROKEN shows how), and
 every device keeps its own log. AAA wants aaa new-model with login authentication and a RADIUS or TACACS+ server as a PC set up like @ntp,
