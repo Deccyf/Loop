@@ -1044,8 +1044,9 @@ var LOOP_FIGS = (function () {
     B(20, 244, 280, 24, '', 'k') + T(160, 256, 'Format-Table Name, Status', 'mono b on') + A(160, 268, 160, 276) + B(70, 278, 180, 32, 'text, for the screen', 'dash'));
   F['it-unc'] = fig(320, 168, 'The UNC path \\\\files\\Shared in three parts: the two backslashes that start a network path, files, the name of the server, and Shared, the name of the shared folder on it. Below, net use S: maps the drive letter S to that path, so that S: opens the shared folder.',
     'A shared folder’s address, and a drive letter that stands for it.',
-    T(160, 24, '\\\\files\\Shared', 'mono b') + L(92, 38, 116, 38, 'k') + L(122, 38, 168, 38, 'k') + L(176, 38, 228, 38, 'k') +
-    T(104, 54, 'a network', 's m') + T(104, 67, 'path', 's m') + T(145, 54, 'the server', 's m') + T(202, 54, 'the share', 's m') +
-    B(30, 100, 70, 40, 'S:', 'r', 'a drive') + A(102, 120, 166, 120) + T(134, 110, 'net use', 'mono s') + B(168, 100, 122, 40, '\\\\files\\Shared', 'k') + T(160, 160, 'S: opens the shared folder', 'm s'));
+    [[28, 44, '\\\\', 'a network', 'path'], [78, 84, 'files', 'the', 'server'], [168, 28, '\\', '', ''], [202, 90, 'Shared', 'the', 'share']].map(function (p) {
+      return B(p[0], 12, p[1], 32, '', p[2] === 'files' || p[2] === 'Shared' ? 'k' : 'r') + T(p[0] + p[1] / 2, 28, p[2], 'mono b' + (p[2] === 'files' || p[2] === 'Shared' ? ' on' : '')) + (p[3] ? T(p[0] + p[1] / 2, 58, p[3], 's m') + T(p[0] + p[1] / 2, 71, p[4], 's m') : '');
+    }).join('') +
+    B(20, 100, 70, 40, 'S:', 'r', 'a drive') + A(92, 120, 166, 120) + T(129, 110, 'net use', 'mono s') + B(168, 100, 132, 40, '', 'k') + T(234, 120, '\\\\files\\Shared', 'mono b on') + T(160, 160, 'S: opens the shared folder', 'm s'));
   return F;
 })();

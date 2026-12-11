@@ -1959,7 +1959,7 @@ var LOOP_WIN = (function () {
     if (!n) return ['', 'TOPIC', '    Windows PowerShell Help System', '', '(The practice PC shows the start of the help. `Get-Help` and a command’s name show its help, such as `Get-Help Get-Service`.)'];
     if (!c || !SYN[c.name]) return ['(The practice PC doesn’t have the help for ' + n + '. On a real PC, `Get-Help ' + n + '` shows it, once Update-Help has downloaded it.)'];
     if (b.Examples || b.Full || b.Detailed || b.Online) return ['(The practice PC shows the start of the help only. On a real PC, after Update-Help, `Get-Help ' + c.name + ' -Examples` shows worked examples.)'];
-    return ['', 'NAME', '    ' + c.name, '', 'SYNOPSIS', '    ' + SYN[c.name], '', '(The practice PC shows the start of the help. A real PC shows its syntax and more, once Update-Help, run as an administrator, has downloaded it.)', ''];
+    return ['', 'NAME', '    ' + c.name, '', 'SYNOPSIS', '    ' + SYN[c.name], '', '(The practice PC shows the start of the help. On a new PC, Get-Help shows only how a cmdlet is typed, until Update-Help, run as an administrator, has downloaded the rest.)', ''];
   };
   def('Get-Help', 'c', {}, helpRun);
   CMDLETS.help = { name: 'help', mod: null, run: helpRun }; CMDLETS.mkdir = { name: 'mkdir', mod: null, run: null };

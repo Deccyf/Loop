@@ -1706,3 +1706,75 @@ Next: Level 5 (cw17 to cw20), why modern computers are fast. The workbench could
 memory costing more than one from a register), so that a pipeline, a taken branch and a cache can be measured on programs the
 learner already has: the bubble sort, Fibonacci and the file reader. A small cache in front of memory, shown in the trace as hits and
 misses, would let the order of accesses be counted. Opcodes 135 to 159, 162 to 191 and 208 up are free.
+## After Version 59: IT support, Level 2 (11 December 2026, on a branch, not yet published)
+Level 2, Improver: PowerShell, on the same practice PC. The learner arrives knowing Command Prompt, and leaves able to tell the two apart
+at a glance, use cmdlets that hand objects down a pipeline, and look after the PC, the network, shared folders and printers from
+PowerShell, with a first script.
+What went in: ext-it2.js (units it5 to it8, 12 lessons, 89 steps): PowerShell itself (a second command line, `powershell` and `exit`,
+the `PS` prompt, cmdlets as a verb and a noun, `Get-Command -Noun`, `Get-Help` and Update-Help, the red text and how to read it; objects
+rather than text, `Format-List`, `Select-Object` and `-First`, `Where-Object` in its short form and in braces with `$_`, `-like` and
+`-and`, `Sort-Object -Descending`, `Format-Table -AutoSize` and formatting last; build: a services report); the PC (`Get-Process` beside
+`tasklist`, `Responding` and `$false`, `Stop-Process` ending a program at once and its names without `.exe`, `-Name` against a bare word
+taken as an Id, `Restart-Service` from an administrator's PowerShell; `Get-ComputerInfo -Property` and `Os*`, four properties as a table
+and more as a list, `Get-CimInstance Win32_OperatingSystem` and `LastBootUpTime`, `Get-Volume`, `1GB` and `[math]::Round`; build: the
+slow PC again, ending with `Restart-Computer`); the network (`Get-NetIPConfiguration`, `Get-NetAdapter`'s Up, Disconnected and Disabled,
+an adapter switched off in Windows and `Enable-NetAdapter`, `Clear-DnsClientCache`; `Test-Connection`, `-Count`, `-Quiet` and 5.1's
+"Error due to lack of resources" for a timeout, `Test-NetConnection -Port` with 445 and 3389, `Resolve-DnsName` and `-Server`; build:
+the PC that fell off the network); shared folders and printers, and a first script (UNC paths, `net use` and its system errors 67, 53
+and 5, `New-PSDrive -Persist`, `Get-SmbMapping`, `Get-Printer`, `Get-PrintJob` and `Remove-PrintJob`; variables and lists, `foreach`
+with `>>` until the closing brace, `if` and `else` on one line, `Write-Host`, a script written with `Set-Content` and a here-string,
+`.\`, the execution policy (Restricted on Windows 11, RemoteSigned for the current user, and the question whose default is No); build:
+a morning check script, from a loop at the prompt to `.\morning.ps1`).
+ext-zzyours2.js: four more stages of A support kit of your own (services.txt with `>` and `>>`, health from PowerShell, the network
+check again, and support.ps1), and four Try it for real cards (PowerShell in Terminal on your own PC, your own boot time and disk,
+testing your own network, a script of your own and `Get-ExecutionPolicy -List`). figs.js: it-pipe (objects down a pipeline) and it-unc
+(the parts of a UNC path, and a drive letter for it).
+Engine (sim-win.js, the part headed "PowerShell"). Windows PowerShell 5.1 runs in the same window: `powershell` starts it (with its
+banner) and `exit` comes back, `cmd` the other way round, and a step's `@ps` opens the window as PowerShell; `pwsh` isn't installed on
+OFFICE-PC14. The prompt is `PS C:\Users\Sam> ` (an administrator's in system32), with no blank line before it; a command with a brace,
+bracket or quote open, a here-string, or a pipe at the end carries on at `>> `, and runs when it's complete. A line is parsed into
+statements (pipelines, `$x = ...`, `foreach`, `if`/`elseif`/`else`, `>` and `>>`), with expressions (strings that fill in `$x` and
+`$(...)`, `$env:`, numbers with KB to TB, arithmetic, `-eq` to `-notin` with 5.1's rules, `-and`, `-not`, members, `[math]::Round`,
+hash tables for calculated properties). Cmdlets hand on objects with PowerShell's properties: services, processes, CIM records,
+volumes, adapters, ping replies, DNS records, drives, SMB mappings, printers and print jobs, files. Out-Default lays out a type's own
+view (Get-Service's 8, 18 and 38 columns with "...", Get-Process's eight, Get-PSDrive's, Test-Connection's, and others), anything else
+as a table sized to fit when it has four properties or fewer (numbers, enums and true or false on the right) or as a list, with 5.1's
+blank lines; Format-Table and Format-List do the same on request and leave text. Errors are 5.1's: the message wrapped at 119 columns,
+`At line:N char:M`, the line with ~~~ under the command, CategoryInfo and FullyQualifiedErrorId, then a blank line; a parse error, a
+script's error (`At C:\...\x.ps1:2 char:1`), and the suggestion for a script typed without `.\`. Questions (Set-ExecutionPolicy,
+Disable-NetAdapter, Stop-Process on a service's process) take the next line, Enter alone takes the default, and anything else asks again.
+Programs such as ipconfig and net run as in Command Prompt and come back as lines of text. New in both shells: `net use` (lists,
+maps, `*`, `/delete`, and system errors 5, 53, 67 and 85), the file server's shares (Shared, Scans, and Accounts, which Sam may not
+open), mapped drives in `dir` and `type`, `S:` to change drive, and "CMD does not support UNC paths as current directories". Six
+services that stay stopped until asked for (BITS, Fax, RemoteRegistry, TermService, W32Time, WinRM), which Command Prompt's lists of
+running services don't show, and a restart leaves stopped. New set-up: `@ps`, `@nic off`, `@map X \\server\share`, `@policy NAME`.
+Judging also compares which shell the window ends in, the adapter, mapped drives (made either way) and the execution policy, and a
+PowerShell task's messages name PowerShell's cmdlets. App: the key row gains `$ { } ( ) ' ,`, the words PowerShell's cmdlets and
+parameters, the colouring cmdlets, `$variables`, single quotes and `#` comments (01-languages.js), and the Playground an idea in PowerShell.
+Level 1 is untouched, checked rather than assumed: every Level 1 example, model answer (and every first part of one, as the terminal runs
+it), starter, case and open project, and 300 single commands in ten set-ups, give the same screen, live screen, error, outputs, verdict,
+goal, help and end state in the base commit's engine and this one. Only five commands differ, all on purpose: `powershell`, `pwsh`
+(now "is not recognized", as on a PC without PowerShell 7), `net use`, a drive letter alone, and `cd` to a UNC path.
+Checked on the web on 11 December 2026, in Microsoft's PowerShell-Docs (5.1 reference): Get-Service's columns and "..." (Ser..., WS-Manag...),
+the four-properties rule, Get-Process's 5.1 columns, Test-Connection's default of 4 and its 5.1 columns, Get-PSDrive's columns, Get-Command's,
+Get-ExecutionPolicy -List's, `-AutoSize`, the synopses Get-Help shows, Stop-Process using Process.Kill and printing nothing, Restart-Service
+and Set-Content printing nothing, Stop-Process's Id at position 0, `1GB`, the execution policies (Restricted for Windows clients,
+RemoteSigned, scopes), Update-Help needing an administrator, `.\` for a script in the current folder, and New-PSDrive -Persist making a
+mapped drive that File Explorer and net use see. From searches: "Error due to lack of resources" as 5.1's word for a timed-out ping,
+"WARNING: TCP connect to (8.8.8.8 : 30120) failed" with PingSucceeded and TcpTestSucceeded, Resolve-DnsName's columns, and the phrase
+"running scripts is disabled on this system ... https:/go.microsoft.com/fwlink/?LinkID=135170" with its single slash. PowerShell's own
+source on GitHub for how tables are sized, aligned and cut. Error wrapping at 119 columns matches two remembered errors exactly.
+Not confirmed (learn.microsoft.com and the Windows module docs couldn't be opened from this workspace, so these are from memory): the
+exact blank lines 5.1 puts round tables and lists, the default views of Get-NetAdapter, Get-NetIPConfiguration (and its Disconnected
+form), Get-Volume (Windows 10 and later), Get-SmbMapping, Get-Printer and Get-PrintJob, Test-NetConnection's other warnings, the wording
+of the Execution Policy Change question, the banner's copyright line, the CategoryInfo of errors from the Windows modules, and the print
+jobs' JobStatus words. PowerShell 7 is described but not run: OFFICE-PC14 has only the Windows PowerShell that comes with Windows 11,
+and the first lesson says that 7 can be installed beside it, as `pwsh`. 7's Test-Connection and error view differ from 5.1's.
+Checks: t_it2.js (179 tests) beside t_it.js (190, unchanged); check-it.js (199 steps, 39 tasks, and 106 other answers in itcases.json,
+36 of them new: 15 right and 21 wrong); check-all, check-spell, check-choice and check-blink clean. Walked: the 12 new lessons right and
+wrong (63 wrong answers) in the terminal and in the script view, and Level 1's 14 right and wrong (76) in both, console clean; t_term.py
+112 (18 new: PowerShell's prompt, >> and ^C, a question Enter answers, a cmdlet's red text with its tip, exit, completions, a build);
+layout.py clean at 320 px; sweep.py axe 0 problems.
+Next: Level 3 (it9 to it12), looking after Windows. The engine has what it needs to start: PowerShell for `Get-ScheduledTask` and
+`Get-WinEvent` (objects with a default table each), `icacls` and `reg query` in Command Prompt, the file server's shares for share and
+NTFS permissions (Accounts is already refused to Sam), and `@policy` for a PC whose policy is set by Group Policy (`gpresult /r`).

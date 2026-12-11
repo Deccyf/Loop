@@ -24,7 +24,7 @@ COURSE_IT.units.push(
         id: 'it5l1', title: 'Meet PowerShell', blurb: 'The PS prompt, cmdlets, and asking for help',
         steps: [
           { t: 'learn', h: 'A second command line',
-            md: 'Windows has two command lines. Command Prompt, from Level 1, is the older. PowerShell is the newer one, and it’s what Windows 11’s Terminal opens with. Most of the scripts support teams write today are PowerShell.\n\nType `powershell` in Command Prompt and it starts in the same window, with a few lines about itself. `exit` goes back.',
+            md: 'Windows has two command lines. Command Prompt, from Level 1, is the older. PowerShell is the newer one, and it’s what Windows 11’s Terminal opens with. Most of the scripts support teams write today are PowerShell.\n\nType `powershell` in Command Prompt and it starts in the same window, with a few lines about itself. `exit` goes back. This is Windows PowerShell 5.1, which comes with Windows. PowerShell 7, a newer version, can be installed beside it, and starts with `pwsh`.',
             code: 'powershell\nhostname\nexit' },
           { t: 'learn', h: 'Which one am I in?',
             md: 'Look at the prompt. PowerShell’s starts with `PS`: `PS C:\\Users\\Sam>`. Command Prompt’s is only the folder: `C:\\Users\\Sam>`.\n\nThe programs from Level 1, such as `ipconfig`, `ping` and `hostname`, work in both. Some of Command Prompt’s own commands don’t: `ver` is one of them, and PowerShell answers in red.',
@@ -41,7 +41,7 @@ COURSE_IT.units.push(
           { t: 'type', q: 'Type the cmdlet that lists the services on this PC.', answers: ['Get-Service', 'get-service', 'Get-service', 'GET-SERVICE'],
             why: '`Get-Service` on its own gets every service. Put a service’s name after it to get just that one.' },
           { t: 'learn', h: 'Asking for help',
-            md: '`Get-Help` and a cmdlet’s name says what the cmdlet is for. On a new PC, the help is only a summary until someone runs `Update-Help`, as an administrator, which downloads the rest, with examples.',
+            md: '`Get-Help` and a cmdlet’s name explains the cmdlet. On a new PC it can only show how the cmdlet is typed, until someone runs `Update-Help` as an administrator, which downloads the full help, with examples. The practice PC shows the start of the full help.',
             setup: '@ps', code: 'Get-Help Restart-Service' },
           { t: 'learn', h: 'When it doesn’t know a word',
             md: 'A misspelt cmdlet gets several lines of red. Read the first: it says that `Get-Servise` isn’t a cmdlet PowerShell knows. `At line:1 char:1` and the `~~~` under the line point at the word it stopped on, and the last two lines are for looking the error up.',

@@ -92,7 +92,7 @@
   /* IT support: Windows' Command Prompt. A line starting with `rem` or `::` is a comment, as in a batch file. From Level 2, PowerShell
      too: a line starting with `#` is its comment, single quotes make a string, a cmdlet (Verb-Noun) is a keyword, and `$name` a variable. */
   LANG.win = { name: 'IT support', ext: 'cmd', indent: '', CONST: set('$true $false $null'), cmt: function (t) { return 'rem ' + t; },
-    KW: set('dir cd chdir type copy move del erase mkdir md rd rmdir ren rename echo cls ver help hostname whoami ipconfig ping tracert nslookup systeminfo tasklist taskkill sc net sfc dism chkdsk shutdown find findstr exit'),
+    KW: set('dir cd chdir type copy move del erase mkdir md rd rmdir ren rename echo cls ver help hostname whoami ipconfig ping tracert nslookup systeminfo tasklist taskkill sc net sfc dism chkdsk shutdown find findstr exit powershell foreach if else elseif'),
     BI: set('user users localgroup accounts start stop query all release renew flushdns displaydns scannow online cleanup-image restorehealth checkhealth add delete active logonpasswordchg im pid fi'),
     re: /("(?:[^"\n])*"?|'(?:[^'\n])*'?)|(\b\d+(?:\.\d+)*\b)|([A-Za-z_][\w.-]*|\$[A-Za-z_]\w*(?::\w+)?)|(\s+)|([^\sA-Za-z_0-9"'$]+|\$)/g };
   LANG.win.tok = function (code) {
@@ -106,7 +106,7 @@
         if (m.index > last) out.push({ t: 'p', s: line.slice(last, m.index) });
         w = m[3] ? m[3].toLowerCase() : '';
         out.push({ t: m[1] ? 's' : m[2] ? 'n' : m[3] ? (LANG.win.CONST[w] === 1 ? 'n' : w.charAt(0) === '$' ? 'b' : first && (LANG.win.KW[w] === 1 || /^[a-z]+-[a-z]+$/.test(w)) ? 'k' : LANG.win.BI[w] === 1 ? 'b' : 'p') : 'p', s: m[0] });
-        if (m[5] && /[|;{]$/.test(m[0])) first = true; else if (!m[4]) first = false;      // a command after | or { starts afresh
+        if (m[5] && /[|;{}]$/.test(m[0])) first = true; else if (!m[4]) first = false;      // a command after |, { or } starts afresh (as else does)
         last = re.lastIndex;
       }
       if (last < line.length) out.push({ t: 'p', s: line.slice(last) });
