@@ -65,8 +65,8 @@ ok('import alone is not an error', 'gpg --import release-key.asc', 'sim release'
 has('import names the key', 'gpg --import release-key.asc', 'gpg: key C5D6E7F809123456: public key "Loop Release Signing <release@loop.example>" imported', 'sim release');
 has('importing twice', 'gpg --import release-key.asc\ngpg --import release-key.asc', 'not changed', 'sim release');
 t('quiet import', 'gpg --import release-key.asc 2> /dev/null', '', 'sim release');
-t('fingerprint in groups of four', 'gpg --import release-key.asc 2> /dev/null\ngpg --fingerprint | sed -n 2p', '      6F1A 2C3B 4D5E 6F70 8192  A3B4 C5D6 E7F8 0912 3456', 'sim release');
-t('a lookalike key has another fingerprint', 'gpg --import release-key.asc 2> /dev/null\ngpg --fingerprint | sed -n 2p | tr -d " " | cut -c1-4', '0B7E', 'sim release fakekey');
+t('fingerprint in groups of four', 'gpg --import release-key.asc 2> /dev/null\ngpg --fingerprint release@loop.example | sed -n 2p', '      6F1A 2C3B 4D5E 6F70 8192  A3B4 C5D6 E7F8 0912 3456', 'sim release');
+t('a lookalike key has another fingerprint', 'gpg --import release-key.asc 2> /dev/null\ngpg --fingerprint release@loop.example | sed -n 2p | tr -d " " | cut -c1-4', '0B7E', 'sim release fakekey');
 has('a good signature', 'gpg --verify SHA256SUMS.sig SHA256SUMS', 'gpg: Good signature from "Loop Release Signing <release@loop.example>" [unknown]', 'sim release\ngpg --import release-key.asc');
 ok('a good signature is not an error', 'gpg --verify SHA256SUMS.sig SHA256SUMS', 'sim release\ngpg --import release-key.asc');
 e('no key yet', 'gpg --verify SHA256SUMS.sig SHA256SUMS', "Can't check signature: No public key", 'sim release');
@@ -103,6 +103,12 @@ t('--only-upgrade', 'sudo apt install --only-upgrade openssl', 'Reading package 
 e('userdel of a user-ID-0 account needs -f', 'sudo userdel support', 'userdel: user support is currently used by process 1', 'echo "support:x:0:0::/root:/bin/bash" >> /etc/passwd');
 t('userdel -f does it', 'sudo userdel -f support\ngrep -c support /etc/passwd', '0', 'echo "support:x:0:0::/root:/bin/bash" >> /etc/passwd');
 t('is-active for a unit that has gone', 'systemctl is-active nothing-here', 'inactive');
+
+/* ── gpg as 2.4 prints it (the fact-check of December 2026) ── */
+has('gpg: a new keyring makes a trust database too', 'gpg --import release-key.asc 2>&1', "gpg: /home/sam/.gnupg/trustdb.gpg: trustdb created", 'sim release');
+t('gpg --fingerprint: every key, under the keyring\'s name', 'gpg --import release-key.asc 2> /dev/null\ngpg --fingerprint | head -2', '/home/sam/.gnupg/pubring.kbx\n----------------------------', 'sim release');
+t('gpg --fingerprint NAME: that key alone, with no heading', 'gpg --import release-key.asc 2> /dev/null\ngpg --fingerprint release@loop.example | head -1', 'pub   ed25519 2026-01-15 [SC]', 'sim release');
+t('gpg --list-keys NAME: no heading either', 'gpg --import release-key.asc 2> /dev/null\ngpg --list-keys Loop | head -1', 'pub   ed25519 2026-01-15 [SC]', 'sim release');
 
 console.log(pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

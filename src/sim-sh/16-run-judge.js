@@ -113,10 +113,11 @@
       if (!s.show) return null;
     }
     wantOut = lastOut(want); gotOut = lastOut(mine);
-    if (mine.runs.some(function (r) { return norm(r.out) === wantOut; })) return null;
+    if (mine.runs.some(function (r) { return bareKeys(norm(r.out)) === bareKeys(wantOut); })) return null;
     if (second) return { ok: false, kind: 'dom', msg: 'That shows the right thing for these files, but not when the files are different. Let the command work the answer out.' };
     return { ok: false, kind: gotOut === '' ? 'empty' : 'out', want: wantOut, got: gotOut, res: mine };
   }
+  var bareKeys = function (t) { return t.replace(/^\/\S+\/pubring\.kbx\n-+\n/, ''); };      // gpg lists every key under the keyring's name, and a key asked for by name without it: either shows the key
   function check(s, code, world) {
     var src = String(code || ''), i, r;
     if (!src.split('\n').some(function (l) { l = l.trim(); return l && l.charAt(0) !== '#'; })) return { ok: false, kind: 'dom', msg: 'Type a command first.' };

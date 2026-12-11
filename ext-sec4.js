@@ -11,7 +11,7 @@ var S4_OWN = S4_SITES + `\nsudo sed -i '/server_name _;/a\\    add_header X-Cont
 var S4_EVID = `mkdir ~/evidence\ncp /etc/systemd/system/sys-update.service /usr/local/bin/sys-update ~/evidence/\nsudo crontab -l > ~/evidence/root-crontab.txt\ncp ~/.ssh/authorized_keys ~/evidence/\ncd ~/evidence\nsha256sum * > hashes.txt\ncd ~`;
 var S4_CLEAN = S4_EVID + `\nsudo systemctl disable --now sys-update\nsudo rm /etc/systemd/system/sys-update.service /usr/local/bin/sys-update /usr/local/bin/.sysd\nsudo systemctl daemon-reload\nsudo crontab -r\nsed -i '/203.0.113.66/d' ~/.ssh/authorized_keys\nsudo userdel -f support`;
 var S4_CHECK = S4_CLEAN + `\ncat > check.sh << 'EOF'\n#!/bin/bash\nfound=0\nif awk -F: '$3 == 0 && $1 != "root"' /etc/passwd | grep -q .; then\n  echo "FOUND: a second account with user ID 0"\n  found=1\nfi\nif find / -perm -4000 -type f 2>/dev/null | grep -qv "^/usr/bin/"; then\n  echo "FOUND: a set-user-ID file outside /usr/bin"\n  found=1\nfi\nif grep -q 203.0.113.66 ~/.ssh/authorized_keys; then\n  echo "FOUND: a key from 203.0.113.66"\n  found=1\nfi\nif [ $found -eq 0 ]; then\n  echo "clean"\nfi\nEOF\nchmod +x check.sh\n./check.sh`;
-var S4_V1 = `cat > verify.sh << 'EOF'\n#!/bin/bash\ngpg --import release-key.asc 2> /dev/null\nmine=$(gpg --fingerprint | sed -n 2p | tr -d ' ')\ntheirs=$(curl -s https://loop.example/download | grep -E "^[0-9A-F]{4} " | tr -d ' ')\nif [ "$mine" != "$theirs" ]; then\n  echo "STOP: wrong key"\n  exit 1\nfi\nEOF\nchmod +x verify.sh\n./verify.sh`;
+var S4_V1 = `cat > verify.sh << 'EOF'\n#!/bin/bash\ngpg --import release-key.asc 2> /dev/null\nmine=$(gpg --fingerprint release@loop.example | sed -n 2p | tr -d ' ')\ntheirs=$(curl -s https://loop.example/download | grep -E "^[0-9A-F]{4} " | tr -d ' ')\nif [ "$mine" != "$theirs" ]; then\n  echo "STOP: wrong key"\n  exit 1\nfi\nEOF\nchmod +x verify.sh\n./verify.sh`;
 var S4_V2 = S4_V1.replace('EOF\nchmod +x verify.sh', 'if ! gpg --verify SHA256SUMS.sig SHA256SUMS 2> /dev/null; then\n  echo "STOP: bad signature"\n  exit 1\nfi\nEOF\nchmod +x verify.sh');
 var S4_V3 = S4_V2.replace('EOF\nchmod +x verify.sh', 'if ! sha256sum -c SHA256SUMS > /dev/null 2>&1; then\n  echo "STOP: the file has been changed"\n  exit 1\nfi\necho "OK: safe to use"\nEOF\nchmod +x verify.sh');
 var S4_R1 = `curl -sI http://localhost > finding.txt\ncat > report.txt << 'EOF'\n## What\nThe site shows its nginx version, and sends no X-Content-Type-Options header.\n## Where\nhttp://localhost, the nginx on this machine.\n## Impact\nThe version tells anyone which known weaknesses to try.\n## Fix\nserver_tokens off, and add_header X-Content-Type-Options nosniff.\nEOF`;
@@ -133,7 +133,7 @@ COURSE_SEC.units.push(
             md: 'Every line in ~/.ssh/authorized_keys is a key that may log in as you, with a comment at the end. And in /etc/passwd, the third field is the user ID. Only root should have 0: any other account with 0 has root’s powers.',
             setup: S4_HACKED, code: `cat ~/.ssh/authorized_keys\nawk -F: '$3 == 0' /etc/passwd` },
           { t: 'learn', h: 'Files that run as root',
-            md: 'A program with the set-user-ID bit runs as its owner, whoever starts it. That’s how `sudo` and `passwd` work, and they live in /usr/bin. A copy of the shell that runs as root, hidden somewhere else, is a classic way back in. `ls -l` shows the bit as an `s` where the owner’s `x` would be.\n\n`find / -perm -4000` lists every such file. `2>/dev/null` hides the folders you’re not allowed into.',
+            md: 'A program with the set-user-ID bit runs as its owner, whoever starts it. That’s how `sudo` and `passwd` work, and they live in /usr/bin. A real machine has a dozen or so, some under /usr/lib, so compare with a list saved while it was clean. A copy of the shell that runs as root, hidden somewhere else, is a classic way back in. `ls -l` shows the bit as an `s` where the owner’s `x` would be.\n\n`find / -perm -4000` lists every such file. `2>/dev/null` hides the folders you’re not allowed into.',
             setup: S4_HACKED, code: `ls -l /usr/bin/sudo\nls -la /usr/local/bin` },
           { t: 'code', q: 'List every set-user-ID file on the machine, hiding the “Permission denied” messages.', starter: ``, setup: S4_HACKED, alt: `chmod 4755 /usr/local/bin/sys-update`,
             nudge: '`find` from `/`, with `-perm -4000` and `-type f`. Send the errors to /dev/null.',
@@ -184,7 +184,7 @@ COURSE_SEC.units.push(
             nudge: 'Everything from the last lesson, plus `sudo crontab -r` for root’s jobs, and the script in /usr/local/bin.',
             hint: '`sudo systemctl disable --now sys-update`, `sudo rm` the unit file, /usr/local/bin/sys-update and /usr/local/bin/.sysd, `sudo systemctl daemon-reload`, `sudo crontab -r`, `sed -i \'/203.0.113.66/d\' ~/.ssh/authorized_keys` and `sudo userdel -f support`.',
             sol: S4_CLEAN },
-          { t: 'code', carry: true, q: 'Stage 3. Write check.sh, which looks again: it prints `FOUND: a second account with user ID 0`, `FOUND: a set-user-ID file outside /usr/bin` or `FOUND: a key from 203.0.113.66` for each one it finds, and `clean` if it finds none.', setup: S4_HACKED,
+          { t: 'code', carry: true, q: 'Stage 3. Write check.sh, which looks again: it prints `FOUND: a second account with user ID 0`, `FOUND: a set-user-ID file outside /usr/bin` or `FOUND: a key from 203.0.113.66` for each one it finds, and `clean` if it finds none. On this practice machine, every genuine one is in /usr/bin.', setup: S4_HACKED,
             starter: S4_CLEAN + `\ncat > check.sh << 'EOF'\n#!/bin/bash\nfound=0\n\nEOF\nchmod +x check.sh\n`, hideGoal: true,
             verify: './check.sh; echo "evil:x:0:0::/root:/bin/bash" | sudo tee -a /etc/passwd > /dev/null; ./check.sh',
             nudge: 'Three `if` blocks, each with a test that succeeds when something is found: `awk … | grep -q .`, `find … | grep -qv "^/usr/bin/"` and `grep -q`. Each sets `found=1`. At the end, `clean` if `found` is still 0.',
@@ -240,9 +240,9 @@ COURSE_SEC.units.push(
             hint: '`gpg --import release-key.asc`, then `gpg --fingerprint`.',
             sol: `gpg --import release-key.asc\ngpg --fingerprint` },
           { t: 'code', q: 'Check the key without reading it by eye. Import it quietly, and print `right key` if its fingerprint, with the spaces taken out, is 6F1A2C3B4D5E6F708192A3B4C5D6E7F809123456, and `wrong key` if not.', starter: ``, setup: `sim release fakekey`, show: true, alt: `sim release`,
-            nudge: 'The fingerprint is the second line of `gpg --fingerprint`: `sed -n 2p` picks it, and `tr -d \' \'` takes the spaces out. Keep it in a variable, and compare in an `if`.',
-            hint: '`gpg --import release-key.asc 2> /dev/null`, `fp=$(gpg --fingerprint | sed -n 2p | tr -d \' \')`, then `if [ "$fp" = "6F1A2C3B4D5E6F708192A3B4C5D6E7F809123456" ]; then echo "right key"; else echo "wrong key"; fi`.',
-            sol: `gpg --import release-key.asc 2> /dev/null\nfp=$(gpg --fingerprint | sed -n 2p | tr -d ' ')\nif [ "$fp" = "6F1A2C3B4D5E6F708192A3B4C5D6E7F809123456" ]; then echo "right key"; else echo "wrong key"; fi` }
+            nudge: 'Given the key’s name, `gpg --fingerprint` lists that key alone, and the fingerprint is its second line: `sed -n 2p` picks it, and `tr -d \' \'` takes the spaces out. Keep it in a variable, and compare in an `if`.',
+            hint: '`gpg --import release-key.asc 2> /dev/null`, `fp=$(gpg --fingerprint release@loop.example | sed -n 2p | tr -d \' \')`, then `if [ "$fp" = "6F1A2C3B4D5E6F708192A3B4C5D6E7F809123456" ]; then echo "right key"; else echo "wrong key"; fi`.',
+            sol: `gpg --import release-key.asc 2> /dev/null\nfp=$(gpg --fingerprint release@loop.example | sed -n 2p | tr -d ' ')\nif [ "$fp" = "6F1A2C3B4D5E6F708192A3B4C5D6E7F809123456" ]; then echo "right key"; else echo "wrong key"; fi` }
         ]
       },
       {
@@ -253,8 +253,8 @@ COURSE_SEC.units.push(
             setup: `sim release`, code: `curl -s https://loop.example/download | grep -E "^[0-9A-F]{4} "` },
           { t: 'code', q: 'Stage 1. Write verify.sh. It imports release-key.asc quietly, takes the fingerprint from gpg and the one from https://loop.example/download, both with their spaces removed, and if they differ prints `STOP: wrong key` and exits with 1.', setup: `sim release`, alt: `sim release fakekey`,
             starter: `cat > verify.sh << 'EOF'\n#!/bin/bash\n\nEOF\nchmod +x verify.sh\n`, hideGoal: true, verify: './verify.sh; echo "code $?"',
-            nudge: 'Two variables: gpg’s fingerprint from `sed -n 2p`, and the page’s from `grep -E "^[0-9A-F]{4} "`, each through `tr -d \' \'`. Then an `if` with `!=`.',
-            hint: '`mine=$(gpg --fingerprint | sed -n 2p | tr -d \' \')`, `theirs=$(curl -s https://loop.example/download | grep -E "^[0-9A-F]{4} " | tr -d \' \')`, then `if [ "$mine" != "$theirs" ]; then echo "STOP: wrong key"; exit 1; fi`.',
+            nudge: 'Two variables: gpg’s fingerprint from `gpg --fingerprint release@loop.example` and `sed -n 2p`, and the page’s from `grep -E "^[0-9A-F]{4} "`, each through `tr -d \' \'`. Then an `if` with `!=`.',
+            hint: '`mine=$(gpg --fingerprint release@loop.example | sed -n 2p | tr -d \' \')`, `theirs=$(curl -s https://loop.example/download | grep -E "^[0-9A-F]{4} " | tr -d \' \')`, then `if [ "$mine" != "$theirs" ]; then echo "STOP: wrong key"; exit 1; fi`.',
             must: [[/curl[^\n]*loop\.example\/download/, 'Take the published fingerprint from the download page with `curl`, so the script still works when the project changes its key.']],
             sol: S4_V1 },
           { t: 'code', carry: true, q: 'Stage 2. Add the next check to verify.sh: if the signature on SHA256SUMS isn’t good, print `STOP: bad signature` and exit with 1.', setup: `sim release`, alt: `sim release tampered`,

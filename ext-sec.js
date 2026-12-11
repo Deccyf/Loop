@@ -107,7 +107,7 @@ COURSE_SEC.units.push(
         id: 'sc6l1', title: 'Updates, and what’s installed', blurb: 'Close the holes that are already public',
         steps: [
           { t: 'learn', h: 'The dullest advice is the best',
-            md: 'Most successful attacks on devices use flaws that already have a fix. The owner just hadn’t installed it. Turning on automatic updates, on your phone, your computer and your browser, defeats more attacks than anything you could buy.\n\nA device that no longer receives updates at all is a risk to everything it connects to. That goes for old phones, routers and smart-home gadgets too.',
+            md: 'Many successful attacks on devices use flaws that already have a fix. The owner just hadn’t installed it. Turning on automatic updates, on your phone, your computer and your browser, defeats more attacks than anything you could buy.\n\nA device that no longer receives updates at all is a risk to everything it connects to. That goes for old phones, routers and smart-home gadgets too.',
             setup: S2_UPD, code: `apt list --upgradable\nsudo apt update\nsudo apt upgrade` },
           { t: 'choice', q: 'Your phone says an update is ready, and you’re busy. What’s the risk in leaving it for a month?',
             opts: ['The flaws it fixes are public, and can be used against you meanwhile', 'The update will expire', 'The phone will slow down until it’s installed', 'There’s none: updates only add features'], a: 0,
@@ -224,7 +224,7 @@ COURSE_SEC.units.push(
             why: 'Mobile data cuts the café out altogether, and the bank’s own app talks only to the bank.' },
           { t: 'code', q: 'Check that news.example answers securely: show only the first line of its response over https.', starter: ``,
             must: [[/https:\/\//, 'Ask for the secure address, which starts with https://.']],
-            hint: '`curl -I https://news.example | head -n 1`.',
+            hint: '`curl -I https://news.example | head -n 1`. On a real machine, add `-s` as well, or `curl` draws a progress table when its output goes into a pipe.',
             sol: `curl -I https://news.example | head -n 1` }
         ]
       },
@@ -320,14 +320,14 @@ COURSE_SEC.units.push(
           { t: 'code', q: 'Stage 1. Evidence first. Save every line of lab/auth.log that mentions the address 203.0.113.50 into a file called evidence.txt.', starter: ``, setup: S2_INC,
             hint: '`grep 203.0.113.50 lab/auth.log > evidence.txt`.',
             sol: `grep 203.0.113.50 lab/auth.log > evidence.txt` },
-          { t: 'code', carry: true, q: 'Stage 2. Contain it. Stop the attacker’s program, which is process 4100. Then set up the firewall: allow port 22, deny everything from 203.0.113.50, and switch it on.', setup: S2_INC,
+          { t: 'code', carry: true, q: 'Stage 2. Contain it. Stop the attacker’s program, which is process 4100. Then set up the firewall: deny everything from 203.0.113.50, allow port 22, and switch it on. The deny goes first, because ufw reads its rules from the top and the first that matches wins.', setup: S2_INC,
             starter: `grep 203.0.113.50 lab/auth.log > evidence.txt\n`,
-            hint: '`kill 4100`, `sudo ufw allow 22`, `sudo ufw deny from 203.0.113.50`, then `sudo ufw enable`.',
-            sol: `grep 203.0.113.50 lab/auth.log > evidence.txt\nkill 4100\nsudo ufw allow 22\nsudo ufw deny from 203.0.113.50\nsudo ufw enable` },
+            hint: '`kill 4100`, `sudo ufw deny from 203.0.113.50`, `sudo ufw allow 22`, then `sudo ufw enable`.',
+            sol: `grep 203.0.113.50 lab/auth.log > evidence.txt\nkill 4100\nsudo ufw deny from 203.0.113.50\nsudo ufw allow 22\nsudo ufw enable` },
           { t: 'code', carry: true, show: true, q: 'Stage 3. Clean up. Remove the hidden folder the program ran from, /tmp/.cache. Then show the firewall’s status.', setup: S2_INC,
-            starter: `grep 203.0.113.50 lab/auth.log > evidence.txt\nkill 4100\nsudo ufw allow 22\nsudo ufw deny from 203.0.113.50\nsudo ufw enable\n`,
+            starter: `grep 203.0.113.50 lab/auth.log > evidence.txt\nkill 4100\nsudo ufw deny from 203.0.113.50\nsudo ufw allow 22\nsudo ufw enable\n`,
             hint: '`rm -r /tmp/.cache`, then `sudo ufw status`.',
-            sol: `grep 203.0.113.50 lab/auth.log > evidence.txt\nkill 4100\nsudo ufw allow 22\nsudo ufw deny from 203.0.113.50\nsudo ufw enable\nrm -r /tmp/.cache\nsudo ufw status`,
+            sol: `grep 203.0.113.50 lab/auth.log > evidence.txt\nkill 4100\nsudo ufw deny from 203.0.113.50\nsudo ufw allow 22\nsudo ufw enable\nrm -r /tmp/.cache\nsudo ufw status`,
             why: 'That completes Level 2. Evidence, containment and clean-up, in that order. On a real machine the last steps would be a new password from a clean device, and a rebuild from backup. You now know how attacks work, how to stop most of them, and what to do about the rest.' }
         ]
       }

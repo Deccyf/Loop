@@ -95,7 +95,7 @@
       return o.f.q ? '' : 'nginx: the configuration file /etc/nginx/nginx.conf syntax is ok\nnginx: configuration file /etc/nginx/nginx.conf test is successful\n';
     },
     gpg: function (args, stdin, res) {
-      var self = this, ring = this.gpgRing || (this.gpgRing = {}), cmd = null, rest = [], i, a, out = [], k, sig, data, key, made = function () { if (!self.node('~/.gnupg')) { self.node(HOME).kids['.gnupg'] = sd({}, oct('700')); out.push("gpg: directory '" + HOME + "/.gnupg' created", "gpg: keybox '" + HOME + "/.gnupg/pubring.kbx' created"); } };
+      var self = this, ring = this.gpgRing || (this.gpgRing = {}), cmd = null, rest = [], i, a, out = [], k, sig, data, key, made = function () { if (!self.node('~/.gnupg')) { self.node(HOME).kids['.gnupg'] = sd({}, oct('700')); out.push("gpg: directory '" + HOME + "/.gnupg' created", "gpg: keybox '" + HOME + "/.gnupg/pubring.kbx' created", 'gpg: ' + HOME + '/.gnupg/trustdb.gpg: trustdb created'); } };
       for (i = 0; i < args.length; i++) { a = args[i]; if (/^--(import|verify|list-keys|fingerprint|delete-keys)$/.test(a) || a === '-k') cmd = a === '-k' ? '--list-keys' : a; else if (a === '--batch' || a === '--yes' || a === '-q') continue; else rest.push(a); }
       if (!cmd) throw new Fail('gpg: this practice machine knows --import, --verify, --list-keys and --fingerprint', 2);
       if (cmd === '--import') {
@@ -111,8 +111,9 @@
       }
       if (cmd === '--list-keys' || cmd === '--fingerprint') {
         made(); if (out.length) { res.err.push(out.join('\n')); res.info = true; }
+        // as gpg does: a list of every key starts with the keyring's name, and a list of the keys asked for by name doesn't
         k = keys(ring).filter(function (f) { return !rest.length || ring[f].uid.toLowerCase().indexOf(rest[0].toLowerCase()) >= 0 || f.indexOf(rest[0].replace(/\s+/g, '').toUpperCase()) >= 0; });
-        return k.length ? (cmd === '--list-keys' ? HOME + '/.gnupg/pubring.kbx\n' + '-'.repeat(HOME.length + 19) + '\n' : '') + k.map(function (f) { return 'pub   ed25519 ' + ring[f].made + ' [SC]\n      ' + (cmd === '--fingerprint' ? spaced(f) : f) + '\nuid           [ unknown] ' + ring[f].uid + '\n'; }).join('\n') : '';
+        return k.length ? (!rest.length ? HOME + '/.gnupg/pubring.kbx\n' + '-'.repeat(HOME.length + 19) + '\n' : '') + k.map(function (f) { return 'pub   ed25519 ' + ring[f].made + ' [SC]\n      ' + (cmd === '--fingerprint' ? spaced(f) : f) + '\nuid           [ unknown] ' + ring[f].uid + '\n'; }).join('\n') : '';
       }
       if (cmd === '--delete-keys') { k = keys(ring).filter(function (f) { return rest[0] && f.indexOf(rest[0].replace(/\s+/g, '').toUpperCase()) >= 0; }); if (!k.length) throw new Fail('gpg: key "' + (rest[0] || '') + '" not found: Not found', 2); k.forEach(function (f) { delete ring[f]; }); return ''; }
       // --verify sig [data]

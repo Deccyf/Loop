@@ -2764,3 +2764,51 @@ IDs (said in the first lesson); a pull that needs a merge merges without `pull.r
 `git branch -d`'s refusal is worded as git 2.42 and earlier word it; gh run list has no ELAPSED or AGE columns, and log lines no
 times. From web search alone: Git 2.44's date, 23 February 2024 (the change itself is in its release notes); keys in public commits
 being found and used within minutes (Comparitech's and Palo Alto Networks' experiments).
+
+## Fact-check of Networking and Ethical hacking (11 December 2026, on a branch)
+
+Every step of both courses read, all five levels: Networking's 65 lessons and 459 steps, and Ethical hacking's 65 lessons and 433
+steps, with what each example and model answer shows on the practice machine, their "Try it for real" cards, project stages, Now
+for real and project lessons, Blink's lines and the diagrams' words. 39 steps corrected (15 in Networking, 24 in Ethical hacking)
+and eight changes to the practice machine (src/sim-sh), which change what 51 lessons show.
+Checked against the real tools in this container (Ubuntu 24.04: iputils ping 20240117, iproute2 6.1, curl 8.5.0, OpenSSL 3.0.13,
+nginx 1.24.0, dnsmasq 2.91, GnuPG 2.4.4, OpenSSH 9.6, ufw 0.36.2 and its Python source, sha256sum, nc), and against source on GitHub
+(iputils' ping_common.c and ping_output.c, curl's cf-ip-happy.c and strerror.c, systemd's resolvectl.c v255 to v259 and logs-show.c,
+OpenSSH's sshd_config.5), the Ubuntu 24.04 rsyslog package's changelog and rsyslog.conf, Ubuntu's 25.10 and 26.04 release notes,
+www.legislation.gov.uk (Computer Misuse Act 1990 s.1, with no outstanding changes), ico.org.uk (72 hours), www.ncsc.gov.uk (7726,
+report@phishing.gov.uk, Report Fraud on 0300 123 2040, Police Scotland on 101, haveibeenpwned.com) and www.gov.uk (159; Report
+Fraud replacing Action Fraud from 4 December 2025; fraud the most common crime). OWASP's ranking of injection (3rd in 2021, 5th in
+2025) rests on web search of owasp.org's own pages, which can't be read from here.
+The practice machine, changed (tests in t_net5.js and t_sec4.js): `ping` prints as iputils does (the time taken, loss as `37.5%`,
+`rtt min/avg/max/mdev` with three decimals, round trips with fewer decimals the longer they are); `ufw` keeps rules in the order
+they were added and the first that matches wins, as ufw's iptables chain does, with `ufw insert N`, "Skipping adding existing rule"
+and "Rule updated" (the sim used to let any rule naming a caller beat a port rule, so a deny added after `allow 22` seemed to block
+ssh; the judge now compares the rules as a set plus what they let in, and says when only the order is wrong); `gpg` adds the
+"trustdb created" line, and heads a list of every key with the keyring's name but not a list of keys asked for by name (so `gpg
+--fingerprint | sed -n 2p` gives dashes on a real machine; the judge accepts a key list with or without the heading); `resolvectl`
+says "resolve call failed:"; nginx's own error pages count their CR LF line ends (a 502 is 166 bytes); `nc` names ports as Ubuntu's
+/etc/services does (8080 http-alt, 3306 mysql, and none for 9100), also from the NAS; `ss -p` names the program (sshd, cupsd);
+curl's connection failures read as curl 8.5's ("after 0 ms: Couldn't connect to server"), with a tip for them.
+Most important corrections: sc8l3 and sc12l1 denied an attacker's address after `allow 22`, which on a real ufw leaves ssh open to
+them (now the deny comes first, or `ufw insert 1`); sc15l2 and sc15l3 read gpg's fingerprint as the second line of `gpg
+--fingerprint`, which on a real machine is a row of dashes (now the key is named); sc2l3 said modern ciphers have more keys than
+there are atoms in the Earth (AES-128's 2^128 is far fewer; now "at least 2 to the power of 128"); sc4l1 said injection has topped
+lists of web flaws for twenty years (OWASP has it 3rd in 2021 and 5th in 2025); nw19l2 said Ubuntu keeps time with
+systemd-timesyncd (Ubuntu 26.04 uses chrony); nw7l1 said `ufw deny from` refuses an address whatever port it tries (not after an
+allow); nw8l1 now reads jitter from ping's mdev; sc12l1, sc18l2 note that Ubuntu 23.04 and later date auth.log lines
+2026-12-06T03:10:01.214503+00:00, not `Dec  6 03:10:01`; sc14l1 and sc14l3 note that a real machine has set-user-ID programs under
+/usr/lib; sc11l1 notes that a real `ssh-keygen -q` still asks where to save the key and for a passphrase; nw14l2 notes that Ubuntu
+reads /etc/ssh/sshd_config.d first and the first value wins. Smaller: a note in each course's first terminal card that real tools
+print more detail than the practice machine; curl's progress table when piped (nw2l4, sc7l2); "most" softened to "many" for
+break-ins through patched flaws (sc4l2, sc6l1); `grep -c` named where `wc -l` was (nw9l1); 0.0.0.0 in a hosts file (nw9l2);
+traceroute's silence at the far end (nw4l1); `ip route add` and a second route (nw11l1); resolv.conf at 127.0.0.53 on "Ubuntu and
+many other" systems, not "most desktops" (nw18l2); privacy-minded interface IDs (nw20l1); accounts with `false` as their shell
+(sc10l2); British Summer Time lasts more than half the year (sc20l2).
+Not changed, and noted: the practice machine still trims `ip`, `ss`, `dig`, `traceroute`, `apt`, `ps` and `ufw status` (no `(v6)`
+rows or "Rules updated (v6)"), which the new notes cover; `journalctl` prints `Dec  6` and no `[pid]`, where the real one prints
+`Dec 06` and `authwatch[2412]` (shared with the Linux course, so left alone); curl's timeouts read "after 5000 ms", as with a
+five-second `--connect-timeout`, which couldn't be tried from here; nginx's default page is 76 bytes, not 615, and its site file is
+cut down; the practice SSH keys are 130 and 86 bytes, not about 399 and 90.
+Checks: check-all, check-spell, check-choice, check-blink and check-new clean; t_net4 (115), t_net5 (124), t_sec4 (65), t_sec5
+(54), t_sh to t_sh4 and t_linux5 passing; shcases for net4, net5, sec4, sec5, linux4 and linux5 all as expected. The Linux course's
+examples and answers show exactly what they did before. Walked: the 51 lessons whose text or output changed, right and wrong.

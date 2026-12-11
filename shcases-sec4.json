@@ -624,7 +624,7 @@
   "step": 5,
   "name": "[[ ]] and ==",
   "want": "ok",
-  "code": "gpg --import release-key.asc 2> /dev/null\nfp=$(gpg --fingerprint | sed -n 2p | tr -d ' ')\nif [[ $fp == 6F1A2C3B4D5E6F708192A3B4C5D6E7F809123456 ]]; then echo \"right key\"; else echo \"wrong key\"; fi"
+  "code": "gpg --import release-key.asc 2> /dev/null\nfp=$(gpg --fingerprint release@loop.example | sed -n 2p | tr -d ' ')\nif [[ $fp == 6F1A2C3B4D5E6F708192A3B4C5D6E7F809123456 ]]; then echo \"right key\"; else echo \"wrong key\"; fi"
  },
  {
   "lesson": "sc15l2",
@@ -638,7 +638,7 @@
   "step": 5,
   "name": "messages not hidden",
   "want": "ok",
-  "code": "gpg --import release-key.asc\nfp=$(gpg --fingerprint | sed -n 2p | tr -d ' ')\nif [ \"$fp\" = \"6F1A2C3B4D5E6F708192A3B4C5D6E7F809123456\" ]; then echo \"right key\"; else echo \"wrong key\"; fi"
+  "code": "gpg --import release-key.asc\nfp=$(gpg --fingerprint release@loop.example | sed -n 2p | tr -d ' ')\nif [ \"$fp\" = \"6F1A2C3B4D5E6F708192A3B4C5D6E7F809123456\" ]; then echo \"right key\"; else echo \"wrong key\"; fi"
  },
  {
   "lesson": "sc15l3",
