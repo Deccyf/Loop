@@ -1857,3 +1857,91 @@ test at each hop); NAT wants the ISP set-up from rs6l3 (WEB at 198.51.100.10, wh
 rewrite on the way out; port security fits beside the MAC table, which now knows which cards are behind which port; spanning tree has
 its first behaviour already (a native mismatch blocks VLANs), and a second cable between S1 and S2 beside the trunk (@cable S1 fa0/8 S2
 fa0/8) would be the loop to teach on, once flood() is told which port spanning tree blocks; EtherChannel is two such cables treated as one.
+
+## After Version 59: How computers work, Level 5 (11 December 2026, on a branch, not yet published)
+Level 5, Expert: why modern computers are fast, and their limits. The learner arrives from Level 4 with a CPU of two registers, a stack,
+system calls and a file system, and leaves able to count where a program's time goes: clock ticks, trips to memory, a pipeline and
+what a jump costs, a cache and the order of reads, several cores sharing memory, and the instruction sets of real chips. The course
+ends here.
+What went in: ext-cw5.js (units cw17 to cw20, 12 lessons, 86 steps): time and the pipeline (time as ticks divided by ticks a second,
+`ticks` on a simple CPU of 3 ticks an instruction, a trip to memory, Level 1's multiply at 371 ticks against Level 2's 91, the real
+figures beside the workbench's, a countdown moved into B; the pipeline, its fill, a taken jump throwing 2 instructions away, memory
+holding it up, `predict`, the ARM7TDMI's three stages and today's 11 to 20 ticks for a wrong guess, sorted against shuffled data, and
+inlining a subroutine; build: Level 3's sum made faster, with the total in A and B compared with `end`, the test moved to the bottom,
+then unrolled by two); caches (`cache`, a hit and a miss, a block's neighbours and a list that starts halfway through a block, least
+recently used, temporal and spatial locality, real L1 sizes, lines and latencies, and a task that moves five cells together; row-major
+tables, a walk along the rows against one down the columns, 10 times as slow in C on a real PC, and a task that turns the walk round;
+build, in gates: a tag check, a valid bit, then two lines at once with `way`, the check of a set-associative cache); many cores (the
+end of faster clocks and Intel's cancelled 4 GHz chip, `cores 2` with each core's number in B, a list shared out between cores,
+Amdahl's law, what a GPU is good at with CUDA's thread numbers and the RTX 4090's 16,384 cores, and doubling a list on two cores; a
+count that loses on two cores, race conditions, `XADD` beside `lock xadd`, `ldaddal` and `amoadd.w`, locks, coherent caches and
+false sharing, and a racy count mended with `XADD`; build: a picture brightened with saturation, on one core, on four as a GPU would,
+then counting the stopped pixels in a shared cell); real instruction sets (x86-64, Arm and RISC-V and who makes them, the RP2350's
+cores of both kinds, one C function as clang compiled it for all three, registers, flags or none, load-store against memory operands,
+Arm's post-increment load, instruction sizes, and a RISC-V loop rewritten for the tiny CPU; CISC and RISC, microcode and micro-ops,
+`define` and an instruction of your own, why it saves on the simple CPU and not on the pipeline, `DJNZ` and `popcnt`, and `DJNZ`
+designed and measured; build: a better tiny CPU, as a `strlen` benchmark, an instruction `NEXT`, then `SCAN`, which is the whole loop,
+measured on the simple CPU and compared on the pipelined one, with x86's `repne scasb` as the real one that lost).
+The syllabus's order is kept, with three choices of my own. GPUs share the cores unit (a teaching card and its build) rather than
+having a lesson. Unit 18's build is a circuit, the hit check inside a cache, since the lessons already count misses on programs.
+And the last build designs an improvement as the workbench can let a learner make one: new instructions, built from the CPU's own
+steps as microcode is, on a free opcode, and measured with a benchmark on two kinds of CPU.
+ext-zzyours2.js: four more stages of A machine of your own (time it, your data and the cache, on two cores, an instruction of your
+own), and four Try it for real cards (llvm-mca's timeline in Compiler Explorer, rows against columns in C, each core in Task Manager,
+Activity Monitor or htop, and three instruction sets side by side in Compiler Explorer). figs.js: cw-pipe, cw-cache, cw-rows,
+cw-cores. back-overrides.json: two of the new tasks point at a better card than the matching chose (cw17l2#9, cw18l1#9).
+Engine (sim-cw.js). Only a program that uses something of Level 5's is run the Level 5 way (P.l5, which also makes it a Level 4
+program, so a timed program's screen reads UTF-8 whatever else it uses): `ticks`, `pipeline` (which counts ticks), `predict` (which
+is a pipeline) and `cache`, each on a line of its own; `cores n` for 1 to 8; `define NAME n: step, step`; and XADD 135, of a new
+kind `mem` that takes a cell only. P.time says how a program is timed. On the simple CPU an instruction is 3 ticks, and each trip to
+memory 10 more (a cell, `(B)`, `(SP+n)`, a push or pop, CALL and RET's address, XADD once, a device, each byte SYS moves);
+instruction fetches are never trips, as if from an instruction cache. Pipelined: 2 to fill, then a tick an instruction and the trips,
+and 2 for each jump guessed wrong: without `predict` always "not taken", with it whatever that jump did last time, its target
+remembered (so RET is guessed by its last target). The cache is 4 lines of 4-byte blocks, fully associative, least recently used:
+a hit 1 tick, a miss 10; devices are never cached; with cores, each has its own, and a write takes the block out of the others.
+Several cores: each has its registers (swapped in and out of A, B and the rest around each instruction, so that one core runs exactly
+as before), its clock, its guesses and its cache, B starting at its number, SP at 254 − 16 × its number with 16 cells each; the core
+furthest behind in time runs next, ties to the lowest; each stops at its own HALT; messages start "On core n:"; `user` and SYS are
+refused. A defined instruction is one fetch and one decode, then a tick a step and its trips; `@` in a step is the second byte of the
+line that uses it (as an immediate, a cell or a jump target); a jump, CALL, RET or HALT only as its last step; up to 4 steps; a
+name or opcode already taken is refused with the free opcodes named; it can be used above the line that defines it. The output gains
+a report (clock ticks, instructions, memory trips or cache hits and misses, jumps taken or wrong guesses, and each core's share); the
+trace gains `time`, `cache` and `core` columns; with `pipeline` and `trace`, the trace is a table of what each stage held at every
+tick, with thrown-away instructions marked × and bubbles as -, rebuilt from the instructions that ran; the step viewer shows `ticks`
+and `core`. Judging: a task's `fast: n` wants the right answer and then n ticks or fewer with the task's own numbers, on the CPU the
+task sets up: a learner's own `pipeline`, `predict`, `cache`, `cores` or extra `define` is turned back with a message. INS in
+sim-cw.js says what is still free. check-cw.js measures but doesn't run a `norun` example (real assembly language), and checks that a
+`fast` task's model answer meets it and its starter doesn't.
+Levels 1 to 4 are untouched, checked rather than assumed: 542 pieces of their text (every example, model answer, starter, question's
+code and case) and 60 changed copies of each, 97,539 runs and 24,278 checks, gave the same screen, error, drawing, steps, cells,
+display, exit status and verdict in the base commit's engine and this one wherever the old engine ran them (25,579 runs). Of the runs
+on text the old engine refused, 3,558 now behave differently, all through Level 5's words (`ticks`, `pipeline`, `predict`, `cache`,
+`cores`, `define`, XADD, `@`) or a near miss of XADD, which is now suggested. A Level 1 to 4 program that stores 135 over itself still
+stops, as it did.
+App: XADD coloured, and `ticks`, `pipeline`, `predict`, `cache`, `cores` and `define` as the workbench's own words (01-languages.js);
+an `@` key on the workbench's row (10-editor.js), for `define`.
+Checked on the web on 11 December 2026: the ARM7TDMI's three stages and no branch prediction, in the Game Boy Advance at 16.78 MHz;
+Zen 4's L1 data cache of 32 KB, 8-way, 64-byte lines, 4 cycles, and L2 at 14; Golden Cove's 48 KB, 12-way, 5 cycles; Apple M1's
+128 KB L1 data cache and 128-byte lines; main memory at roughly 80 to 100 ns; Intel's cancellation of Tejas in May 2004 and the power
+wall near 4 GHz; the RTX 4090's 16,384 CUDA cores; Amdahl's 1967 AFIPS paper; RISC-V's 32 registers with x0 hardwired to 0, begun at
+Berkeley in May 2010; AArch64's 31 registers and 4-byte instructions, and x86's 1 to 15 bytes; the Z80's DJNZ; the RP2350's Arm
+Cortex-M33 and Hazard3 RISC-V cores, chosen at boot; LDADD in Armv8.1's LSE, returning the old value, and AMOADD.W putting the old
+value in rd; Berkeley RISC (1980 to 1984) and Stanford MIPS (1981); `repne scasb` at about 150 clocks plus 3 a byte, and glibc's
+SSE2 and AVX2 `strlen`; llvm-mca's `-timeline`, used in Compiler Explorer. Run here: clang 18 at -O1 for x86-64, AArch64 and RISC-V
+(`lea eax, [rdi + rsi]`, `add w0, w1, w0`, `addw a0, a0, a1`, the byte-sum loops with `ldrb w10, [x8], #1` and `bne a0, a1`, the
+loop to n turned into a formula, and `lock xadd`, `ldaddal` and `amoadd.w.aqrl`); llvm-mc's encodings (`ret` 1 byte, a 64-bit
+`movabs` 10, Arm 4, RISC-V 4 or 2 compressed); gcc 13 at -O1 adding a 4,096 by 4,096 table about 10 times as fast by rows as by
+columns, and at -O0 a sorted list's branchy sum in less than half the time of a shuffled one.
+Not confirmed: learn.arm.com and agner.org couldn't be opened from this workspace, so a wrong guess's 11 to 20 ticks rests on search
+results quoting Agner Fog's tables second-hand (13 typical on Zen 4, 15 to 20 on Broadwell and Skylake); no figure was found for
+Golden Cove. That Compiler Explorer adds llvm-mca from its tool menu comes from Abseil's performance tip, not Compiler Explorer's own
+pages. From general knowledge: NumPy's C order by default, Fortran and MATLAB's column order, CUDA's `threadIdx` and `blockIdx` and
+NVIDIA's groups of 32, coherence and false sharing, locks, micro-operations, `popcnt`, the 32-bit x86's 8 registers, phones of 6 or
+more cores and PCs of 4 to 24, Task Manager's view by logical processor, Activity Monitor's CPU History and `htop`.
+Checks: t_cw5.js (129 tests) beside t_cw.js (177), t_cw2.js (180), t_cw3.js (159) and t_cw4.js (112), all unchanged; check-cw.js (450
+steps, 126 examples, 102 tasks, and 308 other answers in cwcases.json, 59 of them new: 19 right and 40 wrong); check-all, check-spell,
+check-choice, check-blink and check-new clean. The 12 new lessons walked right, and wrong (65 wrong answers), and Levels 1 to 4's 50
+walked right, console clean; layout.py clean at 320 px (1,106 screens); sweep.py axe 0 problems in both themes.
+Next: the course is complete. Ideas for more, if it grows: a superscalar CPU that runs two instructions a tick when they don't
+depend on each other, and out-of-order running, on the same report; a cache with sets, to show conflict misses beside capacity ones;
+a 2-bit guesser beside the 1-bit one; and the TLB from Level 4 on the workbench, as a cache of page-table entries.

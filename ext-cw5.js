@@ -65,7 +65,7 @@ COURSE_CW.units.push(
           { t: 'type', q: 'On the workbench’s simple CPU, how many ticks do `LOAD x`, `ADD y`, `OUT` and `HALT` take, all together?', answers: ['32'],
             why: '`LOAD x` and `ADD y` each make a trip to memory, so they take 13 ticks each. `OUT` and `HALT` take 3 each: 13 + 13 + 3 + 3 = 32.' },
           { t: 'learn', h: 'Registers save trips',
-            md: 'Level 2 said that register B saves trips to memory. Now they can be counted. This is Level 1’s way of multiplying 6 by 4, with the count and the total in cells: four trips each time round, and 371 ticks.\n\nLevel 2’s version kept the count in B and the total in A, so its only trip each time round was for `ADD x`. It took 91 ticks for the same answer.',
+            md: 'Level 2 said that register B saves trips to memory. Now they can be counted. This is Level 1’s way of multiplying 6 by 4, with the count, the 1 and the total in cells: six trips each time round, and 371 ticks.\n\nLevel 2’s version kept the count in B and the total in A, so its only trip each time round was for `ADD x`. It took 91 ticks for the same answer.',
             code: 'ticks\n' + CW5_L1MUL },
           { t: 'learn', h: 'The real figures',
             md: 'A real CPU at 4 GHz ticks every quarter of a nanosecond, and in that time light travels only 7.5 cm. A trip to main memory takes something like 80 to 100 nanoseconds: 300 to 400 ticks, where the workbench says 10. The workbench keeps memory quick so that its numbers stay small enough to follow, but the lesson is the same, only stronger.\n\nNor does a real CPU make every instruction take 3 ticks. The next lesson shows how they overlap.' },

@@ -947,7 +947,7 @@ var LOOP_FIGS = (function () {
   F['cw-pipe'] = fig(320, 168, 'A grid with four instructions down the side and ticks 1 to 6 along the top. LOADI 5 is fetched at tick 1, decoded at tick 2 and executed at tick 3. ADDI 3 starts a tick later: fetched at 2, decoded at 3, executed at 4. OUT and HALT follow, a tick later each, so HALT is executed at tick 6. At tick 3, three instructions are in the pipeline at once.',
     'A pipeline: each instruction starts a tick after the one before, so once it’s full, one finishes on every tick.',
     T(70, 14, 'tick', 's m e') + [1, 2, 3, 4, 5, 6].map(function (k) { return T(78 + k * 36 - 18, 14, String(k), 's b'); }).join('') +
-    '<rect class="fb dash" x="134" y="22" width="36" height="116" rx="6"/>' +
+    '<rect class="fb dash" x="148" y="21" width="40" height="88" rx="6"/>' +
     ['LOADI 5', 'ADDI 3', 'OUT', 'HALT'].map(function (t, i) {
       var y = 26 + i * 28, x = 80 + i * 36;
       return T(8, y + 12, t, 'mono s l') + B(x, y, 32, 22, 'F', 'r') + B(x + 36, y, 32, 22, 'D', 'r') + B(x + 72, y, 32, 22, 'E', 'k');
