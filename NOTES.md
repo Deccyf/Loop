@@ -2103,14 +2103,23 @@ override and MachinePolicy outranking the rest. From PowerShell's own source on 
 Message, grouped by ProviderName), a cell cut at its first line, the last column filling the window, the 119-column line, and lists folded
 between words in English. From searches: the C:\ list (Users RX, Authenticated Users (OI)(CI)(IO)(M) and (AD)) and a new folder's
 (I)(M) and (I)(OI)(CI)(IO)(M) entries; net share's columns and Windows' own shares; the start of the "updated your execution policy
-successfully, but the setting is overridden" message.
+successfully, but the setting is overridden" message. Later the same day learn.microsoft.com could be read, and confirmed: the
+ScheduledTasks module's table (TaskPath 46 and TaskName 33 columns, a long name cut with "...", Disable-ScheduledTask returning the
+task); net share's columns, its blank line, and the shares listed in order of name (the engine was put right to match); reg delete's /f
+skipping the question, and schtasks /delete's; the text of Kernel-Power 41, and what 1074, 6006 and 6008 mean; the titles of 4625 and
+4740; MachinePolicy and UserPolicy coming from Group Policy and outranking Process, CurrentUser and LocalMachine; Turn on Script
+Execution's three choices as AllSigned, RemoteSigned and Unrestricted; the event levels 1 Critical, 2 Error, 3 Warning, 4
+Informational, 5 Verbose and 0 LogAlways; security updates on the second Tuesday, and cumulative; System Restore making a restore point
+before each update. Wikipedia: System Restore covers system files, programs, the registry and settings, and leaves documents out.
+Not confirmed (support.microsoft.com is still closed to this workspace): File History's hourly default and Windows Backup saving to
+OneDrive; Device Manager's Roll Back Driver needing the earlier driver; Settings' Uninstall updates and Pause updates.
 Not confirmed (from memory): the order icacls puts a new grant in among a folder's own entries; the C:\Users list; icacls's "No mapping
-between account names and security IDs was done." and "Invalid parameter" layout; net share's detail lines, its column widths and its
-error for a name already shared; reg's prompts (Delete the registry value ... (Yes/No)? and the export overwrite question) and the
-blank line after reg query; the whole layout of gpresult /r on a PC with no domain (the copyright line, the dashes under the RSOP line,
-the spacing between parts), and that an everyday account sees only the user's part; schtasks's table widths, its /v /fo list fields,
-"Interactive only", and the /delete question; the ScheduledTasks module's views (46 and 33 columns, and Get-ScheduledTaskInfo's list),
-which live in a repository this workspace can't reach; Get-WinEvent's messages for no events, a log that doesn't exist and an everyday
+between account names and security IDs was done." and "Invalid parameter" layout; net share's detail lines and its error for a name
+already shared; reg's prompts (Delete the registry value ... (Yes/No)? and the export overwrite question), the blank line after reg
+query, and the Policies key's EnableScripts and ExecutionPolicy values; the whole layout of gpresult /r on a PC with no domain (the
+copyright line, the dashes under the RSOP line, the spacing between parts), and that an everyday account sees only the user's part;
+schtasks's table widths, its /v /fo list fields, "Interactive only", and the wording of the /delete question; Get-ScheduledTaskInfo's
+list; Get-WinEvent's messages for no events, a log that doesn't exist and an everyday
 account reading Security; robocopy's exact spacing, tabs, the "100%" lines, "Newer" and "*EXTRA File", sizes in k and m, and leaving the
 speed out when nothing was copied; the restore point warning as a WARNING line; Get-ComputerRestorePoint's error for an everyday account.
 The KB numbers, Excel's version and the event times are the practice PC's own. Left out: icacls /deny and /save, Get-WinEvent's XPath,
@@ -2120,7 +2129,7 @@ Checks: t_it3.js (180 tests) beside t_it.js (190) and t_it2.js (179), unchanged;
 answers in itcases.json, 47 of them new: 15 right and 32 wrong, each naming its message); check-all, check-spell, check-choice and
 check-blink clean. Walked: the 12 new lessons in the terminal right, and wrong (62 wrong answers), and the same in the script view,
 and Levels 1 and 2's 26 lessons right, console clean each time; an accessibility scan of every step of the new lessons as it opens, in
-dark and light (180 screens), found nothing. t_term.py (130 pass) gains reg delete's question as the prompt (Enter alone no answer, y taking it), a task that waits for its
+dark and light (180 screens), found nothing; sweep.py axe 0 problems; layout.py clean at 320 px (1,113 screens). t_term.py (130 pass) gains reg delete's question as the prompt (Enter alone no answer, y taking it), a task that waits for its
 last command, schtasks /delete's question, a Level 3 build carried over with icacls, and robocopy's table in PowerShell.
 Next: Level 4 (it13 to it16), security, sign-in and support at a distance. The engine has a start: the Security log already holds failed
 sign-ins and a lock-out (4625, 4740) for Jo, so Defender's own log and Get-MpComputerStatus fit beside it; Get-NetFirewallProfile wants

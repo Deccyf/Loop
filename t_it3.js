@@ -64,12 +64,12 @@ t('a group taken away', last('net localgroup Accounts /add\nnet localgroup Accou
 t('Windows’ own groups as before', last('net localgroup Nope'), /The specified local group does not exist\./);
 
 // shares
-t('the shares Windows keeps', last('net share'), '\nShare name   Resource                        Remark\n\n' + '-'.repeat(79) + '\nC$           C:\\                             Default share\nIPC$                                         Remote IPC\nADMIN$       C:\\WINDOWS                      Remote Admin\nThe command completed successfully.');
+t('the shares Windows keeps, in order of name', last('net share'), 'Share name   Resource                        Remark\n\n' + '-'.repeat(79) + '\nADMIN$       C:\\WINDOWS                      Remote Admin\nC$           C:\\                             Default share\nIPC$                                         Remote IPC\nThe command completed successfully.');
 t('share a folder', last('net share Reports=C:\\Reports /grant:Accounts,CHANGE', REP), 'Reports was shared successfully.');
 t('its details', tidy(last('net share Reports=C:\\Reports /grant:Accounts,CHANGE\nnet share Reports', REP)), 'Share name        Reports\nPath              C:\\Reports\nRemark\nMaximum users     No limit\nUsers\nCaching           Manual caching of documents\nPermission        OFFICE-PC14\\Accounts, CHANGE\n\nThe command completed successfully.');
 t('Everyone may read, unless it says otherwise', last('net share Reports=C:\\Reports\nnet share Reports', REP), /Permission {8}Everyone, READ/);
 t('two grants', last('net share Reports=C:\\Reports /grant:Accounts,CHANGE /grant:Administrators,FULL\nnet share Reports', REP), /Permission {8}OFFICE-PC14\\Accounts, CHANGE\n {18}BUILTIN\\Administrators, FULL/);
-t('listed with the rest', last('net share Reports=C:\\Reports\nnet share', REP), /ADMIN\$ {7}C:\\WINDOWS {22}Remote Admin\nReports {6}C:\\Reports/);
+t('listed with the rest', last('net share Reports=C:\\Reports\nnet share', REP), /IPC\$ {41}Remote IPC\nReports {6}C:\\Reports\n/);
 t('sharing needs an administrator', last('net share Reports=C:\\Reports'), /System error 5 has occurred/);
 t('a share removed', last('net share Reports=C:\\Reports\nnet share Reports /delete', REP), 'Reports was deleted successfully.');
 t('a share that isn’t there', last('net share Nope'), /This shared resource does not exist\./);

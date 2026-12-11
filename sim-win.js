@@ -2520,7 +2520,9 @@ var LOOP_WIN = (function () {
     this.key('net share');
     var row = function (a, b, c) { return (pad(a, 13) + pad(b, 32) + (c || '')).replace(/\s+$/, ''); };
     if (!args.length) {
-      return '\nShare name   Resource                        Remark\n\n' + new Array(80).join('-') + '\n' + [row('C$', 'C:\\', 'Default share'), row('IPC$', '', 'Remote IPC'), row('ADMIN$', 'C:\\WINDOWS', 'Remote Admin')].concat(this.netShares.map(function (s) { return row(s.n, s.path, s.remark); })).join('\n') + '\n' + DONE;
+      var all = [['C$', 'C:\\', 'Default share'], ['IPC$', '', 'Remote IPC'], ['ADMIN$', 'C:\\WINDOWS', 'Remote Admin']].concat(this.netShares.map(function (s) { return [s.n, s.path, s.remark]; }));
+      all.sort(function (x, y) { return low(x[0]) < low(y[0]) ? -1 : low(x[0]) > low(y[0]) ? 1 : 0; });      // in order of name, as the docs' own example shows
+      return 'Share name   Resource                        Remark\n\n' + new Array(80).join('-') + '\n' + all.map(function (r) { return row(r[0], r[1], r[2]); }).join('\n') + '\n' + DONE;
     }
     var eq = /^([^=]+)=(.+)$/.exec(args[0]), nm = eq ? eq[1] : args[0], s = this.netShares.filter(function (x) { return low(x.n) === low(nm); })[0];
     if (sw.some(function (x) { return /^\/del(ete)?$/i.test(x); })) {
