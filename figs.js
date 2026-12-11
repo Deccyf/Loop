@@ -875,6 +875,43 @@ var LOOP_FIGS = (function () {
     T(176, 70, 'each line again:', 's l m') + T(176, 92, 'LOAD n', 'mono s l') + T(256, 92, '1 12', 'mono s l') +
     T(176, 110, 'JUMPZ done', 'mono s l') + T(256, 110, '6 10', 'mono s l b') + T(176, 128, 'HALT', 'mono s l') + T(256, 128, '0 0', 'mono s l') +
     T(160, 172, 'a label further down is known by the second pass', 's m'));
+  /* How computers work, Level 4: a stack frame, a float's three parts, UTF-8's patterns, pages, and a FAT chain */
+  F['cw-frame'] = fig(320, 178, 'The stack while the function f runs, called with 5. Cell 253 holds 4, the address to go back to, pushed by CALL. Cell 252 holds 5, the variable n. Cell 251 holds 10, the variable d, at the top. Register SP holds 251 and points at it. Beside each cell is how f reaches it: 251 is (SP), 252 is (SP+1), and 253 is (SP+2).',
+    'A stack frame: one call’s own variables, reached from SP without popping them.',
+    [['keys', '', '254', '', 'dash'], ['4', 'way back', '253', '(SP+2)', 'r'], ['5', 'n', '252', '(SP+1)', 'r'], ['10', 'd', '251', '(SP)', 'k']].map(function (c, i) {
+      var y = 8 + i * 34;
+      return B(116, y, 90, 30, c[0], c[4], c[1] || undefined) + T(214, y + 15, c[2], 'mono s l') + (c[3] ? T(250, y + 15, c[3], 'mono s l b') : '');
+    }).join('') +
+    B(8, 110, 80, 30, 'SP', 'r', 'holds 251') + A(88, 125, 114, 125) +
+    T(160, 156, 'LOAD (SP+1) reads n, and leaves it where it is', 's m') + T(160, 172, 'every call of f gets a frame of its own', 's m'));
+  F['cw-float'] = fig(320, 128, 'Eight bits of an 8-bit float, in three groups. The sign, 0, means plus. The exponent, 10000, is 16, and 16 minus 15 is 1. The mantissa, 01, follows a hidden 1, making 1.01 in binary, which is 1.25. Together: plus 1.25 times 2 to the 1, which is 2.5.',
+    'A float has a sign, an exponent and a mantissa: here +1.25 × 2¹ = 2.5.',
+    T(35, 14, 'sign', 'b s') + T(134, 14, 'exponent', 'b s') + T(274, 14, 'mantissa', 'b s') +
+    [['0', 20], ['1', 70], ['0', 102], ['0', 134], ['0', 166], ['0', 198], ['0', 250], ['1', 282]].map(function (b) { return B(b[1], 24, 30, 30, b[0], b[0] === '1' ? 'k' : 'r'); }).join('') +
+    T(35, 72, '+', 'b') + T(134, 72, '10000 = 16, and 16 − 15 = 1', 's m') + T(274, 72, '1.01 = 1.25', 's m') +
+    T(160, 106, '+1.25 × 2¹ = 2.5', 'b mono'));
+  F['cw-utf8'] = fig(320, 150, 'The four patterns of UTF-8. One byte: 0 then seven bits, as in ASCII. Two bytes: 110 then five bits, and 10 then six bits. Three bytes: 1110 then four bits, and two bytes of 10 then six bits. Four bytes: 11110 then three bits, and three bytes of 10 then six bits. Underneath, é, code point 233, is 110 00011 and 10 101001, which are the bytes 195 and 169.',
+    'UTF-8: the first byte says how many follow, and every byte after it starts 10.',
+    [['1 byte', '0xxxxxxx'], ['2 bytes', '110xxxxx 10xxxxxx'], ['3 bytes', '1110xxxx 10xxxxxx 10xxxxxx'], ['4 bytes', '11110xxx 10xxxxxx 10xxxxxx 10xxxxxx']].map(function (r, i) {
+      return T(8, 20 + i * 26, r[0], 'b s l') + T(60, 20 + i * 26, r[1], 'mono s l');
+    }).join('') +
+    B(8, 110, 304, 32, 'é is 233: 110 00011, 10 101001 = 195 169', 'k'));
+  F['cw-pages'] = fig(320, 176, 'On the left, three virtual pages of one process: page 0, page 1 and page 2. On the right, physical memory. Arrows show the page table: page 0 is in frame 7, page 1 is in frame 3, and page 2 is not in memory but out on disk. Touching it is a page fault.',
+    'The page table sends each virtual page to wherever it really is, or says it isn’t in memory.',
+    T(60, 14, 'virtual', 'b s') + T(260, 14, 'physical', 'b s') +
+    B(8, 24, 104, 28, 'page 0', 'r') + B(8, 60, 104, 28, 'page 1', 'r') + B(8, 96, 104, 28, 'page 2', 'r') +
+    B(208, 24, 104, 28, 'frame 3') + B(208, 60, 104, 28, 'frame 7', 'k') + B(208, 96, 104, 28, 'on disk', 'dash') +
+    A(112, 38, 206, 72) + A(112, 74, 206, 40) + A(112, 110, 206, 110) +
+    T(160, 146, 'one page table for each process', 's m') + T(160, 164, 'a page that isn’t in memory is a page fault', 's m'));
+  F['cw-fat'] = fig(320, 168, 'A FAT table with six entries, numbered 0 to 5. Entry 2 holds 5, entry 5 holds 1, and entry 1 holds 255, which marks the end. A file that starts at block 2 is read from blocks 2, 5 and 1, following the arrows from each entry to the next.',
+    'FAT: each block’s entry gives the next block of the same file, until the mark for the end.',
+    T(160, 12, 'the table: the next block after each one', 's m') +
+    ['0', '255', '5', '0', '0', '1'].map(function (v, i) {
+      var x = 18 + i * 48, on = i === 1 || i === 2 || i === 5;
+      return T(x + 21, 47, String(i), 's m mono') + B(x, 56, 42, 30, v, on ? 'k' : 'r');
+    }).join('') +
+    P('M150 55 Q 222 16 294 53', '', true) + P('M279 88 Q 184 138 91 90', '', true) +
+    T(8, 150, 'start at block 2:', 's l') + T(124, 150, '2, then 5, then 1, then 255 ends it', 's l b'));
   /* ── Electronics ── */
   F['el-circuit'] = fig(320, 168, 'A circuit drawn as a loop. From the 3.3 volt supply on the left, a wire goes up and across to a switch, on to a 330 ohm resistor on the right, down and back along the bottom through an LED, and returns to the other side of the supply. Arrows show the current going round.',
     'A circuit is one loop. Break it anywhere, at the switch or at any other point, and the flow stops everywhere.',

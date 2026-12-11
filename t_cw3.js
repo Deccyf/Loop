@@ -54,7 +54,8 @@ t('DATA alone', E('HALT\nx: DATA'), /^Program, line 2: DATA needs a number after
 t('a word in a row', E('HALT\nx: DATA 1, lots'), /^Program, line 2: lots isn’t a number\./);
 t('too big in a row', E('HALT\nx: DATA 1, 300'), /300 is too big for one byte/);
 t('a string with no end', E('HALT\nx: DATA "Hi, 0'), /^Program, line 2: The string "Hi, 0 has no closing quote\.\nEnd it with the same mark it starts with, such as `DATA "Hi", 0`\./);
-t('a character that isn’t ASCII', E('HALT\nx: DATA "café"'), /^Program, line 2: é isn’t an ASCII character, so it isn’t one byte\./);
+// Level 4 stores a string beyond ASCII in UTF-8 (t_cw4.js), so the character that is still refused is one in an instruction.
+t('a character that isn’t ASCII', E('HALT\nCMPI "é"'), /^Program, line 2: é is 2 bytes in UTF-8, 195 and 169, and an instruction holds one byte\./);
 t('an empty string alone', E('HALT\nx: DATA ""'), /An empty string puts nothing in memory/);
 t('an empty string with a 0', bytes('HALT\nx: DATA "", 0'), '0 0 0');
 t('a = in a string is still a program', CW.kindOf('HALT\nx: DATA "a=b"'), 'program');
@@ -94,7 +95,8 @@ t('a string turned round', shows('LOADI 0\nPUSH\nLOADI msg\nSTORE B\nfill: LOAD 
 t('POP with nothing on the stack', E('LOADI 1\nPUSH\nPOP\nPOP\nHALT'), /^Running, line 4: `POP` found nothing on the stack\.\nEach `POP` takes back what a `PUSH` put there\. A real CPU would load whatever was in that cell, and carry on\.$/);
 t('the stack grows into the program', E('loop: PUSH\nJUMP loop'), /^Running, line 1: The stack has grown down as far as the program, and the next item would go at address 3, over the program’s own bytes\.\nEach `PUSH` needs a `POP`, and each `CALL` a `RET`\./);
 t('PUSH takes nothing', E('PUSH A\nHALT'), /^Program, line 1: PUSH takes nothing after it\.\n`PUSH` puts what’s in A on the stack, on its own\./);
-t('POP takes nothing', E('POP B\nHALT'), /^Program, line 1: POP takes nothing after it\.\n`POP` takes the top of the stack back into A, on its own\./);
+// Level 4 made `POP B` an instruction (t_cw4.js); anything else after POP is still refused, as it was.
+t('POP takes nothing', E('POP x\nHALT'), /^Program, line 1: POP takes nothing after it\.\n`POP` takes the top of the stack back into A, on its own\./);
 
 /* ── CALL and RET ── */
 const DIGIT = 'digit: ADDI "0"\nSTORE screen\nRET';

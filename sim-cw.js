@@ -50,6 +50,22 @@
         symbols        on a line of its own, prints the labels and their addresses: the assembler's symbol table.
       A program that does any of this is shown with SP when it uses the stack, and with what it showed on the screen.
 
+   5. What Level 4 added. Everything above works exactly as it did. Only a program that uses one of these is run the Level 4 way.
+        SHL n 132   SHR n 133      shift A left or right by 1 to 7 places, zeros coming in. C is the last bit shifted out, and Z and N
+          follow the answer, as on x86 and Arm. Shifting left by n multiplies by 2 to the n, and right divides, for unsigned numbers.
+        LOAD (SP+2) 193 and the rest: 192 more than the instruction on a cell, for the cell 2 above the top of the stack. `(SP)` is
+          `(SP+0)`. LOAD, STORE, ADD, SUB, AND, OR, XOR and CMP all take it: how a compiled function reaches its own variables.
+        PUSH B 160   POP B 161     the stack, for B (32 more, as B always adds). POP B sets Z and N, as POP does.
+        SYS n 134      a system call: ask the kernel. SYS 0 reads up to A keys into memory from the address in B, SYS 1 writes A bytes
+          from the address in B to the screen (both leave the count in A), and SYS 60 exits, with the exit status in A. They are
+          Linux's numbers for read, write and exit on x86-64.
+        user           on a line of its own: the program runs as a user program. HALT, `screen` and `keys` belong to the kernel, so
+          using them stops it, and it reaches them through SYS. `OUT`, the workbench's own window on A, still works.
+        Text beyond ASCII: a string in `DATA` or `typed` is stored in UTF-8, and the screen of a Level 4 program reads its bytes as
+          UTF-8, as a terminal does. A character in an instruction must still be one byte.
+      Circuits: `float` reads a group of eight lights as an 8-bit float in the E5M2 format (1 sign bit, 5 bits of exponent with a
+        bias of 15, 2 bits of mantissa), in the lights, the table and the messages.
+
    LOOP_CW.run(code, { setup, trace, data, typed, as }) -> { kind, screen, err, out, printed, signed, mem, draw, steps, more, ... }
    LOOP_CW.check(step, code) -> { ok } or { ok: false, kind, msg }      step: setup, sol, only, most, cells, regs, alt, must, mustNot
    LOOP_CW.goal(step) -> what the model answer shows                   LOOP_CW.friendly(err) -> { name, line, detail, tip } */
@@ -143,6 +159,7 @@ var LOOP_CW = (function () {
           return;
         }
         if (!/=/.test(t) && /^signed$/i.test(t)) { C.signed = true; return; }
+        if (!/=/.test(t) && /^float$/i.test(t)) { C.float = true; C.floatLine = n; return; }
         if (!/=/.test(t) && (m = /^show(?:\s+(.*))?$/i.exec(t))) {
           var picks = (m[1] || '').split(/[\s,]+/).filter(Boolean);
           if (!picks.length) bad('The show line has no rows.', 'Give the rows of the table to print, one digit for each input, such as `show 10 01`.');
@@ -249,6 +266,16 @@ var LOOP_CW = (function () {
   /* With `signed`, a group is read in two's complement: its top bit is worth minus what it would be. */
   var asSigned = function (v, bits) { return v >= Math.pow(2, bits - 1) ? v - Math.pow(2, bits) : v; };
   var groupNum = function (C, g, vals) { var v = groupVal(g, vals); return C.signed ? asSigned(v, g.bits.length) : v; };
+  /* With `float` (Level 4), a group of eight is an 8-bit float in the E5M2 format: a sign bit, five bits of exponent with a bias of
+     15, and two bits of mantissa after a hidden 1. Its rules are IEEE 754's: an exponent of all 0s has no hidden 1 (and is 0 when the
+     mantissa is too), and an exponent of all 1s is infinity, or NaN, not a number. */
+  var e5m2 = function (v) {
+    var s = v >> 7 ? -1 : 1, e = v >> 2 & 31, m = v & 3;
+    if (e === 31) return m ? NaN : s * Infinity;
+    return s * (e ? (1 + m / 4) * Math.pow(2, e - 15) : m / 4 * Math.pow(2, -14));
+  };
+  var fmtF = function (x) { return x !== x ? 'NaN' : x === Infinity ? 'infinity' : x === -Infinity ? '-infinity' : x === 0 && 1 / x < 0 ? '-0' : String(x); };
+  var gText = function (C, g, vals) { return C.float ? fmtF(e5m2(groupVal(g, vals))) : groupNum(C, g, vals); };
   var minus = function (v) { return v < 0 ? '\u2212' + (-v) : String(v); };                // a true minus sign, for captions and drawings
   function runCircuit(setup, code) {
     var C = parseCircuit(setup, code), ins = C.inputs || [], rows = [], vals = {}, k, r;
@@ -270,14 +297,21 @@ var LOOP_CW = (function () {
     });
     C.rows = rows;
     C.inGroups = groupsOf(ins); C.outGroups = groupsOf(C.outputs);
+    if (C.float) {
+      if (C.signed) throw new Oops('Circuit', C.floatLine, 'A circuit can read its numbers as `signed` or as `float`, not both.', 'Keep the one you mean.');
+      var fg = C.inGroups.concat(C.outGroups);
+      if (!fg.length) throw new Oops('Circuit', C.floatLine, '`float` reads eight lights named b7 to b0 as one number, and this has no such row of lights.', 'Name the lights `b7`, `b6` and on down to `b0`.');
+      fg.forEach(function (g) { if (g.bits.length !== 8) throw new Oops('Circuit', C.floatLine, '`float` reads eight lights as an 8-bit float, and the ' + g.name + ' lights are ' + g.bits.length + '.', 'Use eight, named `' + g.name + '7` down to `' + g.name + '0`.'); });
+    }
     C.screen = circuitScreen(C);
     C.draw = C.gates || C.order.some(function (x) { return C.defs[x].kind === 'gate'; }) ? drawCircuit(C) : !ins.length ? drawLights(C) : null;
     return C;
   }
-  function describeNum(g, v, signed) {
+  function describeNum(g, v, signed, float) {
     var bits = g.bits.length, out = [g.name + ' = ' + bin(v, bits), pad('', g.name.length) + ' = ' + v];
     if (signed && asSigned(v, bits) !== v) out.push(pad('', g.name.length) + ' = ' + asSigned(v, bits) + ' as a signed number');
     if (bits >= 4) out.push(pad('', g.name.length) + ' = ' + hex(v, bits) + ' in hex');
+    if (float) { out.push(pad('', g.name.length) + ' = ' + fmtF(e5m2(v)) + ' as a float'); return out.join('\n'); }
     if (bits >= 7 && v >= 32 && v <= 126) out.push(pad('', g.name.length) + ' = ' + (v === 32 ? 'a space' : String.fromCharCode(v)) + ' in ASCII');
     return out.join('\n');
   }
@@ -291,13 +325,13 @@ var LOOP_CW = (function () {
     C.outputs.forEach(function (o, j) { cols.push(col(o, rows.map(function (r) { return r.outs[j]; }))); });
     if (ins.length && groups.length) {
       cols.push('|');
-      groups.forEach(function (g) { cols.push(col(g.name, rows.map(function (r) { return groupNum(C, g, r.vals); }))); });
+      groups.forEach(function (g) { cols.push(col(g.name, rows.map(function (r) { return gText(C, g, r.vals); }))); });
     }
     var row = function (f) { return cols.map(function (c) { return c === '|' ? '|' : pad(f(c), c.w); }).join(' ').replace(/\s+$/, ''); };
     var text = [row(function (c) { return c.head; })];
     for (i = 0; i < rows.length; i++) text.push(row(function (c) { return c.cells[i]; }));
     if (C.shows) text.push('(' + rows.length + ' of the ' + C.rows.length + ' rows)');
-    if (!ins.length && C.outGroups.length) text.push('', C.outGroups.map(function (g) { return describeNum(g, groupVal(g, C.rows[0].vals), C.signed); }).join('\n\n'));
+    if (!ins.length && C.outGroups.length) text.push('', C.outGroups.map(function (g) { return describeNum(g, groupVal(g, C.rows[0].vals), C.signed, C.float); }).join('\n\n'));
     return text.join('\n');
   }
 
@@ -417,6 +451,7 @@ var LOOP_CW = (function () {
     var outs = C.outputs, vals = C.rows[0].vals, g = C.outGroups.length === 1 && C.outGroups[0].bits.length === outs.length && C.outGroups[0].bits.every(function (b, i) { return outs[i] === b; }) ? C.outGroups[0] : null;
     var step = 38, W = 26 * 2 + (outs.length - 1) * step, H = g ? 82 : 66, svg = '';
     var worth = function (i) { var w = Math.pow(2, outs.length - 1 - i); return C.signed && g && i === 0 ? -w : w; };
+    if (C.float && g) return drawFloat(C, g, outs, vals, step, W);
     outs.forEach(function (o, i) {
       var cx = 26 + i * step, v = vals[o] || 0;
       svg += T(cx, 10, o, 's m mono') + '<circle class="fb' + (v ? ' k' : '') + '" cx="' + cx + '" cy="38" r="14"/>' + T(cx, 38.5, String(v), 'b' + (v ? ' on' : ''));
@@ -427,6 +462,24 @@ var LOOP_CW = (function () {
       : outs.length === 1 ? 'The light is ' + (lit.length ? 'on: 1.' : 'off: 0.') : lit.length + ' of the ' + outs.length + ' lights are on.';
     return { w: W, h: H, svg: svgOf(W, H, 1.5, svg),
       alt: plural(outs.length, 'light') + ', ' + (outs.length > 1 ? outs[0] + ' to ' + outs[outs.length - 1] : outs[0]) + ': ' + outs.map(function (o) { return vals[o] ? 'on' : 'off'; }).join(', ') + '.' + (g ? ' Under each light is what it’s worth.' : ''),
+      cap: cap };
+  }
+  /* Eight lights read as an 8-bit float: under each is its part, and the caption works the number out. */
+  function drawFloat(C, g, outs, vals, step, W) {
+    var v = groupVal(g, vals), s = v >> 7, e = v >> 2 & 31, m = v & 3, x = e5m2(v), svg = '', H = 100;
+    var under = ['±', '16', '8', '4', '2', '1', '½', '¼'];
+    outs.forEach(function (o, i) {
+      var cx = 26 + i * step, b = vals[o] || 0;
+      svg += T(cx, 10, o, 's m mono') + '<circle class="fb' + (b ? ' k' : '') + '" cx="' + cx + '" cy="38" r="14"/>' + T(cx, 38.5, String(b), 'b' + (b ? ' on' : '')) + T(cx, 70, under[i], 's m');
+    });
+    svg += T(26, 90, 'sign', 's b') + T(26 + 3 * step, 90, 'exponent', 's b') + T(26 + 6.5 * step, 90, 'mantissa', 's b') +
+      P('M' + (26 + 0.5 * step) + ' 80V96M' + (26 + 5.5 * step) + ' 80V96', 'fl');
+    var eb = bin(e, 5), mb = bin(m, 2), sign = s ? '−' : '', val = minus(x);
+    var cap = e === 31 ? (m ? 'Exponent all 1s, and a mantissa that isn’t 0: NaN, not a number.' : 'Exponent all 1s, and a mantissa of 0: ' + (s ? 'minus ' : '') + 'infinity.')
+      : e === 0 ? (m ? 'Exponent 00000: no hidden 1, so it’s ' + sign + '0.' + mb + ' in binary × 2^−14 = ' + val + '.' : 'Exponent and mantissa all 0: ' + (s ? '−0, zero with its sign bit on.' : 'zero.'))
+      : 'Sign ' + (s ? '1, minus' : '0, plus') + '. Exponent ' + eb + ' is ' + e + ', and ' + e + ' − 15 = ' + minus(e - 15) + '. Mantissa ' + mb + ' after the hidden 1 makes ' + (1 + m / 4) + '. ' + sign + (1 + m / 4) + ' × 2^' + minus(e - 15) + ' = ' + val + '.';
+    return { w: W, h: H, svg: svgOf(W, H, 1.5, svg),
+      alt: '8 lights, ' + outs[0] + ' to ' + outs[outs.length - 1] + ': ' + outs.map(function (o) { return vals[o] ? 'on' : 'off'; }).join(', ') + '. Read as a float: the first is the sign, the next five the exponent, and the last two the mantissa.',
       cap: cap };
   }
 
@@ -442,11 +495,13 @@ var LOOP_CW = (function () {
      from: 0 a cell, 16 the instruction's own second byte, 32 register B, 48 the cell that B points at (indirect addressing).
      Level 3 filled in 48 (written `(B)`), JUMPLE 72 and JUMPGT 73, and the stack from 128: PUSH, POP, CALL and RET. Those opcodes
      (L3) are instructions only in a program that uses something of Level 3's, so that a Level 2 program runs as it always did.
-     Still free: 13 and 14 (INC and DEC of a cell), 74 and on for more jumps, and 132 and on (PUSH B and POP B would be 160 and 161,
-     as B adds 32). A later level adds a row here, a case in execute(), and its name to MORE; and to L3, or a level of its own. */
-  var INS = {}, CODE_NAME = {}, VALID = {}, MORE = [], L3 = {};
+     Level 4 added SHL 132, SHR 133 and SYS 134, PUSH B 160 and POP B 161, and 192 for the cell a number above SP (written
+     `(SP+2)`), with the low four bits saying what to do, as below 64. Those (L4) are instructions only in a Level 4 program.
+     Still free: 13 and 14 (INC and DEC of a cell), 74 and on for more jumps, 135 to 159, 162 to 191 and 208 up. A later level adds
+     a row here, a case in execute(), and its name to MORE; and to a level of its own, as L3 and L4 are. */
+  var INS = {}, CODE_NAME = {}, VALID = {}, MORE = [], L3 = {}, L4 = {};
   (function () {
-    var def = function (names, kind, codes, l3) { names.split(' ').forEach(function (nm, i) { INS[nm] = { code: codes[i], kind: kind, l3: !!l3 }; if (OPS[nm] === undefined) MORE.push(nm); }); };
+    var def = function (names, kind, codes, lvl) { names.split(' ').forEach(function (nm, i) { INS[nm] = { code: codes[i], kind: kind, l3: lvl === true || lvl === 3, l4: lvl === 4 }; if (OPS[nm] === undefined) MORE.push(nm); }); };
     def('HALT OUT SWAP', 'none', [0, 8, 15]);
     def('LOAD STORE ADD SUB AND OR XOR CMP', 'cell', [1, 2, 3, 4, 9, 10, 11, 12]);
     def('LOADI ADDI SUBI ANDI ORI XORI CMPI', 'imm', [17, 19, 20, 25, 26, 27, 28]);
@@ -455,20 +510,62 @@ var LOOP_CW = (function () {
     def('JUMPLE JUMPGT', 'jump', [72, 73], true);
     def('PUSH POP RET', 'none', [128, 129, 131], true);
     def('CALL', 'jump', [130], true);
+    def('SHL SHR SYS', 'imm', [132, 133, 134], 4);
     keys(INS).forEach(function (nm) {
       var I = INS[nm];
-      CODE_NAME[I.code] = nm + (I.kind === 'reg' ? ' B' : ''); VALID[I.code] = 1; if (I.l3) L3[I.code] = 1;
-      if (I.kind === 'cell') { CODE_NAME[I.code + 32] = nm + ' B'; VALID[I.code + 32] = 1; CODE_NAME[I.code + 48] = nm + ' (B)'; VALID[I.code + 48] = 1; L3[I.code + 48] = 1; }
+      CODE_NAME[I.code] = nm + (I.kind === 'reg' ? ' B' : ''); VALID[I.code] = 1; if (I.l3) L3[I.code] = 1; if (I.l4) L4[I.code] = 1;
+      if (I.kind === 'cell') { CODE_NAME[I.code + 32] = nm + ' B'; VALID[I.code + 32] = 1; CODE_NAME[I.code + 48] = nm + ' (B)'; VALID[I.code + 48] = 1; L3[I.code + 48] = 1;
+        CODE_NAME[I.code + 192] = nm + ' (SP+n)'; VALID[I.code + 192] = 1; L4[I.code + 192] = 1; }
     });
+    [160, 161].forEach(function (c) { CODE_NAME[c] = (c === 160 ? 'PUSH' : 'POP') + ' B'; VALID[c] = 1; L4[c] = 1; });
   })();
   var SCREEN = 255, KEYS = 254, SP0 = 254, DEVICES = { screen: SCREEN, keys: KEYS };
   var ascii = function (c) { var v = c.charCodeAt(0); return v >= 32 && v <= 126 ? v : -1; };
   var shownAs = function (v) { return v === 10 ? '\n' : v >= 32 && v <= 126 ? String.fromCharCode(v) : '\uFFFD'; };   // a byte on the screen
+  /* UTF-8, from Level 4. A character as its bytes: one for ASCII, and two, three or four for the rest, each after the first
+     starting with the bits 10. And bytes back into characters, a byte at a time, as a terminal reads them: anything that can't
+     start a character, or a character cut short, shows as U+FFFD, the replacement character. */
+  var utf8 = function (s) {
+    var out = [];
+    Array.from(String(s)).forEach(function (c) {
+      var p = c.codePointAt(0);
+      if (p < 0x80) out.push(p);
+      else if (p < 0x800) out.push(0xC0 | p >> 6, 0x80 | p & 63);
+      else if (p < 0x10000) out.push(0xE0 | p >> 12, 0x80 | p >> 6 & 63, 0x80 | p & 63);
+      else out.push(0xF0 | p >> 18, 0x80 | p >> 12 & 63, 0x80 | p >> 6 & 63, 0x80 | p & 63);
+    });
+    return out;
+  };
+  var cpText = function (p) { return p === 10 ? '\n' : p < 32 || (p >= 127 && p < 160) ? '\uFFFD' : String.fromCodePoint(p); };
+  function Utf8() {
+    var need = 0, cp = 0, min = 0;
+    var put = function (v) {
+      if (need) {
+        if ((v & 0xC0) !== 0x80) { need = 0; return '\uFFFD' + put(v); }
+        cp = cp << 6 | v & 63; if (--need) return '';
+        return cp < min || cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF) ? '\uFFFD' : cpText(cp);
+      }
+      if (v < 0x80) return cpText(v);
+      if (v >= 0xC2 && v <= 0xDF) { need = 1; cp = v & 31; min = 0x80; return ''; }
+      if (v >= 0xE0 && v <= 0xEF) { need = 2; cp = v & 15; min = 0x800; return ''; }
+      if (v >= 0xF0 && v <= 0xF4) { need = 3; cp = v & 7; min = 0x10000; return ''; }
+      return '\uFFFD';
+    };
+    return { put: put, end: function () { var e = need ? '\uFFFD' : ''; need = 0; return e; } };
+  }
+  var fromUtf8 = function (bytes) { var d = Utf8(); return bytes.map(d.put).join('') + d.end(); };
+  /* the whole character that starts at bytes[i], if it's a valid one of two bytes or more: [its text, how many bytes] */
+  var charAt8 = function (bytes, i) {
+    var b = bytes[i], n = b >= 0xC2 && b <= 0xDF ? 1 : b >= 0xE0 && b <= 0xEF ? 2 : b >= 0xF0 && b <= 0xF4 ? 3 : 0, d = Utf8(), t = '', k;
+    if (!n || i + n > bytes.length - 1) return null;
+    for (k = 0; k <= n; k++) t = d.put(bytes[i + k]);
+    return t && t !== '\uFFFD' && t.codePointAt(0) >= 160 ? [t, n + 1] : null;
+  };
   var isB = function (t) { return t === 'B'; };                                                       // the register is a capital B: a cell called b stays a cell
   var byteOf = function (v) { return ((v % 256) + 256) % 256; };
   var snum = function (t) { return /^-\d+$/.test(t) ? -parseInt(t.slice(1), 10) : num(t); };              // a number that may be below 0
   function assemble(setup, code) {
-    var P = { items: [], labels: {}, dataLabels: [], dataItem: {}, flags: {}, at: {}, end: 0, uses: {}, wide: false, l3: false, typed: '' }, pending = [], addr = 0;
+    var P = { items: [], labels: {}, dataLabels: [], dataItem: {}, flags: {}, at: {}, end: 0, uses: {}, wide: false, l3: false, l4: false, typed: '' }, pending = [], addr = 0;
     /* A program that uses anything Level 1 didn't have is shown with the bigger CPU's registers and flags. */
     P.wide = lines(setup).concat(lines(code)).some(function (raw) {
       var w = bare(raw).replace(/^[^\s:]+\s*:\s*/, '').split(/[\s,]+/)[0].toUpperCase();
@@ -493,10 +590,11 @@ var LOOP_CW = (function () {
         }
         if (!t) { if (label) pending.push(label); return; }
         if (/\(/.test(t)) t = t.replace(/\(\s*([^()\s]*)\s*\)/g, '($1)');                  // `( B )` is `(B)`
+        if (/\(\s*SP\b/.test(t) && !/["']/.test(t)) t = t.replace(/\(\s*SP\s*(?:\+\s*(\w+)\s*)?\)/g, function (x, k) { return k === undefined ? '(SP)' : '(SP+' + k + ')'; });   // and `( SP + 2 )` is `(SP+2)`
         words = toks(t); w = words[0].toUpperCase();
-        if (w === 'TRACE' || w === 'LISTING' || w === 'SIGNED' || w === 'SYMBOLS') {
+        if (w === 'TRACE' || w === 'LISTING' || w === 'SIGNED' || w === 'SYMBOLS' || w === 'USER') {
           if (label || words.length > 1) bad(words[0] + ' goes on a line of its own.', 'Write `' + w.toLowerCase() + '` alone on a line.');
-          P.flags[w.toLowerCase()] = 1; if (w === 'SYMBOLS') P.l3 = true;
+          P.flags[w.toLowerCase()] = 1; if (w === 'SYMBOLS') P.l3 = true; if (w === 'USER') P.l4 = true;
           return;
         }
         if (w === 'TYPED') {                                                                // what was typed on the keyboard, for `keys`
@@ -504,7 +602,7 @@ var LOOP_CW = (function () {
           if (label) bad('typed goes on a line of its own.', 'Write `typed` and the text in quotes, such as `typed "hello"`.');
           if (words.length !== 2 || !/^["']/.test(q)) bad('What was typed goes in quotes.', 'Write it as `typed "hello"`.');
           if (q.length < 2 || q.charAt(q.length - 1) !== q.charAt(0)) bad('The text ' + q + ' has no closing quote.', 'End it with the same mark it starts with, such as `typed "hello"`.');
-          q.slice(1, -1).split('').forEach(function (c) { if (ascii(c) < 0) bad(c + ' isn’t an ASCII character, so it isn’t one byte.', 'Use the letters, digits and marks of an English keyboard.'); });
+          Array.from(q.slice(1, -1)).forEach(function (c) { if (c.codePointAt(0) > 127) P.l4 = true; else if (ascii(c) < 0) bad(c + ' isn’t an ASCII character, so it isn’t one byte.', 'Use the letters, digits and marks of an English keyboard.'); });
           P.typed += q.slice(1, -1); P.l3 = true;
           return;
         }
@@ -514,7 +612,10 @@ var LOOP_CW = (function () {
           words.slice(1).forEach(function (x) {
             if (/^["']/.test(x)) {
               if (x.length < 2 || x.charAt(x.length - 1) !== x.charAt(0)) bad('The string ' + x + ' has no closing quote.', 'End it with the same mark it starts with, such as `DATA "Hi", 0`.');
-              x.slice(1, -1).split('').forEach(function (c) { if (ascii(c) < 0) bad(c + ' isn’t an ASCII character, so it isn’t one byte.', 'Use the letters, digits and marks of an English keyboard. Other characters take two bytes or more in UTF-8.'); bytes.push(ascii(c)); });
+              Array.from(x.slice(1, -1)).forEach(function (c) {
+                if (c.codePointAt(0) > 127) { P.l4 = true; bytes.push.apply(bytes, utf8(c)); return; }          // beyond ASCII: its UTF-8 bytes
+                if (ascii(c) < 0) bad(c + ' isn’t an ASCII character, so it isn’t one byte.', 'Use the letters, digits and marks of an English keyboard. Other characters take two bytes or more in UTF-8.'); bytes.push(ascii(c));
+              });
               str = true; return;
             }
             var v = snum(x);
@@ -528,15 +629,18 @@ var LOOP_CW = (function () {
           it = { data: bytes[0], bytes: bytes, str: str, line: n, mine: mine, size: bytes.length, text: t };
         } else if (INS[w]) {
           var kind = INS[w].kind, takes = kind !== 'none', old = OPS[w] !== undefined;
-          if (INS[w].l3) P.l3 = true;
+          if (INS[w].l3) P.l3 = true; if (INS[w].l4) P.l4 = true;
           if (w === 'PUSH' || w === 'POP' || w === 'CALL' || w === 'RET') P.uses.SP = true;
           if (takes && words.length !== 2) {
             if (kind === 'imm') bad(w + (words.length < 2 ? ' needs a number after it' : ' takes one number, and this has ' + (words.length - 1)) + '.', 'The number itself goes in the instruction, such as `' + w + ' 5`.');
             if (kind === 'reg') bad(w + (words.length < 2 ? ' needs a register after it' : ' takes one register, and this has ' + (words.length - 1)) + '.', '`' + w + ' B` ' + (w === 'INC' ? 'adds 1 to' : 'takes 1 from') + ' register B.');
             bad(w + (words.length < 2 ? ' needs an address after it' : ' takes one address, and this has ' + (words.length - 1)) + '.', old ? 'Give a label or an address, such as `' + w + ' x`.' : w === 'CALL' ? 'Give the label of the subroutine, such as `CALL show`.' : kind === 'jump' ? 'Give the label to jump to, such as `' + w + ' loop`.' : 'Give a label, an address or `B`, such as `' + w + ' x`.');
           }
-          if (!takes && words.length > 1) bad(w + ' takes nothing after it.', NONE_TIP[w]);
-          it = { op: w, arg: takes ? words[1] : null, line: n, mine: mine, size: 2, text: t };
+          if ((w === 'PUSH' || w === 'POP') && words.length === 2 && isB(words[1])) { P.l4 = true; P.uses.B = true; it = { op: w, arg: 'B', plusB: true, line: n, mine: mine, size: 2, text: t }; }   // PUSH B and POP B
+          else {
+            if (!takes && words.length > 1) bad(w + ' takes nothing after it.', NONE_TIP[w]);
+            it = { op: w, arg: takes ? words[1] : null, line: n, mine: mine, size: 2, text: t };
+          }
         } else {
           /* In a program that is plainly for the bigger CPU, any instruction may be the one that was meant. Otherwise the suggestion is
              Level 1's, as it always was, unless the word is one letter out from a newer instruction and further from every older one. */
@@ -572,11 +676,14 @@ var LOOP_CW = (function () {
       var charOf = function () {
         var s = tok.slice(1, -1);
         if (tok.length < 2 || tok.charAt(tok.length - 1) !== tok.charAt(0)) stop('The character ' + tok + ' has no closing quote.', 'Put one character between quotes, such as `' + it.op + ' "a"`.');
-        if (s.length !== 1) stop(tok + (s.length ? ' is ' + s.length + ' characters' : ' has no character in it') + ', and an instruction holds one.', 'Put one character between the quotes, such as `' + it.op + ' "a"`. A string goes in memory, with `DATA`.');
+        var cs = Array.from(s);
+        if (cs.length !== 1) stop(tok + (cs.length ? ' is ' + cs.length + ' characters' : ' has no character in it') + ', and an instruction holds one.', 'Put one character between the quotes, such as `' + it.op + ' "a"`. A string goes in memory, with `DATA`.');
+        if (s.codePointAt(0) > 127) stop(s + ' is ' + utf8(s).length + ' bytes in UTF-8, ' + list(utf8(s)) + ', and an instruction holds one byte.', 'Work on its bytes one at a time, or keep it in memory with `DATA`.');
         if (ascii(s) < 0) stop(s + ' isn’t an ASCII character, so it isn’t one byte.', 'Use the letters, digits and marks of an English keyboard.');
         P.l3 = true; return ascii(s);
       };
-      if (I.kind === 'reg') {
+      if (it.plusB) { code += 32; cell = false; }                                          // PUSH B and POP B
+      else if (I.kind === 'reg') {
         if (!isB(tok)) stop(it.op + ' works on register B, and this has ' + tok + '.', '`' + it.op + ' B` ' + (it.op === 'INC' ? 'adds 1 to' : 'takes 1 from') + ' B. For A, use `' + (it.op === 'INC' ? 'ADDI' : 'SUBI') + ' 1`.');
         P.uses.B = true; cell = false;
       } else if (I.kind === 'imm') {
@@ -586,6 +693,7 @@ var LOOP_CW = (function () {
           if (P.labels[tok] !== undefined) a = P.labels[tok];                  // a label here is its address: the number of the cell, not what's in it
           else if (isB(tok)) stop(it.op + ' takes a number, and B is a register.', 'To use what’s in B, write `' + it.op.slice(0, -1) + ' B`.');
           else if (tok === '(B)') stop(it.op + ' takes a number, and (B) is a cell.', 'To use the cell that B points at, write `' + it.op.slice(0, -1) + ' (B)`.');
+          else if (/^\(SP/.test(tok) && INS[it.op.slice(0, -1)]) stop(it.op + ' takes a number, and ' + tok + ' is a cell.', 'To use what’s in that cell, write `' + it.op.slice(0, -1) + ' ' + tok + '`.');
           else if ((d = device()) !== null) a = d;
           else noLabel();
         } else {
@@ -593,6 +701,8 @@ var LOOP_CW = (function () {
           if (a < -128) stop(tok + ' is too far below 0 for one byte.', 'The number in an instruction is one byte: 0 to 255, or -128 to 127 read as a signed number.');
           a = byteOf(a);
         }
+        if ((it.op === 'SHL' || it.op === 'SHR') && (a < 1 || a > 7)) stop('A shift goes 1 to 7 places, and this is ' + tok + '.', 'A byte has eight bits, so `' + it.op + ' 3`, say, moves them three places ' + (it.op === 'SHL' ? 'left' : 'right') + '.');
+        if (it.op === 'SYS' && a !== 0 && a !== 1 && a !== 60) stop('There’s no system call ' + tok + ' on the workbench.', 'It has `SYS 0` to read, `SYS 1` to write and `SYS 60` to exit, the numbers Linux uses on x86-64. A real kernel answers a number it doesn’t know with -38, which means “no such system call”.');
       } else if (I.kind !== 'none') {
         if (chr) stop(it.op + ' takes ' + (I.kind === 'jump' ? 'a label to go to' : 'an address') + ', and ' + tok + ' is a character.', INS[it.op + 'I'] ? 'To use the character’s code itself, write `' + it.op + 'I ' + tok + '`.' : 'Give a label, such as `' + it.op + ' loop`.');
         a = num(tok);
@@ -600,6 +710,14 @@ var LOOP_CW = (function () {
           if (P.labels[tok] !== undefined) a = P.labels[tok];                  // a label called B is still a label, as it always was
           else if (isB(tok) && I.kind === 'cell') { code += 32; a = 0; cell = false; P.uses.B = true; }
           else if (tok === '(B)' && I.kind === 'cell') { code += 48; a = 0; cell = false; P.uses.B = true; P.l3 = true; }
+          else if ((d = /^\(SP(?:\+(\w+))?\)$/.exec(tok)) && I.kind === 'cell') {           // (SP+2): the cell 2 above the top of the stack
+            a = d[1] === undefined ? 0 : num(d[1]);
+            if (a === null) stop('The number after SP+ has to be a number, and this is ' + d[1] + '.', 'Write how many cells above the top, such as `' + it.op + ' (SP+2)`.');
+            if (a > 255) stop(d[1] + ' is past the end of memory.', 'The top of the stack is `(SP)`, the item under it `(SP+1)`, and so on.');
+            code += 192; cell = false; P.uses.SP = true; P.l4 = true;
+          }
+          else if (/^\(\s*sp\b/i.test(tok) && !/^\(\s*SP\b/.test(tok) && I.kind === 'cell') stop('The stack pointer is a capital SP.', 'Write `' + it.op + ' (SP+1)`, say, for the cell 1 above the top of the stack.');
+          else if (/^\(SP-/.test(tok) && I.kind === 'cell') stop('Below SP is free space, so nothing of the program’s is there.', 'Count up from the top of the stack: `(SP)` is the top item, and `(SP+1)` the one under it.');
           else if (isB(tok)) stop('A jump goes to a label or an address, and B is a register.', it.op === 'CALL' ? 'Give the label of the subroutine, such as `CALL show`.' : 'Give the label to jump to, such as `' + it.op + ' loop`.');
           else if (tok === '(B)') stop('A jump goes to a label or an address, and (B) is a cell.', it.op === 'CALL' ? 'Give the label of the subroutine, such as `CALL show`.' : 'Give the label to jump to, such as `' + it.op + ' loop`.');
           else if (/^\(.*\)$/.test(tok) && I.kind === 'cell') stop('Only register B can hold the address of a cell, so only B goes in the brackets.', 'Write `' + it.op + ' (B)` for the cell that B points at.');
@@ -611,21 +729,27 @@ var LOOP_CW = (function () {
       P.mem[it.addr] = code; P.mem[it.addr + 1] = a;
       it.code = code; it.target = cell ? a : -1;
     });
+    if (P.l4) P.l3 = true;
     if (P.uses.B || P.l3) P.wide = true;
     return P;
   }
   /* A row of bytes as the memory list shows it: numbers with commas, and a string's characters back in quotes. */
-  function rowText(bytes, str, sg) {
+  function rowText(bytes, str, sg, utf) {
     if (!str) return bytes.map(function (b) { return String(sg(b)); }).join(', ');
-    var out = [], run = '';
-    bytes.forEach(function (b) { if (b >= 32 && b <= 126 && b !== 34) run += String.fromCharCode(b); else { if (run) out.push('"' + run + '"'); run = ''; out.push(String(sg(b))); } });
+    var out = [], run = '', i, c;
+    for (i = 0; i < bytes.length; i++) {
+      var b = bytes[i];
+      if (b >= 32 && b <= 126 && b !== 34) run += String.fromCharCode(b);
+      else if (utf && (c = charAt8(bytes, i))) { run += c[0]; i += c[1] - 1; }         // in a Level 4 program, a character of UTF-8 shows as itself
+      else { if (run) out.push('"' + run + '"'); run = ''; out.push(String(sg(b))); }
+    }
     if (run) out.push('"' + run + '"');
     return out.join(', ');
   }
   function execute(P, opts) {
     var mem = P.mem.slice(), A = 0, B = 0, Cf = 0, Zf = 1, Nf = 0, Vf = 0, PC = 0, SP = SP0, out = [], steps = 0, trace = [], tsteps = [], more = false, err = null, op, arg, at, it, shown = '';
     var sg = P.flags.signed ? function (v) { return v > 127 ? v - 256 : v; } : function (v) { return v; };
-    var cellText = function (l) { var d = P.dataItem[l], a = P.labels[l]; return d.size > 1 ? rowText(mem.slice(a, a + d.size), d.str, sg) : String(sg(mem[a])); };
+    var cellText = function (l) { var d = P.dataItem[l], a = P.labels[l]; return d.size > 1 ? rowText(mem.slice(a, a + d.size), d.str, sg, P.l4) : String(sg(mem[a])); };
     var cells = function () { return P.dataLabels.map(function (l) { return [l, cellText(l)]; }); };
     var regs = function () {
       var r = [['PC', String(PC)], ['A', String(sg(A))]];
@@ -645,9 +769,14 @@ var LOOP_CW = (function () {
     var sub = function (a, b) { var r = a - b; Cf = r < 0 ? 1 : 0; r &= 255; Vf = (a ^ b) & (a ^ r) & 128 ? 1 : 0; return zn(r); };
     /* The devices, in a Level 3 program only: loading `keys` takes the next key typed (0 when there are none left), and storing to
        `screen` shows a character. Reading the screen gives 0, and storing to the keyboard does nothing. Everywhere else is memory. */
-    var io = P.l3, keyq = String(opts.typed !== undefined ? opts.typed : P.typed || '').split('').map(function (c) { return c.charCodeAt(0) & 255; }), scr = [];
-    var rd = function (a) { if (io && a === KEYS) return keyq.length ? keyq.shift() : 0; if (io && a === SCREEN) return 0; return mem[a]; };
-    var wr = function (a, v) { if (io && a === SCREEN) { scr.push(v); shown += shownAs(v); return; } if (io && a === KEYS) return; mem[a] = v; };
+    var io = P.l3, typed = String(opts.typed !== undefined ? opts.typed : P.typed || ''), scr = [];
+    var keyq = P.l4 ? utf8(typed) : typed.split('').map(function (c) { return c.charCodeAt(0) & 255; });
+    /* From Level 4, the screen reads its bytes as UTF-8, and a user program may not reach the devices itself. */
+    var dec = P.l4 ? Utf8() : null, user = !!P.flags.user, exit;
+    var show = function (v) { scr.push(v); shown += dec ? dec.put(v) : shownAs(v); };
+    var deny = function () { fail(lineAt(at), 'A user program can’t reach the screen or the keyboard itself: they belong to the kernel.', 'Ask the kernel with a system call. `SYS 1` writes to the screen, and `SYS 0` reads the keys.'); };
+    var rd = function (a) { if (io && user && (a === KEYS || a === SCREEN)) { deny(); return 0; } if (io && a === KEYS) return keyq.length ? keyq.shift() : 0; if (io && a === SCREEN) return 0; return mem[a]; };
+    var wr = function (a, v) { if (io && user && (a === KEYS || a === SCREEN)) { deny(); return; } if (io && a === SCREEN) { show(v); return; } if (io && a === KEYS) return; mem[a] = v; };
     /* The stack: SP points at the top item, and it grows down from just under the devices. */
     var push = function (v) { if (SP - 1 < P.end) { fail(lineAt(at), 'The stack has grown down as far as the program, and the next item would go at address ' + (SP - 1) + ', over the program’s own bytes.', 'Each `PUSH` needs a `POP`, and each `CALL` a `RET`. One of them in a loop without the other fills memory in the end.'); return false; } SP--; mem[SP] = v; return true; };
     var pop = function (what) { if (SP >= SP0) { fail(lineAt(at), what === 'RET' ? '`RET` found no address on the stack to go back to.' : '`POP` found nothing on the stack.', what === 'RET' ? 'A subroutine is reached with `CALL`, which leaves that address. Check for a missing `HALT` that lets the program run on into a subroutine.' : 'Each `POP` takes back what a `PUSH` put there. A real CPU would load whatever was in that cell, and carry on.'); return null; } return mem[SP++]; };
@@ -658,14 +787,17 @@ var LOOP_CW = (function () {
       if (it && it.data !== undefined) { fail(it.line, 'The CPU reached the data at address ' + PC + ' (' + it.labels.concat([it.text]).join(': ') + '), and would have run the number ' + it.bytes[PC - it.addr] + ' as an instruction.', 'A real CPU would carry on regardless. Put a `HALT` before the data, or jump past it.'); break; }
       if (!it && PC < P.end) { fail(lineAt(PC - 1), 'A jump sent the CPU to address ' + PC + ', which is the middle of an instruction.', 'Jump to a label rather than a number, so the address is always the start of an instruction.'); break; }
       at = PC; op = mem[PC]; arg = mem[(PC + 1) % 256]; PC = (PC + 2) % 256; steps++;
-      if (P.wide ? !VALID[op] || (L3[op] && !P.l3) : op > 8) { fail(lineAt(at), 'The byte at address ' + at + ' is ' + op + ', which isn’t an instruction.', 'Something was stored over the program. Keep the data cells after `HALT`, and store only into them.'); break; }
+      if (P.wide ? !VALID[op] || (L3[op] && !P.l3) || (L4[op] && !P.l4) : op > 8) { fail(lineAt(at), 'The byte at address ' + at + ' is ' + op + ', which isn’t an instruction.', 'Something was stored over the program. Keep the data cells after `HALT`, and store only into them.'); break; }
+      if (op === 0 && user) { fail(lineAt(at), '`HALT` stops the whole CPU, so a user program isn’t allowed to run it.', 'A user program ends by asking the kernel: put the exit status in A, 0 for all went well, then `SYS 60`. On a real computer the CPU itself refuses, and the kernel ends the program.'); break; }
       /* Below 64, the low four bits say what to do and the two above them where the second number comes from: 0 a cell, 16 the
-         instruction itself, 32 register B, 48 the cell B points at. A cell is read only by the instructions that use what's in it. */
-      var printed = null, lo = op < 64 ? op & 15 : op, mode = op < 64 ? op & 48 : 0, v = 0, r;
-      if (op < 64 && (lo === 1 || lo === 3 || lo === 4 || (lo >= 9 && lo <= 12))) v = mode === 16 ? arg : mode === 32 ? B : rd(mode === 48 ? B : arg);
+         instruction itself, 32 register B, 48 the cell B points at. A cell is read only by the instructions that use what's in it.
+         From 192 (Level 4), the low four bits say what to do as well, and the number is in the cell that far above the top of the stack. */
+      var printed = null, sp = op >= 192 && op < 208, lo = op < 64 || sp ? op & 15 : op, mode = op < 64 ? op & 48 : sp ? 192 : 0, v = 0, r, k;
+      var where = function () { return mode === 48 ? B : mode === 192 ? (SP + arg) & 255 : arg; };
+      if ((op < 64 || sp) && (lo === 1 || lo === 3 || lo === 4 || (lo >= 9 && lo <= 12))) v = mode === 16 ? arg : mode === 32 ? B : rd(where());
       switch (lo) {
         case 1: A = zn(v); break;
-        case 2: if (mode === 32) B = A; else wr(mode === 48 ? B : arg, A); break;
+        case 2: if (mode === 32) B = A; else wr(where(), A); break;
         case 3: A = add(A, v); break;
         case 4: A = sub(A, v); break;
         case 5: PC = arg; break;
@@ -693,17 +825,32 @@ var LOOP_CW = (function () {
         case 129: if ((r = pop('POP')) !== null) A = zn(r); break;
         case 130: if (push(PC)) PC = arg; break;             // CALL: the address after it goes on the stack, then the jump
         case 131: if ((r = pop('RET')) !== null) PC = r; break;
+        /* Level 4. A shift moves the bits along, with 0s coming in. C is the last bit pushed out, and Z and N follow the answer. */
+        case 132: if (arg) { Cf = arg <= 8 ? A >> (8 - arg) & 1 : 0; A = zn(arg >= 8 ? 0 : A << arg & 255); } break;
+        case 133: if (arg) { Cf = arg <= 8 ? A >> (arg - 1) & 1 : 0; A = zn(arg >= 8 ? 0 : A >> arg); } break;
+        /* A system call, with Linux's numbers on x86-64: 0 reads, 1 writes and 60 exits. Read and write take how many bytes in A and
+           where in memory in B, and hand back how many they did in A, setting Z and N by it. */
+        case 134:
+          if (arg === 60) exit = A;
+          else if (arg === 1) { for (k = 0; k < A; k++) show(mem[(B + k) & 255]); zn(A); }
+          else if (arg === 0) { for (k = 0; k < A && keyq.length; k++) { r = keyq.shift(); if (((B + k) & 255) < KEYS) mem[(B + k) & 255] = r; } A = zn(k); }
+          break;
+        case 160: push(B); break;                           // PUSH B
+        case 161: if ((r = pop('POP')) !== null) B = zn(r); break;
       }
       if (err) break;
       if (trace.length < 200) trace.push({ at: at, text: (P.at[at] ? P.at[at].text.replace(/^[^\s:]+\s*:\s*/, '') : CODE_NAME[op] || NAMES[op]), PC: PC, A: A, B: B, SP: SP, Z: Zf, N: Nf, C: Cf, V: Vf, out: printed });
-      if (op === 0) break;
+      if (op === 0 || exit !== undefined) break;
     }
+    if (dec) shown += dec.end();
     if (opts.trace) tsteps.push({ end: true, line: 0, vars: regs(), out: shown.length, err: err ? errText(err) : undefined });
-    return { mem: mem, A: A, B: B, SP: SP, C: Cf, Z: Zf, N: Nf, V: Vf, PC: PC, out: out, printed: out.map(function (x) { return String(sg(x)); }), scr: scr, shown: shown, steps: steps, trace: trace, tsteps: tsteps, more: more, err: err };
+    return { mem: mem, A: A, B: B, SP: SP, C: Cf, Z: Zf, N: Nf, V: Vf, PC: PC, out: out, printed: out.map(function (x) { return String(sg(x)); }), scr: scr, shown: shown, steps: steps, trace: trace, tsteps: tsteps, more: more, err: err,
+      exit: exit, disp: dec ? fromUtf8(scr) : scr.map(shownAs).join('') };
   }
   function programScreen(P, X, flags) {
     /* A Level 3 program's output is the screen and what OUT printed, in the order they came; anything else prints as it always did. */
     var parts = [], body = P.l3 ? X.shown.replace(/\n$/, '') : X.printed.join('\n');
+    if (X.exit !== undefined) body += (body ? '\n' : '') + 'It exited with status ' + X.exit + '.';         // after SYS 60, as a shell's $? shows
     var sg = P.flags.signed ? function (v) { return v > 127 ? v - 256 : v; } : function (v) { return v; };
     var bytesOf = function (it) { return it.size > 1 ? it.bytes.join(' ') : String(it.data); };
     if (flags.listing) {
@@ -723,7 +870,7 @@ var LOOP_CW = (function () {
       var lw = 0; P.dataLabels.forEach(function (l) { lw = Math.max(lw, l.length); });
       parts.push(['At the end, in memory:'].concat(P.dataLabels.map(function (l) {
         var d = P.dataItem[l], a = P.labels[l];
-        return pad(l, lw + 2) + (d.size > 1 ? rowText(X.mem.slice(a, a + d.size), d.str, sg) : sg(X.mem[a]));
+        return pad(l, lw + 2) + (d.size > 1 ? rowText(X.mem.slice(a, a + d.size), d.str, sg, P.l4) : sg(X.mem[a]));
       })).join('\n'));
     }
     if (flags.trace) {
@@ -742,7 +889,7 @@ var LOOP_CW = (function () {
     return { screen: parts.join('\n\n'), pre: pre };
   }
   /* Other numbers for the cells, from a check or a probe: a number for one cell, or a list or a string (with a 0 after it) for a row. */
-  var rowOf = function (v) { return typeof v === 'string' ? v.split('').map(function (c) { return c.charCodeAt(0) & 255; }).concat([0]) : [].concat(v).map(byteOf); };
+  var rowOf = function (v) { return typeof v === 'string' ? utf8(v).concat([0]) : [].concat(v).map(byteOf); };      // a string in UTF-8, which is ASCII for ASCII
   function runProgram(setup, code, opts) {
     var P = assemble(setup, code), flags = P.flags;
     if (opts.data) keys(opts.data).forEach(function (l) {
@@ -760,7 +907,7 @@ var LOOP_CW = (function () {
 
   /* ═════════════ running either ═════════════ */
   function kindOf(text) {
-    var ls = lines(text).map(bare).filter(function (l) { return l && !/^signed$/i.test(l); });
+    var ls = lines(text).map(bare).filter(function (l) { return l && !/^(signed|float)$/i.test(l); });
     if (!ls.length) return '';
     return ls.some(function (l) { return /=/.test(unq(l)) || /^(inputs|outputs|try|show)(\s|$)/i.test(l); }) ? 'circuit' : 'program';
   }
@@ -781,7 +928,8 @@ var LOOP_CW = (function () {
         var R = runProgram(setup, code, opts);
         res.program = R.P; res.cpu = R.X; res.screen = R.screen; res.out = R.X.out; res.printed = R.X.printed; res.signed = !!R.P.flags.signed; res.stored = R.stored; res.steps = R.X.tsteps; res.more = R.X.more;
         res.cells = {}; R.P.dataLabels.forEach(function (l) { res.cells[l] = R.X.mem[R.P.labels[l]]; });
-        res.display = R.X.scr.map(shownAs).join('');                             // what a Level 3 program showed on the screen
+        res.display = R.X.disp;                                                   // what a Level 3 program showed on the screen (in UTF-8, from Level 4)
+        res.exit = R.X.exit;                                                      // the exit status, after SYS 60
         if (R.X.err) { res.err = errText(R.X.err); res.line = R.X.err.line || null; }
       }
     } catch (e) {
@@ -799,7 +947,7 @@ var LOOP_CW = (function () {
     var ins = C.inputs || [], gs = C.inGroups, covered = {}, parts = [];
     gs.forEach(function (g) { g.bits.forEach(function (b) { covered[b] = 1; }); });
     var vals = {}; ins.forEach(function (x, i) { vals[x] = bits[i]; });
-    gs.forEach(function (g) { parts.push(g.name + ' is ' + groupNum(C, g, vals)); });
+    gs.forEach(function (g) { parts.push(g.name + ' is ' + gText(C, g, vals)); });
     ins.forEach(function (x) { if (!covered[x]) parts.push(x + ' is ' + vals[x]); });
     return list(parts);
   }
@@ -817,13 +965,13 @@ var LOOP_CW = (function () {
       var wv = W.rows[i].vals, mv = M.rows[i].vals;
       if (lightsAll) {
         var g = W.outGroups[0], a = groupVal(g, wv), b = groupVal(g, mv);
-        if (a !== b) return { ok: false, kind: 'dom', msg: 'The lights show ' + bin(b, g.bits.length) + ', which is ' + groupNum(W, g, mv) + '. They should show ' + groupNum(W, g, wv) + '.' };
+        if (a !== b) return { ok: false, kind: 'dom', msg: 'The lights show ' + bin(b, g.bits.length) + ', which is ' + gText(W, g, mv) + '. They should show ' + gText(W, g, wv) + '.' };
         continue;
       }
       var when = ins.length ? (W.loop && W.tries ? 'At step ' + (i + 1) + ', when ' : 'When ') + inWords(W, W.rows[i].ins) + ', ' : '';
       for (j = 0; j < W.outGroups.length; j++) {
         var og = W.outGroups[j], x = groupVal(og, wv), y = groupVal(og, mv);
-        if (x !== y) return { ok: false, kind: 'dom', msg: when + og.name + ' should be ' + bin(x, og.bits.length) + ' (' + groupNum(W, og, wv) + '), and yours gives ' + bin(y, og.bits.length) + ' (' + groupNum(W, og, mv) + ').' };
+        if (x !== y) return { ok: false, kind: 'dom', msg: when + og.name + ' should be ' + bin(x, og.bits.length) + ' (' + gText(W, og, wv) + '), and yours gives ' + bin(y, og.bits.length) + ' (' + gText(W, og, mv) + ').' };
       }
       for (j = 0; j < W.outputs.length; j++) {
         var o = W.outputs[j];
@@ -838,14 +986,17 @@ var LOOP_CW = (function () {
     var as = function (r, v) { return r.signed && v > 127 ? v - 256 : v; };
     var sgOf = function (r) { return function (v) { return as(r, v); }; };
     /* what a program showed on the screen, for a message: characters as they are, and anything else as a dot */
-    var txt = function (r) { return r.cpu.scr.map(function (b) { return b >= 32 && b <= 126 && b !== 96 ? String.fromCharCode(b) : '·'; }).join(''); };
+    var txt = function (r) {
+      if (r.program.l4) return r.cpu.disp.replace(/[\n`]/g, '·');                         // in UTF-8, from Level 4
+      return r.cpu.scr.map(function (b) { return b >= 32 && b <= 126 && b !== 96 ? String.fromCharCode(b) : '·'; }).join('');
+    };
     var cellMsg = function (w, m, pre) {
       for (var c = 0; c < cells.length; c++) {
         var l = cells[c], wd = w.program.dataItem[l];
         if (m.cells[l] === undefined) return 'Your program needs the cell `' + l + '`. Keep the line `' + l + ': ' + (wd.size > 1 ? wd.text : 'DATA ' + as(want, want.program.mem[want.program.labels[l]])) + '`, and store the answer there.';
         if (wd.size > 1) {                                       // a row of cells: all of them, as far as the model answer's row goes
           var wa = w.program.labels[l], ma = m.program.labels[l], wb = w.cpu.mem.slice(wa, wa + wd.size), mb = m.cpu.mem.slice(ma, ma + wd.size);
-          if (wb.join() !== mb.join()) return (pre || 'At the end, ') + '`' + l + '` should hold ' + rowText(wb, wd.str, sgOf(w)) + ', and yours holds ' + rowText(mb, wd.str, sgOf(m)) + '.';
+          if (wb.join() !== mb.join()) return (pre || 'At the end, ') + '`' + l + '` should hold ' + rowText(wb, wd.str, sgOf(w), w.program.l4) + ', and yours holds ' + rowText(mb, wd.str, sgOf(m), m.program.l4) + '.';
           continue;
         }
         if (m.cells[l] !== w.cells[l]) return (pre || 'At the end, ') + '`' + l + '` should hold ' + as(w, w.cells[l]) + ', and yours holds ' + as(m, m.cells[l]) + '.';
@@ -859,6 +1010,13 @@ var LOOP_CW = (function () {
       if (!w.cpu.scr.length) return 'It shouldn’t show anything on the screen, and yours shows `' + ms + '`.';
       return 'It should show `' + ws + '` on the screen, and yours ' + (m.cpu.scr.length ? 'shows `' + ms + '`' : 'shows nothing. Each byte stored to `screen` shows one character') + '.';
     };
+    /* the exit status, from Level 4: a program that ends with SYS 60 is judged on the status it hands back */
+    var exitMsg = function (w, m) {
+      if (w.cpu.exit === m.cpu.exit) return '';
+      if (w.cpu.exit === undefined) return 'It should stop at `HALT`, and yours exits with `SYS 60`.';
+      if (m.cpu.exit === undefined) return 'It should end with `SYS 60`, with ' + w.cpu.exit + ' in A for the exit status, and yours stops at `HALT`.';
+      return 'It should exit with status ' + w.cpu.exit + ', and yours exits with ' + m.cpu.exit + '.';
+    };
     /* a disassembly task gives the bytes the program must assemble to */
     if (s.bytes) {
       var wantB = String(s.bytes).split(/\s+/).map(Number), gotB = mine.program.mem.slice(0, wantB.length);
@@ -868,11 +1026,11 @@ var LOOP_CW = (function () {
       }
     }
     if (says(want.out) !== says(mine.out)) return { ok: false, kind: 'dom', msg: 'It should print ' + says(want.printed) + ', and yours ' + (mine.out.length ? 'printed ' + says(mine.printed) : 'didn’t print anything. `OUT` prints what’s in A') + '.' };
-    var cm = screenMsg(want, mine) || cellMsg(want, mine); if (cm) return { ok: false, kind: 'dom', msg: cm };
+    var cm = screenMsg(want, mine) || cellMsg(want, mine) || exitMsg(want, mine); if (cm) return { ok: false, kind: 'dom', msg: cm };
     for (k = 0; k < (s.alt || []).length; k++) {
       var d = s.alt[k], names = keys(d).filter(function (n) { return n !== 'typed'; }), typed = d.typed;
       var w = run(s.sol, { setup: s.setup, data: d, typed: typed, as: 'program' }), m = run(code, { setup: s.setup, data: d, typed: typed, as: 'program' });
-      var with_ = 'With ' + list(names.map(function (n) { return n + ' = ' + (typeof d[n] === 'number' ? d[n] : '`' + rowText(rowOf(d[n]), typeof d[n] === 'string', function (v) { return v; }) + '`'); })
+      var with_ = 'With ' + list(names.map(function (n) { return n + ' = ' + (typeof d[n] === 'number' ? d[n] : '`' + rowText(rowOf(d[n]), typeof d[n] === 'string', function (v) { return v; }, true) + '`'); })
         .concat(typed === undefined ? [] : [typed ? '`' + typed + '` typed' : 'nothing typed'])) + ', ';
       for (i = 0; i < names.length; i++) {
         if (!m.program || m.program.dataLabels.indexOf(names[i]) < 0) return { ok: false, kind: 'dom', msg: 'Keep the line `' + names[i] + ': DATA …`: the checks put other numbers in it, to test your program.' };
@@ -882,6 +1040,7 @@ var LOOP_CW = (function () {
       if (says(w.out) !== says(m.out)) return { ok: false, kind: 'dom', msg: 'It works for these numbers, but not for others. ' + with_ + 'it should print ' + says(w.printed) + ', and yours prints ' + says(m.printed) + '. Work from what’s in the cells, rather than the numbers you can see.' };
       cm = screenMsg(w, m); if (cm) return { ok: false, kind: 'dom', msg: 'It works here, but not every time. ' + with_ + cm.charAt(0).toLowerCase() + cm.slice(1) };
       cm = cellMsg(w, m, with_); if (cm) return { ok: false, kind: 'dom', msg: 'It works for these numbers, but not for others. ' + cm };
+      cm = exitMsg(w, m); if (cm) return { ok: false, kind: 'dom', msg: 'It works here, but not every time. ' + with_ + cm.charAt(0).toLowerCase() + cm.slice(1) };
     }
     return null;
   }
@@ -920,7 +1079,8 @@ var LOOP_CW = (function () {
   var isProgram = function (code, setup) { return (kindOf(setup) || kindOf(code)) === 'program'; };
   function words() { return ['inputs ', 'outputs ', 'try ', 'AND ', 'OR ', 'NOT ', 'XOR ', 'NAND ', 'NOR ', 'XNOR ', 'LOAD ', 'STORE ', 'ADD ', 'SUB ', 'JUMP ', 'JUMPZ ', 'JUMPC ', 'OUT', 'HALT', 'DATA ', 'trace', 'listing',
     'show ', 'signed', 'LOADI ', 'ADDI ', 'SUBI ', 'CMP ', 'CMPI ', 'ANDI ', 'ORI ', 'XORI ', 'INC B', 'DEC B', 'SWAP', 'JUMPNZ ', 'JUMPNC ', 'JUMPN ', 'JUMPNN ', 'JUMPV ', 'JUMPNV ', 'JUMPLT ', 'JUMPGE ',
-    '(B)', 'PUSH', 'POP', 'CALL ', 'RET', 'JUMPLE ', 'JUMPGT ', 'screen', 'keys', 'typed "', 'symbols']; }
+    '(B)', 'PUSH', 'POP', 'CALL ', 'RET', 'JUMPLE ', 'JUMPGT ', 'screen', 'keys', 'typed "', 'symbols',
+    'SHL ', 'SHR ', '(SP)', '(SP+', 'PUSH B', 'POP B', 'SYS ', 'user', 'float']; }
   return { run: run, check: check, goal: goal, probe: probe, friendly: friendly, isProgram: isProgram, kindOf: kindOf, words: words, groupsOf: groupsOf, OPS: OPS, INS: INS, LIMIT: LIMIT };
 })();
 if (typeof module !== 'undefined') module.exports = LOOP_CW;

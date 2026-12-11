@@ -1024,5 +1024,396 @@
   "step": "cw12l3#4",
   "code": "LOAD n\nSUBI 1\nSTORE times\nouter: LOAD n\nSUBI 1\nSTORE left\nLOADI list\nSTORE B\npass: CALL order\nINC B\nLOAD left\nSUBI 1\nSTORE left\nJUMPNZ pass\nLOAD times\nSUBI 1\nSTORE times\nJUMPNZ outer\nHALT\norder: INC B\nLOAD (B)\nDEC B\nCMP (B)\nJUMPNC fine\nPUSH\nLOAD (B)\nINC B\nSTORE (B)\nDEC B\nPOP\nSTORE (B)\nfine: RET\nn: DATA 5\ntimes: DATA 0\nleft: DATA 0\nlist: DATA 9, 4, 7, 1, 5",
   "ok": true
+ },
+ {
+  "step": "cw13l1#9",
+  "code": "LOAD b\nADD a\nADD A\nHALT\na: DATA 6\nb: DATA 9\nc: DATA 5\ntotal: DATA 0",
+  "ok": false,
+  "msg": "Program, line 3: There’s no label called A\\."
+ },
+ {
+  "step": "cw13l1#9",
+  "code": "LOAD a\nADD b\nSTORE B\nADD B\nSUB c\nSTORE total\nHALT\na: DATA 6\nb: DATA 9\nc: DATA 5\ntotal: DATA 0",
+  "ok": false,
+  "msg": "Multiply by 2 with a shift: `SHL 1`\\."
+ },
+ {
+  "step": "cw13l1#9",
+  "code": "LOAD b\nADD a\nSHL 1\nSUB c\nSTORE total\nHALT\na: DATA 6\nb: DATA 9\nc: DATA 5\ntotal: DATA 0",
+  "ok": true
+ },
+ {
+  "step": "cw13l1#9",
+  "code": "LOAD a\nSHL 1\nADD b\nSUB c\nSTORE total\nHALT\na: DATA 6\nb: DATA 9\nc: DATA 5\ntotal: DATA 0",
+  "ok": false,
+  "msg": "At the end, `total` should hold 25, and yours holds 16\\."
+ },
+ {
+  "step": "cw13l1#9",
+  "code": "LOADI 25\nSTORE total\nHALT\na: DATA 6\nb: DATA 9\nc: DATA 5\ntotal: DATA 0\n# SHL",
+  "ok": false,
+  "msg": "It works for these numbers, but not for others\\. With a = 1, b = 2 and c = 3, `total` should hold 3, and yours holds 25\\."
+ },
+ {
+  "step": "cw13l1#9",
+  "code": "LOAD a\nADD b\nSHL 2\nSUB c\nSTORE total\nHALT\na: DATA 6\nb: DATA 9\nc: DATA 5\ntotal: DATA 0",
+  "ok": false,
+  "msg": "At the end, `total` should hold 25, and yours holds 55\\."
+ },
+ {
+  "step": "cw13l2#9",
+  "code": "JUMP test\nloop: SUBI 10\nSTORE n\nLOAD tens\nADDI 1\nSTORE tens\ntest: LOAD n\nCMPI 10\nJUMPNC loop\nHALT\nn: DATA 47\ntens: DATA 0",
+  "ok": true
+ },
+ {
+  "step": "cw13l2#9",
+  "code": "loop: LOAD n\nCMPI 10\nJUMPLT done\nSUBI 10\nSTORE n\nLOAD tens\nADDI 1\nSTORE tens\nJUMP loop\ndone: HALT\nn: DATA 47\ntens: DATA 0",
+  "ok": false,
+  "msg": "It works for these numbers, but not for others\\. With n = 255, `n` should hold 5, and yours holds 255\\."
+ },
+ {
+  "step": "cw13l2#9",
+  "code": "loop: LOAD n\nCMPI 10\nJUMPC done\nSUBI 10\nSTORE n\nLOAD tens\nADDI 1\nSTORE tens\ndone: HALT\nn: DATA 47\ntens: DATA 0",
+  "ok": false,
+  "msg": "At the end, `n` should hold 7, and yours holds 37\\."
+ },
+ {
+  "step": "cw13l2#9",
+  "code": "loop: LOAD n\nCMPI 9\nJUMPC done\nSUBI 10\nSTORE n\nLOAD tens\nADDI 1\nSTORE tens\nJUMP loop\ndone: HALT\nn: DATA 47\ntens: DATA 0",
+  "ok": false,
+  "msg": "It works for these numbers, but not for others\\. With n = 9, `n` should hold 9, and yours holds 5\\."
+ },
+ {
+  "step": "cw13l3#2",
+  "code": "LOAD n\nCALL tri\nOUT\nHALT\ntri: JUMPZ back\nPUSH\nSUBI 1\nCALL tri\nADD (SP)\nSTORE (SP)\nPOP\nback: RET\nn: DATA 4",
+  "ok": true
+ },
+ {
+  "step": "cw13l3#2",
+  "code": "LOAD n\nCALL tri\nOUT\nHALT\ntri: CMPI 0\nJUMPZ back\nPUSH\nSUBI 1\nCALL tri\nADD (SP)\nback: RET\nn: DATA 4",
+  "ok": false,
+  "msg": "Running, line 1: A jump sent the CPU to address 1, which is the middle of an instruction\\."
+ },
+ {
+  "step": "cw13l3#2",
+  "code": "LOAD n\nCALL tri\nOUT\nHALT\ntri: CMPI 0\nJUMPZ back\nPUSH\nSUBI 1\nCALL tri\nADD (SP+1)\nPOP B\nback: RET\nn: DATA 4",
+  "ok": false,
+  "msg": "It should print 10, and yours printed 58\\."
+ },
+ {
+  "step": "cw13l3#2",
+  "code": "LOAD n\nCALL tri\nOUT\nHALT\ntri: PUSH\nSUBI 1\nCALL tri\nADD (SP)\nPOP B\nRET\nn: DATA 4",
+  "ok": false,
+  "msg": "Running, line 5: The stack has grown down as far as the program, and the next item would go at address 20, over the program’s own bytes\\."
+ },
+ {
+  "step": "cw13l3#3",
+  "code": "LOAD n\nCALL fib\nOUT\nHALT\nfib: CMPI 2\nJUMPC back\nPUSH\nSUBI 1\nCALL fib\nPUSH\nLOAD (SP)\nSUBI 2\nCALL fib\nADD (SP)\nPOP B\nPOP B\nback: RET\nn: DATA 7",
+  "ok": false,
+  "msg": "Running, line 9: The stack has grown down as far as the program, and the next item would go at address 34, over the program’s own bytes\\."
+ },
+ {
+  "step": "cw13l3#3",
+  "code": "LOAD n\nCALL fib\nOUT\nHALT\nfib: CMPI 2\nJUMPC back\nPUSH\nSUBI 2\nCALL fib\nPUSH\nLOAD (SP+1)\nSUBI 1\nCALL fib\nADD (SP)\nPOP B\nPOP B\nback: RET\nn: DATA 7",
+  "ok": true
+ },
+ {
+  "step": "cw13l3#3",
+  "code": "LOAD n\nCALL fib\nOUT\nHALT\nfib: CMPI 2\nJUMPC back\nPUSH\nSUBI 1\nCALL fib\nPUSH\nLOAD (SP+1)\nSUBI 2\nCALL fib\nADD (SP)\nPOP B\nback: RET\nn: DATA 7",
+  "ok": false,
+  "msg": "It should print 13, and yours printed 1\\."
+ },
+ {
+  "step": "cw13l3#3",
+  "code": "LOAD n\nCALL fib\nOUT\nHALT\nfib: CMPI 1\nJUMPC back\nPUSH\nSUBI 1\nCALL fib\nPUSH\nLOAD (SP+1)\nSUBI 2\nCALL fib\nADD (SP)\nPOP B\nPOP B\nback: RET\nn: DATA 7",
+  "ok": false,
+  "msg": "Running, line 9: The stack has grown down as far as the program, and the next item would go at address 34, over the program’s own bytes\\."
+ },
+ {
+  "step": "cw13l3#4",
+  "code": "LOADI 0\nSTORE B\nnext: LOAD B\nCALL fib\nOUT\nLOAD B\nCMP n\nJUMPZ done\nINC B\nJUMP next\ndone: HALT\nfib: CMPI 2\nJUMPC back\nPUSH\nSUBI 1\nCALL fib\nPUSH\nLOAD (SP+1)\nSUBI 2\nCALL fib\nADD (SP)\nPOP B\nPOP B\nback: RET\nn: DATA 7\n# PUSH B",
+  "ok": false,
+  "msg": "Keep the caller’s B safe with `PUSH B` at the start of `fib`\\."
+ },
+ {
+  "step": "cw13l3#4",
+  "code": "LOADI 0\nSTORE B\nnext: LOAD B\nPUSH B\nCALL fib\nPOP B\nOUT\nLOAD B\nCMP n\nJUMPZ done\nINC B\nJUMP next\ndone: HALT\nfib: CMPI 2\nJUMPC back\nPUSH\nSUBI 1\nCALL fib\nPUSH\nLOAD (SP+1)\nSUBI 2\nCALL fib\nADD (SP)\nPOP B\nPOP B\nback: RET\nn: DATA 7",
+  "ok": true
+ },
+ {
+  "step": "cw13l3#4",
+  "code": "LOADI 0\nSTORE B\nnext: LOAD B\nCALL fib\nOUT\nINC B\nLOAD B\nCMP n\nJUMPNZ next\nHALT\nfib: CMPI 2\nJUMPC back\nPUSH B\nPUSH\nSUBI 1\nCALL fib\nPUSH\nLOAD (SP+1)\nSUBI 2\nCALL fib\nADD (SP)\nPOP B\nPOP B\nPOP B\nback: RET\nn: DATA 7",
+  "ok": false,
+  "msg": "It should print 0, 1, 1, 2, 3, 5, 8, 13, and yours printed 0, 1, 1, 2, 3, 5, 8\\."
+ },
+ {
+  "step": "cw14l1#10",
+  "code": "b7 = 1\nb6 = 1\nb5 = 0\nb4 = 0\nb3 = 0\nb2 = 1\nb1 = 1\nb0 = 0",
+  "ok": true
+ },
+ {
+  "step": "cw14l1#10",
+  "code": "b7 = 0\nb6 = 1\nb5 = 0\nb4 = 0\nb3 = 0\nb2 = 1\nb1 = 1\nb0 = 0",
+  "ok": false,
+  "msg": "The lights show 01000110, which is 6\\. They should show -6\\."
+ },
+ {
+  "step": "cw14l1#10",
+  "code": "b7 = 1\nb6 = 1\nb5 = 0\nb4 = 0\nb3 = 1\nb2 = 0\nb1 = 0\nb0 = 0",
+  "ok": false,
+  "msg": "The lights show 11001000, which is -8\\. They should show -6\\."
+ },
+ {
+  "step": "cw14l1#10",
+  "code": "b7 = 1\nb6 = 0\nb5 = 0\nb4 = 0\nb3 = 0\nb2 = 1\nb1 = 1\nb0 = 0",
+  "ok": false,
+  "msg": "The lights show 10000110, which is -0\\.000091552734375\\. They should show -6\\."
+ },
+ {
+  "step": "cw14l1#10",
+  "code": "b7 = 1\nb6 = 1\nb5 = 1\nb4 = 1\nb3 = 1\nb2 = 0\nb1 = 1\nb0 = 0",
+  "ok": false,
+  "msg": "The lights show 11111010, which is -49152\\. They should show -6\\."
+ },
+ {
+  "step": "cw14l2#10",
+  "code": "LOADI msg\nSTORE B\nLOADI 0\nPUSH\nloop: LOAD (B)\nJUMPZ done\nCMPI 128\nJUMPC first\nCMPI 192\nJUMPC skip\nfirst: POP\nADDI 1\nPUSH\nskip: INC B\nJUMP loop\ndone: POP\nOUT\nHALT\ncount: DATA 0\nmsg: DATA \"Grüße\", 0",
+  "ok": true
+ },
+ {
+  "step": "cw14l2#10",
+  "code": "LOADI msg\nSTORE B\nloop: LOAD (B)\nJUMPZ done\nCMPI 128\nJUMPNC next\nLOAD count\nADDI 1\nSTORE count\nnext: INC B\nJUMP loop\ndone: LOAD count\nOUT\nHALT\ncount: DATA 0\nmsg: DATA \"Grüße\", 0",
+  "ok": false,
+  "msg": "It should print 5, and yours printed 3\\."
+ },
+ {
+  "step": "cw14l2#10",
+  "code": "LOADI 5\nOUT\nHALT\ncount: DATA 0\nmsg: DATA \"Grüße\", 0\n# (B)",
+  "ok": false,
+  "msg": "It works for these numbers, but not for others\\. With msg = `\"café\", 0`, it should print 4, and yours prints 5\\. Work from what’s in the cells, rather than the numbers you can see\\."
+ },
+ {
+  "step": "cw14l3#2",
+  "code": "LOAD cp\nSHR 6\nADDI 192\nSTORE screen\nLOAD cp\nANDI 63\nADDI 128\nSTORE screen\nHALT\ncp: DATA 233",
+  "ok": true
+ },
+ {
+  "step": "cw14l3#2",
+  "code": "LOAD cp\nSHR 6\nORI 0b11000000\nSTORE screen\nLOAD cp\nORI 0b10000000\nSTORE screen\nHALT\ncp: DATA 233",
+  "ok": false,
+  "msg": "It should show `é` on the screen, and yours shows `��`\\."
+ },
+ {
+  "step": "cw14l3#2",
+  "code": "LOAD cp\nSHR 5\nORI 0b11000000\nSTORE screen\nLOAD cp\nANDI 0b00111111\nORI 0b10000000\nSTORE screen\nHALT\ncp: DATA 233",
+  "ok": false,
+  "msg": "It should show `é` on the screen, and yours shows `ǩ`\\."
+ },
+ {
+  "step": "cw14l3#2",
+  "code": "LOAD cp\nSTORE screen\nHALT\ncp: DATA 233\n# SHR",
+  "ok": false,
+  "msg": "It should show `é` on the screen, and yours shows `·`\\."
+ },
+ {
+  "step": "cw14l3#3",
+  "code": "LOAD cp\nCMPI 128\nJUMPC one\nSHR 6\nORI 0b11000000\nSTORE screen\nLOAD cp\nANDI 0b00111111\nORI 0b10000000\nSTORE screen\nHALT\none: STORE screen\nHALT\ncp: DATA 233",
+  "ok": true
+ },
+ {
+  "step": "cw14l3#3",
+  "code": "LOAD cp\nCMPI 127\nJUMPC one\nSHR 6\nORI 0b11000000\nSTORE screen\nLOAD cp\nANDI 0b00111111\nORI 0b10000000\none: STORE screen\nHALT\ncp: DATA 233",
+  "ok": false,
+  "msg": "It works here, but not every time\\. With cp = 127, it should show `�` on the screen, and yours shows `��`\\."
+ },
+ {
+  "step": "cw14l3#4",
+  "code": "LOADI text\nSTORE B\nloop: LOAD (B)\nJUMPZ done\nSHR 6\nORI 0b11000000\nSTORE screen\nLOAD (B)\nANDI 0b00111111\nORI 0b10000000\nSTORE screen\nINC B\nJUMP loop\ndone: HALT\ntext: DATA 99, 97, 102, 233, 33, 0",
+  "ok": false,
+  "msg": "It should show `café!` on the screen, and yours shows `������é��`\\."
+ },
+ {
+  "step": "cw14l3#4",
+  "code": "LOADI text\nSTORE B\nloop: LOAD (B)\nJUMPZ done\nCMPI 128\nJUMPC one\nSHR 6\nORI 0b11000000\nSTORE screen\nLOAD (B)\nANDI 0b00111111\nORI 0b10000000\none: STORE screen\nINC B\nJUMP loop\ndone: HALT\ntext: DATA 99, 97, 102, 233",
+  "ok": false,
+  "msg": "It should show `café!` on the screen, and yours shows `café`\\."
+ },
+ {
+  "step": "cw15l1#10",
+  "code": "LOADI msg\nSTORE B\nLOADI 13\nSYS 1\nLOADI 0\nSYS 60\nn: DATA 13\nmsg: DATA \"Hello, kernel\"",
+  "ok": false,
+  "msg": "It works here, but not every time\\. With n = 2 and msg = `\"Hi\", 0`, it should show `Hi` on the screen, and yours shows `Hi�lo, kernel`\\."
+ },
+ {
+  "step": "cw15l1#10",
+  "code": "LOAD n\nSTORE B\nLOADI msg\nSWAP\nSYS 1\nLOADI 0\nSYS 60\nn: DATA 13\nmsg: DATA \"Hello, kernel\"",
+  "ok": true
+ },
+ {
+  "step": "cw15l1#10",
+  "code": "LOADI msg\nSTORE B\nLOAD n\nSYS 1\nHALT\nn: DATA 13\nmsg: DATA \"Hello, kernel\"",
+  "ok": false,
+  "msg": "Running, line 5: `HALT` stops the whole CPU, so a user program isn’t allowed to run it\\."
+ },
+ {
+  "step": "cw15l1#10",
+  "code": "LOADI msg\nSTORE B\nLOAD n\nSYS 1\nSYS 60\nn: DATA 13\nmsg: DATA \"Hello, kernel\"",
+  "ok": false,
+  "msg": "It should exit with status 0, and yours exits with 13\\."
+ },
+ {
+  "step": "cw15l2#9",
+  "code": "LOAD v\nSHR 4\nADDI table\nSTORE B\nLOAD (B)\nSHL 4\nSTORE B\nLOAD v\nANDI 15\nOR B\nOUT\nHALT\nv: DATA 0x2B\ntable: DATA 7, 3, 12, 5",
+  "ok": true
+ },
+ {
+  "step": "cw15l2#9",
+  "code": "LOAD v\nSHR 4\nADDI table\nSTORE B\nLOAD (B)\nSTORE B\nLOAD v\nANDI 15\nADD B\nOUT\nHALT\nv: DATA 0x2B\ntable: DATA 7, 3, 12, 5",
+  "ok": false,
+  "msg": "It should print 203, and yours printed 23\\."
+ },
+ {
+  "step": "cw15l2#9",
+  "code": "LOAD v\nANDI 15\nADDI table\nSTORE B\nLOAD (B)\nSHL 4\nSTORE B\nLOAD v\nSHR 4\nADD B\nOUT\nHALT\nv: DATA 0x2B\ntable: DATA 7, 3, 12, 5",
+  "ok": false,
+  "msg": "It should print 203, and yours printed 2\\."
+ },
+ {
+  "step": "cw15l2#9",
+  "code": "LOAD v\nSHR 4\nADDI table\nSTORE B\nLOAD (B)\nSHL 4\nOUT\nHALT\nv: DATA 0x2B\ntable: DATA 7, 3, 12, 5",
+  "ok": false,
+  "msg": "It should print 203, and yours printed 192\\."
+ },
+ {
+  "step": "cw15l3#2",
+  "code": "LOADI hi\nSTORE B\nLOADI 7\nSYS 1\nLOADI 0\nHALT\nhi: DATA \"Hello, \"\nname: DATA 0, 0, 0, 0, 0, 0, 0, 0, 0, 0",
+  "ok": false,
+  "msg": "Running, line 6: `HALT` stops the whole CPU, so a user program isn’t allowed to run it\\."
+ },
+ {
+  "step": "cw15l3#2",
+  "code": "LOADI hi\nSTORE B\nLOADI 5\nSYS 1\nLOADI 0\nSYS 60\nhi: DATA \"Hello, \"\nname: DATA 0, 0, 0, 0, 0, 0, 0, 0, 0, 0",
+  "ok": false,
+  "msg": "It should show `Hello, ` on the screen, and yours shows `Hello`\\."
+ },
+ {
+  "step": "cw15l3#3",
+  "code": "LOADI hi\nSTORE B\nLOADI 7\nSYS 1\nLOADI name\nSTORE B\nLOADI 10\nSYS 0\nLOADI 3\nSYS 1\nLOADI 0\nSYS 60\nhi: DATA \"Hello, \"\nname: DATA 0, 0, 0, 0, 0, 0, 0, 0, 0, 0",
+  "ok": false,
+  "msg": "It works here, but not every time\\. With `Grace` typed, it should show `Hello, Grace` on the screen, and yours shows `Hello, Gra`\\."
+ },
+ {
+  "step": "cw15l3#3",
+  "code": "LOADI name\nSTORE B\nLOADI 10\nSYS 0\nPUSH\nLOADI hi\nSTORE B\nLOADI 7\nSYS 1\nLOADI name\nSTORE B\nPOP\nSYS 1\nLOADI 0\nSYS 60\nhi: DATA \"Hello, \"\nname: DATA 0, 0, 0, 0, 0, 0, 0, 0, 0, 0",
+  "ok": true
+ },
+ {
+  "step": "cw15l3#4",
+  "code": "LOADI hi\nSTORE B\nLOADI 7\nSYS 1\nLOADI name\nSTORE B\nLOADI 10\nSYS 0\nSYS 1\nLOADI 0\nSYS 60\nhi: DATA \"Hello, \"\nname: DATA 0, 0, 0, 0, 0, 0, 0, 0, 0, 0",
+  "ok": false,
+  "msg": "It works here, but not every time\\. With nothing typed, it should exit with status 1, and yours exits with 0\\."
+ },
+ {
+  "step": "cw15l3#4",
+  "code": "LOADI hi\nSTORE B\nLOADI 7\nSYS 1\nLOADI name\nSTORE B\nLOADI 10\nSYS 0\nCMPI 0\nJUMPNZ some\nLOADI 1\nSYS 60\nsome: SYS 1\nLOADI 0\nSYS 60\nhi: DATA \"Hello, \"\nname: DATA 0, 0, 0, 0, 0, 0, 0, 0, 0, 0",
+  "ok": true
+ },
+ {
+  "step": "cw15l3#4",
+  "code": "LOADI hi\nSTORE B\nLOADI 7\nSYS 1\nLOADI name\nSTORE B\nLOADI 10\nSYS 0\nJUMPZ none\nSYS 1\nnone: LOADI 1\nSYS 60\nhi: DATA \"Hello, \"\nname: DATA 0, 0, 0, 0, 0, 0, 0, 0, 0, 0",
+  "ok": false,
+  "msg": "It should exit with status 0, and yours exits with 1\\."
+ },
+ {
+  "step": "cw16l1#9",
+  "code": "LOAD size\nADDI 15\nSHR 4\nOUT\nHALT\nsize: DATA 40",
+  "ok": false,
+  "msg": "It works for these numbers, but not for others\\. With size = 255, it should print 16, and yours prints 0\\. Work from what’s in the cells, rather than the numbers you can see\\."
+ },
+ {
+  "step": "cw16l1#9",
+  "code": "LOAD size\nSHR 4\nOUT\nHALT\nsize: DATA 40",
+  "ok": false,
+  "msg": "It should print 3, and yours printed 2\\."
+ },
+ {
+  "step": "cw16l1#9",
+  "code": "LOAD size\nADDI 15\nJUMPC big\nSHR 4\nOUT\nHALT\nbig: SHR 4\nORI 16\nOUT\nHALT\nsize: DATA 40",
+  "ok": true
+ },
+ {
+  "step": "cw16l1#9",
+  "code": "LOAD size\nSHR 4\nSTORE B\nINC B\nLOAD B\nOUT\nHALT\nsize: DATA 40",
+  "ok": false,
+  "msg": "It works for these numbers, but not for others\\. With size = 0, it should print 0, and yours prints 1\\. Work from what’s in the cells, rather than the numbers you can see\\."
+ },
+ {
+  "step": "cw16l2#8",
+  "code": "LOADI 0\nSTORE B\nLOAD map\nloop: SHL 1\nJUMPC used\nINC B\nused: CMPI 0\nJUMPNZ loop\nLOAD B\nOUT\nHALT\nmap: DATA 0b10110010\nfree: DATA 0",
+  "ok": false,
+  "msg": "It should print 4, and yours printed 3\\."
+ },
+ {
+  "step": "cw16l2#8",
+  "code": "LOADI 8\nSTORE free\nLOAD map\nloop: SHR 1\nJUMPNC zero\nPUSH\nLOAD free\nSUBI 1\nSTORE free\nPOP\nzero: CMPI 0\nJUMPNZ loop\nLOAD free\nOUT\nHALT\nmap: DATA 0b10110010\nfree: DATA 0",
+  "ok": true
+ },
+ {
+  "step": "cw16l2#8",
+  "code": "LOADI 8\nSTORE B\nLOAD map\nloop: SHR 1\nJUMPNC used\nPUSH\nLOAD free\nADDI 1\nSTORE free\nPOP\nused: DEC B\nJUMPNZ loop\nLOAD free\nOUT\nHALT\nmap: DATA 0b10110010\nfree: DATA 0",
+  "ok": false,
+  "msg": "It works for these numbers, but not for others\\. With map = 0, it should print 8, and yours prints 0\\. Work from what’s in the cells, rather than the numbers you can see\\."
+ },
+ {
+  "step": "cw16l2#8",
+  "code": "LOADI 4\nOUT\nHALT\nmap: DATA 0b10110010\nfree: DATA 0\n# SHR",
+  "ok": false,
+  "msg": "It works for these numbers, but not for others\\. With map = 0, it should print 8, and yours prints 4\\. Work from what’s in the cells, rather than the numbers you can see\\."
+ },
+ {
+  "step": "cw16l3#2",
+  "code": "LOAD start\nCALL block\nHALT\nblock: SHL 2\nADDI disk\nSTORE B\nLOAD (B)\nSTORE screen\nINC B\nLOAD (B)\nSTORE screen\nINC B\nLOAD (B)\nSTORE screen\nINC B\nLOAD (B)\nSTORE screen\nRET\nstart: DATA 5\nsize: DATA 12\nfat: DATA 0, 0, 7, 0, 0, 2, 0, 255\ndisk: DATA \"........o, d........Hell....isk!\"",
+  "ok": true
+ },
+ {
+  "step": "cw16l3#2",
+  "code": "LOAD start\nCALL block\nHALT\nblock: SHL 1\nADDI disk\nSTORE B\nLOADI 4\nshow: PUSH\nLOAD (B)\nSTORE screen\nINC B\nPOP\nSUBI 1\nJUMPNZ show\nRET\nstart: DATA 5\nsize: DATA 12\nfat: DATA 0, 0, 7, 0, 0, 2, 0, 255\ndisk: DATA \"........o, d........Hell....isk!\"",
+  "ok": false,
+  "msg": "It should show `Hell` on the screen, and yours shows ` d\\.\\.`\\."
+ },
+ {
+  "step": "cw16l3#2",
+  "code": "LOAD start\nCALL block\nHALT\nblock: ADDI disk\nSTORE B\nLOADI 4\nshow: PUSH\nLOAD (B)\nSTORE screen\nINC B\nPOP\nSUBI 1\nJUMPNZ show\nRET\nstart: DATA 5\nsize: DATA 12\nfat: DATA 0, 0, 7, 0, 0, 2, 0, 255\ndisk: DATA \"........o, d........Hell....isk!\"",
+  "ok": false,
+  "msg": "It should show `Hell` on the screen, and yours shows `\\.\\.\\.o`\\."
+ },
+ {
+  "step": "cw16l3#3",
+  "code": "LOAD start\nnext: CALL block\nADDI fat\nSTORE B\nLOAD (B)\nCMPI 255\nJUMPNZ next\nHALT\nblock: SHL 2\nADDI disk\nSTORE B\nLOADI 4\nshow: PUSH\nLOAD (B)\nSTORE screen\nINC B\nPOP\nSUBI 1\nJUMPNZ show\nRET\nstart: DATA 5\nsize: DATA 12\nfat: DATA 0, 0, 7, 0, 0, 2, 0, 255\ndisk: DATA \"........o, d........Hell....isk!\"",
+  "ok": false,
+  "msg": "Running: The program was still going after 5,000 instructions, so it was stopped\\."
+ },
+ {
+  "step": "cw16l3#3",
+  "code": "LOAD start\nnext: PUSH\nCALL block\nPOP\nADDI fat\nSTORE B\nLOAD (B)\nCMPI 255\nJUMPZ done\nJUMP next\ndone: HALT\nblock: SHL 2\nADDI disk\nSTORE B\nLOADI 4\nshow: PUSH\nLOAD (B)\nSTORE screen\nINC B\nPOP\nSUBI 1\nJUMPNZ show\nRET\nstart: DATA 5\nsize: DATA 12\nfat: DATA 0, 0, 7, 0, 0, 2, 0, 255\ndisk: DATA \"........o, d........Hell....isk!\"",
+  "ok": true
+ },
+ {
+  "step": "cw16l3#3",
+  "code": "LOAD start\nCALL block\nLOADI 2\nCALL block\nLOADI 7\nCALL block\nHALT\nblock: SHL 2\nADDI disk\nSTORE B\nLOADI 4\nshow: PUSH\nLOAD (B)\nSTORE screen\nINC B\nPOP\nSUBI 1\nJUMPNZ show\nRET\nstart: DATA 5\nsize: DATA 12\nfat: DATA 0, 0, 7, 0, 0, 2, 0, 255\ndisk: DATA \"........o, d........Hell....isk!\"",
+  "ok": false,
+  "msg": "It works here, but not every time\\. With start = 2, it should show `o, disk!` on the screen, and yours shows `o, do, disk!`\\."
+ },
+ {
+  "step": "cw16l3#4",
+  "code": "LOAD start\nnext: PUSH\nCALL block\nPOP\nADDI fat\nSTORE B\nLOAD (B)\nCMPI 255\nJUMPNZ next\nHALT\nblock: SHL 2\nADDI disk\nSTORE B\nLOADI 4\nshow: PUSH\nLOAD (B)\nSTORE screen\nINC B\nPOP\nSUBI 1\nJUMPNZ show\nRET\nstart: DATA 5\nsize: DATA 12\nfat: DATA 0, 0, 7, 0, 0, 2, 0, 255\ndisk: DATA \"........o, d........Hell....isk!\"",
+  "ok": false,
+  "msg": "It works here, but not every time\\. With size = 10, it should show `Hello, dis` on the screen, and yours shows `Hello, disk!`\\."
+ },
+ {
+  "step": "cw16l3#4",
+  "code": "LOAD start\nnext: PUSH\nCALL block\nPOP\nADDI fat\nSTORE B\nLOAD (B)\nCMPI 255\nJUMPNZ next\nHALT\nblock: SHL 2\nADDI disk\nSTORE B\nLOADI 4\nshow: PUSH\nLOAD size\nJUMPZ stop\nSUBI 1\nSTORE size\nLOAD (B)\nSTORE screen\nINC B\nPOP\nSUBI 1\nJUMPNZ show\nRET\nstop: RET\nstart: DATA 5\nsize: DATA 12\nfat: DATA 0, 0, 7, 0, 0, 2, 0, 255\ndisk: DATA \"........o, d........Hell....isk!\"",
+  "ok": false,
+  "msg": "It works for these numbers, but not for others\\. With size = 10, it stops: The stack has grown down as far as the program, and the next item would go at address 95, over the program’s own bytes\\."
  }
 ]
