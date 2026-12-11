@@ -1433,7 +1433,9 @@
           if (!isClient(ef)) throw new Error('NEXTERRCLIENT:' + ef);
           const em = load(ef); if (typeof em.default !== 'function') throw new Error('NEXTNOEXPORT:' + ef);
           say('Caught by ' + ef + ': ' + ((e && e.message) || e));
-          el = React.createElement(em.default, { error: e instanceof Error ? e : new Error(String(e)), reset: () => { nav(cur); } }); title = 'Error';
+          /* As in Next.js 16.3 and later: retry fetches the page again and draws it; reset only clears the boundary and redraws what the
+             server already sent, so an error the page threw on the server simply shows again, and nothing here changes. */
+          el = React.createElement(em.default, { error: e instanceof Error ? e : new Error(String(e)), retry: () => { nav(cur); }, reset: () => { } }); title = 'Error';
         } else
         if (!(e && e.__nx === 'nf')) throw e; else {
         title = '404: This page could not be found';
