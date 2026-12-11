@@ -100,7 +100,7 @@
       md: 'That’s the whole working loop of web design. Change the file, save it, and refresh the browser to see the result. Add a `<style>` block with a background colour and a font, as you did in Loop.',
       items: ['Changed the page, saved, and refreshed', 'Added a style block and saw it take effect'] },
     { t: 'do', h: 'Look inside any page',
-      md: 'Right-click anything on a web page and choose Inspect. The browser shows the HTML and the CSS behind it, and lets you change them to see what happens. Nothing you change there is saved.\n\nIt’s how web designers learn from each other, and how they find their own mistakes.',
+      md: 'Right-click anything on a web page and choose Inspect. (In Safari, first turn on Show features for web developers, under Advanced in its settings.) The browser shows the HTML and the CSS behind it, and lets you change them to see what happens. Nothing you change there is saved.\n\nIt’s how web designers learn from each other, and how they find their own mistakes.',
       items: ['Inspected an element on my own page', 'Inspected a page on a site I like', 'Changed a colour in the inspector'] },
     { t: 'choice', q: 'You change index.html in the editor, and the browser still shows the old page. What’s the usual reason?',
       opts: ['The file hasn’t been saved, or the page hasn’t been refreshed', 'The browser needs restarting', 'HTML files can only be opened once', 'The editor is still running the old version'], a: 0,

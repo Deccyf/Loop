@@ -440,7 +440,7 @@
     w17: ['Tokens in a real project', 'Take a page you built earlier, and replace every repeated colour, space and radius with a variable. Then change the whole look by editing only the variables.'],
     w18: ['A card that fits its box', 'Build a card that lays itself out differently in a narrow column and a wide one, with a container query. Put the same card in both on one page.'],
     w19: ['Motion, tested', 'Add one transition to your page that helps a visitor see what changed. Then switch on the reduce motion setting on your device, and check that the page respects it.'],
-    w20: ['An audit', 'Run Lighthouse from your browser’s developer tools on a page you built. Read what it says about accessibility, fix each finding, and run it again.'],
+    w20: ['An audit', 'Run Lighthouse from the developer tools of Chrome or Edge on a page you built. Read what it says about accessibility, fix each finding, and run it again.'],
     /* React, Level 3 */
     r9: ['A sign-up form that holds up', 'In a real React project, build a sign-up form with three boxes held in one state object. Show each problem beside its box, and only once the visitor has left that box.'],
     r10: ['Search a real API', 'Build a search box that asks a public API as you type. Wait for a pause before asking, and make sure a slow old answer can never replace a newer one.'],

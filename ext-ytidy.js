@@ -222,7 +222,7 @@
 
   /* ── HTML & CSS: a second bug hunt, at Level 3 ── */
   COURSE_WEB.units[11].lessons.push({ id: 'w12lh', title: 'Bug hunt: names that don’t match', blurb: 'Layouts and forms that half work', hard: 'hunt', steps: [
-    { t: 'learn', h: 'The quiet kind', md: 'By now you’ve mended pages with two or three faults. These are bigger, and every fault in them is quiet: a browser never complains about HTML or CSS.\n\nMost of them come down to two names that should match and don’t. A class in the HTML and the selector in the CSS. A label’s `for` and an input’s `id`. A property and its spelling.\n\nSo when a rule does nothing, read both ends of the link, letter by letter. Fix one, and look at the preview again.' },
+    { t: 'learn', h: 'The quiet kind', md: 'By now you’ve mended pages with two or three faults. These are bigger, and every fault in them is quiet: a page never shows an error for its HTML or CSS.\n\nMost of them come down to two names that should match and don’t. A class in the HTML and the selector in the CSS. A label’s `for` and an input’s `id`. A property and its spelling.\n\nSo when a rule does nothing, read both ends of the link, letter by letter. Fix one, and look at the preview again.' },
     { t: 'choice', q: 'A flex rule is written correctly, and the boxes still sit in a column. What’s the likeliest cause?',
       opts: ['The rule’s selector doesn’t match the parent’s class', 'Flex only works on three boxes or fewer', 'The boxes need a width before they’ll move', 'The style block is too long'], a: 0,
       why: 'A rule that’s right and matches nothing does nothing. Compare the selector with the class on the element, one letter at a time.' },
@@ -249,6 +249,6 @@
       nudge: 'One fault at a time. Fix what looks wrong in the preview, and look again.',
       hint: 'The label says `for="mail"`, and the box is called `email`. The type is spelt `email`. And the rule is for `.btn`, where the button’s class is `button`: change one to match the other.',
       sol: '<style>\n  .btn { background-color: teal; color: white; padding: 8px 16px; }\n</style>\n<form>\n  <label for="email">Email</label>\n  <input id="email" type="email" required>\n  <button class="btn">Join</button>\n</form>',
-      why: 'Three faults, three pairs of names that didn’t match, and not one error message. On a web page, a mismatch is never reported. It’s simply ignored.' }
+      why: 'Three faults, three pairs of names that didn’t match, and not one error message. The page never reports a mismatch. It’s simply ignored.' }
   ] });
 })();

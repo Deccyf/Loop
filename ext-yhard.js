@@ -33,7 +33,7 @@
 
   /* ── HTML & CSS ── */
   COURSE_WEB.units[5].lessons.push({ id: 'w6lh', title: 'Bug hunt: the broken page', blurb: 'A page that almost works', hard: 'hunt', steps: [
-    { t: 'learn', h: 'Hunting, not guessing', md: 'So far, a broken page has had one fault, and the task said roughly where. Real pages don’t come labelled.\n\nA browser never shows an error for HTML or CSS. It does its best with what it’s given, and carries on. So the page itself is the only clue: look at what’s wrong on it, and ask which line could cause that.\n\nChange one thing at a time, and look at the preview after each change. One missing character can break everything after it, so the first fix often mends more than you expect.' },
+    { t: 'learn', h: 'Hunting, not guessing', md: 'So far, a broken page has had one fault, and the task said roughly where. Real pages don’t come labelled.\n\nA browser never shows an error on the page for HTML or CSS. It does its best with what it’s given, and carries on. So the page itself is the only clue: look at what’s wrong on it, and ask which line could cause that.\n\nChange one thing at a time, and look at the preview after each change. One missing character can break everything after it, so the first fix often mends more than you expect.' },
     { t: 'choice', q: 'A CSS rule has no effect at all on the page. What’s the likeliest cause?',
       opts: ['A misspelt property, selector or class name', 'The browser has run out of memory', 'CSS only works on some of the tags', 'The rule is too far down the page'], a: 0,
       why: 'A browser skips anything it doesn’t recognise, without a word. A rule that does nothing is nearly always a spelling that doesn’t match.' },
@@ -58,7 +58,7 @@
       nudge: 'One fault at a time. Fix what looks wrong in the preview, and look again.',
       hint: 'Every declaration ends with a semicolon: without one after `teal`, the next line is read as part of the border. The property is `color`. And `#title` only matches a tag whose id is spelt the same way.',
       sol: '<style>\n  .card {\n    padding: 12px;\n    border: 2px solid teal;\n    background: linen;\n  }\n  .price { color: crimson; }\n  #title { font-size: 28px; }\n</style>\n<div class="card">\n  <h1 id="title">Teapot</h1>\n  <p class="price">£18</p>\n</div>',
-      why: 'One missing semicolon took out two lines, and the browser said nothing. With HTML and CSS, reading your own code slowly is the debugger.' }
+      why: 'One missing semicolon took out two lines, and the page said nothing. With HTML and CSS, reading your own code slowly is the debugger.' }
   ] });
 
   /* ── React ── */
