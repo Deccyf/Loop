@@ -73,16 +73,17 @@ var LOOP_RS = (function () {
   }
 
   /* ── interfaces ── */
-  var TYPES = ['GigabitEthernet', 'FastEthernet', 'Vlan'];
-  var SHORT = { GigabitEthernet: 'Gi', FastEthernet: 'Fa', Vlan: 'Vlan' };
+  var TYPES = ['GigabitEthernet', 'FastEthernet', 'Vlan', 'Port-channel'];
+  var SHORT = { GigabitEthernet: 'Gi', FastEthernet: 'Fa', Vlan: 'Vlan', 'Port-channel': 'Po' };
   function ifName(type, num) {
     var t = String(type).toLowerCase(), i;
     if (!t) return null;
     for (i = 0; i < TYPES.length; i++) if (TYPES[i].toLowerCase().indexOf(t) === 0) return TYPES[i] + num;
     return null;
   }
-  var shortName = function (n) { var m = /^([A-Za-z]+)(.*)$/.exec(n); return (SHORT[m[1]] || m[1]) + m[2]; };
+  var shortName = function (n) { var m = /^([A-Za-z-]+)(.*)$/.exec(n); return (SHORT[m[1]] || m[1]) + m[2]; };
   var isSvi = function (n) { return /^Vlan/.test(n); };
+  var isPo = function (n) { return /^Port-channel/.test(n); };               // an EtherChannel's Port-channel (Level 3)
   var sviNum = function (n) { return +n.slice(4); };
   var isSub = function (n) { return /\./.test(n); };                  // a subinterface: GigabitEthernet0/0.10
   var parentOf = function (n) { return n.split('.')[0]; };
@@ -104,12 +105,23 @@ var LOOP_RS = (function () {
 
   /* enc and nat: a subinterface's 802.1Q tag, and whether it is the native (untagged) one. helper: ip helper-address. nocdp: no cdp enable.
      tnative, allowed and noneg: a switch port's trunk settings (native VLAN, the allowed list or null for all, switchport nonegotiate). */
-  function iface(shut) { return { ip: '', mask: '', shut: shut, desc: '', mode: '', vlan: 1, method: 'unset', speed: '', duplex: '', enc: 0, nat: false, helper: [], nocdp: false, tnative: 1, allowed: null, noneg: false }; }
+  /* Level 3: acIn and acOut, the access lists an interface checks (ip access-group); nin and nout, its side for NAT (ip nat inside |
+     outside); ps, a switch port's port security ({ on, max, viol, sticky, macs: [{ mac, sticky }] }); trust, a port DHCP snooping
+     trusts; rtrust, ip dhcp relay information trusted; pf and bg, PortFast and BPDU guard; chan, an EtherChannel ({ g, mode }). */
+  function iface(shut) { return { ip: '', mask: '', shut: shut, desc: '', mode: '', vlan: 1, method: 'unset', speed: '', duplex: '', enc: 0, nat: false, helper: [], nocdp: false, tnative: 1, allowed: null, noneg: false,
+    acIn: '', acOut: '', nin: false, nout: false, ps: null, trust: false, rtrust: false, pf: false, bg: false, chan: null }; }
+  var lineCfg = function () { return { pw: '', login: true, local: false, transport: '', timeout: '', sync: false, acl: '' }; };
+  /* Runtime state that isn't settings: err-disabled ports (errdis), port security's learnt addresses, counts and last address (secure,
+     psCount, psLast), NAT's translations (xl), each access list's matches (hits), DHCP snooping's bindings (snoopB), and the next ping's
+     ICMP identifier (pingId). A reload clears them all. */
+  function runtime(d) { d.errdis = {}; d.secure = {}; d.psCount = {}; d.psLast = {}; d.xl = []; d.hits = {}; d.snoopB = []; d.pingId = 0; }
   function newDev(id, kind) {
     var d = { id: id, kind: kind, cfg: null, vlans: null, startup: null, arp: {}, talked: {}, macs: {}, leases: {} };
-    var c = d.cfg = { host: kind === 'router' ? 'Router' : kind === 'switch' ? 'Switch' : id, ifs: {}, order: [], secret: '', enpw: '', con: { pw: '', login: false, local: false, timeout: '', sync: false },
-      vty: { pw: '', login: true, local: false, transport: '', timeout: '', sync: false }, vty2: kind === 'switch' ? { pw: '', login: true, local: false, transport: '', timeout: '', sync: false } : null, banner: '', encrypt: false, lookup: true, domain: '', users: {}, sshv2: false, rsa: 0, gateway: '', routes: [],
-      cdp: true, lldp: false, pools: {}, excluded: [] };
+    runtime(d);
+    var c = d.cfg = { host: kind === 'router' ? 'Router' : kind === 'switch' ? 'Switch' : id, ifs: {}, order: [], secret: '', enpw: '', con: { pw: '', login: false, local: false, timeout: '', sync: false, acl: '' },
+      vty: lineCfg(), vty2: kind === 'switch' ? lineCfg() : null, banner: '', encrypt: false, lookup: true, domain: '', users: {}, sshv2: false, rsa: 0, gateway: '', routes: [],
+      cdp: true, lldp: false, pools: {}, excluded: [],
+      acls: {}, nat: { pools: {}, rules: [], statics: [] }, stp: { mode: 'pvst', prio: {}, off: [] }, snoop: { on: false, vlans: [], opt82: true }, rtrust: false };
     var add = function (n, shut) { c.ifs[n] = iface(shut); c.order.push(n); d.macs[n] = mac(kind === 'router' ? '0001.4204' : kind === 'switch' ? '000a.f3b1' : '0050.7966', id, n); };
     if (kind === 'router') ['GigabitEthernet0/0', 'GigabitEthernet0/1', 'GigabitEthernet0/2'].forEach(function (n) { add(n, true); });
     else if (kind === 'switch') {
@@ -139,7 +151,15 @@ var LOOP_RS = (function () {
   Sim.prototype.dev = function (id) { return this.devs[id || this.on]; };
   Sim.prototype.cable = function (a, ai, b, bi) { this.cables.push({ a: a, ai: ai, b: b, bi: bi }); };
   Sim.prototype.unplug = function (a, ai) { this.cables = this.cables.filter(function (k) { return !((k.a === a && k.ai === ai) || (k.b === a && k.bi === ai)); }); };
+  /* The far end of a cable, or of a Port-channel (the far switch's Port-channel, through the first member that is bundled) */
   Sim.prototype.peer = function (id, n) {
+    if (/^Port-channel/.test(n)) {
+      var d = this.devs[id], s = this, m = d ? this.members(d, n).filter(function (x) { return s.bundled(d, x) === 'P'; })[0] : null, p = m ? this.wire(id, m) : null;
+      return p ? { d: p.d, n: this.poOf(p.d, p.n) || p.n } : null;
+    }
+    return this.wire(id, n);
+  };
+  Sim.prototype.wire = function (id, n) {
     for (var i = 0; i < this.cables.length; i++) {
       var k = this.cables[i];
       if (k.a === id && k.ai === n) return { d: this.devs[k.b], n: k.bi };
@@ -174,14 +194,16 @@ var LOOP_RS = (function () {
     var i = d.cfg.ifs[n], p, s = this;
     if (!i) return ['down', 'down'];
     if (i.shut) return ['administratively down', 'down'];
-    if (isSub(n)) return this.state(d, parentOf(n));                    // a subinterface is as up as the port it's part of
+    if (d.errdis[n]) return ['down', 'down'];                           // err-disabled: port security or BPDU guard shut it
+    if (isSub(n)) return this.state(d, parentOf(n));
+    if (/^Port-channel/.test(n)) return this.members(d, n).some(function (m) { return s.bundled(d, m) === 'P'; }) ? ['up', 'up'] : ['down', 'down'];                    // a subinterface is as up as the port it's part of
     if (isSvi(n)) {
       var v = sviNum(n);
       if (!d.vlans || !d.vlans[v]) return ['down', 'down'];
       return d.cfg.order.some(function (o) { return !isSvi(o) && s.carries(d, o, v) && s.linked(d, o); }) ? ['up', 'up'] : ['down', 'down'];
     }
     p = this.peer(d.id, n);
-    if (!p || p.d.cfg.ifs[p.n].shut) return ['down', 'down'];
+    if (!p || p.d.cfg.ifs[p.n].shut || p.d.errdis[p.n]) return ['down', 'down'];
     return ['up', 'up'];
   };
   Sim.prototype.linked = function (d, n) { return this.state(d, n)[1] === 'up'; };
@@ -226,18 +248,26 @@ var LOOP_RS = (function () {
 
   /* Where a frame from interface n of device d gets to without a router. ends: the interfaces with addresses that it reaches,
      { d, n }. visits: each switch and VLAN it passes through, with the port it came in by, which is what a switch learns from. */
+  /* From Level 3: a port that spanning tree blocks for the VLAN neither sends nor takes frames, a channel's members send as one
+     Port-channel, a secure port in restrict or protect mode drops a stranger's frames, and a frame that comes round to a switch it has
+     already been through is in a loop: a storm. */
   Sim.prototype.flood = function (d, n) {
-    var s = this, ends = [], visits = [], seen = {};
+    var s = this, ends = [], visits = [], seen = {}, tree = {}, storm = false, mac = d.macs[n] || d.macs[parentOf(n)];
     var reach = function (dev, port, t) {
-      if (dev.kind === 'switch') { var v = s.ingress(dev, port, t); if (v !== null) inSwitch(dev, v, port); return; }
+      if (dev.kind === 'switch') {
+        port = s.poOf(dev, port) || port;
+        var v = s.ingress(dev, port, t);
+        if (v !== null && !s.stpBlocks(dev, port, v, tree) && s.psLets(dev, port, mac)) inSwitch(dev, v, port);
+        return;
+      }
       dev.cfg.order.forEach(function (x) { if (s.accepts(dev, x, port, t)) ends.push({ d: dev, n: x }); });
     };
     var inSwitch = function (sw, v, from) {
-      if (seen[sw.id + '/' + v]) return; seen[sw.id + '/' + v] = 1;
+      if (seen[sw.id + '/' + v]) { storm = true; return; } seen[sw.id + '/' + v] = 1;
       visits.push({ sw: sw, port: from, v: v });
       if (sw.cfg.ifs['Vlan' + v] && s.linked(sw, 'Vlan' + v)) ends.push({ d: sw, n: 'Vlan' + v });
       sw.cfg.order.forEach(function (o) {
-        if (isSvi(o) || o === from || !s.linked(sw, o)) return;
+        if (isSvi(o) || o === from || s.inChannel(sw, o) || !s.linked(sw, o) || s.stpBlocks(sw, o, v, tree)) return;
         var t = s.egress(sw, o, v), p;
         if (t === null) return;
         p = s.peer(sw.id, o); reach(p.d, p.n, t);
@@ -248,7 +278,7 @@ var LOOP_RS = (function () {
       var port = parentOf(n), t = this.tagOf(d, n);
       if (t !== null && this.linked(d, port)) { var p = this.peer(d.id, port); reach(p.d, p.n, t); }
     }
-    return { ends: ends.filter(function (e) { return !(e.d === d && e.n === n); }), visits: visits };
+    return { ends: ends.filter(function (e) { return !(e.d === d && e.n === n); }), visits: visits, storm: storm };
   };
   /* Everything that can be reached without a router from interface n of device d: a list of { d, n } that have addresses. */
   Sim.prototype.segment = function (d, n) { return this.flood(d, n).ends; };
@@ -265,33 +295,53 @@ var LOOP_RS = (function () {
     else if (!best && c.gateway) via(c.gateway, 0);
     return best;
   };
-  /* One leg of a journey: from device d to address dst. Returns { ok, lost, at (the device that has dst) }. */
-  Sim.prototype.travel = function (d, dst) {
-    var lost = 0, cur = d, hops = 0, r, nb, i;
+  /* One leg of a journey: from device d to address dst. Returns { ok, lost, at (the device that has dst), n, dst }.
+     pk, from Level 3, is the packet itself (see the access lists below): each router it passes checks the list on the interface it
+     comes in by, swaps a public address back (NAT), and, if it didn't make the packet itself, swaps a private source for a public one
+     and checks the list on the interface it leaves by. A list that refuses it ends the journey ({ why: 'acl', by, n: where it came
+     in }), and so does a NAT pool that has run out, or a storm. */
+  Sim.prototype.travel = function (d, dst, pk) {
+    var lost = 0, cur = d, hops = 0, r, nb, i, inIf = null, fl;
+    if (pk) pk.dst = dst;
     while (hops++ < 8) {
       r = this.route(cur, dst);
       if (!r) return { ok: false, lost: lost, why: hops === 1 ? 'noroute' : 'lost' };
-      if (r.self) return { ok: true, lost: lost, at: cur, n: r.n };
-      var seg = this.segment(cur, r.n); nb = null;
-      for (i = 0; i < seg.length; i++) if (seg[i].d.cfg.ifs[seg[i].n].ip === r.hop) nb = seg[i];
+      if (r.self) return { ok: true, lost: lost, at: cur, n: r.n, dst: dst };
+      if (pk && inIf && cur.kind === 'router') {
+        if (!this.natOut(cur, inIf, r.n, pk)) return { ok: false, lost: lost, why: 'nat' };
+        if (this.denies(cur, r.n, 'out', pk, (pk.n || 1) - lost)) return { ok: false, lost: lost, why: 'acl', by: cur, n: inIf };
+      }
+      fl = this.flood(cur, r.n); nb = null;
+      if (fl.storm) return { ok: false, lost: lost, why: 'storm' };
+      for (i = 0; i < fl.ends.length; i++) if (fl.ends[i].d.cfg.ifs[fl.ends[i].n].ip === r.hop) nb = fl.ends[i];
+      if (!nb && pk) nb = this.alias(fl.ends, r.hop);
       if (!nb) return { ok: false, lost: lost, why: 'lost' };
       cur.talked[r.n] = true;
       if (cur.kind !== 'pc' && !cur.arp[r.hop]) lost++;
       cur.arp[r.hop] = { mac: nb.d.macs[nb.n], n: r.n }; nb.d.arp[cur.cfg.ifs[r.n].ip] = { mac: cur.macs[r.n], n: nb.n };
-      if (r.hop === dst) return { ok: true, lost: lost, at: nb.d, n: nb.n };
+      if (pk && nb.d.kind === 'router') {
+        if (this.denies(nb.d, nb.n, 'in', pk, (pk.n || 1) - lost)) return { ok: false, lost: lost, why: 'acl', by: nb.d, n: nb.n };
+        dst = this.natIn(nb.d, nb.n, pk);
+      }
+      if (r.hop === dst) return { ok: true, lost: lost, at: nb.d, n: nb.n, dst: dst };
       if (nb.d.kind !== 'router') return { ok: false, lost: lost, why: 'lost' };
-      cur = nb.d;
+      cur = nb.d; inIf = nb.n;
     }
     return { ok: false, lost: lost, why: 'lost' };
   };
-  /* A ping from d to dst: how many of `count` come back. */
+  /* A ping from d to dst: how many of `count` come back. A router whose access list refuses the echo sends back an ICMP unreachable
+     (`unreach`, its address), as IOS does unless told not to; the router a ping comes from gets one every other packet, since IOS
+     sends no more than one each half second. Windows asks with ICMP identifier 1; a router counts up. */
   Sim.prototype.ping = function (d, dst, count) {
     var first = this.route(d, dst);
     if (!first) return { got: 0, lost: count, noroute: true };
-    var src = first.self ? dst : d.cfg.ifs[first.n].ip, there = this.travel(d, dst);
-    if (!there.ok) return { got: 0, lost: count };
+    var src = first.self ? dst : d.cfg.ifs[first.n].ip, pk = { p: 'icmp', t: 'echo', src: src, id: d.kind === 'pc' ? 1 : ++d.pingId, n: count }, there = this.travel(d, dst, pk);
+    if (!there.ok) {
+      if (there.why === 'acl' && this.travel(there.by, pk.src, { p: 'icmp', t: 'unreachable', src: there.by.cfg.ifs[there.n].ip, n: count }).ok) return { got: 0, lost: count, unreach: there.by.cfg.ifs[there.n].ip };
+      return { got: 0, lost: count };
+    }
     if (there.at === d) return { got: count, lost: 0 };
-    var back = this.travel(there.at, src);
+    var back = this.travel(there.at, pk.src, { p: 'icmp', t: 'echo-reply', src: there.dst, id: pk.id, n: count - there.lost });
     if (!back.ok) return { got: 0, lost: count };
     var lost = Math.min(count, there.lost + back.lost);
     return { got: count - lost, lost: lost, ttl: there.at.kind === 'pc' ? 128 : 255 };
@@ -321,9 +371,9 @@ var LOOP_RS = (function () {
   /* An interface name, which may be split over two words: g0/0, Gi0/0, gigabitEthernet 0/0, vlan 1. */
   Cur.prototype.ifn = function (d) {
     if (!this.more()) throw INCOMPLETE;
-    var w = this.ws[this.i].w, at = this.at(), m = /^([A-Za-z]+)(\d+(?:\/\d+)?(?:\.\d+)?)$/.exec(w), n = null;
+    var w = this.ws[this.i].w, at = this.at(), m = /^([A-Za-z-]+)(\d+(?:\/\d+)?(?:\.\d+)?)$/.exec(w), n = null;
     if (m) { n = ifName(m[1], m[2]); this.i++; }
-    else if (/^[A-Za-z]+$/.test(w)) {
+    else if (/^[A-Za-z-]+$/.test(w)) {
       var t = ifName(w, ''); if (!t) throw { caret: at };
       this.i++; if (!this.more()) throw INCOMPLETE;
       var num = this.ws[this.i].w; if (!/^\d+(?:\/\d+)?(?:\.\d+)?$/.test(num)) throw { caret: this.at() };
@@ -364,7 +414,12 @@ var LOOP_RS = (function () {
     '-v': 'Specify SSH Protocol Version', '-vrf': 'Specify vrf name', WORD: 'IP address or hostname of a remote system',
     'default-router': 'Default routers', 'dns-server': 'DNS servers', network: 'Network number and mask', lease: 'Address lease time',
     'excluded-address': 'Prevent DHCP from assigning certain addresses', pool: 'Configure DHCP address pools', 'helper-address': 'Specify a destination address for UDP broadcasts',
-    dot1Q: 'IEEE 802.1Q Virtual LAN', binding: 'DHCP address bindings'
+    dot1Q: 'IEEE 802.1Q Virtual LAN', binding: 'DHCP address bindings',
+    permit: 'Specify packets to forward', deny: 'Specify packets to reject', remark: 'Access list entry comment', default: 'Set a command to its defaults',
+    etherchannel: 'EtherChannel information', standard: 'Standard Access List', extended: 'Extended Access List',
+    'rapid-pvst': 'Per-Vlan rapid spanning tree mode', pvst: 'Per-Vlan spanning tree mode', mst: 'Multiple spanning tree mode',
+    translations: 'Translation entries', statistics: 'Translation statistics', protect: 'Security violation protect mode', restrict: 'Security violation restrict mode',
+    sticky: 'Configure dynamic secure addresses as sticky', icmp: 'Internet Control Message Protocol', udp: 'User Datagram Protocol', any: 'Any source host'
   };
   var LIST = {
     user: ['connect', 'disable', 'disconnect', 'enable', 'exit', 'logout', 'ping', 'resume', 'show', 'ssh', 'telnet', 'terminal', 'traceroute'],
@@ -377,11 +432,12 @@ var LOOP_RS = (function () {
     dhcp: ['bootfile', 'client-identifier', 'client-name', 'default-router', 'dns-server', 'do', 'domain-name', 'end', 'exit', 'hardware-address', 'host', 'import', 'lease', 'netbios-name-server', 'netbios-node-type', 'network', 'next-server', 'no', 'option', 'origin', 'relay'],
     ifSvi: ['arp', 'bandwidth', 'delay', 'description', 'do', 'end', 'exit', 'ip', 'ipv6', 'mtu', 'no', 'shutdown', 'standby'],
     line: ['access-class', 'do', 'end', 'exec-timeout', 'exit', 'history', 'logging', 'login', 'motd-banner', 'no', 'password', 'privilege', 'transport'],
-    vlan: ['do', 'end', 'exit', 'name', 'no']
+    vlan: ['do', 'end', 'exit', 'name', 'no'],
+    acl: ['default', 'deny', 'do', 'end', 'exit', 'no', 'permit', 'remark']
   };
   var SHOW_USER = ['arp', 'cdp', 'clock', 'crypto', 'dhcp', 'history', 'hosts', 'interfaces', 'ip', 'ipv6', 'lldp', 'logging', 'privilege', 'protocols', 'sessions', 'ssh', 'tcp', 'terminal', 'users', 'version'];
   var SHOW_PRIV = ['aaa', 'access-lists', 'arp', 'cdp', 'clock', 'controllers', 'crypto', 'debugging', 'dhcp', 'file', 'flash:', 'history', 'hosts', 'interfaces', 'ip', 'ipv6', 'lldp', 'logging', 'privilege', 'processes', 'protocols', 'running-config', 'sessions', 'snmp', 'ssh', 'startup-config', 'tcp', 'terminal', 'users', 'version'];
-  var SHOW_SWITCH = ['mac', 'mac-address-table', 'spanning-tree', 'vlan', 'vtp'];
+  var SHOW_SWITCH = ['etherchannel', 'mac', 'mac-address-table', 'port-security', 'spanning-tree', 'vlan', 'vtp'];
   var MISSING = '% Loop’s practice devices don’t have that command. The lessons only need the ones they teach.';
 
   /* ── the settings, written out as show running-config does ── */
@@ -391,6 +447,7 @@ var LOOP_RS = (function () {
     L.push(c.encrypt ? 'service password-encryption' : 'no service password-encryption', '!', 'hostname ' + c.host, '!');
     if (c.secret || c.enpw) { if (c.secret) L.push('enable secret 5 ' + type5(c.secret)); if (c.enpw) L.push('enable password ' + pw(c.enpw)); L.push('!'); }
     if (c.excluded.length) { c.excluded.forEach(function (x) { L.push('ip dhcp excluded-address ' + x[0] + (x[1] !== x[0] ? ' ' + x[1] : '')); }); L.push('!'); }
+    if (c.rtrust) L.push('ip dhcp relay information trust-all', '!');
     keys(c.pools).forEach(function (name) {
       var p = c.pools[name];
       L.push('ip dhcp pool ' + name);
@@ -405,6 +462,18 @@ var LOOP_RS = (function () {
     if (us.length) { us.forEach(function (u) { var x = c.users[u]; L.push('username ' + u + (x.priv ? ' privilege ' + x.priv : '') + (x.secret ? ' secret 5 ' + type5(x.secret) : ' password ' + pw(x.pw))); }); L.push('!'); }
     if (!c.lookup || c.domain) { if (!c.lookup) L.push('no ip domain-lookup'); if (c.domain) L.push('ip domain-name ' + c.domain); L.push('!'); }
     if (c.sshv2) L.push('ip ssh version 2', '!');
+    var sn = c.snoop;
+    if (sn.vlans.length || !sn.opt82 || sn.on) { if (sn.vlans.length) L.push('ip dhcp snooping vlan ' + vlanRange(sn.vlans)); if (!sn.opt82) L.push('no ip dhcp snooping information option'); if (sn.on) L.push('ip dhcp snooping'); L.push('!'); }
+    var st = c.stp, pr = {};
+    if (st.mode !== 'pvst' || st.pfDef || st.bgDef || st.off.length || keys(st.prio).length) {
+      if (st.mode !== 'pvst') L.push('spanning-tree mode ' + st.mode);
+      if (st.pfDef) L.push('spanning-tree portfast default');
+      if (st.bgDef) L.push('spanning-tree portfast bpduguard default');
+      if (st.off.length) L.push('no spanning-tree vlan ' + vlanRange(st.off));
+      keys(st.prio).forEach(function (v) { (pr[st.prio[v]] = pr[st.prio[v]] || []).push(+v); });
+      keys(pr).sort(function (a, b) { return pr[a][0] - pr[b][0]; }).forEach(function (p) { L.push('spanning-tree vlan ' + vlanRange(pr[p].sort(function (a, b) { return a - b; })) + ' priority ' + p); });
+      L.push('!');
+    }
     c.order.forEach(function (n) {
       var i = c.ifs[n];
       L.push('interface ' + n);
@@ -416,22 +485,48 @@ var LOOP_RS = (function () {
         if (i.allowed) L.push(' switchport trunk allowed vlan ' + (i.allowed.length ? vlanRange(i.allowed) : 'none'));
         if (i.mode) L.push(' switchport mode ' + i.mode);
         if (i.noneg) L.push(' switchport nonegotiate');
+        var ps = i.ps;
+        if (ps) {
+          if (ps.max !== 1) L.push(' switchport port-security maximum ' + ps.max);
+          if (ps.on) L.push(' switchport port-security');
+          if (ps.viol !== 'shutdown') L.push(' switchport port-security violation ' + ps.viol);
+          ps.macs.forEach(function (m) { if (!m.sticky) L.push(' switchport port-security mac-address ' + m.mac); });
+          if (ps.sticky) L.push(' switchport port-security mac-address sticky');
+          ps.macs.forEach(function (m) { if (m.sticky) L.push(' switchport port-security mac-address sticky ' + m.mac); });
+        }
+        if (i.chan) L.push(' channel-group ' + i.chan.g + ' mode ' + i.chan.mode);
       }
       if (!sw || isSvi(n)) { if (i.ip || !isSub(n)) L.push(i.ip ? ' ip address ' + i.ip + ' ' + i.mask : ' no ip address'); }
+      if (i.acIn) L.push(' ip access-group ' + i.acIn + ' in');
+      if (i.acOut) L.push(' ip access-group ' + i.acOut + ' out');
       i.helper.forEach(function (h) { L.push(' ip helper-address ' + h); });
+      if (i.rtrust) L.push(' ip dhcp relay information trusted');
+      if (i.nin || i.nout) L.push(' ip nat ' + (i.nin ? 'inside' : 'outside'), ' ip virtual-reassembly in');
       if (i.duplex) L.push(' duplex ' + i.duplex);
       if (i.speed) L.push(' speed ' + i.speed);
       if (i.shut) L.push(' shutdown');
+      if (i.pf) L.push(' spanning-tree portfast');
+      if (i.bg) L.push(' spanning-tree bpduguard enable');
+      if (i.trust) L.push(' ip dhcp snooping trust');
       if (i.nocdp) L.push(' no cdp enable');
       L.push('!');
     });
     if (sw && c.gateway) L.push('ip default-gateway ' + c.gateway, '!');
+    var nat = c.nat;
+    if (nat.rules.length || nat.statics.length || keys(nat.pools).length) {
+      keys(nat.pools).forEach(function (k) { var p = nat.pools[k]; L.push('ip nat pool ' + k + ' ' + p.start + ' ' + p.end + ' netmask ' + p.mask); });
+      nat.rules.forEach(function (r) { L.push('ip nat inside source list ' + r.acl + ' ' + (r.iface ? 'interface ' + r.iface : 'pool ' + r.pool) + (r.overload ? ' overload' : '')); });
+      nat.statics.forEach(function (x) { L.push('ip nat inside source static ' + x.l + ' ' + x.g); });
+      if (sw || !c.routes.length) L.push('!');
+    }
     if (!sw && c.routes.length) { c.routes.forEach(function (r) { L.push('ip route ' + r.net + ' ' + r.mask + ' ' + r.hop); }); L.push('!'); }
+    this.aclConfig(c, L);
     if (!c.cdp) L.push('no cdp run', '!');
     if (c.lldp) L.push('lldp run', '!');
     if (c.banner) L.push('banner motd ^C' + c.banner + '^C', '!');
     var line = function (head, x, def) {
       L.push(head);
+      if (x.acl) L.push(' access-class ' + x.acl + ' in');
       if (x.timeout) L.push(' exec-timeout ' + x.timeout);
       if (x.pw) L.push(' password ' + pw(x.pw));
       if (x.sync) L.push(' logging synchronous');
@@ -458,7 +553,7 @@ var LOOP_RS = (function () {
     d.cfg.order.forEach(function (n) {
       if (only && n !== only) return;
       var i = d.cfg.ifs[n], st = s.state(d, n), sw = d.kind === 'switch' && !isSvi(n);
-      out.push(n + ' is ' + st[0] + ', line protocol is ' + st[1] + (sw ? (st[1] === 'up' ? ' (connected)' : i.shut ? ' (disabled)' : ' (notconnect)') : ''));
+      out.push(n + ' is ' + st[0] + ', line protocol is ' + st[1] + (sw ? (st[1] === 'up' ? ' (connected)' : i.shut ? ' (disabled)' : d.errdis[n] ? ' (err-disabled)' : ' (notconnect)') : ''));
       out.push('  Hardware is ' + (isSvi(n) ? 'EtherSVI' : /^Gi/.test(n) ? 'Gigabit Ethernet' : 'Fast Ethernet') + ', address is ' + d.macs[n] + ' (bia ' + d.macs[n] + ')');
       if (i.desc) out.push('  Description: ' + i.desc);
       if (i.ip) out.push('  Internet address is ' + i.ip + '/' + maskLen(i.mask));
@@ -470,7 +565,7 @@ var LOOP_RS = (function () {
   Sim.prototype.vlanBrief = function (d) {
     var s = this, rows = ['VLAN Name                             Status    Ports', '---- -------------------------------- --------- -------------------------------'];
     keys(d.vlans).map(Number).sort(function (a, b) { return a - b; }).forEach(function (v) {
-      var ports = d.cfg.order.filter(function (n) { var i = d.cfg.ifs[n]; return !isSvi(n) && !s.trunking(d, n) && i.vlan === v; }).map(shortName), lines = [], cur = '';
+      var ports = d.cfg.order.filter(function (n) { var i = d.cfg.ifs[n]; return !isSvi(n) && !s.inChannel(d, n) && !s.trunking(d, n) && i.vlan === v; }).sort(function (a, b) { return (isPo(a) ? 1 : 0) - (isPo(b) ? 1 : 0); }).map(shortName), lines = [], cur = '';
       ports.forEach(function (p) { var add = (cur ? ', ' : '') + p; if ((cur + add).length > 31) { lines.push(cur); cur = p; } else cur += add; });
       if (cur || !lines.length) lines.push(cur);
       rows.push(pad(v, 4) + ' ' + pad(d.vlans[v], 32) + ' ' + pad('active', 9) + ' ' + lines[0]);
@@ -491,7 +586,7 @@ var LOOP_RS = (function () {
         s.flood(x, n).visits.forEach(function (vi) { var k = vi.v + ' ' + x.macs[n]; if (vi.sw === d && vi.port && !have[k]) { have[k] = 1; all.push([vi.v, x.macs[n], vi.port]); } });
       });
     });
-    all.sort(function (a, b) { return a[0] - b[0] || (a[1] < b[1] ? -1 : 1); }).forEach(function (r) { rows.push(lpad(r[0], 4) + '    ' + r[1] + '    DYNAMIC     ' + shortName(r[2])); });
+    all.sort(function (a, b) { return a[0] - b[0] || (a[1] < b[1] ? -1 : 1); }).forEach(function (r) { rows.push(lpad(r[0], 4) + '    ' + r[1] + '    ' + (s.secureMacs(d, r[2]).indexOf(r[1]) >= 0 ? 'STATIC ' : 'DYNAMIC') + '     ' + shortName(r[2])); });   // port security's addresses are static
     rows.push('Total Mac Addresses for this criterion: ' + all.length);
     return rows.join('\n');
   };
@@ -541,7 +636,7 @@ var LOOP_RS = (function () {
   };
   /* show interfaces trunk: the ports that are trunking now, in four blocks */
   Sim.prototype.trunks = function (d) {
-    var s = this, ts = d.cfg.order.filter(function (n) { return s.trunking(d, n) && s.linked(d, n); }), out = [];
+    var s = this, ts = d.cfg.order.filter(function (n) { return s.trunking(d, n) && s.linked(d, n) && !s.inChannel(d, n); }), out = [];
     if (!ts.length) return '';
     var have = keys(d.vlans).map(Number).sort(function (a, b) { return a - b; });
     var list = function (l) { return l.length ? vlanRange(l) : 'none'; };
@@ -574,7 +669,7 @@ var LOOP_RS = (function () {
   Sim.prototype.neighbours = function (d, lldp) {
     var s = this, out = [];
     d.cfg.order.forEach(function (n) {
-      if (isSvi(n) || isSub(n) || !s.linked(d, n) || (!lldp && d.cfg.ifs[n].nocdp)) return;
+      if (isSvi(n) || isSub(n) || isPo(n) || !s.linked(d, n) || (!lldp && d.cfg.ifs[n].nocdp)) return;
       var p = s.peer(d.id, n), pc;
       if (!p || p.d.kind === 'pc') return;                                  // PCs don't speak CDP; these ones don't speak LLDP either
       pc = p.d.cfg;
@@ -640,16 +735,22 @@ var LOOP_RS = (function () {
   /* A PC's request, broadcast on its own network. A router (or switch) that hears it answers from a pool of its own for that network;
      one with ip helper-address passes it on to that address, writing in the address it heard it on, which is how the server picks the
      pool, and where it sends the answer back to. */
+  /* From Level 3: an access list in on the interface that hears the request may refuse it, and so may DHCP snooping on the way (see
+     snoopPath); a switch snooping on the way records the lease it saw. */
   Sim.prototype.dhcpAsk = function (pc) {
-    var s = this, seg = this.segment(pc, 'FastEthernet0'), i, j, e, ip, got, there;
+    var s = this, fl = this.flood(pc, 'FastEthernet0'), seg = fl.storm ? [] : fl.ends, i, j, e, ip, got, there, sn, dis = { p: 'udp', t: 'dhcp', src: '0.0.0.0', dst: '255.255.255.255', sp: 68, dp: 67 };
+    var done = function (lease) { sn.at.forEach(function (a) { a.sw.snoopB = a.sw.snoopB.filter(function (b) { return b.mac !== pc.macs.FastEthernet0; }); a.sw.snoopB.push({ mac: pc.macs.FastEthernet0, ip: lease.ip, secs: lease.secs, v: a.v, port: a.port }); }); return s.take(pc, lease); };
     for (i = 0; i < seg.length; i++) {
       e = seg[i]; if (e.d.kind === 'pc') continue;
+      if (s.denies(e.d, e.n, 'in', dis)) continue;
+      sn = s.snoopPath(pc, e);
+      if (sn.drop || (sn.opt82 && !e.d.cfg.rtrust && !e.d.cfg.ifs[e.n].rtrust)) continue;
       ip = e.d.cfg.ifs[e.n].ip;
-      if ((got = s.offer(e.d, ip, e.n, pc))) return s.take(pc, got);
+      if ((got = s.offer(e.d, ip, e.n, pc))) return done(got);
       for (j = 0; j < e.d.cfg.ifs[e.n].helper.length; j++) {
-        there = s.travel(e.d, e.d.cfg.ifs[e.n].helper[j]);
-        if (!there.ok || !s.travel(there.at, ip).ok) continue;
-        if ((got = s.offer(there.at, ip, there.n, pc))) return s.take(pc, got);
+        there = s.travel(e.d, e.d.cfg.ifs[e.n].helper[j], { p: 'udp', t: 'dhcp', src: ip, sp: 67, dp: 67 });
+        if (!there.ok || !s.travel(there.at, ip, { p: 'udp', t: 'dhcp', src: there.dst, sp: 67, dp: 67 }).ok) continue;
+        if ((got = s.offer(there.at, ip, there.n, pc))) return done(got);
       }
     }
     return false;
@@ -672,7 +773,7 @@ var LOOP_RS = (function () {
     }
     if (!ip) return null;
     srv.leases[ip] = { mac: mac, pool: name, n: n, ends: leaseEnd(p.lease) };
-    return { ip: ip, mask: p.mask, gw: p.routers[0] || '', dns: p.dns.slice(), domain: p.domain, srv: srv.id };
+    return { ip: ip, mask: p.mask, gw: p.routers[0] || '', dns: p.dns.slice(), domain: p.domain, srv: srv.id, secs: leaseSecs(p.lease) };
   };
   Sim.prototype.take = function (pc, lease) { var i = pc.cfg.ifs.FastEthernet0; pc.lease = lease; i.ip = lease.ip; i.mask = lease.mask; pc.cfg.gateway = lease.gw; return true; };
 
@@ -683,15 +784,451 @@ var LOOP_RS = (function () {
   };
   Sim.prototype.pingText = function (d, dst) {
     if (ipNum(dst) === null) return '% Unrecognized host or address, or protocol not running.';
-    var r = this.ping(d, dst, 5), marks = new Array(r.lost + 1).join('.') + new Array(r.got + 1).join('!'), pct = r.got * 20;
+    var r = this.ping(d, dst, 5), marks = r.unreach ? 'U.U.U' : new Array(r.lost + 1).join('.') + new Array(r.got + 1).join('!'), pct = r.got * 20;
     return 'Type escape sequence to abort.\nSending 5, 100-byte ICMP Echos to ' + dst + ', timeout is 2 seconds:\n' + marks + '\nSuccess rate is ' + pct + ' percent (' + r.got + '/5)' + (r.got ? ', round-trip min/avg/max = 1/1/2 ms' : '');
   };
+
+  /* ── access lists (Level 3): standard and extended, numbered and named, and the packets they're checked against ──
+     A list: { type: 'standard' | 'extended', named, list: [entry] }. An entry: { seq, act: 'permit' | 'deny' | 'remark', text, proto,
+     src, sp, dst, dp, icmp, est, log }. An address is null for any, or { a, w } (w is 0.0.0.0 for one host).
+     A packet: { p: 'icmp' | 'tcp' | 'udp', t (echo, echo-reply, unreachable; syn, ack; dhcp), src, dst, sp, dp, id, n (how many) }. */
+  var aclType = function (name) { var n = /^\d+$/.test(name) ? +name : -1; return (n >= 1 && n <= 99) || (n >= 1300 && n <= 1999) ? 'standard' : (n >= 100 && n <= 199) || (n >= 2000 && n <= 2699) ? 'extended' : null; };
+  var PORTS = { tcp: { ftp: 21, telnet: 23, smtp: 25, domain: 53, www: 80, pop3: 110 }, udp: { domain: 53, bootps: 67, bootpc: 68, tftp: 69, ntp: 123, snmp: 161 } };
+  var portName = function (proto, p) { var t = PORTS[proto] || {}, k; for (k in t) if (t[k] === p) return k; return String(p); };
+  var ICMPS = ['echo', 'echo-reply', 'time-exceeded', 'unreachable'];
+  var maskInv = function (w) { return (~ipNum(w)) >>> 0; };
+  /* An address in an entry: any, host A, or A and its wildcard bits (in a standard list, A alone is one host). */
+  Cur.prototype.addr = function (std) {
+    var w = this.kw(['any', 'host'], true), a, wc;
+    if (w === 'any') return null;
+    if (w === 'host') return { a: this.ip(), w: '0.0.0.0' };
+    a = this.ip();
+    if (std && (!this.more() || ipNum(this.ws[this.i].w) === null)) return { a: a, w: '0.0.0.0' };
+    wc = this.ip();
+    return { a: ipStr((ipNum(a) & maskInv(wc)) >>> 0), w: wc };
+  };
+  /* eq PORT after an address in a tcp or udp entry (a number, or a name such as www) */
+  Cur.prototype.port = function (proto) {
+    var op = this.kw(['eq', 'gt', 'lt', 'neq', 'range'], true), w, p;
+    if (!op) return null;
+    if (op !== 'eq') throw { missing: true };
+    if (!this.more()) throw INCOMPLETE;
+    w = this.ws[this.i].w.toLowerCase();
+    p = /^\d+$/.test(w) ? +w : (PORTS[proto] || {})[w];
+    if (p === undefined || p > 65535) throw { caret: this.at() };
+    this.i++; return { op: 'eq', p: p };
+  };
+  /* The rest of an entry, after permit or deny (or remark) */
+  function aclEntry(c, type, act) {
+    var e = { act: act };
+    if (act === 'remark') { e.text = c.rest().trim(); return e; }
+    if (type === 'standard') { e.src = c.addr(true); if (c.kw(['log'], true)) e.log = true; c.end(); return e; }
+    e.proto = c.kw(['ahp', 'eigrp', 'esp', 'gre', 'icmp', 'igmp', 'ip', 'ipinip', 'nos', 'ospf', 'pcp', 'pim', 'tcp', 'udp']);
+    if (['icmp', 'ip', 'tcp', 'udp'].indexOf(e.proto) < 0) throw { missing: true };
+    var tu = e.proto === 'tcp' || e.proto === 'udp';
+    e.src = c.addr(false); if (tu) e.sp = c.port(e.proto);
+    e.dst = c.addr(false); if (tu) e.dp = c.port(e.proto);
+    while (c.more()) {
+      var x = c.kw((e.proto === 'icmp' ? ICMPS : []).concat(e.proto === 'tcp' ? ['established'] : []).concat(['log']));
+      if (x === 'log') e.log = true; else if (x === 'established') e.est = true; else e.icmp = x;
+    }
+    return e;
+  }
+  var addrText = function (x, std, show) { if (!x) return 'any'; if (x.w === '0.0.0.0') return std ? x.a : 'host ' + x.a; return x.a + (std && show ? ', wildcard bits ' : ' ') + x.w; };
+  /* An entry as the running configuration writes it (a deny lined up with a permit), or as show access-lists does */
+  function entryText(e, std, show) {
+    if (e.act === 'remark') return 'remark ' + e.text;
+    var t = (e.act === 'deny' && (std || !show) ? 'deny   ' : e.act + ' ') + (std ? '' : e.proto + ' ') + addrText(e.src, std, show);
+    if (!std) {
+      if (e.sp) t += ' eq ' + portName(e.proto, e.sp.p);
+      t += ' ' + addrText(e.dst, false, show);
+      if (e.dp) t += ' eq ' + portName(e.proto, e.dp.p);
+      if (e.icmp) t += ' ' + e.icmp;
+      if (e.est) t += ' established';
+    }
+    return t + (e.log ? ' log' : '');
+  }
+  var sameEntry = function (a, b) { var x = copy(a), y = copy(b); delete x.seq; delete y.seq; return JSON.stringify(x) === JSON.stringify(y); };
+  var inAddr = function (x, ip) { return !x || ((ipNum(ip) & maskInv(x.w)) >>> 0) === ipNum(x.a); };
+  function aclMatch(e, type, pk) {
+    if (type === 'standard') return inAddr(e.src, pk.src);
+    if (e.proto !== 'ip' && e.proto !== pk.p) return false;
+    if (!inAddr(e.src, pk.src) || !inAddr(e.dst, pk.dst)) return false;
+    if (e.sp && pk.sp !== e.sp.p) return false;
+    if (e.dp && pk.dp !== e.dp.p) return false;
+    if (e.icmp && e.icmp !== pk.t) return false;
+    if (e.est && pk.t !== 'ack') return false;
+    return true;
+  }
+  /* Add an entry to a list, after the last (or at a sequence number of its own), as IOS does: numbered 10, 20, 30. */
+  Sim.prototype.addEntry = function (name, type, named, e, seq) {
+    var cf = this.dev().cfg, l = cf.acls[name], at, last = 0;
+    if (!l) l = cf.acls[name] = { type: type, named: named, list: [] };
+    if (e.act !== 'remark' && seq === undefined && l.list.some(function (x) { return sameEntry(x, e); })) return '';   // the same entry again changes nothing
+    l.list.forEach(function (x) { if (x.seq > last) last = x.seq; });
+    if (e.act === 'remark') { e.seq = null; l.list.push(e); return ''; }
+    if (seq === undefined) { e.seq = last + 10; l.list.push(e); return ''; }
+    if (l.list.some(function (x) { return x.seq === seq; })) throw { msg: '% Duplicate sequence number' };
+    e.seq = seq;
+    for (at = 0; at < l.list.length; at++) if (l.list[at].seq !== null && l.list[at].seq > seq) break;
+    while (at > 0 && l.list[at - 1].seq === null) at--;                         // a remark stays with the entry after it
+    l.list.splice(at, 0, e);
+    return '';
+  };
+  /* Whether list `name` on device dev lets a packet through, counting the match (n packets of it) unless quiet.
+     A list that doesn't exist lets everything through; one that does ends in a deny that no entry shows. */
+  Sim.prototype.permits = function (dev, name, pk, n, quiet) {
+    var l = dev.cfg.acls[name], k, e, h;
+    if (!l) return true;
+    for (k = 0; k < l.list.length; k++) {
+      e = l.list[k];
+      if (e.act === 'remark' || !aclMatch(e, l.type, pk)) continue;
+      if (!quiet && n > 0) { h = dev.hits[name] = dev.hits[name] || {}; h[e.seq] = (h[e.seq] || 0) + n; }
+      return e.act === 'permit';
+    }
+    return false;
+  };
+  Sim.prototype.denies = function (dev, n, dir, pk, count) {
+    var i = dev.cfg.ifs[n], name = i && (dir === 'in' ? i.acIn : i.acOut);
+    return !!name && !this.permits(dev, name, pk, count === undefined ? 1 : count);
+  };
+  var byAcl = function (a, b) { var x = /^\d+$/.test(a), y = /^\d+$/.test(b); return x && y ? a - b : x ? -1 : y ? 1 : a < b ? -1 : a > b ? 1 : 0; };
+  Sim.prototype.aclShow = function (d, only) {
+    var out = [], c = d.cfg;
+    keys(c.acls).sort(byAcl).forEach(function (name) {
+      if (only && only !== name) return;
+      var l = c.acls[name], std = l.type === 'standard', h = d.hits[name] || {};
+      out.push((std ? 'Standard' : 'Extended') + ' IP access list ' + name);
+      l.list.forEach(function (e) { if (e.act === 'remark') return; var m = h[e.seq]; out.push('    ' + e.seq + ' ' + entryText(e, std, true) + (m ? ' (' + m + ' match' + (m === 1 ? '' : 'es') + ')' : '')); });
+    });
+    return out.join('\n');
+  };
+  /* The lists in the running configuration: named ones as blocks, then numbered ones a line at a time */
+  Sim.prototype.aclConfig = function (c, L) {
+    var names = keys(c.acls).sort(byAcl), named = names.filter(function (n) { return c.acls[n].named; }), numbered = names.filter(function (n) { return !c.acls[n].named; });
+    named.forEach(function (n) { var l = c.acls[n]; L.push('ip access-list ' + l.type + ' ' + n); l.list.forEach(function (e) { L.push(' ' + entryText(e, l.type === 'standard', false)); }); L.push('!'); });
+    numbered.forEach(function (n) { var l = c.acls[n]; l.list.forEach(function (e) { L.push('access-list ' + n + ' ' + entryText(e, l.type === 'standard', false)); }); });
+    if (numbered.length) L.push('!');
+  };
+
+  /* ── NAT (Level 3): a router swaps private addresses for public ones on the way out, and back on the way in ──
+     cfg.nat: { pools: { NAME: { start, end, mask } }, rules: [{ acl, iface | pool, overload }], statics: [{ l, g }] }.
+     d.xl, the translations: { pro: 'icmp' | 'tcp' | 'udp', ig, igp, il, ilp, ol, olp }, or { pro: '---', ig, il } for an address lent
+     from a pool. An ICMP echo's identifier stands in for a port, as on real kit. */
+  var portOf = function (pk) { return pk.p === 'icmp' ? pk.id : pk.sp; };
+  Sim.prototype.natFree = function (r, pro, ig, want, il, ilp) {
+    var used = function (p) { return r.xl.some(function (x) { return x.pro === pro && x.ig === ig && x.igp === p && !(x.il === il && x.ilp === ilp); }); };
+    if (!used(want)) return want;
+    for (var p = 1024; p < 65536; p++) if (!used(p)) return p;
+    return null;
+  };
+  /* On the way out, by an outside interface, of a packet that came in by an inside one. False if a pool has run out. */
+  Sim.prototype.natOut = function (r, inIf, outIf, pk) {
+    var c = r.cfg, s = this, port = portOf(pk), ig = null, igp = port, k, rule, e, st;
+    if (!c.ifs[inIf] || !c.ifs[inIf].nin || !c.ifs[outIf].nout) return true;
+    e = r.xl.filter(function (x) { return x.pro === pk.p && x.il === pk.src && x.ilp === port && x.ol === pk.dst; })[0];
+    if (e) { ig = e.ig; igp = e.igp; }
+    else if ((st = c.nat.statics.filter(function (x) { return x.l === pk.src; })[0])) ig = st.g;
+    else {
+      for (k = 0; k < c.nat.rules.length && !rule; k++) if (c.acls[c.nat.rules[k].acl] && s.permits(r, c.nat.rules[k].acl, pk, 0, true)) rule = c.nat.rules[k];
+      if (!rule) return true;
+      if (rule.iface) { ig = c.ifs[rule.iface] && c.ifs[rule.iface].ip; if (!ig) return false; }
+      else {
+        var pool = c.nat.pools[rule.pool], lent = r.xl.filter(function (x) { return x.pro === '---' && x.il === pk.src; })[0], a;
+        if (!pool) return false;
+        if (rule.overload) ig = pool.start;
+        else if (lent) ig = lent.ig;
+        else {
+          for (a = ipNum(pool.start); a <= ipNum(pool.end) && !ig; a++) if (!r.xl.some(function (x) { return x.pro === '---' && x.ig === ipStr(a); })) ig = ipStr(a);
+          if (!ig) return false;                                               // every address in the pool is lent out
+          r.xl.push({ pro: '---', ig: ig, il: pk.src });
+        }
+      }
+      if (rule.overload) { igp = this.natFree(r, pk.p, ig, port, pk.src, port); if (igp === null) return false; }
+    }
+    if (!e) r.xl.push({ pro: pk.p, ig: ig, igp: igp, il: pk.src, ilp: port, ol: pk.dst, olp: pk.p === 'icmp' ? igp : pk.dp });
+    pk.src = ig; if (pk.p === 'icmp') pk.id = igp; else pk.sp = igp;
+    return true;
+  };
+  /* On the way in, by an outside interface: a translation, or a static one, swaps the public address back. Returns the destination. */
+  Sim.prototype.natIn = function (r, inIf, pk) {
+    var c = r.cfg, i = c.ifs[inIf], port = pk.p === 'icmp' ? pk.id : pk.dp, e, st;
+    if (!i || !i.nout) return pk.dst;
+    e = r.xl.filter(function (x) { return x.pro === pk.p && x.ig === pk.dst && x.igp === port; })[0];
+    if (!e && (st = c.nat.statics.filter(function (x) { return x.g === pk.dst; })[0])) { e = { pro: pk.p, ig: st.g, igp: port, il: st.l, ilp: port, ol: pk.src, olp: pk.p === 'icmp' ? port : pk.sp }; r.xl.push(e); }
+    if (e) { pk.dst = e.il; if (pk.p === 'icmp') pk.id = e.ilp; else pk.dp = e.ilp; return pk.dst; }
+    e = r.xl.filter(function (x) { return x.pro === '---' && x.ig === pk.dst; })[0];
+    if (e) pk.dst = e.il;
+    return pk.dst;
+  };
+  /* A router answers for its NAT addresses on an outside interface's network, as if they were its own (as IOS does). */
+  Sim.prototype.alias = function (seg, ip) {
+    for (var k = 0; k < seg.length; k++) {
+      var x = seg[k], c = x.d.cfg, i = c.ifs[x.n];
+      if (x.d.kind !== 'router' || !i.nout || !inNet(ip, i.ip, maskLen(i.mask))) continue;
+      if (c.nat.statics.some(function (st) { return st.g === ip; })) return x;
+      for (var p in c.nat.pools) if (ipNum(ip) >= ipNum(c.nat.pools[p].start) && ipNum(ip) <= ipNum(c.nat.pools[p].end)) return x;
+    }
+    return null;
+  };
+  Sim.prototype.natShow = function (d) {
+    var rows = [], c = d.cfg, line = function (pro, ig, il, ol, og) { return pad(pro + ' ' + ig, 22) + ' ' + pad(il, 18) + ' ' + pad(ol, 18) + ' ' + og; };
+    c.nat.statics.forEach(function (st) { rows.push(line('---', st.g, st.l, '---', '---')); });
+    d.xl.forEach(function (x) {
+      if (x.pro === '---') rows.push(line('---', x.ig, x.il, '---', '---'));
+      else rows.push(line(x.pro, x.ig + ':' + x.igp, x.il + ':' + x.ilp, x.ol + ':' + x.olp, x.ol + ':' + x.olp));
+    });
+    return rows.length ? 'Pro Inside global      Inside local       Outside local      Outside global\n' + rows.join('\n') : '';
+  };
+
+  /* ── port security (Level 3): a switch port that takes only the cards it knows ──
+     i.ps: { on, max, viol: 'shutdown' | 'restrict' | 'protect', sticky, macs: [{ mac, sticky }] }. Cards learnt without sticky live in
+     d.secure, and go when the port goes down. A card one over the maximum is a violation: by default the port is err-disabled. */
+  var psOf = function (i) { return i.ps || (i.ps = { on: false, max: 1, viol: 'shutdown', sticky: false, macs: [] }); };
+  Sim.prototype.secureMacs = function (d, n) { var i = d.cfg.ifs[n]; return (i.ps ? i.ps.macs.map(function (m) { return m.mac; }) : []).concat(d.secure[n] || []); };
+  /* The cards heard on a port: a PC's, always (PCs are never quiet), and a router's or a switch's own, which CDP and spanning tree
+     announce from. */
+  Sim.prototype.heard = function (d, n) {
+    var p = this.peer(d.id, n), x;
+    if (!p) return [];
+    x = p.d;
+    if (x.cfg.ifs[p.n].shut || x.errdis[p.n]) return [];
+    if (x.kind === 'pc' || x.kind === 'switch' || (x.cfg.cdp && !x.cfg.ifs[p.n].nocdp) || x.talked[p.n]) return [x.macs[p.n]];
+    return [];
+  };
+  /* Learning and violations, at each moment that time passes. Returns the log lines for the console's own device. */
+  Sim.prototype.psTick = function () {
+    var s = this, out = [];
+    keys(s.devs).forEach(function (id) {
+      var d = s.devs[id];
+      if (d.kind !== 'switch') return;
+      d.cfg.order.forEach(function (n) {
+        var i = d.cfg.ifs[n], ps = i.ps;
+        if (!ps || !ps.on) return;
+        if (!s.linked(d, n)) { d.secure[n] = []; return; }
+        s.heard(d, n).forEach(function (m) {
+          var known = s.secureMacs(d, n), line;
+          d.psLast[n] = m;
+          if (known.indexOf(m) >= 0) return;
+          if (known.length < ps.max) { if (ps.sticky) ps.macs.push({ mac: m, sticky: true }); else (d.secure[n] = d.secure[n] || []).push(m); return; }
+          if (ps.viol === 'protect') return;
+          d.psCount[n] = (d.psCount[n] || 0) + 1;
+          line = '%PORT_SECURITY-2-PSECURE_VIOLATION: Security violation occurred, caused by MAC address ' + m + ' on port ' + n + '.';
+          if (ps.viol === 'restrict') { if (id === s.on) out.push(line); return; }
+          d.errdis[n] = 'psecure-violation';
+          if (id === s.on) out.push('%PM-4-ERR_DISABLE: psecure-violation error detected on ' + shortName(n) + ', putting ' + shortName(n) + ' in err-disable state', line,
+            '%LINEPROTO-5-UPDOWN: Line protocol on Interface ' + n + ', changed state to down', '%LINK-3-UPDOWN: Interface ' + n + ', changed state to down');
+        });
+      });
+    });
+    return out.join('\n');
+  };
+  /* Whether a frame from card mac may come in at secure port n (restrict and protect drop a stranger's frames) */
+  Sim.prototype.psLets = function (d, n, mac) {
+    var ps = d.cfg.ifs[n].ps, known;
+    if (!ps || !ps.on || !mac) return true;
+    known = this.secureMacs(d, n);
+    return known.indexOf(mac) >= 0 || known.length < ps.max;
+  };
+  Sim.prototype.psShow = function (d, n) {
+    var i = d.cfg.ifs[n], ps = i.ps || { on: false, max: 1, viol: 'shutdown', sticky: false, macs: [] }, sticky = ps.macs.filter(function (m) { return m.sticky; }).length,
+      conf = ps.macs.length - sticky, total = ps.on ? this.secureMacs(d, n).length : 0, last = ps.on && d.psLast[n] ? d.psLast[n] + ':' + (this.trunking(d, n) ? i.tnative : i.vlan) : '0000.0000.0000:0',
+      st = !ps.on ? 'Secure-down' : d.errdis[n] === 'psecure-violation' ? 'Secure-shutdown' : this.linked(d, n) ? 'Secure-up' : 'Secure-down', V = { shutdown: 'Shutdown', restrict: 'Restrict', protect: 'Protect' };
+    return ['Port Security              : ' + (ps.on ? 'Enabled' : 'Disabled'), 'Port Status                : ' + st, 'Violation Mode             : ' + V[ps.viol],
+      'Aging Time                 : 0 mins', 'Aging Type                 : Absolute', 'SecureStatic Address Aging : Disabled', 'Maximum MAC Addresses      : ' + ps.max,
+      'Total MAC Addresses        : ' + total, 'Configured MAC Addresses   : ' + conf, 'Sticky MAC Addresses       : ' + sticky, 'Last Source Address:Vlan   : ' + last,
+      'Security Violation Count   : ' + (d.psCount[n] || 0)].join('\n');
+  };
+
+  /* ── DHCP snooping (Level 3): a switch that lets DHCP's answers in only by the ports it trusts ──
+     On the way between a PC and a server, a switch snooping on the VLAN drops an answer that arrives at an untrusted port, and adds
+     option 82 to a request heard on an untrusted port, unless told not to; an IOS DHCP server, or relay, drops a request with option 82
+     and no relay address in it, unless it trusts that information. */
+  Sim.prototype.snoopPath = function (pc, e) {
+    var a = this.flood(pc, 'FastEthernet0').visits, b = this.flood(e.d, e.n).visits, out = { drop: false, opt82: false, at: [] };
+    a.forEach(function (va) {
+      var sw = va.sw, sn = sw.cfg.snoop, vb;
+      if (!sn.on || sn.vlans.indexOf(va.v) < 0) return;
+      vb = b.filter(function (x) { return x.sw === sw && x.v === va.v; })[0];
+      if (!vb || vb.port === va.port) return;                                  // this switch isn't on the way between them
+      if (sn.opt82 && !sw.cfg.ifs[va.port].trust) out.opt82 = true;
+      if (vb.port && !sw.cfg.ifs[vb.port].trust) out.drop = true;
+      out.at.push({ sw: sw, v: va.v, port: va.port });
+    });
+    return out;
+  };
+  var leaseSecs = function (lease) { if (lease === 'infinite') return 'infinite'; var p = (lease || '1').split(' ').map(Number); return String((((p[0] || 0) * 24 + (p[1] || 0)) * 60 + (p[2] || 0)) * 60); };
+  Sim.prototype.snoopShow = function (d) {
+    var rows = ['MacAddress          IpAddress        Lease(sec)  Type           VLAN  Interface', '------------------  ---------------  ----------  -------------  ----  --------------------'];
+    d.snoopB.forEach(function (b) { rows.push(pad(b.mac.replace(/\./g, '').replace(/(..)(?=.)/g, '$1:').toUpperCase(), 20) + pad(b.ip, 17) + pad(b.secs, 12) + pad('dhcp-snooping', 16) + pad(b.v, 6) + b.port); });
+    rows.push('Total number of bindings: ' + d.snoopB.length);
+    return rows.join('\n');
+  };
+
+  /* ── spanning tree (Level 3): per VLAN, as PVST+ and Rapid PVST+ do it ──
+     cfg.stp: { mode: 'pvst' | 'rapid-pvst', prio: { vlan: priority }, off: [vlans with no spanning-tree vlan] }. The root bridge has the
+     lowest priority (with the VLAN added to it) and then the lowest address; every other bridge keeps its cheapest way to the root (its
+     root port), each link has one designated port (the end nearer the root), and every other port is blocked. A switch with spanning
+     tree off for a VLAN passes its BPDUs on, as it would any frame. */
+  var BASE = function (d) { return d.macs.Vlan1; };
+  /* The port's number in its ID: Fa0/1 to Fa0/8 are 1 to 8 and Gi0/1 and Gi0/2 are 9 and 10, as on an eight-port switch with two uplinks */
+  var portNum = function (n) { var m; if ((m = /^FastEthernet0\/(\d+)$/.exec(n))) return +m[1]; if ((m = /^GigabitEthernet0\/(\d+)$/.exec(n))) return 8 + (+m[1]); if ((m = /^Port-channel(\d+)$/.exec(n))) return 64 + (+m[1]); return 0; };
+  Sim.prototype.stpOn = function (d, v) { return d.kind === 'switch' && !!d.vlans[v] && d.cfg.stp.off.indexOf(v) < 0; };
+  Sim.prototype.prio = function (d, v) { var p = d.cfg.stp.prio[v]; return (p === undefined ? 32768 : p) + v; };
+  Sim.prototype.pathCost = function (d, n) {
+    if (!isPo(n)) return /^Gi/.test(n) ? 4 : 19;
+    var s = this, m = this.members(d, n).filter(function (x) { return s.bundled(d, x) === 'P'; }), gi = m.length && /^Gi/.test(m[0]);
+    return m.length <= 1 ? (gi ? 4 : 19) : gi ? 3 : m.length === 2 ? 12 : 9;
+  };
+  /* The ports spanning tree looks after in VLAN v on switch d: each link carrying v, a channel counting as one */
+  Sim.prototype.stpPorts = function (d, v) {
+    var s = this;
+    return d.cfg.order.filter(function (n) { return !isSvi(n) && !s.inChannel(d, n) && s.linked(d, n) && s.carries(d, n, v); });
+  };
+  /* The spanning tree ports that hear each other's BPDUs on the link from port n: the far end, or through switches with spanning tree off */
+  Sim.prototype.stpSeg = function (d, n, v) {
+    var s = this, out = [{ d: d, n: n }], seen = {}, go = function (dev, port) {
+      var p = s.peer(dev.id, port);
+      if (!p || p.d.kind !== 'switch' || !s.linked(p.d, p.n) || !s.carries(p.d, p.n, v)) return;
+      if (s.stpOn(p.d, v)) { out.push({ d: p.d, n: p.n }); return; }
+      if (seen[p.d.id]) return; seen[p.d.id] = 1;
+      p.d.cfg.order.forEach(function (o) { if (o !== p.n && !isSvi(o) && !s.inChannel(p.d, o) && s.linked(p.d, o) && s.carries(p.d, o, v)) go(p.d, o); });
+    };
+    go(d, n);
+    return out;
+  };
+  var better = function (a, b) { for (var k = 0; k < a.length; k++) { if (a[k] < b[k]) return true; if (a[k] > b[k]) return false; } return false; };
+  /* The whole tree for VLAN v: { br: { id: { bid, root, cost, rootPort } }, port: { 'S1 Fa0/8': { role, sts, cost, pid } } } */
+  Sim.prototype.stp = function (v) {
+    var s = this, br = keys(s.devs).map(function (id) { return s.devs[id]; }).filter(function (d) { return s.stpOn(d, v); }), ports = [], seg = {}, info = { br: {}, port: {} };
+    if (!br.length) return info;
+    br.forEach(function (d) { info.br[d.id] = { bid: [s.prio(d, v), BASE(d)], cost: Infinity, root: null, rootPort: null }; s.stpPorts(d, v).forEach(function (n) { ports.push({ d: d, n: n }); }); });
+    ports.forEach(function (p) { seg[p.d.id + ' ' + p.n] = s.stpSeg(p.d, p.n, v); });
+    var pid = function (p) { return 128 * 1000 + portNum(p.n); }, key = function (p) { return p.d.id + ' ' + p.n; };
+    /* each bridge's root: the lowest bridge it can reach */
+    br.forEach(function (d) { info.br[d.id].root = info.br[d.id].bid; });
+    for (var k = 0; k < br.length; k++) ports.forEach(function (p) { seg[key(p)].forEach(function (q) { if (q.d !== p.d && better(info.br[q.d.id].root, info.br[p.d.id].root)) info.br[p.d.id].root = info.br[q.d.id].root; }); });
+    br.forEach(function (d) { var b = info.br[d.id]; if (b.root === b.bid) b.cost = 0; });
+    for (k = 0; k <= br.length; k++) ports.forEach(function (p) { seg[key(p)].forEach(function (q) { var c = info.br[q.d.id].cost + s.pathCost(p.d, p.n); if (q.d !== p.d && c < info.br[p.d.id].cost) info.br[p.d.id].cost = c; }); });
+    /* root ports: the cheapest way to the root, then the lowest bridge, then the lowest port at the far end, then here */
+    br.forEach(function (d) {
+      var b = info.br[d.id], best = null;
+      if (b.cost === 0) return;
+      ports.forEach(function (p) {
+        if (p.d !== d) return;
+        seg[key(p)].forEach(function (q) { if (q.d === d) return; var vec = [info.br[q.d.id].cost + s.pathCost(d, p.n)].concat(info.br[q.d.id].bid, [pid(q), pid(p)]); if (!best || better(vec, best.vec)) best = { vec: vec, n: p.n }; });
+      });
+      if (best) b.rootPort = best.n;
+    });
+    /* designated ports: on each link, the end nearest the root */
+    ports.forEach(function (p) {
+      var dsg = null;
+      seg[key(p)].forEach(function (q) { var vec = [info.br[q.d.id].cost].concat(info.br[q.d.id].bid, [pid(q)]); if (!dsg || better(vec, dsg.vec)) dsg = { vec: vec, q: q }; });
+      var b = info.br[p.d.id], role = b.rootPort === p.n ? 'Root' : dsg.q.d === p.d && dsg.q.n === p.n ? 'Desg' : dsg.q.d === p.d ? 'Back' : 'Altn';
+      info.port[key(p)] = { role: role, sts: role === 'Root' || role === 'Desg' ? 'FWD' : 'BLK', cost: s.pathCost(p.d, p.n), pid: '128.' + portNum(p.n), shared: seg[key(p)].length > 2 };
+    });
+    return info;
+  };
+  /* Whether spanning tree blocks port n of switch d for VLAN v. tree: a cache of stp() for one piece of work. */
+  Sim.prototype.stpBlocks = function (d, n, v, tree) {
+    if (d.kind !== 'switch' || !this.stpOn(d, v)) return false;
+    var t = tree ? (tree[v] || (tree[v] = this.stp(v))) : this.stp(v), p = t.port[d.id + ' ' + n];
+    return !!p && p.sts === 'BLK';
+  };
+  Sim.prototype.stpShow = function (d, only) {
+    var s = this, out = [], vs = keys(d.vlans).map(Number).sort(function (a, b) { return a - b; });
+    if (only !== undefined && (!this.stpOn(d, only) || !this.stpPorts(d, only).length)) return 'Spanning tree instance(s) for vlan ' + only + ' does not exist.';
+    vs.forEach(function (v) {
+      if ((only !== undefined && v !== only) || !s.stpOn(d, v)) return;
+      var ps = s.stpPorts(d, v);
+      if (!ps.length) return;
+      var t = s.stp(v), b = t.br[d.id], root = b.root, me = b.cost === 0, prio = s.prio(d, v), hello = '             Hello Time   2 sec  Max Age 20 sec  Forward Delay 15 sec';
+      if (out.length) out.push('');
+      out.push('VLAN' + ('000' + v).slice(-4), '  Spanning tree enabled protocol ' + (d.cfg.stp.mode === 'rapid-pvst' ? 'rstp' : 'ieee'), '  Root ID    Priority    ' + root[0], '             Address     ' + root[1]);
+      if (me) out.push('             This bridge is the root'); else out.push('             Cost        ' + b.cost, '             Port        ' + portNum(b.rootPort) + ' (' + b.rootPort + ')');
+      out.push(hello, '', '  Bridge ID  Priority    ' + prio + '  (priority ' + (prio - v) + ' sys-id-ext ' + v + ')', '             Address     ' + BASE(d), hello, '             Aging Time  300 sec', '',
+        'Interface           Role Sts Cost      Prio.Nbr Type', '------------------- ---- --- --------- -------- --------------------------------');
+      ps.slice().sort(function (a, b2) { return (isPo(a) ? 1 : 0) - (isPo(b2) ? 1 : 0); }).forEach(function (n) {
+        var p = t.port[d.id + ' ' + n], i = d.cfg.ifs[n];
+        out.push(pad(shortName(n), 20) + pad(p.role, 5) + pad(p.sts, 4) + pad(p.cost, 10) + pad(p.pid, 9) + (p.shared ? 'Shr' : 'P2p') + (s.edge(d, n) ? ' Edge' : ''));
+      });
+    });
+    if (only === undefined && !out.length) return 'No spanning tree instance exists.';
+    return out.join('\n');
+  };
+  /* PortFast, set on the port or for every access port by default; a trunk's PortFast waits for the port to stop trunking */
+  Sim.prototype.edge = function (d, n) { var i = d.cfg.ifs[n]; return !this.trunking(d, n) && (i.pf || (d.cfg.stp.pfDef && i.mode === 'access')); };
+  Sim.prototype.bpduGuard = function (d, n) { var i = d.cfg.ifs[n]; return i.bg || (!!d.cfg.stp.bgDef && this.edge(d, n)); };
+  /* BPDU guard at work: a port with it that hears a BPDU (from a switch with spanning tree on) is err-disabled. */
+  Sim.prototype.stpTick = function () {
+    var s = this, out = [];
+    keys(s.devs).forEach(function (id) {
+      var d = s.devs[id];
+      if (d.kind !== 'switch') return;
+      d.cfg.order.forEach(function (n) {
+        if (isSvi(n) || isPo(n) || !s.bpduGuard(d, n) || !s.linked(d, n)) return;
+        var p = s.peer(d.id, n);
+        if (!p || p.d.kind !== 'switch' || !keys(p.d.vlans).some(function (v) { return s.stpOn(p.d, +v); })) return;
+        d.errdis[n] = 'bpduguard';
+        if (id === s.on) out.push('%SPANTREE-2-BLOCK_BPDUGUARD: Received BPDU on port ' + shortName(n) + ' with BPDU Guard enabled. Disabling port.', '%PM-4-ERR_DISABLE: bpduguard error detected on ' + shortName(n) + ', putting ' + shortName(n) + ' in err-disable state',
+          '%LINEPROTO-5-UPDOWN: Line protocol on Interface ' + n + ', changed state to down', '%LINK-3-UPDOWN: Interface ' + n + ', changed state to down');
+      });
+    });
+    return out.join('\n');
+  };
+  /* A loop with spanning tree off: frames go round for ever. Which VLANs of switch d are in a storm now. */
+  Sim.prototype.storms = function (d) {
+    var s = this, out = {};
+    if (d.kind !== 'switch' || !keys(s.devs).some(function (id) { return s.devs[id].kind === 'switch' && s.devs[id].cfg.stp.off.length; })) return out;
+    keys(d.vlans).forEach(function (v) { v = +v; var ports = d.cfg.order.filter(function (n) { return !isSvi(n) && s.linked(d, n) && s.carries(d, n, v); }); if (ports.length && s.flood(d, 'Vlan' + v).storm) out[v] = ports; });
+    return out;
+  };
+
+  /* ── EtherChannel (Level 3): two or more links between the same two switches, bundled into one Port-channel ──
+     i.chan: { g, mode }. LACP's active and passive, PAgP's desirable and auto, or on. A member is bundled (P) when the far end is in a
+     channel whose mode agrees, stand-alone (I) when it isn't, suspended (s) when its settings differ from the Port-channel's, down (D). */
+  var LACP = ['active', 'passive'], PAGP = ['desirable', 'auto'];
+  var agree = function (a, b) {
+    if (a === 'on' || b === 'on') return a === b;
+    if (LACP.indexOf(a) >= 0) return LACP.indexOf(b) >= 0 && !(a === 'passive' && b === 'passive');
+    return PAGP.indexOf(b) >= 0 && !(a === 'auto' && b === 'auto');
+  };
+  var L2 = ['mode', 'vlan', 'tnative', 'allowed', 'noneg'];
+  var sameL2 = function (a, b) { return L2.every(function (k) { return JSON.stringify(a[k]) === JSON.stringify(b[k]); }); };
+  Sim.prototype.members = function (d, po) { var g = +po.slice(12); return d.cfg.order.filter(function (n) { var i = d.cfg.ifs[n]; return i.chan && i.chan.g === g; }); };
+  Sim.prototype.bundled = function (d, n) {
+    var i = d.cfg.ifs[n], p, pi, po;
+    if (!i || !i.chan) return '';
+    po = d.cfg.ifs['Port-channel' + i.chan.g];
+    p = this.wire(d.id, n);
+    if (i.shut || d.errdis[n] || !p || p.d.cfg.ifs[p.n].shut || p.d.errdis[p.n] || (po && po.shut)) return 'D';
+    if (po && !sameL2(i, po)) return 's';
+    pi = p.d.cfg.ifs[p.n];
+    if (p.d.kind !== 'switch' || !pi.chan) return i.chan.mode === 'on' ? 'P' : 'I';
+    return agree(i.chan.mode, pi.chan.mode) ? 'P' : 'I';
+  };
+  /* A port the channel speaks for: a member that is bundled, suspended or down (a stand-alone one works as a port of its own) */
+  Sim.prototype.inChannel = function (d, n) { var b = this.bundled(d, n); return !!b && b !== 'I'; };
+  Sim.prototype.poOf = function (d, n) { return this.bundled(d, n) === 'P' ? 'Port-channel' + d.cfg.ifs[n].chan.g : null; };
+  Sim.prototype.chanShow = function (d) {
+    var s = this, groups = d.cfg.order.filter(isPo), out = ['Flags:  D - down        P - bundled in port-channel', '        I - stand-alone s - suspended', '        H - Hot-standby (LACP only)',
+      '        R - Layer3      S - Layer2', '        U - in use      f - failed to allocate aggregator', '', '        M - not in use, minimum links not met', '        u - unsuitable for bundling',
+      '        w - waiting to be aggregated', '        d - default port', '', '', 'Number of channel-groups in use: ' + groups.length, 'Number of aggregators:           ' + groups.length, '',
+      'Group  Port-channel  Protocol    Ports', '------+-------------+-----------+-----------------------------------------------'];
+    groups.forEach(function (po) {
+      var m = s.members(d, po), mode = m.length ? d.cfg.ifs[m[0]].chan.mode : '', up = s.linked(d, po);
+      out.push(pad(po.slice(12), 7) + pad('Po' + po.slice(12) + '(S' + (up ? 'U' : 'D') + ')', 16) + pad(LACP.indexOf(mode) >= 0 ? 'LACP' : PAGP.indexOf(mode) >= 0 ? 'PAgP' : '-', 10) + m.map(function (n) { return pad(shortName(n) + '(' + s.bundled(d, n) + ')', 12); }).join('').replace(/ +$/, ''));
+    });
+    return out.join('\n');
+  };
+  /* What changed in the console device's channels with a command: Port-channels coming up, or going down */
+  Sim.prototype.chanStates = function (d) { var s = this, o = {}; if (d.kind === 'switch') d.cfg.order.filter(isPo).forEach(function (po) { o[po] = s.linked(d, po); }); return o; };
 
   /* ── the console ── */
   Sim.prototype.prompt = function () {
     var d = this.dev(), h = d.cfg.host;
     if (d.kind === 'pc') return 'C:\\>';
-    return h + ({ user: '>', priv: '#', config: '(config)#', if: '(config-if)#', range: '(config-if-range)#', line: '(config-line)#', vlan: '(config-vlan)#', subif: '(config-subif)#', dhcp: '(dhcp-config)#' })[this.mode];
+    return h + ({ user: '>', priv: '#', config: '(config)#', if: '(config-if)#', range: '(config-if-range)#', line: '(config-line)#', vlan: '(config-vlan)#', subif: '(config-subif)#', dhcp: '(dhcp-config)#', stdacl: '(config-std-nacl)#', extacl: '(config-ext-nacl)#' })[this.mode];
   };
   Sim.prototype.fail = function (e, line, prompt) {
     var text = e.caret !== undefined ? spaces(prompt.length + e.caret) + '^\n% Invalid input detected at \'^\' marker.' : e.amb ? '% Ambiguous command:  "' + e.amb + '"' : e === INCOMPLETE ? '% Incomplete command.' : e.msg ? e.msg : String(e);
@@ -706,7 +1243,28 @@ var LOOP_RS = (function () {
     if (top && !top.mon && typeof out === 'string' && out) out = out.split('\n').filter(function (l) { return !LOGLINE.test(l); }).join('\n');
     return out;
   };
+  /* Time passes with each command: port security learns and catches strangers, BPDU guard catches switches, a loop with no spanning
+     tree storms, and channels come up or go down. What the console's own device says about it follows the command's output. */
   Sim.prototype.exec1 = function (line) {
+    var d = this.dev(), po = this.chanStates(d), st = this.storms(d), out = this.exec0(line), more = this.after(d, po, st);
+    if (more) out = typeof out === 'string' && out ? out + '\n' + more : out || more;
+    return out;
+  };
+  Sim.prototype.after = function (d, po, st) {
+    var s = this, out = [], a = this.psTick(), b = this.stpTick(), now;
+    if (a) out.push(a); if (b) out.push(b);
+    if (!d || this.dev() !== d) return out.join('\n');
+    now = this.chanStates(d);
+    keys(now).forEach(function (n) { if (po[n] !== undefined && po[n] === now[n]) return; if (po[n] === undefined && !now[n]) return; out.push('%LINK-3-UPDOWN: Interface ' + n + ', changed state to ' + (now[n] ? 'up' : 'down'), '%LINEPROTO-5-UPDOWN: Line protocol on Interface ' + n + ', changed state to ' + (now[n] ? 'up' : 'down')); });
+    now = this.storms(d);
+    keys(now).forEach(function (v) {
+      if (st[v]) return;
+      var host = keys(s.devs).filter(function (id) { return s.devs[id].kind === 'pc'; }).map(function (id) { return s.devs[id].macs.FastEthernet0; }).sort()[0], ps = now[v].filter(function (n) { var p = s.peer(d.id, n); return p && p.d.kind === 'switch'; });
+      if (ps.length > 1) out.push('%SW_MATM-4-MACFLAP_NOTIF: Host ' + host + ' in vlan ' + v + ' is flapping between port ' + shortName(ps[0]) + ' and port ' + shortName(ps[1]));
+    });
+    return out.join('\n');
+  };
+  Sim.prototype.exec0 = function (line) {
     var prompt = this.prompt(), d = this.dev();
     if (this.pending) { var p = this.pending; this.pending = null; return p.call(this, line); }
     this.hist.push(line); if (this.hist.length > 10) this.hist.shift();
@@ -723,7 +1281,7 @@ var LOOP_RS = (function () {
         return filter(whole, how, re);
       }
       return this.exec2(line);
-    } catch (e) { if (e && e.stack) throw e; return this.fail(e, line, prompt); }
+    } catch (e) { if (e && e.stack) throw e; if (e && e.missing) return MISSING; return this.fail(e, line, prompt); }
   };
   Sim.prototype.exec2 = function (line) { return this.mode === 'user' || this.mode === 'priv' ? this.execCmd(new Cur(line)) : this.cfgCmd(new Cur(line)); };
   function filter(text, how, re) {
@@ -777,6 +1335,16 @@ var LOOP_RS = (function () {
     }
     if (k === 'erase') { var what = c.kw(['flash:', 'nvram:', 'startup-config']); c.end(); if (what === 'flash:') return MISSING; return this.erase(d); }
     if (k === 'reload') { c.end(); this.key('reload'); return this.askReload(); }
+    if (k === 'clear') {
+      var cw = c.kw(['access-list', 'arp-cache', 'cdp', 'counters', 'host', 'interface', 'ip', 'line', 'logging', 'mac', 'mac-address-table']);
+      if (cw === 'access-list') { c.kw(['counters']); var cn = c.more() ? c.word() : null; c.end(); if (cn) delete d.hits[cn]; else d.hits = {}; this.key('clear access-list counters'); return ''; }
+      if (cw === 'ip' && d.kind === 'router' && c.kw(['access-list', 'arp', 'dhcp', 'nat', 'route']) === 'nat') {
+        c.kw(['statistics', 'translation']); var cs = c.word(); c.end();
+        if (cs !== '*') return MISSING;
+        this.key('clear ip nat translation'); d.xl = []; return '';           // the static ones stay: they're settings
+      }
+      if (c.more()) c.rest(); return MISSING;
+    }
     if (k === 'terminal') {
       var tw = c.rest().trim().split(/\s+/), top = this.stack[this.stack.length - 1];
       if (top && /^mo/i.test(tw[0])) top.mon = true; else if (top && /^no$/i.test(tw[0]) && /^mo/i.test(tw[1] || '')) top.mon = false;
@@ -801,10 +1369,11 @@ var LOOP_RS = (function () {
     this.key('ssh');
     if (user === null) return '(Loop’s practice devices want the user name after -l, as in ssh -l admin 192.168.1.2.)';
     if (ipNum(addr) === null) return '(Loop’s practice network has no names to look up. Use the device’s address.)';
-    var me = this.dev(), r = this.route(me, addr), there = r ? this.travel(me, addr) : { ok: false }, src = r && !r.self ? me.cfg.ifs[r.n].ip : addr;
-    if (!there.ok || !(there.at === me || this.travel(there.at, src).ok)) throw { msg: '% Connection timed out; remote host not responding' };
+    var me = this.dev(), r = this.route(me, addr), src = r && !r.self ? me.cfg.ifs[r.n].ip : addr, syn = { p: 'tcp', t: 'syn', src: src, sp: 49152, dp: 22 }, there = r ? this.travel(me, addr, syn) : { ok: false };
+    if (!there.ok || !(there.at === me || this.travel(there.at, syn.src, { p: 'tcp', t: 'ack', src: there.dst, sp: 22, dp: syn.sp }).ok)) throw { msg: '% Connection timed out; remote host not responding' };
     var t = there.at, tc = t.cfg, vty = tc.vty;
     if (t.kind === 'pc' || !tc.rsa || (vty.transport && !/ssh|all/.test(vty.transport))) throw { msg: '% Connection refused by remote host' };
+    if (vty.acl && !this.permits(t, vty.acl, syn, 1)) throw { msg: '% Connection refused by remote host' };      // access-class: not from there
     var open = function () {
       s.stack.push({ on: s.on, mode: s.mode, ctx: s.ctx, addr: addr, mon: false, user: user, src: src });
       var u = vty.local ? tc.users[user] : null;
@@ -841,7 +1410,13 @@ var LOOP_RS = (function () {
       if (k2 === 'route') { c.end(); if (d.kind !== 'router') return 'Default gateway is ' + (d.cfg.gateway || 'not set') + '\n\nHost               Gateway           Last Use    Total Uses  Interface\nICMP redirect cache is empty'; this.key('show ip route'); return this.routeTable(d); }
       if (k2 === 'ssh') { c.end(); this.key('show ip ssh'); return this.sshState(d); }
       if (k2 === 'arp') { c.end(); this.key('show arp'); return this.arpTable(d); }
-      if (k2 === 'dhcp') { var k3 = c.kw(['binding', 'conflict', 'database', 'import', 'pool', 'relay', 'server']); if (k3 !== 'binding') { if (c.more()) c.rest(); return MISSING; } if (c.more()) c.rest(); this.key('show ip dhcp binding'); return this.bindings(d); }
+      if (k2 === 'dhcp') {
+        var k3 = c.kw(['binding', 'conflict', 'database', 'import', 'pool', 'relay', 'server'].concat(d.kind === 'switch' ? ['snooping'] : []));
+        if (k3 === 'snooping') { if (c.kw(['binding', 'database', 'statistics'], true) !== 'binding') { if (c.more()) c.rest(); return MISSING; } c.end(); this.key('show ip dhcp snooping binding'); return this.snoopShow(d); }
+        if (k3 !== 'binding') { if (c.more()) c.rest(); return MISSING; } if (c.more()) c.rest(); this.key('show ip dhcp binding'); return this.bindings(d);
+      }
+      if (k2 === 'access-lists') { var al = c.more() ? c.word() : null; c.end(); this.key('show access-lists'); return this.aclShow(d, al); }
+      if (k2 === 'nat' && d.kind === 'router') { if (c.kw(['statistics', 'translations']) !== 'translations') { if (c.more()) c.rest(); return MISSING; } c.kw(['verbose'], true); c.end(); this.key('show ip nat translations'); return this.natShow(d); }
       return MISSING;
     }
     if (k === 'interfaces' && d.kind === 'switch' && c.more() && pick(c.ws[c.i].w, ['trunk']) === 'trunk' && /^[a-z]+$/i.test(c.ws[c.i].w)) { c.i++; c.end(); this.key('show interfaces trunk'); return this.trunks(d); }
@@ -858,6 +1433,20 @@ var LOOP_RS = (function () {
       if (lw !== 'neighbors' || c.more()) { if (c.more()) c.rest(); return MISSING; }
       this.key('show lldp neighbors'); return this.lldpTable(d);
     }
+    if (k === 'access-lists') { var an = c.more() ? c.word() : null; c.end(); this.key('show access-lists'); return this.aclShow(d, an); }
+    if (k === 'port-security') {
+      if (!c.kw(['address', 'interface'], true)) { c.end(); return MISSING; }
+      if (c.ws[c.i - 1].w.toLowerCase().indexOf('a') === 0) { c.end(); return MISSING; }
+      n = c.ifn(d); c.end(); if (!d.cfg.ifs[n] || isSvi(n)) throw { msg: '%Invalid interface type and number' };
+      this.key('show port-security interface'); return this.psShow(d, n);
+    }
+    if (k === 'spanning-tree') {
+      var sv = c.kw(['active', 'blockedports', 'bridge', 'detail', 'inconsistentports', 'interface', 'root', 'summary', 'vlan'], true), vn;
+      if (sv && sv !== 'vlan') { if (c.more()) c.rest(); return MISSING; }
+      if (sv) vn = c.num(1, 4094);
+      c.end(); this.key('show spanning-tree'); return this.stpShow(d, vn);
+    }
+    if (k === 'etherchannel') { var ew = c.kw(['detail', 'load-balance', 'port', 'port-channel', 'protocol', 'summary'], true); c.end(); if (ew !== 'summary') return MISSING; this.key('show etherchannel summary'); return this.chanShow(d); }
     if (k === 'vlan') { c.kw(['brief', 'id', 'name', 'summary'], true); c.end(); this.key('show vlan brief'); return this.vlanBrief(d); }
     if (k === 'mac' || k === 'mac-address-table') { if (k === 'mac') c.kw(['address-table']); c.end(); this.key('show mac address-table'); return this.macTable(d); }
     if (k === 'arp') { c.end(); this.key('show arp'); return this.arpTable(d); }
@@ -928,7 +1517,7 @@ var LOOP_RS = (function () {
     var go = function () {
       d.cfg = d.startup ? copy(d.startup) : factory(d);
       if (d.startup) d.cfg.order.forEach(function (n) { if (d.cfg.ifs[n].ip) d.cfg.ifs[n].method = 'NVRAM'; });
-      d.arp = {}; d.talked = {}; d.leases = {}; s.mode = 'user'; s.ctx = null;
+      d.arp = {}; d.talked = {}; d.leases = {}; runtime(d); s.mode = 'user'; s.ctx = null;
       if (s.stack.length) return 'Proceed with reload? [confirm]\n' + s.hangUp();     // the connection goes with the device
       var head ='Proceed with reload? [confirm]\n%SYS-5-RELOAD: Reload requested by console. Reload Reason: Reload Command.\n\n(The ' + d.kind + ' starts up again. A real one prints many lines here, and takes a few minutes.)\n';
       if (!d.startup) {
@@ -957,11 +1546,13 @@ var LOOP_RS = (function () {
     if (m === 'vlan') return LIST.vlan;
     if (m === 'subif') return LIST.subif;
     if (m === 'dhcp') return LIST.dhcp;
+    if (m === 'stdacl' || m === 'extacl') return LIST.acl;
     if (m === 'if' || m === 'range') { if (d.kind === 'router') return LIST.ifRouter; return this.ctx.every(isSvi) ? LIST.ifSvi : LIST.ifSwitch; }
     return null;
   };
   Sim.prototype.cfgCmd = function (c) {
     var d = this.dev(), sub = this.subList(), glob = d.kind === 'router' ? LIST.router : LIST.switch, w = c.ws[0].w, k;
+    if ((this.mode === 'stdacl' || this.mode === 'extacl') && /^\d+$/.test(w)) return this.aclCmd(c);     // an entry with its own sequence number
     if (sub) {
       k = pick(w, sub);
       if (k === AMBIG) throw { amb: c.upto() };
@@ -1010,6 +1601,7 @@ var LOOP_RS = (function () {
       if (!cf.ifs[x]) {
         if (isSvi(x) && d.kind === 'switch' && sviNum(x) >= 1 && sviNum(x) <= 4094) { cf.ifs[x] = iface(false); cf.order.push(x); d.macs[x] = d.macs.Vlan1; }
         else if (isSub(x) && d.kind === 'router' && cf.ifs[parentOf(x)] && subNum(x) >= 1) { cf.ifs[x] = iface(false); cf.order.push(x); d.macs[x] = d.macs[parentOf(x)]; tidy(cf); }
+        else if (isPo(x) && d.kind === 'switch' && +x.slice(12) >= 1 && +x.slice(12) <= 6) this.makePo(d, x, null);
         else throw { msg: '%Invalid interface type and number' };
       }
       this.mode = isSub(x) ? 'subif' : 'if'; this.ctx = [x]; return '';
@@ -1086,6 +1678,18 @@ var LOOP_RS = (function () {
       }
       if (x === 'routing' || x === 'cef' || x === 'forward-protocol' || x === 'http') { if (c.more()) c.rest(); return ''; }
       if (x === 'dhcp') return this.dhcpGlobal(c, neg);
+      if (x === 'access-list') {
+        var at = c.kw(['extended', 'helper', 'log-update', 'logging', 'resequence', 'role-based', 'standard']), an;
+        if (at !== 'standard' && at !== 'extended') { if (c.more()) c.rest(); return MISSING; }
+        an = c.word(); c.end();
+        if (/^\d+$/.test(an) && aclType(an) !== at) throw { caret: c.ws[c.ws.length - 1].at + c.base };
+        if (neg) { delete cf.acls[an]; return ''; }
+        if (cf.acls[an] && cf.acls[an].type !== at) throw { msg: '% A named ' + cf.acls[an].type + ' IP access list with this name already exists' };
+        this.key('ip access-list ' + at);
+        if (!cf.acls[an]) cf.acls[an] = { type: at, named: !/^\d+$/.test(an), list: [] };
+        this.mode = at === 'standard' ? 'stdacl' : 'extacl'; this.ctx = an; return '';
+      }
+      if (x === 'nat' && d.kind === 'router') return this.natGlobal(c, neg);
       return MISSING;
     }
     if (k === 'username') {
@@ -1126,12 +1730,134 @@ var LOOP_RS = (function () {
       if (cr === 'run') { c.end(); this.key((neg ? 'no ' : '') + k + ' run'); cf[k] = !neg; return ''; }
       if (c.more()) c.rest(); return '';
     }
-    if (k === 'spanning-tree' || k === 'logging') { if (c.more()) c.rest(); return ''; }
+    if (k === 'logging') { if (c.more()) c.rest(); return ''; }
+    if (k === 'spanning-tree') return d.kind === 'switch' ? this.stpGlobal(c, neg) : MISSING;
+    if (k === 'access-list') {
+      x = c.word();
+      if (neg) { if (c.more()) c.rest(); delete cf.acls[x]; return ''; }                 // no access-list 10 ... takes the whole list out
+      var ty = aclType(x);
+      if (!ty) throw { caret: c.ws[c.i - 1].at + c.base };
+      var act = c.kw(['deny', 'dynamic', 'permit', 'remark']);
+      if (act === 'dynamic') { c.rest(); return MISSING; }
+      var e = aclEntry(c, ty, act);
+      if (cf.acls[x] && cf.acls[x].named) throw { msg: '% ' + x + ' is a named list. Edit it with `ip access-list ' + ty + ' ' + x + '`.' };
+      this.key('access-list ' + ty); this.key(act === 'remark' ? 'remark' : 'acl ' + (ty === 'standard' ? 'wildcard' : 'proto'));
+      return this.addEntry(x, ty, false, e);
+    }
     return MISSING;
+  };
+  /* Inside ip access-list standard or extended: an entry, maybe with a sequence number of its own, or no and a sequence number */
+  Sim.prototype.aclCmd = function (c) {
+    var cf = this.dev().cfg, name = this.ctx, l = cf.acls[name], ty = l.type, seq, neg = false, act, e, w = c.ws[0].w;
+    if (/^no$/i.test(w)) { neg = true; c.i = 1; if (!c.more()) throw INCOMPLETE; w = c.ws[c.i].w; }
+    if (/^\d+$/.test(w)) {
+      seq = c.num(1, 2147483647);
+      if (neg) { c.end(); l.list = l.list.filter(function (x) { return x.seq !== seq; }); return ''; }
+    }
+    act = c.kw(['deny', 'permit', 'remark']);
+    e = aclEntry(c, ty, act);
+    if (neg) { l.list = l.list.filter(function (x) { return !sameEntry(x, e); }); return ''; }
+    this.key(act === 'remark' ? 'remark' : 'acl ' + (ty === 'standard' ? 'wildcard' : 'proto'));
+    return this.addEntry(name, ty, l.named, e, seq);
+  };
+  /* ip nat pool, and ip nat inside source: static, or a list with an interface or a pool, and overload */
+  Sim.prototype.natGlobal = function (c, neg) {
+    var cf = this.dev().cfg, d = this.dev(), y = c.kw(['create', 'inside', 'log', 'outside', 'pool', 'service', 'settings', 'source', 'switchover', 'translation']), nm, a, b, m, at;
+    if (y === 'pool') {
+      nm = c.word();
+      if (neg) { if (c.more()) c.rest(); delete cf.nat.pools[nm]; return ''; }
+      a = c.ip(); b = c.ip(); at = c.kw(['netmask', 'prefix-length']);
+      if (at === 'netmask') { m = c.ip(); if (maskLen(m) < 0) throw { caret: c.ws[c.i - 1].at + c.base }; } else m = ipStr(maskOf(c.num(1, 32)));
+      c.end();
+      if (ipNum(b) < ipNum(a)) throw { msg: '%End address less than starting address' };
+      this.key('ip nat pool'); cf.nat.pools[nm] = { start: a, end: b, mask: m }; return '';
+    }
+    if (y !== 'inside') { if (c.more()) c.rest(); return MISSING; }
+    if (c.kw(['destination', 'source']) !== 'source') { if (c.more()) c.rest(); return MISSING; }
+    y = c.kw(['list', 'route-map', 'static']);
+    if (y === 'static') {
+      a = c.ip(); b = c.ip(); c.end();
+      cf.nat.statics = cf.nat.statics.filter(function (x) { return x.l !== a; });
+      if (!neg) { this.key('ip nat inside source static'); cf.nat.statics.push({ l: a, g: b }); }
+      d.xl = d.xl.filter(function (x) { return x.il !== a; });
+      return '';
+    }
+    if (y !== 'list') { if (c.more()) c.rest(); return MISSING; }
+    nm = c.word(); at = c.kw(['interface', 'pool']);
+    var r = { acl: nm }, pool = at === 'pool' ? c.word() : null, ifn = at === 'interface' ? c.ifn(d) : null;
+    if (ifn && !cf.ifs[ifn]) throw { msg: '%Invalid interface type and number' };
+    if (ifn) r.iface = ifn; else r.pool = pool;
+    r.overload = !!c.kw(['overload'], true); c.end();
+    cf.nat.rules = cf.nat.rules.filter(function (x) { return x.acl !== nm; });
+    if (!neg) { this.key(r.overload ? 'nat overload' : 'nat pool rule'); cf.nat.rules.push(r); }
+    return '';
+  };
+  /* spanning-tree mode, vlan N priority | root, no spanning-tree vlan N, and portfast's defaults */
+  Sim.prototype.stpGlobal = function (c, neg) {
+    var st = this.dev().cfg.stp, s = this, y = c.kw(['backbonefast', 'bridge', 'etherchannel', 'extend', 'logging', 'loopguard', 'mode', 'mst', 'pathcost', 'portfast', 'transmit', 'uplinkfast', 'vlan']), at, vs, p;
+    if (y === 'mode') {
+      if (neg) { if (c.more()) c.rest(); st.mode = 'pvst'; return ''; }
+      p = c.kw(['mst', 'pvst', 'rapid-pvst']); c.end();
+      if (p === 'mst') return MISSING;
+      this.key('spanning-tree mode'); st.mode = p; return '';
+    }
+    if (y === 'extend') { if (c.more()) c.rest(); return ''; }
+    if (y === 'portfast') {
+      p = c.kw(['bpdufilter', 'bpduguard', 'default', 'edge']);
+      if (p === 'default') { c.end(); st.pfDef = !neg; this.key('spanning-tree portfast default'); return neg ? '' : '%Warning: this command enables portfast by default on all interfaces. You\n should now disable portfast explicitly on switched ports leading to hubs,\n switches and bridges as they may create temporary bridging loops.'; }
+      if (p === 'bpduguard') { c.kw(['default']); c.end(); st.bgDef = !neg; this.key('spanning-tree portfast bpduguard default'); return ''; }
+      if (c.more()) c.rest(); return MISSING;
+    }
+    if (y !== 'vlan') { if (c.more()) c.rest(); return MISSING; }
+    at = c.at(); vs = []; while (c.more() && /^[\d,-]+$/.test(c.ws[c.i].w)) vs.push(c.word());
+    if (!vs.length) throw c.more() ? { caret: c.at() } : INCOMPLETE;
+    vs = vlanList(vs.join(','), at);
+    if (!c.more()) {
+      this.key((neg ? 'no ' : '') + 'spanning-tree vlan');
+      vs.forEach(function (v) { st.off = st.off.filter(function (x) { return x !== v; }); if (neg) st.off.push(v); });
+      st.off.sort(function (a, b) { return a - b; });
+      return '';
+    }
+    p = c.kw(['forward-time', 'hello-time', 'max-age', 'priority', 'root']);
+    if (p === 'priority') {
+      if (neg) { if (c.more()) c.rest(); vs.forEach(function (v) { delete st.prio[v]; }); return ''; }
+      var pr = c.num(0, 61440); c.end();
+      if (pr % 4096) throw { msg: '% Bridge Priority must be in increments of 4096.\n% Allowed values are:\n  0     4096  8192  12288 16384 20480 24576 28672\n  32768 36864 40960 45056 49152 53248 57344 61440' };
+      this.key('spanning-tree vlan priority'); vs.forEach(function (v) { st.prio[v] = pr; }); return '';
+    }
+    if (p === 'root') {
+      if (neg) { if (c.more()) c.rest(); vs.forEach(function (v) { delete st.prio[v]; }); return ''; }
+      var which = c.kw(['primary', 'secondary']); if (c.more()) c.rest();
+      this.key('spanning-tree vlan root');
+      /* primary: 24576, or 4096 below the root if that isn't low enough to win; secondary: 28672 */
+      vs.forEach(function (v) {
+        var me = s.dev(), root = s.stp(v).br[me.id], rp = root ? root.root[0] - v : 32768;
+        st.prio[v] = which === 'secondary' ? 28672 : root && root.root[1] !== BASE(me) && rp <= 24576 ? Math.max(0, rp - 4096) : 24576;
+      });
+      return '';
+    }
+    if (c.more()) c.rest(); return MISSING;
   };
   /* ip dhcp excluded-address LOW [HIGH], and ip dhcp pool NAME, which opens the pool's own mode */
   Sim.prototype.dhcpGlobal = function (c, neg) {
-    var cf = this.dev().cfg, y = c.kw(['bootp', 'conflict', 'database', 'excluded-address', 'ping', 'pool', 'relay', 'route', 'smart-relay', 'use']), lo, hi, nm;
+    var d = this.dev(), cf = d.cfg, y = c.kw(['bootp', 'conflict', 'database', 'excluded-address', 'ping', 'pool', 'relay', 'route', 'smart-relay', 'snooping', 'use']), lo, hi, nm, at;
+    if (y === 'snooping' && d.kind === 'switch') {
+      var z = c.kw(['database', 'information', 'verify', 'vlan'], true);
+      if (!z) { c.end(); this.key('ip dhcp snooping'); cf.snoop.on = !neg; return ''; }
+      if (z === 'information') { c.kw(['option']); c.end(); this.key('no ip dhcp snooping information option'); cf.snoop.opt82 = !neg; return ''; }
+      if (z === 'vlan') {
+        at = c.at(); var vs = vlanList(c.rest(), at);
+        cf.snoop.vlans = cf.snoop.vlans.filter(function (v) { return vs.indexOf(v) < 0; });
+        if (!neg) { this.key('ip dhcp snooping vlan'); cf.snoop.vlans = cf.snoop.vlans.concat(vs).sort(function (a, b) { return a - b; }); }
+        return '';
+      }
+      if (c.more()) c.rest(); return MISSING;
+    }
+    if (y === 'relay') {
+      c.kw(['information']); var r = c.kw(['check', 'check-reply', 'option', 'policy', 'policy-action', 'trust-all']);
+      if (r !== 'trust-all') { if (c.more()) c.rest(); return MISSING; }
+      c.end(); this.key('ip dhcp relay information trust-all'); cf.rtrust = !neg; return '';
+    }
     if (y === 'excluded-address') {
       lo = c.ip(); hi = c.more() ? c.ip() : lo; c.end();
       if (ipNum(hi) < ipNum(lo)) throw { caret: c.ws[c.ws.length - 1].at + c.base };
@@ -1192,6 +1918,7 @@ var LOOP_RS = (function () {
     var d = this.dev(), cf = d.cfg, s = this;
     if (k === 'do' || k === 'end') return this.globalCmd(k, c, neg);
     if (k === 'exit') { c.end(); this.mode = 'config'; this.ctx = null; return ''; }
+    if ((this.mode === 'stdacl' || this.mode === 'extacl') && (k === 'permit' || k === 'deny' || k === 'remark' || k === 'no')) { c.i = 0; return this.aclCmd(c); }
     if (k === 'no' && !neg) { var k2 = c.kw(this.subList().filter(function (y) { return ['do', 'end', 'exit', 'no'].indexOf(y) < 0; })); return this.subCmd(k2, c, true); }
     if (this.mode === 'dhcp') return this.dhcpCmd(k, c, neg);
     if (this.mode === 'vlan') {
@@ -1227,7 +1954,13 @@ var LOOP_RS = (function () {
       }
       if (k === 'exec-timeout') { if (neg) { ln.timeout = ''; return ''; } var m1 = c.num(0, 35791), s1 = c.more() ? c.num(0, 2147483) : 0; c.end(); ln.timeout = m1 + ' ' + s1; this.key('exec-timeout'); return ''; }
       if (k === 'logging') { c.kw(['synchronous']); c.end(); ln.sync = !neg; this.key('logging synchronous'); return ''; }
-      if (k === 'history' || k === 'motd-banner' || k === 'privilege' || k === 'access-class') { if (c.more()) c.rest(); return ''; }
+      if (k === 'access-class') {
+        if (neg) { if (c.more()) c.rest(); ln.acl = ''; return ''; }
+        var an = c.word(), dir = c.kw(['in', 'out']); c.kw(['vrf-also'], true); c.end();
+        if (dir === 'out') return MISSING;
+        this.key('access-class'); ln.acl = an; return '';
+      }
+      if (k === 'history' || k === 'motd-banner' || k === 'privilege') { if (c.more()) c.rest(); return ''; }
       return MISSING;
     }
   };
@@ -1253,13 +1986,15 @@ var LOOP_RS = (function () {
   /* an interface, or a range of them */
   Sim.prototype.ifCmd = function (k, c, neg) {
     var d = this.dev(), cf = d.cfg, s = this, out = [];
-    var each = function (fn) { s.ctx.forEach(function (n) { var r = fn(n, cf.ifs[n]); if (r) out.push(r); }); return out.join('\n'); };
+    /* all: a Port-channel's switchport settings go to its members too, as on a real switch */
+    var each = function (fn, all) { var ns = s.ctx.slice(); if (all) s.ctx.forEach(function (n) { if (isPo(n)) s.members(d, n).forEach(function (m) { if (ns.indexOf(m) < 0) ns.push(m); }); }); ns.forEach(function (n) { var r = fn(n, cf.ifs[n]); if (r) out.push(r); }); return out.join('\n'); };
     if (k === 'description') { if (neg) { if (c.more()) c.rest(); return each(function (n, i) { i.desc = ''; }); } var t = c.rest(); this.key('description'); return each(function (n, i) { i.desc = t; }); }
     if (k === 'shutdown') {
       c.end(); this.key(neg ? 'no shutdown' : 'shutdown');
       return each(function (n, i) {
         var before = s.state(d, n);
         i.shut = !neg;
+        if (!neg) delete d.errdis[n];                                     // shutdown takes a port out of err-disabled
         var after = s.state(d, n);
         if (before[1] !== 'up' && after[1] === 'up') return (isSvi(n) ? '%LINK-5-CHANGED: Interface ' + n + ', changed state to up\n' : '%LINK-3-UPDOWN: Interface ' + n + ', changed state to up\n') + '%LINEPROTO-5-UPDOWN: Line protocol on Interface ' + n + ', changed state to up';
         if (!neg && before[0] !== 'administratively down') return '%LINK-5-CHANGED: Interface ' + n + ', changed state to administratively down' + (before[1] === 'up' ? '\n%LINEPROTO-5-UPDOWN: Line protocol on Interface ' + n + ', changed state to down' : '');
@@ -1274,7 +2009,31 @@ var LOOP_RS = (function () {
         var h1 = c.ip(); c.end(); this.key('ip helper-address');
         return each(function (n, i) { if (i.helper.indexOf(h1) < 0) i.helper.push(h1); });
       }
-      if (x === 'dhcp') { c.kw(['client', 'relay', 'smart-relay', 'snooping']); if (c.more()) c.rest(); return ''; }    // ip dhcp pool, typed here, is for the level above
+      if (x === 'dhcp') {
+        var dz = c.kw(['client', 'relay', 'smart-relay', 'snooping']);    // ip dhcp pool, typed here, is for the level above
+        if (dz === 'snooping' && phys) {
+          if (c.kw(['information', 'limit', 'trust', 'vlan']) !== 'trust') { if (c.more()) c.rest(); return MISSING; }
+          c.end(); this.key('ip dhcp snooping trust'); return each(function (n, i) { i.trust = !neg; });
+        }
+        if (dz === 'relay' && !phys) {
+          c.kw(['information']);
+          if (c.kw(['check', 'check-reply', 'option-insert', 'policy-action', 'trusted']) !== 'trusted') { if (c.more()) c.rest(); return MISSING; }
+          c.end(); this.key('ip dhcp relay information trusted'); return each(function (n, i) { i.rtrust = !neg; });
+        }
+        if (c.more()) c.rest(); return '';
+      }
+      if (x === 'access-group') {
+        if (phys) { if (c.more()) c.rest(); return MISSING; }
+        var an = c.word(), dir = neg && /^(in|out)$/i.test(an) ? an.toLowerCase() : c.kw(['in', 'out']); c.end();
+        this.key('ip access-group');
+        return each(function (n, i) { var f = dir === 'in' ? 'acIn' : 'acOut'; i[f] = neg ? '' : an; });
+      }
+      if (x === 'nat' && !phys) {
+        var side = c.kw(['enable', 'inside', 'outside']); c.end();
+        if (side === 'enable') return MISSING;
+        this.key('ip nat ' + side);
+        return each(function (n, i) { if (neg) i[side === 'inside' ? 'nin' : 'nout'] = false; else { i.nin = side === 'inside'; i.nout = side === 'outside'; } });
+      }
       if (x !== 'address') { if (c.more()) c.rest(); return ''; }
       if (neg) { if (c.more()) c.rest(); return each(function (n, i) { i.ip = ''; i.mask = ''; i.method = 'unset'; }); }
       if (c.more() && /^dhcp$/i.test(c.ws[c.i].w)) return MISSING;
@@ -1292,23 +2051,23 @@ var LOOP_RS = (function () {
     if (k === 'switchport') {
       var y = c.kw(['access', 'mode', 'native', 'nonegotiate', 'port-security', 'priority', 'trunk', 'voice']);
       if (y === 'mode') {
-        if (neg) { if (c.more()) c.rest(); return this.trunkNotes(function () { each(function (n, i) { i.mode = ''; }); }); }
+        if (neg) { if (c.more()) c.rest(); return this.trunkNotes(function () { each(function (n, i) { i.mode = ''; }, true); }); }
         var md = c.kw(['access', 'dynamic', 'trunk']); if (md === 'dynamic') c.kw(['auto', 'desirable']); c.end();
         this.key('switchport mode ' + md);
-        return this.trunkNotes(function () { each(function (n, i) { i.mode = md === 'dynamic' ? '' : md; }); });
+        return this.trunkNotes(function () { each(function (n, i) { i.mode = md === 'dynamic' ? '' : md; }, true); });
       }
-      if (y === 'nonegotiate') { c.end(); this.key('switchport nonegotiate'); return this.trunkNotes(function () { each(function (n, i) { i.noneg = !neg; }); }); }
+      if (y === 'nonegotiate') { c.end(); this.key('switchport nonegotiate'); return this.trunkNotes(function () { each(function (n, i) { i.noneg = !neg; }, true); }); }
       if (y === 'trunk') {
         var z = c.kw(['allowed', 'native', 'pruning']);
         if (z === 'native') {
           c.kw(['vlan']);
-          if (neg) { if (c.more()) c.rest(); return this.trunkNotes(function () { each(function (n, i) { i.tnative = 1; }); }); }
+          if (neg) { if (c.more()) c.rest(); return this.trunkNotes(function () { each(function (n, i) { i.tnative = 1; }, true); }); }
           var nv = c.num(1, 4094); c.end(); this.key('switchport trunk native vlan');
-          return this.trunkNotes(function () { each(function (n, i) { i.tnative = nv; }); });
+          return this.trunkNotes(function () { each(function (n, i) { i.tnative = nv; }, true); });
         }
         if (z === 'allowed') {
           c.kw(['vlan']);
-          if (neg) { if (c.more()) c.rest(); return this.trunkNotes(function () { each(function (n, i) { i.allowed = null; }); }); }
+          if (neg) { if (c.more()) c.rest(); return this.trunkNotes(function () { each(function (n, i) { i.allowed = null; }, true); }); }
           var how = c.kw(['add', 'all', 'except', 'none', 'remove'], true), at0 = c.at(), vs = how === 'all' || how === 'none' ? [] : vlanList(c.rest(), at0);
           c.end(); this.key('switchport trunk allowed vlan');
           return this.trunkNotes(function () { each(function (n, i) {
@@ -1320,18 +2079,19 @@ var LOOP_RS = (function () {
             else out = vs;
             if (out) out = out.slice().sort(function (a, b) { return a - b; });
             i.allowed = out && out.length === 4094 ? null : out;
-          }); });
+          }, true); });
         }
         if (c.more()) c.rest();
         return MISSING;
       }
+      if (y === 'port-security') return this.psCmd(c, neg, each);
       if (y === 'access') {
         c.kw(['vlan']);
-        if (neg) { if (c.more()) c.rest(); return each(function (n, i) { i.vlan = 1; }); }
+        if (neg) { if (c.more()) c.rest(); return each(function (n, i) { i.vlan = 1; }, true); }
         var v = c.num(1, 4094); c.end(); this.key('switchport access vlan');
         var note = '';
         if (!d.vlans[v]) { d.vlans[v] = 'VLAN' + ('000' + v).slice(-4); note = '% Access VLAN does not exist. Creating vlan ' + v; }
-        each(function (n, i) { i.vlan = v; });
+        each(function (n, i) { i.vlan = v; }, true);
         return note;
       }
       if (c.more()) c.rest();
@@ -1346,6 +2106,28 @@ var LOOP_RS = (function () {
       if (twin) throw { msg: 'Configuration of multiple subinterfaces of the same main interface with the same VID (' + tag + ') is not permitted.\nThis VID is already configured on ' + twin + '.' };
       this.key('encapsulation dot1Q');
       return each(function (n, i) { i.enc = tag; i.nat = nat; });
+    }
+    if (k === 'channel-group' && d.kind === 'switch') {
+      if (this.ctx.some(function (n) { return isSvi(n) || isPo(n); })) { if (c.more()) c.rest(); return MISSING; }
+      if (neg) { if (c.more()) c.rest(); return each(function (n, i) { i.chan = null; }); }
+      var g = c.num(1, 6); c.kw(['mode']); var cm = c.kw(['active', 'auto', 'desirable', 'on', 'passive']); if (c.more()) c.kw(['non-silent']); c.end();
+      var po = 'Port-channel' + g, said = '';
+      this.key('channel-group');
+      if (!cf.ifs[po]) { this.makePo(d, po, cf.ifs[this.ctx[0]]); said = 'Creating a port-channel interface Port-channel ' + g; }
+      each(function (n, i) { i.chan = { g: g, mode: cm }; L2.forEach(function (f) { i[f] = copy(cf.ifs[po][f]); }); });
+      return said;
+    }
+    if (k === 'spanning-tree' && d.kind === 'switch') {
+      var sp = c.kw(['bpdufilter', 'bpduguard', 'cost', 'guard', 'link-type', 'mst', 'port-priority', 'portfast', 'vlan']);
+      if (sp === 'portfast') {
+        var pv = c.kw(['disable', 'edge', 'network', 'trunk'], true); c.end();
+        if (pv && pv !== 'disable') return MISSING;
+        this.key('spanning-tree portfast');
+        if (neg || pv) return each(function (n, i) { i.pf = false; });
+        return each(function (n, i) { i.pf = true; return '%Warning: portfast should only be enabled on ports connected to a single\n host. Connecting hubs, concentrators, switches, bridges, etc... to this\n interface  when portfast is enabled, can cause temporary bridging loops.\n Use with CAUTION\n\n%Portfast has been configured on ' + n + ' but will only\n have effect when the interface is in a non-trunking mode.'; });
+      }
+      if (sp === 'bpduguard') { var bv = neg && !c.more() ? 'disable' : c.kw(['disable', 'enable']); c.end(); this.key('spanning-tree bpduguard enable'); return each(function (n, i) { i.bg = !neg && bv === 'enable'; }); }
+      if (c.more()) c.rest(); return MISSING;
     }
     if (k === 'cdp') {
       var ce = c.more() ? c.kw(['enable', 'tlv']) : null;                      // cdp run, typed here, is for the level above
@@ -1362,11 +2144,53 @@ var LOOP_RS = (function () {
     return k === 'lldp' || k === 'spanning-tree' || k === 'mdix' || k === 'bandwidth' || k === 'delay' ? '' : MISSING;
   };
 
+  /* switchport port-security, and its maximum, violation and mac-address (sticky) */
+  Sim.prototype.psCmd = function (c, neg, each) {
+    var d = this.dev(), cf = d.cfg, z = c.kw(['aging', 'mac-address', 'maximum', 'violation'], true), dyn, mx, vm, st, mm;
+    if (!z) {
+      c.end();
+      if (neg) return each(function (n, i) { if (i.ps) i.ps.on = false; d.secure[n] = []; d.psCount[n] = 0; });
+      dyn = this.ctx.filter(function (n) { return !cf.ifs[n].mode; })[0];
+      if (dyn) throw { msg: 'Command rejected: ' + dyn + ' is a dynamic port.' };
+      this.key('switchport port-security');
+      return each(function (n, i) { psOf(i).on = true; });
+    }
+    if (z === 'maximum') {
+      if (neg) { if (c.more()) c.rest(); return each(function (n, i) { psOf(i).max = 1; }); }
+      mx = c.num(1, 8192); if (c.more()) c.kw(['vlan']); c.end(); this.key('switchport port-security maximum');
+      return each(function (n, i) { psOf(i).max = mx; });
+    }
+    if (z === 'violation') {
+      if (neg) { if (c.more()) c.rest(); return each(function (n, i) { psOf(i).viol = 'shutdown'; }); }
+      vm = c.kw(['protect', 'restrict', 'shutdown']); c.end(); this.key('switchport port-security violation');
+      return each(function (n, i) { psOf(i).viol = vm; });
+    }
+    if (z !== 'mac-address') { if (c.more()) c.rest(); return MISSING; }
+    st = !!c.kw(['sticky'], true); mm = c.more() ? c.word() : null; c.end();
+    if (mm && !/^[0-9a-f]{4}\.[0-9a-f]{4}\.[0-9a-f]{4}$/i.test(mm)) throw { caret: c.ws[c.ws.length - 1].at + c.base };
+    mm = mm && mm.toLowerCase();
+    this.key(st && !mm ? 'switchport port-security mac-address sticky' : 'switchport port-security mac-address');
+    return each(function (n, i) {
+      var ps = psOf(i);
+      if (mm) { ps.macs = ps.macs.filter(function (m) { return m.mac !== mm; }); if (!neg) ps.macs.push({ mac: mm, sticky: st }); return; }
+      if (neg) { ps.sticky = false; d.secure[n] = (d.secure[n] || []).concat(ps.macs.filter(function (m) { return m.sticky; }).map(function (m) { return m.mac; })); ps.macs = ps.macs.filter(function (m) { return !m.sticky; }); return; }
+      ps.sticky = true; (d.secure[n] || []).forEach(function (m) { ps.macs.push({ mac: m, sticky: true }); }); d.secure[n] = [];   // what was learnt becomes sticky
+    });
+  };
+  /* A Port-channel, made by channel-group (with the first member's switchport settings) or by interface port-channel. It comes
+     first in the switch's list of interfaces, as on a real one. */
+  Sim.prototype.makePo = function (d, po, from) {
+    var i = iface(false);
+    if (from) L2.forEach(function (f) { i[f] = copy(from[f]); });
+    d.cfg.ifs[po] = i; d.cfg.order = d.cfg.order.filter(isPo).concat([po]).sort().concat(d.cfg.order.filter(function (n) { return !isPo(n); }));
+    var o = {}; d.cfg.order.forEach(function (n) { o[n] = d.cfg.ifs[n]; }); d.cfg.ifs = o;
+    d.macs[po] = mac('000a.f3b1', d.id, po);
+  };
   /* `?`: what can come next */
   Sim.prototype.help = function (line) {
     var d = this.dev(), body = line.slice(0, -1), c = new Cur(body), partial = !/\s$/.test(body) && body.length > 0, m = this.mode;
     var top = m === 'user' ? LIST.user : m === 'priv' ? LIST.priv : (this.subList() || (d.kind === 'router' ? LIST.router : LIST.switch));
-    var title = m === 'user' || m === 'priv' ? 'Exec commands:' : m === 'config' ? 'Configure commands:' : m === 'line' ? 'Line configuration commands:' : m === 'vlan' ? 'VLAN configuration commands:' : m === 'dhcp' ? 'DHCP pool configuration commands:' : 'Interface configuration commands:';
+    var title = m === 'user' || m === 'priv' ? 'Exec commands:' : m === 'config' ? 'Configure commands:' : m === 'line' ? 'Line configuration commands:' : m === 'vlan' ? 'VLAN configuration commands:' : m === 'dhcp' ? 'DHCP pool configuration commands:' : m === 'stdacl' ? 'Standard Access List configuration commands:' : m === 'extacl' ? 'Ext Access List configuration commands:' : 'Interface configuration commands:';
     var table = function (list) { var w = list.reduce(function (n, k) { return Math.max(n, k.length); }, 0); return list.map(function (k) { return '  ' + pad(k, w + 2) + (D[k] || ''); }).join('\n'); };
     var words = c.ws.map(function (x) { return x.w; });
     if (!words.length) return title + '\n' + table(top);
@@ -1380,7 +2204,13 @@ var LOOP_RS = (function () {
       interface: ['FastEthernet', 'GigabitEthernet', 'range', 'Vlan'], write: ['erase', 'memory', 'terminal'], erase: ['nvram:', 'startup-config'], login: ['local', 'authentication'],
       'show ip dhcp': ['binding', 'conflict', 'database', 'pool', 'server'], 'show cdp': ['entry', 'interface', 'neighbors', 'traffic'], 'show cdp neighbors': ['detail'], 'show lldp': ['entry', 'errors', 'interface', 'neighbors', 'traffic'],
       'switchport trunk': ['allowed', 'native', 'pruning'], 'switchport trunk allowed': ['vlan'], 'switchport trunk native': ['vlan'], encapsulation: ['dot1Q'], 'ip dhcp': ['excluded-address', 'pool'],
-      ssh: ['-c', '-l', '-m', '-o', '-p', '-v', '-vrf', 'WORD'] };
+      ssh: ['-c', '-l', '-m', '-o', '-p', '-v', '-vrf', 'WORD'],
+      /* Level 3 */
+      'ip access-list': ['extended', 'standard'], 'ip nat': m === 'config' ? ['inside', 'outside', 'pool'] : ['inside', 'outside'], 'ip nat inside': m === 'config' ? ['source'] : [],
+      'ip nat inside source': ['list', 'static'], 'show ip nat': ['statistics', 'translations'], 'show spanning-tree': ['vlan'], 'show etherchannel': ['summary'], 'show port-security': ['address', 'interface'],
+      'switchport port-security': ['aging', 'mac-address', 'maximum', 'violation'], 'switchport port-security violation': ['protect', 'restrict', 'shutdown'], 'switchport port-security mac-address': ['H.H.H', 'sticky'],
+      'spanning-tree': m === 'config' ? ['mode', 'portfast', 'vlan'] : ['bpduguard', 'portfast'], 'spanning-tree mode': ['mst', 'pvst', 'rapid-pvst'], 'spanning-tree bpduguard': ['disable', 'enable'],
+      'ip dhcp snooping': m === 'config' ? ['information', 'vlan'] : ['trust'], 'channel-group': ['<1-6>'], permit: m === 'stdacl' ? ['A.B.C.D', 'any', 'host'] : ['icmp', 'ip', 'tcp', 'udp'], deny: m === 'stdacl' ? ['A.B.C.D', 'any', 'host'] : ['icmp', 'ip', 'tcp', 'udp'] };
     var path = [];
     for (i = 0; i < words.length; i++) {
       var last = i === words.length - 1;
@@ -1423,10 +2253,10 @@ var LOOP_RS = (function () {
       this.key('pc ping');
       if (!to) return 'Ping request could not find host ' + (w[1] || '') + '. Please check the name and try again.';
       var r = this.route(d, to), res = r ? this.ping(d, to, 4) : null, out = ['', 'Pinging ' + to + ' with 32 bytes of data:', ''], n;
-      for (n = 0; n < 4; n++) out.push(!res ? 'PING: transmit failed. General failure.' : n < res.lost ? 'Request timed out.' : 'Reply from ' + to + ': bytes=32 time<1ms TTL=' + res.ttl);
-      var got = res ? res.got : 0;
+      for (n = 0; n < 4; n++) out.push(!res ? 'PING: transmit failed. General failure.' : res.unreach ? 'Reply from ' + res.unreach + ': Destination host unreachable.' : n < res.lost ? 'Request timed out.' : 'Reply from ' + to + ': bytes=32 time<1ms TTL=' + res.ttl);
+      var got = res ? (res.unreach ? 4 : res.got) : 0;                    // Windows counts an unreachable as a reply received
       out.push('', 'Ping statistics for ' + to + ':', '    Packets: Sent = 4, Received = ' + got + ', Lost = ' + (4 - got) + ' (' + (100 - got * 25) + '% loss),');
-      if (got) out.push('Approximate round trip times in milli-seconds:', '    Minimum = 0ms, Maximum = 0ms, Average = 0ms');
+      if (got && !res.unreach) out.push('Approximate round trip times in milli-seconds:', '    Minimum = 0ms, Maximum = 0ms, Average = 0ms');
       return out.join('\n');
     }
     if (/^(tracert|nslookup|arp|netstat|hostname|route|ssh|telnet)$/.test(cmd)) return '(This practice PC only knows ping and ipconfig.)';
@@ -1466,12 +2296,13 @@ var LOOP_RS = (function () {
     this.office();
     var use = function (id) { if (!s.devs[id]) throw new Error('setup: no device ' + id); s.on = id; s.mode = 'config'; s.ctx = null; on = id; };
     for (i = 0; i < lines.length; i++) {
+      this.after(null);                                                  // time passes between the lines, quietly
       line = lines[i].trim(); if (!line || line.charAt(0) === '!') continue;
       if ((m = /^@on\s+(\S+)$/.exec(line))) { use(m[1]); continue; }
       if ((m = /^@console\s+(\S+)$/.exec(line))) { on = m[1]; continue; }
       if ((m = /^@mode\s+(user|priv|config)$/.exec(line))) { startMode = m[1]; continue; }
       if (line === '@saved') { keys(s.devs).forEach(function (k) { if (s.devs[k].kind !== 'pc') s.devs[k].startup = copy(s.devs[k].cfg); }); continue; }
-      if ((m = /^@ping\s+(\S+)\s+(\S+)$/.exec(line))) { s.ping(s.devs[m[1]], m[2], 5); continue; }
+      if ((m = /^@ping\s+(\S+)\s+(\S+)$/.exec(line))) { s.ping(s.devs[m[1]], m[2], s.devs[m[1]].kind === 'pc' ? 4 : 5); continue; }   // Windows sends four
       if ((m = /^@unplug\s+(\S+)\s+(\S+)$/.exec(line))) { s.unplug(m[1], ifName(m[2].replace(/[\d\/]+$/, ''), m[2].replace(/^[A-Za-z]+/, ''))); continue; }
       if ((m = /^@(router|switch)\s+(\S+)$/.exec(line))) { if (s.devs[m[2]]) throw new Error('setup: there is already a ' + m[2]); s.devs[m[2]] = newDev(m[2], m[1]); continue; }
       if ((m = /^@pc\s+(\S+)\s+(\S+)(?:\s+(\S+))?$/.exec(line))) { if (s.devs[m[1]]) throw new Error('setup: there is already a ' + m[1]); s.addPc(m[1], m[2], m[3]); continue; }
@@ -1485,6 +2316,7 @@ var LOOP_RS = (function () {
       this.err = null;
       if (out === MISSING && !this.setupErr) this.setupErr = out + ' (setup line: ' + line + ')';
     }
+    this.after(null);
     this.pending = null; this.on = on || 'R1'; this.mode = this.dev().kind === 'pc' ? 'user' : startMode; this.ctx = null; this.hist = []; this.keys = []; this.err = null;
     this.stack = []; this.home = this.on;
   };
@@ -1532,12 +2364,12 @@ var LOOP_RS = (function () {
       var d = sim.devs[id]; if (d.kind === 'pc') return;
       var c = copy(d.cfg); c.order.forEach(function (n) { delete c.ifs[n].method; });
       var st = d.startup ? copy(d.startup) : null; if (st) st.order.forEach(function (n) { delete st.ifs[n].method; });
-      out[id] = { kind: d.kind, cfg: c, vlans: copy(d.vlans), startup: st };
+      out[id] = { kind: d.kind, cfg: c, vlans: copy(d.vlans), startup: st, err: copy(d.errdis) };
     });
     return { devs: out, mode: sim.mode, on: sim.on, ctx: sim.ctx, home: sim.home };
   }
   var same = function (a, b) { return JSON.stringify(a) === JSON.stringify(b); };
-  var MODES = { user: 'user mode, with the prompt ending in >', priv: 'privileged mode, with the prompt ending in #', config: 'configuration mode, (config)#', if: 'interface configuration mode, (config-if)#', range: 'interface configuration mode, (config-if-range)#', line: 'line configuration mode, (config-line)#', vlan: 'VLAN configuration mode, (config-vlan)#', subif: 'subinterface configuration mode, (config-subif)#', dhcp: 'DHCP pool configuration mode, (dhcp-config)#' };
+  var MODES = { user: 'user mode, with the prompt ending in >', priv: 'privileged mode, with the prompt ending in #', config: 'configuration mode, (config)#', if: 'interface configuration mode, (config-if)#', range: 'interface configuration mode, (config-if-range)#', line: 'line configuration mode, (config-line)#', vlan: 'VLAN configuration mode, (config-vlan)#', subif: 'subinterface configuration mode, (config-subif)#', dhcp: 'DHCP pool configuration mode, (dhcp-config)#', stdacl: 'the standard access list’s configuration mode, (config-std-nacl)#', extacl: 'the extended access list’s configuration mode, (config-ext-nacl)#' };
   function differ(got, want, where) {
     var ids = keys(want.devs), j, msg;
     /* What differs on one device. On a device other than the one the console is plugged into, the message says which. */
@@ -1551,6 +2383,7 @@ var LOOP_RS = (function () {
       for (k in g.vlans || {}) if (!w.vlans[k]) return 'There’s a VLAN ' + k + ' that shouldn’t be there. Remove it with `no vlan ' + k + '`.';
       for (n = 0; n < wc.order.length; n++) {
         var name = wc.order[n], wi = wc.ifs[name], gi = gc.ifs[name];
+        if (!gi && isPo(name)) { var mem = wc.order.filter(function (o) { return wc.ifs[o].chan && 'Port-channel' + wc.ifs[o].chan.g === name; })[0]; if (mem) return 'There should be a channel group ' + name.slice(12) + ': put ' + mem + ' and its partner in it with `channel-group ' + name.slice(12) + ' mode ' + wc.ifs[mem].chan.mode + '`.'; }
         if (!gi) return 'There should be an interface ' + name + '. Make it with `interface ' + name.toLowerCase().replace('vlan', 'vlan ') + '`.';
         if (gi.ip !== wi.ip || gi.mask !== wi.mask) return wi.ip ? name + ' should have the address ' + wi.ip + ' with the mask ' + wi.mask + (gi.ip ? ', and it has ' + gi.ip + ' ' + gi.mask + '.' : '. It has no address yet.') + ' Go into it with `interface`, then use `ip address`.' : name + ' should have no address, and it has ' + gi.ip + '.';
         if (gi.shut !== wi.shut) return wi.shut ? name + ' should be shut down.' : name + ' is still shut down. Bring it up with `no shutdown`, inside the interface.';
@@ -1564,6 +2397,8 @@ var LOOP_RS = (function () {
         if (!same(gi.allowed, wi.allowed)) return wi.allowed ? name + ' should carry only VLAN' + (wi.allowed.length === 1 ? ' ' : 's ') + vlanRange(wi.allowed) + (gi.allowed ? ', and it carries ' + (gi.allowed.length ? vlanRange(gi.allowed) : 'none') : ', and it carries them all') + '. Inside it, use `switchport trunk allowed vlan ' + vlanRange(wi.allowed) + '`.' : name + ' should carry every VLAN, as a trunk does until it’s told otherwise.';
         if (gi.noneg !== wi.noneg) return wi.noneg ? name + ' should stop bargaining over trunking, with `switchport nonegotiate`.' : name + ' shouldn’t have `switchport nonegotiate`.';
         if (gi.nocdp !== wi.nocdp) return wi.nocdp ? 'CDP should be off on ' + name + '. Inside it, use `no cdp enable`.' : 'CDP should be on for ' + name + ': inside it, use `cdp enable`.';
+        var lv3 = differIf(name, wi, gi);
+        if (lv3) return lv3;
       }
       for (n = 0; n < gc.order.length; n++) if (!wc.ifs[gc.order[n]]) return 'There’s an interface ' + gc.order[n] + ' that shouldn’t be there.';
       if (gc.secret !== wc.secret) return wc.secret ? (gc.secret ? 'The enable secret isn’t the one asked for.' : 'There’s no enable secret yet. Set one with `enable secret` in configuration mode.') : 'There shouldn’t be an enable secret.';
@@ -1607,6 +2442,9 @@ var LOOP_RS = (function () {
       for (k in gc.pools) if (!wc.pools[k]) return 'There’s a DHCP pool called ' + k + ' that shouldn’t be there.';
       if (gc.cdp !== wc.cdp) return wc.cdp ? 'CDP should be on. Turn it back on with `cdp run`.' : 'CDP should be off everywhere on this device, with `no cdp run`.';
       if (gc.lldp !== wc.lldp) return wc.lldp ? 'LLDP isn’t on yet. Turn it on with `lldp run` in configuration mode.' : 'LLDP should be off.';
+      var lv3d = differDev(w, g);
+      if (lv3d) return lv3d;
+      for (k in g.err || {}) if (!(w.err || {})[k]) return 'Port ' + k + ' is still err-disabled' + (g.err[k] === 'bpduguard' ? ', by BPDU guard.' : ', by port security.') + ' Inside it, use `shutdown` and then `no shutdown`' + (g.err[k] === 'bpduguard' ? ', once whatever sent the BPDU has gone.' : ', once the stranger has gone.');
       if (!same(g.startup, w.startup)) {
         if (w.startup && same(w.startup, w.cfg)) return g.startup ? 'What’s saved isn’t the latest. Save again once everything is set: `copy running-config startup-config`.' : 'Everything’s set, but nothing is saved yet, so a restart would lose it. Save it with `copy running-config startup-config`.';
         if (!w.startup) return 'Nothing should be saved yet.';
@@ -1618,6 +2456,68 @@ var LOOP_RS = (function () {
     var host = function (id) { return got.devs[id] ? got.devs[id].cfg.host : id; };
     if (got.on !== want.on) return got.on !== got.home ? 'Everything’s set, but you’re still connected to ' + host(got.on) + '. Type `exit` to close the connection and come back to ' + host(want.on) + '.' : 'Everything’s set, but you should finish connected to ' + host(want.on) + ', with `ssh -l`.';
     if (where && (got.mode !== want.mode || !same(got.ctx, want.ctx))) return 'Everything’s set, but you should finish in ' + MODES[want.mode] + (want.ctx && want.mode !== 'vlan' && want.mode !== 'line' ? ', for ' + [].concat(want.ctx).join(', ') : '') + '.';
+    return '';
+  }
+  /* What differs in the settings Level 3 added: on an interface, then on the device */
+  function differIf(name, wi, gi) {
+    var dir;
+    for (dir in { In: 1, Out: 1 }) {
+      var wa = wi['ac' + dir], ga = gi['ac' + dir], io = dir.toLowerCase();
+      if (wa !== ga) return wa ? name + ' should check access list ' + wa + ' on the way ' + io + (ga ? ', and it checks ' + ga + '.' : '.') + ' Inside it, use `ip access-group ' + wa + ' ' + io + '`.' : name + ' shouldn’t check an access list on the way ' + io + '. Inside it, use `no ip access-group ' + ga + ' ' + io + '`.';
+    }
+    if (gi.nin !== wi.nin) return wi.nin ? name + ' should be an inside interface for NAT: inside it, use `ip nat inside`.' : name + ' shouldn’t be an inside interface for NAT.';
+    if (gi.nout !== wi.nout) return wi.nout ? name + ' should be the outside interface for NAT: inside it, use `ip nat outside`.' : name + ' shouldn’t be an outside interface for NAT.';
+    var wp = wi.ps || { on: false, max: 1, viol: 'shutdown', sticky: false, macs: [] }, gp = gi.ps || { on: false, max: 1, viol: 'shutdown', sticky: false, macs: [] };
+    if (gp.on !== wp.on) return wp.on ? 'Port security isn’t on for ' + name + ' yet. Inside it, use `switchport port-security`' + (gi.mode ? '.' : ', after `switchport mode access`.') : name + ' shouldn’t have port security on.';
+    if (gp.max !== wp.max) return name + ' should take at most ' + wp.max + ' card' + (wp.max > 1 ? 's' : '') + ', with `switchport port-security maximum ' + wp.max + '`, and it takes ' + gp.max + '.';
+    if (gp.viol !== wp.viol) return 'On ' + name + ', a violation should ' + (wp.viol === 'shutdown' ? 'shut the port down' : wp.viol === 'restrict' ? 'drop the stranger’s frames and count them' : 'drop the stranger’s frames, silently') + ': use `switchport port-security violation ' + wp.viol + '`.';
+    if (gp.sticky !== wp.sticky) return wp.sticky ? name + ' should remember the cards it learns, with `switchport port-security mac-address sticky`.' : name + ' shouldn’t use sticky learning.';
+    var mk = function (m) { return (m.sticky ? 'sticky ' : '') + m.mac; }, wm = wp.macs.map(mk).sort().join(), gm = gp.macs.map(mk).sort().join();
+    if (gm !== wm) return name + '’s secure addresses aren’t the ones they should be. Check them with `show port-security interface`.';
+    if (gi.trust !== wi.trust) return wi.trust ? 'DHCP snooping should trust ' + name + ', the way to the real DHCP server: inside it, use `ip dhcp snooping trust`.' : 'DHCP snooping shouldn’t trust ' + name + '. Only the port towards the real DHCP server should be trusted.';
+    if (gi.rtrust !== wi.rtrust) return wi.rtrust ? name + ' should trust the relay information in DHCP requests: `ip dhcp relay information trusted`.' : name + ' shouldn’t have `ip dhcp relay information trusted`.';
+    if (gi.pf !== wi.pf) return wi.pf ? name + ' should be an edge port, with `spanning-tree portfast`.' : name + ' shouldn’t have PortFast: something other than one device is plugged in there.';
+    if (gi.bg !== wi.bg) return wi.bg ? name + ' should have BPDU guard, with `spanning-tree bpduguard enable`.' : name + ' shouldn’t have BPDU guard.';
+    if (!same(gi.chan, wi.chan)) return wi.chan ? name + ' should be in channel group ' + wi.chan.g + ' in mode ' + wi.chan.mode + ': inside it, use `channel-group ' + wi.chan.g + ' mode ' + wi.chan.mode + '`.' : name + ' shouldn’t be in a channel group.';
+    return '';
+  }
+  function differDev(w, g) {
+    var wc = w.cfg, gc = g.cfg, k, n, wl, gl, std;
+    for (k in wc.acls) {
+      wl = wc.acls[k]; gl = gc.acls[k]; std = wl.type === 'standard';
+      if (!gl) return 'There should be ' + (std ? 'a standard' : 'an extended') + ' access list ' + k + '. ' + (wl.named ? 'Make it with `ip access-list ' + wl.type + ' ' + k + '`.' : 'Its lines start `access-list ' + k + '`.');
+      if (gl.type !== wl.type) return 'Access list ' + k + ' should be ' + (std ? 'a standard' : 'an extended') + ' one.';
+      var we = wl.list.filter(function (e) { return e.act !== 'remark'; }), ge = gl.list.filter(function (e) { return e.act !== 'remark'; });
+      for (n = 0; n < we.length; n++) {
+        var wt = entryText(we[n], std, true).replace(/ +/g, ' ');
+        if (!ge[n]) return 'Access list ' + k + ' is missing a line' + (n ? ' after its first ' + n : '') + ': `' + wt + '`.';
+        if (!sameEntry(ge[n], we[n])) return 'In access list ' + k + ', line ' + (n + 1) + ' should be `' + wt + '`, and it’s `' + entryText(ge[n], std, true).replace(/ +/g, ' ') + '`. The order matters: the first line that matches decides.';
+      }
+      if (ge.length > we.length) return 'Access list ' + k + ' has a line too many: `' + entryText(ge[we.length], std, true).replace(/ +/g, ' ') + '`.';
+    }
+    for (k in gc.acls) if (!wc.acls[k]) return 'There’s an access list ' + k + ' that shouldn’t be there.';
+    var lines = [['con', 'console line'], ['vty', 'remote lines (vty 0 to 4)'], ['vty2', 'remote lines (vty 5 to 15)']];
+    for (n = 0; n < lines.length; n++) { var wv = wc[lines[n][0]], gv = gc[lines[n][0]]; if (wv && (wv.acl || '') !== (gv.acl || '')) return 'On the ' + lines[n][1] + ', ' + (wv.acl ? 'log-ins should be checked against access list ' + wv.acl + ', with `access-class ' + wv.acl + ' in`.' : 'there shouldn’t be an `access-class`.'); }
+    var wn = wc.nat, gn = gc.nat, sk = function (x) { return x.l + ' ' + x.g; }, rk = function (r) { return r.acl + ' ' + (r.iface ? 'interface ' + r.iface : 'pool ' + r.pool) + (r.overload ? ' overload' : ''); };
+    for (k in wn.pools) if (!same(gn.pools[k], wn.pools[k])) return 'There should be a NAT pool ' + k + ' from ' + wn.pools[k].start + ' to ' + wn.pools[k].end + ': `ip nat pool ' + k + ' ' + wn.pools[k].start + ' ' + wn.pools[k].end + ' netmask ' + wn.pools[k].mask + '`.';
+    for (k in gn.pools) if (!wn.pools[k]) return 'There’s a NAT pool ' + k + ' that shouldn’t be there.';
+    var ws = wn.statics.map(sk).sort(), gs = gn.statics.map(sk).sort(), wr = wn.rules.map(rk).sort(), gr = gn.rules.map(rk).sort();
+    for (n = 0; n < ws.length; n++) if (gs.indexOf(ws[n]) < 0) return 'NAT should always swap ' + ws[n].replace(' ', ' for ') + ': `ip nat inside source static ' + ws[n] + '`.';
+    for (n = 0; n < gs.length; n++) if (ws.indexOf(gs[n]) < 0) return 'The static NAT `ip nat inside source static ' + gs[n] + '` shouldn’t be there.';
+    for (n = 0; n < wr.length; n++) if (gr.indexOf(wr[n]) < 0) return 'NAT needs `ip nat inside source list ' + wr[n] + '`.';
+    for (n = 0; n < gr.length; n++) if (wr.indexOf(gr[n]) < 0) return 'The NAT rule `ip nat inside source list ' + gr[n] + '` shouldn’t be there.';
+    var ws2 = wc.snoop, gs2 = gc.snoop;
+    if (gs2.on !== ws2.on) return ws2.on ? 'DHCP snooping isn’t on yet: `ip dhcp snooping` in configuration mode.' : 'DHCP snooping should be off.';
+    if (gs2.vlans.join() !== ws2.vlans.join()) return 'DHCP snooping should watch VLAN' + (ws2.vlans.length === 1 ? ' ' : 's ') + (vlanRange(ws2.vlans) || 'none') + ', with `ip dhcp snooping vlan ' + vlanRange(ws2.vlans) + '`.';
+    if (gs2.opt82 !== ws2.opt82) return ws2.opt82 ? 'The switch should add option 82 to DHCP requests, as it does unless told not to.' : 'The router is the DHCP server here, and it drops requests with option 82 in them. Stop the switch adding it: `no ip dhcp snooping information option`.';
+    if (gc.rtrust !== wc.rtrust) return wc.rtrust ? 'The router should trust the relay information in DHCP requests: `ip dhcp relay information trust-all`.' : 'There shouldn’t be `ip dhcp relay information trust-all`.';
+    var wt2 = wc.stp, gt2 = gc.stp;
+    if (gt2.mode !== wt2.mode) return 'Spanning tree should run as ' + (wt2.mode === 'rapid-pvst' ? 'Rapid PVST+: `spanning-tree mode rapid-pvst`.' : 'PVST+, as it does by default.');
+    if (gt2.off.join() !== wt2.off.join()) return wt2.off.length ? 'Spanning tree should be off for VLAN ' + vlanRange(wt2.off) + '.' : 'Spanning tree should be on for every VLAN. Turn it back on with `spanning-tree vlan ' + vlanRange(gt2.off) + '`.';
+    for (k in wt2.prio) if (gt2.prio[k] !== wt2.prio[k]) return 'For VLAN ' + k + ', this switch’s priority should be ' + wt2.prio[k] + (gt2.prio[k] !== undefined ? ', and it’s ' + gt2.prio[k] : ', and it’s still the default, 32768') + '. Use `spanning-tree vlan ' + k + ' priority ' + wt2.prio[k] + '`' + (wt2.prio[k] === 24576 ? ' or `spanning-tree vlan ' + k + ' root primary`.' : '.');
+    for (k in gt2.prio) if (wt2.prio[k] === undefined) return 'For VLAN ' + k + ', this switch’s priority should be the default, 32768.';
+    if (!!gt2.pfDef !== !!wt2.pfDef) return wt2.pfDef ? 'PortFast should be on for every access port: `spanning-tree portfast default`.' : 'There shouldn’t be `spanning-tree portfast default`.';
+    if (!!gt2.bgDef !== !!wt2.bgDef) return wt2.bgDef ? 'BPDU guard should be on for every PortFast port: `spanning-tree portfast bpduguard default`.' : 'There shouldn’t be `spanning-tree portfast bpduguard default`.';
     return '';
   }
   var tidyOut = function (t) { return String(t || '').split('\n').map(function (l) { return l.replace(/\s+$/, ''); }).join('\n').replace(/^\n+|\n+$/g, ''); };
@@ -1680,6 +2580,11 @@ var LOOP_RS = (function () {
     [/LLDP is not enabled/, 'LLDP is off until it’s turned on with `lldp run` in configuration mode, on this device and on its neighbours.'],
     [/CDP is not enabled/, 'CDP has been turned off on this device with `no cdp run`. `cdp run` turns it back on.'],
     [/no adapter is in the state permissible/, 'This PC has an address typed in, so there’s no lease to renew. Only a PC that gets its address by DHCP can renew it.'],
+    [/is a dynamic port/, 'Port security only goes on a port that has been set as an access port (or a trunk). Inside the port, use `switchport mode access` first.'],
+    [/Bridge Priority must be in increments/, 'A bridge priority is a multiple of 4096, because the rest of the number holds the VLAN. Pick one of the values listed.'],
+    [/Duplicate sequence number/, 'That list already has a line with that number. Pick a number between two of the lines that are there: `show access-lists` lists them.'],
+    [/named .* access list with this name already exists/, 'A list’s name belongs to one kind of list. Use the kind it already is, or pick a new name.'],
+    [/End address less than starting address/, 'A pool runs from its first address up to its last: put the lower address first.'],
     [/unable to contact your DHCP server/, 'No DHCP server answered. The router needs a pool for this PC’s network, or, if the server is on another network, `ip helper-address` on the interface the PC’s requests arrive at.']
   ];
   function friendly(err) {
@@ -1747,7 +2652,40 @@ var LOOP_RS = (function () {
     'cdp run': 'cdp run: turn CDP on for the whole device', 'no cdp run': 'no cdp run: turn CDP off for the whole device',
     'no cdp enable': 'no cdp enable: stop CDP on this interface, so a stranger plugged in learns nothing', 'cdp enable': 'cdp enable: turn CDP back on for this interface',
     'lldp run': 'lldp run: turn on LLDP, the standard way to find neighbours, which every maker’s kit speaks', 'no lldp run': 'no lldp run: turn LLDP off',
-    'show lldp neighbors': 'show lldp neighbors: the devices plugged into this one that speak LLDP'
+    'show lldp neighbors': 'show lldp neighbors: the devices plugged into this one that speak LLDP',
+    /* Level 3 */
+    'access-list standard': 'access-list: a numbered access list, one line each. 1 to 99 are standard: they check where a packet came from\naccess-list 10 deny 192.168.20.0 0.0.0.255  every address that starts 192.168.20',
+    'access-list extended': 'access-list: 100 to 199 are extended: they check the kind of traffic, where from and where to\naccess-list 110 deny ip 192.168.20.0 0.0.0.255 any',
+    'acl wildcard': 'wildcard bits: 0 means the bit must match, 1 means it can be anything\n0.0.0.255  the last number can be anything\nany  every address\nhost 192.168.2.20  this address only',
+    'acl proto': 'permit or deny, then the kind of traffic, where from, and where to\nip  every kind\nicmp  pings\ntcp ... eq 80  the web, port 80\nany, host A, or A and its wildcard bits',
+    remark: 'remark: a note in an access list, for the next person', 'ip access-list standard': 'ip access-list standard: a standard list with a name, edited line by line\nthe prompt becomes (config-std-nacl)#',
+    'ip access-list extended': 'ip access-list extended: an extended list with a name, edited line by line\n15 permit ...  a line between 10 and 20\nno 20  takes line 20 out',
+    'ip access-group': 'ip access-group: check the packets passing an interface against a list\nip access-group 10 out  on their way out\nip access-group GUESTS in  on their way in',
+    'access-class': 'access-class: check who may log in on these lines against a standard list\naccess-class 11 in', 'show access-lists': 'show access-lists: every list, its lines in order, and how many packets each line matched',
+    'clear access-list counters': 'clear access-list counters: start the counts of matches again from nothing',
+    'ip nat inside': 'ip nat inside: this interface faces the private addresses', 'ip nat outside': 'ip nat outside: this interface faces the internet',
+    'ip nat inside source static': 'ip nat inside source static: always swap one private address for one public one\nip nat inside source static 192.168.10.11 203.0.113.3',
+    'nat overload': 'ip nat inside source list ... overload: everyone the list permits shares one public address, told apart by port numbers (PAT)\nip nat inside source list 1 interface g0/2 overload',
+    'nat pool rule': 'ip nat inside source list ... pool: each address the list permits borrows a public one from a pool', 'ip nat pool': 'ip nat pool: a range of public addresses to lend\nip nat pool PUBLIC 203.0.113.3 203.0.113.6 netmask 255.255.255.248',
+    'show ip nat translations': 'show ip nat translations: which private address has been swapped for which public one', 'clear ip nat translation': 'clear ip nat translation *: forget the translations made so far',
+    'switchport port-security': 'switchport port-security: this port takes only the cards it knows: one, unless told more', 'switchport port-security maximum': 'switchport port-security maximum: how many cards the port takes',
+    'switchport port-security violation': 'switchport port-security violation: what a stranger causes\nshutdown  the port is err-disabled (the default)\nrestrict  the stranger is dropped and counted\nprotect  the stranger is dropped',
+    'switchport port-security mac-address sticky': 'switchport port-security mac-address sticky: write the cards the port learns into the settings, so that a save keeps them',
+    'switchport port-security mac-address': 'switchport port-security mac-address: a card the port always takes, typed in', 'show port-security interface': 'show port-security interface: a secure port’s state, its cards, and its violations',
+    'ip dhcp snooping': 'ip dhcp snooping: turn DHCP snooping on, for the VLANs named with ip dhcp snooping vlan', 'ip dhcp snooping vlan': 'ip dhcp snooping vlan: the VLANs whose DHCP the switch watches',
+    'no ip dhcp snooping information option': 'no ip dhcp snooping information option: don’t add option 82 to requests. A router acting as the DHCP server drops them',
+    'ip dhcp snooping trust': 'ip dhcp snooping trust: DHCP’s answers may come in here: the way to the real server', 'show ip dhcp snooping binding': 'show ip dhcp snooping binding: the leases the switch has seen, card by card',
+    'ip dhcp relay information trust-all': 'ip dhcp relay information trust-all: on a router, accept DHCP requests that a switch has added option 82 to',
+    'ip dhcp relay information trusted': 'ip dhcp relay information trusted: the same, for one interface',
+    'spanning-tree mode': 'spanning-tree mode: which spanning tree runs\nspanning-tree mode rapid-pvst  Rapid PVST+, which settles in a second or two',
+    'spanning-tree vlan': 'no spanning-tree vlan: turn spanning tree off for a VLAN. Don’t', 'no spanning-tree vlan': 'no spanning-tree vlan: turn spanning tree off for a VLAN. Don’t',
+    'spanning-tree vlan priority': 'spanning-tree vlan priority: this switch’s priority for a VLAN, a multiple of 4096. The lowest becomes the root\nspanning-tree vlan 1 priority 4096',
+    'spanning-tree vlan root': 'spanning-tree vlan root primary: make this switch the root for a VLAN, by setting its priority low enough',
+    'spanning-tree portfast': 'spanning-tree portfast: a port for one device forwards at once, without spanning tree’s wait',
+    'spanning-tree bpduguard enable': 'spanning-tree bpduguard enable: err-disable the port if a switch is plugged into it',
+    'spanning-tree portfast default': 'spanning-tree portfast default: PortFast on every access port', 'spanning-tree portfast bpduguard default': 'spanning-tree portfast bpduguard default: BPDU guard on every PortFast port',
+    'show spanning-tree': 'show spanning-tree: for each VLAN, the root, and each port’s role (Root, Desg, Altn) and state (FWD or BLK)',
+    'channel-group': 'channel-group: bundle this port with others into one Port-channel\nchannel-group 1 mode active  LACP, asking the far end\nmode passive  LACP, answering only', 'show etherchannel summary': 'show etherchannel summary: each channel, and whether each port is bundled (P)'
   };
   function help(sol, setup) {
     var r = run(sol, { setup: setup }), out = [];
@@ -1756,7 +2694,9 @@ var LOOP_RS = (function () {
   }
   /* Words for the editor's suggestions. */
   function words() { return ['enable', 'configure terminal', 'hostname', 'interface', 'ip address', 'no shutdown', 'show running-config', 'show ip interface brief', 'copy running-config startup-config', 'ping', 'vlan', 'name', 'switchport mode access', 'switchport access vlan', 'show vlan brief', 'line console 0', 'line vty 0 4', 'password', 'login', 'enable secret', 'banner motd', 'end', 'exit',
-    'switchport mode trunk', 'show interfaces trunk', 'encapsulation dot1Q', 'ip dhcp pool', 'ip helper-address', 'show ip dhcp binding', 'ssh -l', 'show cdp neighbors', 'lldp run']; }
+    'switchport mode trunk', 'show interfaces trunk', 'encapsulation dot1Q', 'ip dhcp pool', 'ip helper-address', 'show ip dhcp binding', 'ssh -l', 'show cdp neighbors', 'lldp run',
+    'access-list', 'ip access-list extended', 'ip access-group', 'show access-lists', 'ip nat inside', 'ip nat outside', 'show ip nat translations', 'switchport port-security', 'show port-security interface',
+    'ip dhcp snooping', 'show spanning-tree', 'spanning-tree portfast', 'channel-group', 'show etherchannel summary']; }
   return { run: run, check: check, goal: goal, friendly: friendly, help: help, words: words, shape: shape, differ: differ, Sim: Sim, type7: type7 };
 })();
 if (typeof module !== 'undefined') module.exports = LOOP_RS;

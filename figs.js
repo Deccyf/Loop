@@ -836,6 +836,36 @@ var LOOP_FIGS = (function () {
     A(144, 46, 80, 102, 'dash') + A(176, 46, 240, 102, 'dash') + T(60, 70, 'ssh -l admin', 's mono m') + T(260, 70, 'ssh -l admin', 's mono m') +
     B(20, 102, 120, 36, 'S1', 'r', '192.168.1.2') + B(180, 102, 120, 36, 'S2', 'r', '192.168.2.2') +
     T(160, 162, 'exit closes the connection: back to R1#', 's m'));
+  /* Routers and switches, Level 3: where access lists go, NAT, a secure port, a loop with one end blocked, and EtherChannel */
+  F['rs-acl'] = fig(320, 180, 'Router R1 in the middle. On the left, the guests’ network comes in on g0/0.20, where an extended list checks packets on their way in. On the right, g0/1 leads to the server room, where a standard list checks packets on their way out.',
+    'An extended list goes near where traffic comes from; a standard list near where it’s going.',
+    B(8, 50, 80, 40, 'Guests', '', 'VLAN 20') + B(120, 50, 80, 40, 'R1', 'k', 'router') + B(232, 50, 80, 40, 'Servers', '', '192.168.2.0') + L(88, 70, 120, 70) + L(200, 70, 232, 70) +
+    T(104, 40, 'g0/0.20', 's mono m') + T(216, 40, 'g0/1', 's mono m') + L(104, 112, 104, 74, 'dash') + L(216, 112, 216, 74, 'dash') +
+    B(8, 112, 144, 34, 'extended', 'r', 'in, near the source') + B(168, 112, 144, 34, 'standard', 'r', 'out, near where it’s going') +
+    T(160, 168, 'the first line that matches decides', 's m'));
+  F['rs-nat'] = fig(320, 170, 'PC1, at 192.168.10.10, sends to WEB on the internet. Its packet reaches R1 by an inside interface and leaves by the outside one, g0/2, with its source changed to 203.0.113.2. WEB’s answer comes back to 203.0.113.2, and R1 changes it back to 192.168.10.10.',
+    'NAT swaps a private address for a public one on the way out, and back on the way in.',
+    T(100, 24, 'from', 's m') + T(100, 38, '192.168.10.10', 's mono') + T(220, 24, 'from', 's m') + T(220, 38, '203.0.113.2', 's mono') +
+    B(6, 50, 70, 40, 'PC1', '', 'private') + B(125, 50, 70, 40, 'R1', 'k', 'NAT') + B(244, 50, 70, 40, 'WEB', '', 'internet') +
+    A(76, 62, 123, 62) + A(195, 62, 242, 62) + A(242, 80, 197, 80, 'cool') + A(123, 80, 78, 80, 'cool') + T(100, 104, 'inside', 's m') + T(220, 104, 'outside: g0/2', 's m') +
+    T(160, 136, 'inside local  192.168.10.10', 's mono') + T(160, 154, 'inside global  203.0.113.2', 's mono'));
+  F['rs-secure'] = fig(320, 180, 'Switch S1’s port fa0/2 knows one card, PC2’s, kept in its settings as sticky. PC2 has been unplugged, and a laptop with a different card plugged in instead. The port counts a violation and is err-disabled: shut until someone brings it back with shutdown and no shutdown.',
+    'A secure port takes only the cards it knows. A stranger shuts it down.',
+    B(100, 8, 120, 36, 'S1', 'r', 'switch') + L(160, 44, 160, 74) + T(160, 66, 'fa0/2 knows PC2’s card', 's m') +
+    L(160, 80, 70, 110, 'dash') + L(160, 80, 250, 110, 'warm') + T(92, 92, 'unplugged', 's m') +
+    B(20, 110, 100, 36, 'PC2', 'ok', 'known card') + B(200, 110, 100, 36, 'Laptop', 'bad', 'a stranger') +
+    T(160, 168, 'violation: the port is err-disabled', 's m'));
+  F['rs-loop'] = fig(320, 180, 'Switches S1 and S2 joined by two cables, g0/2 and fa0/8. S1 is the root bridge. S2’s root port is g0/2, the cheaper way to the root. S2’s end of fa0/8 is blocked, so there is one path between them, and frames can’t go round and round.',
+    'Spanning tree blocks one end of the spare link, so there’s one path.',
+    B(30, 40, 90, 40, 'S1', 'k', 'root bridge') + B(200, 40, 90, 40, 'S2', 'r', 'switch') + L(120, 52, 200, 52, 'k') + L(120, 70, 200, 70, 'dash') +
+    B(184, 64, 12, 12, '', 'bad') + T(160, 30, 'g0/2: cost 4', 's mono m') + T(160, 92, 'fa0/8: cost 19', 's mono m') +
+    T(245, 24, 'g0/2: Root FWD', 's mono') + T(245, 100, 'fa0/8: Altn BLK', 's mono') +
+    L(75, 80, 75, 120) + L(245, 80, 245, 120) + B(45, 120, 60, 30, 'PC1', '', 'fa0/1') + B(215, 120, 60, 30, 'PC5', '', 'fa0/1') +
+    T(160, 170, 'one path, so no loop', 's m'));
+  F['rs-channel'] = fig(320, 152, 'Switches S1 and S2 joined by two cables, fa0/7 and fa0/8. EtherChannel bundles them into one link, Port-channel1, agreed with LACP. Spanning tree sees one link, so neither cable is blocked, and traffic is shared between them.',
+    'Two cables, bundled with LACP into one Port-channel. Nothing is blocked.',
+    B(126, 46, 68, 48, '', 'dash') + B(20, 50, 90, 40, 'S1', 'r', 'active') + B(210, 50, 90, 40, 'S2', 'r', 'active') + L(110, 62, 210, 62, 'k') + L(110, 78, 210, 78, 'k') +
+    T(160, 36, 'Port-channel1', 's b') + T(160, 112, 'fa0/7 and fa0/8', 's mono m') + T(160, 140, 'spanning tree sees one link', 's m'));
   /* ── How computers work ── */
   F['cw-places'] = fig(320, 150, 'Four boxes in a row, holding the binary digits 1, 0, 1 and 1. Above them, from the left, is what each place is worth: 8, 4, 2 and 1, each twice the one to its right. Underneath, 1011 is worked out as 8 + 0 + 2 + 1, which is 11.',
     'In binary, each place is worth twice the one to its right, so 1011 is 8 + 2 + 1 = 11.',
