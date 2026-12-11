@@ -362,7 +362,7 @@
       md: 'Old business switches and routers sell cheaply second-hand, and the commands are the same. You need a console cable: USB at your end, and at the device’s end either a blue RJ45 plug or a small USB socket, depending on the model. Then a terminal program, such as PuTTY on Windows, set to serial at 9600.\n\nStart by wiping what the last owner left: `write erase`, and on a switch `delete vlan.dat` as well, because VLANs are kept in a file of their own. Then `reload`. Only ever change kit that’s yours.',
       items: ['Found the console port on the device', 'Connected at 9600, and saw a prompt', 'Wiped the old settings, and restarted it'] },
     { t: 'do', h: 'Where this leads',
-      md: 'This course covers ground from the start of Cisco’s CCNA exam, the best-known first certificate in networking. Loop isn’t connected to Cisco, and its certificates aren’t qualifications. But everything here is real, and Packet Tracer is where most people practise for it.',
+      md: 'This course covers ground from the start of Cisco’s CCNA exam, one of the best-known first certificates in networking. Loop isn’t connected to Cisco, and its certificates aren’t qualifications. But everything here is real, and Packet Tracer is where many people practise for it.',
       items: ['Looked up the CCNA exam topics on Cisco’s site'] }
   ] });
 
