@@ -192,7 +192,7 @@ COURSE_CW.units.push(
           { t: 'learn', h: 'Where a character starts',
             md: 'Every byte after the first in a character starts with the bits 10, and no first byte does. So a program can always find where characters start, and count them, by skipping the bytes that start 10.\n\n`ANDI 0b11000000` keeps only a byte’s top two bits, and `CMPI 0b10000000` then sets Z if they were 10.' },
           { t: 'learn', h: 'Cut in the middle',
-            md: 'Cut a string between the bytes of one character, and what’s left can’t be read. Here a string ends after the first byte of é. The screen shows the replacement character, �, in its place.\n\nSo a program that shortens text to fit a space has to cut between characters, not just after any byte.',
+            md: 'Cut a string between the bytes of one character, and what’s left can’t be read. Here a string ends after the first byte of é. The screen shows the replacement character, \uFFFD, in its place.\n\nSo a program that shortens text to fit a space has to cut between characters, not just after any byte.',
             code: 'LOADI msg\nSTORE B\nloop: LOAD (B)\nJUMPZ done\nSTORE screen\nINC B\nJUMP loop\ndone: HALT\nmsg: DATA "caf", 195, 0' },
           { t: 'learn', h: 'The wrong encoding',
             md: 'Before UTF-8, many countries and systems had their own one-byte table for the characters above 127. Windows used one called Windows-1252, where 195 is Ã and 169 is ©.\n\nSo when UTF-8 is read with the wrong table, café comes out as cafÃ©: each byte turned into a character of its own. Garbled text like this is called mojibake, from the Japanese.' },

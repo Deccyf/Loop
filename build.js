@@ -48,6 +48,9 @@ function build(mode) {
   put('/*CSS*/', rd('style.css'));
   put('/*COURSE*/', '\n' + (pwa ? 'var LOOP_PWA = true;\n' : '') + 'var LOOP_SQL_URL = ' + JSON.stringify(sqlUrl) + ';\nvar LOOP_TS_URL = ' + JSON.stringify(tsUrl) + ';\nvar LOOP_REACT_URLS = ' + JSON.stringify(reactUrls) + ';\n' + COURSE_SRC);
   put('/*CORE*/', CORE_SRC); put('/*APP*/', rd('app.js')); put('/*SVAL*/', rd('sval.patched.js'));
+  // Claude refuses a page that holds a literal replacement character (U+FFFD): a lesson that shows one writes it as \uFFFD in its string
+  const ff = h.indexOf('\uFFFD');
+  if (ff >= 0) throw new Error('a replacement character (U+FFFD) is in the page, near: ' + h.slice(Math.max(0, ff - 80), ff + 20).replace(/\s+/g, ' ') + '. Write it as \\uFFFD in its string.');
   return h;
 }
 const same = (file, text) => { const ok = fs.existsSync(file) && fs.readFileSync(file, 'utf8') === text; console.log((ok ? 'identical: ' : 'DIFFERENT: ') + file); return ok; };
