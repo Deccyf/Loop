@@ -865,6 +865,36 @@ var LOOP_FIGS = (function () {
     'Two cables, bundled with LACP into one Port-channel. Nothing is blocked.',
     B(126, 46, 68, 48, '', 'dash') + B(20, 50, 90, 40, 'S1', 'r', 'active') + B(210, 50, 90, 40, 'S2', 'r', 'active') + L(110, 62, 210, 62, 'k') + L(110, 78, 210, 78, 'k') +
     T(160, 36, 'Port-channel1', 's b') + T(160, 112, 'fa0/7 and fa0/8', 's mono m') + T(160, 140, 'spanning tree sees one link', 's m'));
+  /* Routers and switches, Level 4: OSPF neighbours, three routers and their costs, an IPv6 address, HSRP, NTP's strata, and the layers to check */
+  F['rs-ospf'] = fig(320, 168, 'Two routers, R1 and R2, joined by the link 10.0.0.0/30. Each sends hellos to the other every 10 seconds, and they swap what they know. R1 has 192.168.1.0/24 behind it, and R2 has 192.168.3.0/24. Each ends up with a route to the other’s network, marked O.',
+    'Neighbours swap what they know. Each router then works out its own shortest way to every network.',
+    T(65, 16, '192.168.1.0/24', 's mono m') + T(255, 16, '192.168.3.0/24', 's mono m') + L(65, 22, 65, 36) + L(255, 22, 255, 36) +
+    B(20, 36, 90, 40, 'R1', 'k', '1.1.1.1') + B(210, 36, 90, 40, 'R2', 'k', '2.2.2.2') + L(110, 56, 210, 56, 'k') + T(160, 48, '10.0.0.0/30', 's mono m') +
+    A(126, 72, 194, 72, 'cool') + A(194, 82, 126, 82, 'cool') + T(160, 98, 'hellos, then all they know', 's m') +
+    T(65, 124, 'learns', 's m') + T(65, 140, 'O 192.168.3.0/24', 's mono') + T(255, 124, 'learns', 's m') + T(255, 140, 'O 192.168.1.0/24', 's mono') +
+    T(160, 162, 'no route typed by hand', 's m'));
+  F['rs-tri'] = fig(320, 210, 'Three routers in a triangle. R1 at the top left has the office, 192.168.1.0/24. R2 at the top right has 192.168.2.0/24. R3 at the bottom leads to the internet provider. Every link costs 1. From R1 to R2’s network, the way straight to R2 costs 2, and the way round by R3 costs 3, so OSPF goes straight to R2.',
+    'Each link costs 1 here. The cheapest total wins: straight to R2 costs 2, round by R3 costs 3.',
+    T(160, 14, 'R1 to 192.168.2.0', 's b') + B(20, 26, 80, 36, 'R1', 'k', '192.168.1.0') + B(220, 26, 80, 36, 'R2', 'k', '192.168.2.0') + B(120, 112, 80, 36, 'R3', 'k', 'to the ISP') +
+    L(100, 44, 220, 44, 'k') + L(60, 62, 140, 112) + L(260, 62, 180, 112) + T(160, 34, 'cost 1', 's m') + T(86, 96, 'cost 1', 's m e') + T(234, 96, 'cost 1', 's m l') +
+    T(160, 168, 'straight: 1 + 1 = 2', 's mono') + T(160, 184, 'round by R3: 1 + 1 + 1 = 3', 's mono m') + T(160, 202, 'the lowest total cost wins', 's m'));
+  F['rs-v6'] = fig(320, 150, 'The IPv6 address 2001:0db8:0000:0001:0000:0000:0000:0010, in eight groups. The first four groups, 64 bits, are the network’s prefix. The last four are the interface’s own part. Leading zeros go, and the run of zero groups becomes a double colon, giving 2001:db8:0:1::10/64.',
+    'Eight groups of 16 bits. The first 64 bits name the network, the rest the device.',
+    T(160, 16, '2001:0db8:0000:0001:0000:0000:0000:0010', 's mono') + B(10, 26, 146, 34, 'prefix', 'k', 'the network, /64') + B(164, 26, 146, 34, 'interface ID', 'r', 'the device') +
+    T(160, 80, 'leading zeros go: 0db8 → db8, 0000 → 0', 's m') + T(160, 98, 'one run of zero groups → ::', 's m') + B(60, 110, 200, 30, '2001:db8:0:1::10/64', 'dash'));
+  F['rs-hsrp'] = fig(320, 212, 'Two routers on the office network: R1 at 192.168.1.2, active, and R2 at 192.168.1.3, standing by. Together they answer for a virtual router at 192.168.1.1, which is every PC’s gateway. If R1 fails, R2 takes over the virtual address, and the PCs carry on.',
+    'Two routers, one virtual gateway. The standby takes over if the active router fails.',
+    B(20, 10, 100, 40, 'R1', 'k', 'active, .2') + B(200, 10, 100, 40, 'R2', 'r', 'standby, .3') + B(100, 66, 120, 36, '192.168.1.1', 'dash', 'virtual gateway') +
+    L(70, 50, 120, 66, 'dash') + L(250, 50, 200, 66, 'dash') + L(160, 102, 160, 122) + B(110, 122, 100, 30, 'S1', 'r') + L(130, 152, 70, 166) + L(190, 152, 250, 166) +
+    B(30, 166, 80, 22, 'PC1', '') + B(210, 166, 80, 22, 'PC4', '') + T(160, 204, 'every PC’s gateway: 192.168.1.1', 's mono m'));
+  F['rs-ntp'] = fig(320, 128, 'A chain of clocks. TIME, a time server with its own clock from GPS, is stratum 1. R1 takes its time from TIME, and is stratum 2. S1 takes its time from R1, and is stratum 3.',
+    'Each step away from the source of exact time adds one to the stratum.',
+    B(6, 40, 90, 44, 'TIME', 'k', 'stratum 1') + B(115, 40, 90, 44, 'R1', 'r', 'stratum 2') + B(224, 40, 90, 44, 'S1', 'r', 'stratum 3') + A(96, 62, 113, 62) + A(205, 62, 222, 62) +
+    T(51, 26, 'GPS', 's m') + T(160, 26, 'ntp server', 's mono m') + T(269, 26, 'ntp server', 's mono m') + T(160, 112, 'the time flows from left to right', 's m'));
+  F['rs-layers'] = fig(320, 200, 'Four layers, from the bottom up. At the bottom, the cable and the interface: show ip interface brief. Then switching: show vlan brief and show interfaces trunk. Then routing: show ip route, OSPF’s neighbours, and traceroute. At the top, what filters: show access-lists. Start at the bottom and work up.',
+    'Check from the bottom up. A fault low down breaks every layer above it.',
+    B(40, 150, 240, 40, 'cable and interface', 'k', 'show ip interface brief') + B(40, 104, 240, 40, 'switching', 'r', 'show vlan brief, interfaces trunk') +
+    B(40, 58, 240, 40, 'routing', 'r', 'show ip route, ospf, traceroute') + B(40, 12, 240, 40, 'what filters', 'r', 'show access-lists') + A(20, 176, 20, 18, 'cool') + T(20, 190, 'start', 's m'));
   /* ── How computers work ── */
   F['cw-places'] = fig(320, 150, 'Four boxes in a row, holding the binary digits 1, 0, 1 and 1. Above them, from the left, is what each place is worth: 8, 4, 2 and 1, each twice the one to its right. Underneath, 1011 is worked out as 8 + 0 + 2 + 1, which is 11.',
     'In binary, each place is worth twice the one to its right, so 1011 is 8 + 2 + 1 = 11.',

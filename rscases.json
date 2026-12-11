@@ -784,5 +784,251 @@
   "code": "enable\nconfigure terminal\nspanning-tree mode rapid-pvst\nspanning-tree vlan 1 root primary\ninterface range fa0/7 - 8\nchannel-group 1 mode active\nend\nshow etherchannel summary\nconfigure terminal\ninterface range fa0/1 - 4\nspanning-tree portfast\nspanning-tree bpduguard enable\nend\ncopy running-config startup-config",
   "ok": false,
   "msg": "access port"
+ },
+ {
+  "step": "rs13l1#10",
+  "code": "en\nconf t\nrouter ospf 1\nrouter-id 1.1.1.1\nnet 192.168.1.0 0.0.0.255 area 0\nnet 10.0.0.0 0.0.0.3 area 0\nend\nsh ip ospf nei",
+  "ok": true
+ },
+ {
+  "step": "rs13l1#10",
+  "code": "enable\nconfigure terminal\nrouter ospf 1\nrouter-id 1.1.1.1\ninterface g0/0\nip ospf 1 area 0\ninterface g0/2\nip ospf 1 area 0\nend\nshow ip ospf neighbor",
+  "ok": true
+ },
+ {
+  "step": "rs13l1#10",
+  "code": "enable\nconfigure terminal\nrouter ospf 1\nrouter-id 1.1.1.1\nnetwork 192.168.1.1 0.0.0.0 area 0\nnetwork 10.0.0.1 0.0.0.0 area 0\nend\nshow ip ospf neighbor",
+  "ok": true
+ },
+ {
+  "step": "rs13l1#10",
+  "code": "enable\nconfigure terminal\nrouter ospf 1\nrouter-id 1.1.1.1\nnetwork 192.168.1.0 0.0.0.255 area 0\nend\nshow ip ospf neighbor",
+  "ok": false,
+  "msg": "OSPF isn’t running on GigabitEthernet0/2"
+ },
+ {
+  "step": "rs13l1#10",
+  "code": "enable\nconfigure terminal\nrouter ospf 1\nnetwork 192.168.1.0 0.0.0.255 area 0\nnetwork 10.0.0.0 0.0.0.3 area 0\nend\nshow ip ospf neighbor",
+  "ok": false,
+  "msg": "router ID should be 1.1.1.1"
+ },
+ {
+  "step": "rs13l1#10",
+  "code": "enable\nconfigure terminal\nrouter ospf 1\nrouter-id 1.1.1.1\nnetwork 192.168.1.0 0.0.0.255 area 0\nnetwork 10.0.0.0 0.0.0.3 area 1\nend\nshow ip ospf neighbor",
+  "ok": false,
+  "msg": "should be in area 0"
+ },
+ {
+  "step": "rs13l1#10",
+  "code": "enable\nconfigure terminal\nrouter ospf 1\nrouter-id 1.1.1.1\nnetwork 192.168.1.0 0.0.0.255 area 0\nnetwork 10.0.0.0 0.0.0.3 area 0\nend",
+  "ok": false,
+  "msg": "showed"
+ },
+ {
+  "step": "rs13l2#9",
+  "code": "en\nconf t\nint g0/2\nip ospf cost 10\nrouter ospf 1\npassive-interface gigabitethernet 0/0\nend\nsh ip route",
+  "ok": true
+ },
+ {
+  "step": "rs13l2#9",
+  "code": "enable\nconfigure terminal\nrouter ospf 1\npassive-interface g0/2\ninterface g0/2\nip ospf cost 10\nend\nshow ip route",
+  "ok": false,
+  "msg": "GigabitEthernet0/0 should be passive"
+ },
+ {
+  "step": "rs13l2#9",
+  "code": "enable\nconfigure terminal\nrouter ospf 1\npassive-interface g0/0\ninterface g0/1\nip ospf cost 10\nend\nshow ip route",
+  "ok": false,
+  "msg": "GigabitEthernet0/1 shouldn’t have a cost of its own"
+ },
+ {
+  "step": "rs13l2#9",
+  "code": "enable\nconfigure terminal\nrouter ospf 1\npassive-interface g0/0\nauto-cost reference-bandwidth 1000\nend\nshow ip route",
+  "ok": false,
+  "msg": "OSPF cost should be 10"
+ },
+ {
+  "step": "rs13l3#2",
+  "code": "enable\nconfigure terminal\nrouter ospf 1\nrouter-id 3.3.3.3\nnetwork 10.0.0.0 0.0.255.255 area 0",
+  "ok": true
+ },
+ {
+  "step": "rs13l3#2",
+  "code": "enable\nconfigure terminal\nrouter ospf 1\nrouter-id 3.3.3.3\nnetwork 10.0.23.0 0.0.0.3 area 0\nnetwork 10.0.13.0 0.0.0.3 area 0\nnetwork 203.0.113.0 0.0.0.3 area 0",
+  "ok": false,
+  "msg": "shouldn’t be running on GigabitEthernet0/2"
+ },
+ {
+  "step": "rs13l3#2",
+  "code": "enable\nconfigure terminal\nrouter ospf 1\nrouter-id 3.3.3.3\nnetwork 10.0.23.0 0.0.0.3 area 0",
+  "ok": false,
+  "msg": "OSPF isn’t running on GigabitEthernet0/1"
+ },
+ {
+  "step": "rs13l3#3",
+  "code": "enable\nconfigure terminal\nrouter ospf 1\nrouter-id 3.3.3.3\nnetwork 10.0.23.0 0.0.0.3 area 0\nnetwork 10.0.13.0 0.0.0.3 area 0\nend\nshow ip ospf neighbor",
+  "ok": false,
+  "msg": "hand its default route on"
+ },
+ {
+  "step": "rs13l3#4",
+  "code": "enable\nconfigure terminal\nrouter ospf 1\nrouter-id 3.3.3.3\nnetwork 10.0.23.0 0.0.0.3 area 0\nnetwork 10.0.13.0 0.0.0.3 area 0\ndefault-information originate\nend\nshow ip ospf neighbor\nwr",
+  "ok": true
+ },
+ {
+  "step": "rs14l1#9",
+  "code": "en\nconf t\nipv6 unicast-routing\nint g0/0\nipv6 add 2001:DB8:1:0::1/64\nint g0/2\nipv6 address 2001:0db8:0012::1/64\nend\nsh ipv6 int br",
+  "ok": true
+ },
+ {
+  "step": "rs14l1#9",
+  "code": "enable\nconfigure terminal\ninterface g0/0\nipv6 address 2001:db8:1::1/64\ninterface g0/2\nipv6 address 2001:db8:12::1/64\nend\nshow ipv6 interface brief",
+  "ok": false,
+  "msg": "ipv6 unicast-routing"
+ },
+ {
+  "step": "rs14l1#9",
+  "code": "enable\nconfigure terminal\nipv6 unicast-routing\ninterface g0/0\nipv6 address 2001:db8:1::1/48\ninterface g0/2\nipv6 address 2001:db8:12::1/64\nend\nshow ipv6 interface brief",
+  "ok": false,
+  "msg": "should have the IPv6 address 2001:DB8:1::1/64"
+ },
+ {
+  "step": "rs14l1#9",
+  "code": "enable\nconfigure terminal\nipv6 unicast-routing\ninterface g0/0\nipv6 address 2001:db8:1::/64 eui-64\ninterface g0/2\nipv6 address 2001:db8:12::1/64\nend\nshow ipv6 interface brief",
+  "ok": false,
+  "msg": "should have the IPv6 address 2001:DB8:1::1/64"
+ },
+ {
+  "step": "rs14l2#9",
+  "code": "en\nconf t\nipv6 route 2001:db8:3::/64 2001:db8:12::2\ndo ping 2001:db8:3::10",
+  "ok": true
+ },
+ {
+  "step": "rs14l2#9",
+  "code": "enable\nconfigure terminal\nipv6 route ::/0 2001:db8:12::2\nend\nping 2001:db8:3::10",
+  "ok": false,
+  "msg": "needs the route `ipv6 route 2001:db8:3::/64 2001:db8:12::2`"
+ },
+ {
+  "step": "rs14l2#9",
+  "code": "enable\nconfigure terminal\nipv6 route 2001:db8:3::/64 2001:db8:12::2\nend",
+  "ok": false,
+  "msg": "showed"
+ },
+ {
+  "step": "rs14l3#3",
+  "code": "enable\nconfigure terminal\nipv6 unicast-routing\ninterface g0/0\nipv6 address 2001:db8:1::1/64\ninterface g0/2\nipv6 address 2001:db8:12::1/64\nexit\nipv6 route 2001:db8:3::/64 2001:db8:12::1\nend\nshow ipv6 route",
+  "ok": false,
+  "msg": "needs the route"
+ },
+ {
+  "step": "rs14l3#4",
+  "code": "enable\nconfigure terminal\nipv6 unicast-routing\ninterface g0/0\nipv6 address 2001:db8:1::1/64\ninterface g0/2\nipv6 address 2001:db8:12::1/64\nexit\nipv6 route 2001:db8:3::/64 2001:db8:12::2\nend\nshow ipv6 route\ncopy running-config startup-config\nping 192.168.3.10",
+  "ok": false,
+  "msg": "IPv6 address, 2001:db8:3::10"
+ },
+ {
+  "step": "rs15l1#9",
+  "code": "en\nconf t\nint g0/0\nstandby 1 ip 192.168.1.1\ndo sh standby br",
+  "ok": true
+ },
+ {
+  "step": "rs15l1#9",
+  "code": "enable\nconfigure terminal\ninterface g0/0\nstandby 2 ip 192.168.1.1\nend\nshow standby brief",
+  "ok": false,
+  "msg": "should be in HSRP group 1"
+ },
+ {
+  "step": "rs15l1#9",
+  "code": "enable\nconfigure terminal\ninterface g0/0\nstandby 1 ip 192.168.1.1\nstandby 1 priority 120\nend\nshow standby brief",
+  "ok": false,
+  "msg": "priority should be 100"
+ },
+ {
+  "step": "rs15l2#8",
+  "code": "en\nconf t\nntp server 192.0.2.123\nservice timestamps log datetime msec",
+  "ok": true
+ },
+ {
+  "step": "rs15l2#8",
+  "code": "enable\nconfigure terminal\nntp server 192.0.2.1\nservice timestamps log datetime msec\nend",
+  "ok": false,
+  "msg": "take its time from 192.0.2.123"
+ },
+ {
+  "step": "rs15l2#8",
+  "code": "enable\nconfigure terminal\nntp server 192.0.2.123\nservice timestamps log datetime\nend",
+  "ok": false,
+  "msg": "to the millisecond"
+ },
+ {
+  "step": "rs15l3#3",
+  "code": "enable\nconfigure terminal\ninterface g0/0\nstandby 1 ip 192.168.1.1\nend\nshow standby brief\nconfigure terminal\nntp server 192.168.1.1\nservice timestamps log datetime msec",
+  "ok": false,
+  "msg": "take its time from 192.168.1.2"
+ },
+ {
+  "step": "rs15l3#4",
+  "code": "enable\nconfigure terminal\ninterface g0/0\nstandby 1 ip 192.168.1.1\nend\nshow standby brief\nconfigure terminal\nntp server 192.168.1.2\nservice timestamps log datetime msec\nend\ncopy running-config startup-config",
+  "ok": false,
+  "msg": "logging buffered"
+ },
+ {
+  "step": "rs16l1#9",
+  "code": "en\nconf t\nlogging buffered\nlogging 192.168.2.20\nlogging trap 4",
+  "ok": true
+ },
+ {
+  "step": "rs16l1#9",
+  "code": "enable\nconfigure terminal\nlogging buffered\nlogging host 192.168.2.20\nend",
+  "ok": false,
+  "msg": "level 4 \\(warnings\\)"
+ },
+ {
+  "step": "rs16l1#9",
+  "code": "enable\nconfigure terminal\nlogging buffered\nlogging host 192.168.2.20\nlogging trap errors\nend",
+  "ok": false,
+  "msg": "level 4 \\(warnings\\)"
+ },
+ {
+  "step": "rs16l1#9",
+  "code": "enable\nconfigure terminal\nlogging host 192.168.2.20\nlogging trap warnings\nend",
+  "ok": false,
+  "msg": "logging buffered"
+ },
+ {
+  "step": "rs16l2#9",
+  "code": "en\nconf t\nrouter ospf 1\nno passive-interface gigabitEthernet0/2\nend",
+  "ok": true
+ },
+ {
+  "step": "rs16l2#9",
+  "code": "enable\nconfigure terminal\nrouter ospf 1\npassive-interface g0/0\nend",
+  "ok": false,
+  "msg": "shouldn’t be passive"
+ },
+ {
+  "step": "rs16l3#2",
+  "code": "enable\nconfigure terminal\ninterface g0/0\nno shutdown",
+  "ok": false,
+  "msg": "still shut down"
+ },
+ {
+  "step": "rs16l3#3",
+  "code": "enable\nshow ip interface brief\nconfigure terminal\ninterface g0/2\nno shutdown\nrouter ospf 1\nnetwork 10.0.0.0 0.0.0.3 area 0",
+  "ok": false,
+  "msg": "should be in area 0"
+ },
+ {
+  "step": "rs16l3#4",
+  "code": "enable\nshow ip interface brief\nconfigure terminal\ninterface g0/2\nno shutdown\ndo show ip ospf interface brief\nrouter ospf 1\nno network 10.0.0.0 0.0.0.3 area 1\nnetwork 10.0.0.0 0.0.0.3 area 0\nno access-list 10\nend\ncopy running-config startup-config",
+  "ok": false,
+  "msg": "should be a standard access list 10|check access list"
+ },
+ {
+  "step": "rs16l3#4",
+  "code": "enable\nshow ip interface brief\nconfigure terminal\ninterface g0/2\nno shutdown\ndo show ip ospf interface brief\nrouter ospf 1\nno network 10.0.0.0 0.0.0.3 area 1\nnetwork 10.0.0.0 0.0.0.3 area 0\ninterface g0/2\nno ip access-group 10 out\nend",
+  "ok": false,
+  "msg": "nothing is saved"
  }
 ]
