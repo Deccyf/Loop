@@ -1630,3 +1630,79 @@ Next: Level 4 (the Pico W and Pico 2 W on Wi-Fi with `network.WLAN`, fetching a 
 Pico, logging to CSV, `main.py` and `boot.py`; `RTC` and NTP; `lightsleep` and `deepsleep` with the battery sums from el12l1).
 Worth knowing: the board has no network and no file system yet, and only sleeps and reads move its clock, so a pretend `network` and
 a small file store will be the next engine work; the GPS, the capacitor and the battery are ready to log from; there is still no `struct`.
+## After Version 59: How computers work, Level 4 (11 December 2026, on a branch, not yet published)
+Level 4, Advanced: from the code people write down to the machine. The learner arrives from Level 3 with pointers, strings, devices,
+a stack with subroutines and an assembler's two passes, and leaves having compiled expressions, ifs, loops and recursive functions by
+hand, met floating point and UTF-8 bit by bit, run programs as a user under a kernel, translated a virtual address, and read a file
+from a tiny disk by following its chain of blocks.
+What went in: ext-cw4.js (units cw13 to cw16, 12 lessons, 91 steps): from code to instructions (a compiler's job beside gcc's own
+output, variables as cells, numbers in the code as immediates, a bracket kept in B and Java's and WebAssembly's stacks, SHL and SHR for
+multiplying and dividing by powers of 2, and `sal eax, 3` from gcc; an if as a jump over its body on the opposite test, else with two
+jumps, while as a jump back, gcc's test at the bottom of a loop, for as a while; build: a function and its frame, with (SP) and (SP+1),
+an oops card for a frame left on the stack, then tri by recursion, Fibonacci with two calls, and a caller's B kept with PUSH B and POP B,
+callee-saved as rbx is); real numbers and text (binary places below 1, fractions that never end, floating point on eight lights as E5M2
+with its bias, the gap round 0.1, IEEE 754's float and double, 0.1 + 0.2 in Python and JavaScript, math.isclose and decimal; code
+points, UTF-8's four patterns, the screen reading UTF-8, finding where a character starts, a character cut short, mojibake from
+Windows-1252, Python's len against JavaScript's length; build: UTF-8 by hand, as two bytes, one or two, then a whole string of code
+points); the operating system (what it's for, the kernel, user mode and rings 0 and 3 as an oops card, a system call with syscall and
+svc, exit and its status with echo $?, Linux's numbers on x86-64 and Arm64, strace's write line, reading keys; processes, the
+scheduler's context switch, virtual memory, page and offset, page faults, segmentation faults and the TLB, with a task that translates
+an address through a page table; build: a program for an operating system, as a write, a read, then an exit status of 1 when nothing
+was typed); storage (hard disks, SSDs with pages, erase blocks, wear and TRIM, sectors and 4 KiB blocks, Size on disk, rough times
+scaled to a second, and a task that rounds up without overflowing; file systems by name, inodes, ls -i and stat, hard links, FAT's
+chain, bitmaps of free space, deleting and recovery, journals, and a task that counts free blocks with SHR and C; build: reading a
+file, as one block through a subroutine, the whole chain, then exactly the file's size).
+The syllabus's order is kept. Functions with locals and recursion were added to the compiler unit, since they're where a compiler's
+stack frames show, as the Level 3 entry suggested. Processes and virtual memory share a lesson; the operating system's build is a
+program that uses system calls, and address translation is a lesson's task.
+ext-zzyours2.js: four more stages of A machine of your own (compile it by hand, your name in UTF-8, as a user program, a file of your
+own), and four Try it for real cards (the same C at -O0 and -O2 in Compiler Explorer, floats and UTF-8 in Python, strace and $?, and
+a file's inode with ls -i and stat, or Size on disk on Windows). figs.js: cw-frame, cw-float, cw-utf8, cw-pages, cw-fat.
+back-overrides.json: three of the new tasks point at a better card than the matching chose (cw13l1#9, cw14l2#10, cw16l2#8).
+Engine (sim-cw.js). Only a program that uses something of Level 4's is run the Level 4 way (P.l4, which also makes it a Level 3
+program): SHL 132 and SHR 133 (1 to 7 places, zeros in, C the last bit out, Z and N from the answer, V left alone); (SP) and (SP+n)
+after LOAD, STORE, ADD, SUB, AND, OR, XOR and CMP, 192 more than the cell form, with the low four bits saying what to do as below 64;
+PUSH B 160 and POP B 161; SYS 134 with 0 (read up to A keys to the address in B), 1 (write A bytes from the address in B) and 60 (exit
+with the status in A), Linux's x86-64 numbers, read and write leaving their count in A and setting Z and N by it, and any other
+number refused by the assembler; `user` on a line of its own, which refuses HALT and the screen and keys (OUT still works); strings in
+DATA and typed beyond ASCII stored in UTF-8, the memory list showing them as text, and a character in an instruction still one byte;
+the screen of a Level 4 program reads UTF-8 a byte at a time, with U+FFFD for a byte that can't start a character or a character cut
+short. The output ends with "It exited with status n." after SYS 60, and a check compares exit statuses as it compares what was
+printed. A string in alt is stored in UTF-8 (ASCII is unchanged). Circuits: `float` reads a group of eight lights as an E5M2 float
+(sign, five exponent bits with a bias of 15, two mantissa bits, IEEE 754's rules for zero, subnormals, infinity and NaN), in the
+lights' text, the table, the checker's messages and the drawing, which labels sign, exponent and mantissa and works the number out in
+its caption. INS in sim-cw.js says what's still free.
+Levels 1 to 3 are untouched, checked rather than assumed: 405 pieces of their text (every example, model answer, starter, question's
+code and case) and 60 changed copies of each, 98,820 runs and 18,483 checks, gave the same screen, error, drawing, steps, cells,
+display and verdict in the base commit's engine and this one wherever the old engine ran them (44,912 runs). Of the runs on text the old
+engine refused, 10,060 now behave differently, all through Level 4's words (SHL, SYS, PUSH B, `user`, `float`, characters beyond
+ASCII) or a circuit's message that now names a line as an instruction for the CPU. A Level 3 program that stores 195 and 169 to the
+screen still shows two replacement characters, as it did. Two tests in t_cw3.js said that `DATA "café"` and `POP B` were refused,
+which Level 4 exists to change: they now test what is still refused (`CMPI "é"`, with its new message, and `POP x`).
+App: SHL, SHR and SYS coloured, with user, float and SP as the workbench's own words (01-languages.js), and a + key on the workbench's
+row (10-editor.js), for (SP+1).
+Checked on the web on 11 December 2026: E5M2 and E4M3 from the 8-bit floating point work of NVIDIA, Arm and Intel (OCP's OFP8), with
+E5M2's bias of 15, IEEE 754's rules for infinity and NaN, and 57,344 as its largest number. Run here: gcc 13 on x86-64, with
+`x = a + b - 1` as `add eax, edx` and `sub eax, 1`, `w * 8` as `sal eax, 3` and `w / 4` as `shr eax, 2` for unsigned numbers, a
+signed division with its extra step, `if (t < 0)` as `cmp` and `jns`, a while loop's test at the bottom at -O0 (`jmp`, then `jg` back),
+locals at negative offsets from rbp, and tri turned into a loop with no call at -O2; Python's `0.1 + 0.2`, `(0.1).hex()`,
+`Decimal(0.1)`, `math.isclose`, `"café".encode()`, the bytes of €, 😀 and naïve, and `cp1252` giving cafÃ©; node's `0.1 + 0.2`,
+`1 / 0` and `0 / 0`; Linux's own headers for read 0, write 1 and exit 60 on x86-64, 63, 64 and 93 in the generic table that 64-bit Arm
+uses, and ENOSYS as 38; `strace echo hi` printing `write(1, "hi\n", 3) = 3`; a 4096-byte page; mke2fs's 4096-byte blocks; and `stat`
+and `ls -i` on a 3-byte file (8 blocks of 512 bytes).
+Not confirmed: developer.arm.com and opencompute.org couldn't be opened from this workspace, so the FP8 facts rest on search results
+(NVIDIA's blog, AMD's ROCm pages, the arXiv paper "FP8 Formats for Deep Learning"), not the specification itself. From general
+knowledge: x86's rings 0 and 3, `svc` on Arm, HLT refused in user mode, the System V ABI's rbx, the TLB, segmentation faults; JVM
+bytecode and WebAssembly as stack machines; hard disk speeds of 5,400 and 7,200 turns a minute, SSD and disk latencies, flash pages,
+erase blocks, wear and TRIM, Advanced Format's 4,096-byte sectors; Windows' Size on disk; NTFS, APFS, ext4, FAT32 and exFAT, inodes,
+hard links, FAT's end-of-chain marks and clusters, bitmaps, journals; Windows-1252, mojibake, Unicode's count of characters; popcnt.
+Checks: t_cw4.js (112 tests) beside t_cw.js (177), t_cw2.js (180) and t_cw3.js (159, two of them changed as above); check-cw.js (364
+steps, 106 examples, 82 tasks, and 249 other answers in cwcases.json, 68 of them new: 17 right and 51 wrong); check-all, check-spell,
+check-choice, check-blink and check-new clean. The 12 new lessons walked right, and wrong (67 wrong answers), and Levels 1 to 3's 38
+walked right, console clean; layout.py clean at 320 px (1,113 screens), and every step of the new lessons clean at 320, 360 and 412 px
+in a wrong walk with layout.py's check before each press of the footer button (examples run, a wrong answer's feedback, the model
+answer passing); sweep.py axe 0 problems.
+Next: Level 5 (cw17 to cw20), why modern computers are fast. The workbench could count clock ticks per instruction (a load from
+memory costing more than one from a register), so that a pipeline, a taken branch and a cache can be measured on programs the
+learner already has: the bubble sort, Fibonacci and the file reader. A small cache in front of memory, shown in the trace as hits and
+misses, would let the order of accesses be counted. Opcodes 135 to 159, 162 to 191 and 208 up are free.

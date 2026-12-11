@@ -1084,64 +1084,64 @@
   "msg": "It works for these numbers, but not for others\\. With n = 9, `n` should hold 9, and yours holds 5\\."
  },
  {
-  "step": "cw13l3#2",
+  "step": "cw13l3#3",
   "code": "LOAD n\nCALL tri\nOUT\nHALT\ntri: JUMPZ back\nPUSH\nSUBI 1\nCALL tri\nADD (SP)\nSTORE (SP)\nPOP\nback: RET\nn: DATA 4",
   "ok": true
  },
  {
-  "step": "cw13l3#2",
+  "step": "cw13l3#3",
   "code": "LOAD n\nCALL tri\nOUT\nHALT\ntri: CMPI 0\nJUMPZ back\nPUSH\nSUBI 1\nCALL tri\nADD (SP)\nback: RET\nn: DATA 4",
   "ok": false,
   "msg": "Running, line 1: A jump sent the CPU to address 1, which is the middle of an instruction\\."
  },
  {
-  "step": "cw13l3#2",
+  "step": "cw13l3#3",
   "code": "LOAD n\nCALL tri\nOUT\nHALT\ntri: CMPI 0\nJUMPZ back\nPUSH\nSUBI 1\nCALL tri\nADD (SP+1)\nPOP B\nback: RET\nn: DATA 4",
   "ok": false,
   "msg": "It should print 10, and yours printed 58\\."
  },
  {
-  "step": "cw13l3#2",
+  "step": "cw13l3#3",
   "code": "LOAD n\nCALL tri\nOUT\nHALT\ntri: PUSH\nSUBI 1\nCALL tri\nADD (SP)\nPOP B\nRET\nn: DATA 4",
   "ok": false,
   "msg": "Running, line 5: The stack has grown down as far as the program, and the next item would go at address 20, over the program’s own bytes\\."
  },
  {
-  "step": "cw13l3#3",
+  "step": "cw13l3#4",
   "code": "LOAD n\nCALL fib\nOUT\nHALT\nfib: CMPI 2\nJUMPC back\nPUSH\nSUBI 1\nCALL fib\nPUSH\nLOAD (SP)\nSUBI 2\nCALL fib\nADD (SP)\nPOP B\nPOP B\nback: RET\nn: DATA 7",
   "ok": false,
   "msg": "Running, line 9: The stack has grown down as far as the program, and the next item would go at address 34, over the program’s own bytes\\."
  },
  {
-  "step": "cw13l3#3",
+  "step": "cw13l3#4",
   "code": "LOAD n\nCALL fib\nOUT\nHALT\nfib: CMPI 2\nJUMPC back\nPUSH\nSUBI 2\nCALL fib\nPUSH\nLOAD (SP+1)\nSUBI 1\nCALL fib\nADD (SP)\nPOP B\nPOP B\nback: RET\nn: DATA 7",
   "ok": true
  },
  {
-  "step": "cw13l3#3",
+  "step": "cw13l3#4",
   "code": "LOAD n\nCALL fib\nOUT\nHALT\nfib: CMPI 2\nJUMPC back\nPUSH\nSUBI 1\nCALL fib\nPUSH\nLOAD (SP+1)\nSUBI 2\nCALL fib\nADD (SP)\nPOP B\nback: RET\nn: DATA 7",
   "ok": false,
   "msg": "It should print 13, and yours printed 1\\."
  },
  {
-  "step": "cw13l3#3",
+  "step": "cw13l3#4",
   "code": "LOAD n\nCALL fib\nOUT\nHALT\nfib: CMPI 1\nJUMPC back\nPUSH\nSUBI 1\nCALL fib\nPUSH\nLOAD (SP+1)\nSUBI 2\nCALL fib\nADD (SP)\nPOP B\nPOP B\nback: RET\nn: DATA 7",
   "ok": false,
   "msg": "Running, line 9: The stack has grown down as far as the program, and the next item would go at address 34, over the program’s own bytes\\."
  },
  {
-  "step": "cw13l3#4",
+  "step": "cw13l3#5",
   "code": "LOADI 0\nSTORE B\nnext: LOAD B\nCALL fib\nOUT\nLOAD B\nCMP n\nJUMPZ done\nINC B\nJUMP next\ndone: HALT\nfib: CMPI 2\nJUMPC back\nPUSH\nSUBI 1\nCALL fib\nPUSH\nLOAD (SP+1)\nSUBI 2\nCALL fib\nADD (SP)\nPOP B\nPOP B\nback: RET\nn: DATA 7\n# PUSH B",
   "ok": false,
   "msg": "Keep the caller’s B safe with `PUSH B` at the start of `fib`\\."
  },
  {
-  "step": "cw13l3#4",
+  "step": "cw13l3#5",
   "code": "LOADI 0\nSTORE B\nnext: LOAD B\nPUSH B\nCALL fib\nPOP B\nOUT\nLOAD B\nCMP n\nJUMPZ done\nINC B\nJUMP next\ndone: HALT\nfib: CMPI 2\nJUMPC back\nPUSH\nSUBI 1\nCALL fib\nPUSH\nLOAD (SP+1)\nSUBI 2\nCALL fib\nADD (SP)\nPOP B\nPOP B\nback: RET\nn: DATA 7",
   "ok": true
  },
  {
-  "step": "cw13l3#4",
+  "step": "cw13l3#5",
   "code": "LOADI 0\nSTORE B\nnext: LOAD B\nCALL fib\nOUT\nINC B\nLOAD B\nCMP n\nJUMPNZ next\nHALT\nfib: CMPI 2\nJUMPC back\nPUSH B\nPUSH\nSUBI 1\nCALL fib\nPUSH\nLOAD (SP+1)\nSUBI 2\nCALL fib\nADD (SP)\nPOP B\nPOP B\nPOP B\nback: RET\nn: DATA 7",
   "ok": false,
   "msg": "It should print 0, 1, 1, 2, 3, 5, 8, 13, and yours printed 0, 1, 1, 2, 3, 5, 8\\."

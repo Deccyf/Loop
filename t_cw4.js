@@ -118,14 +118,14 @@ t('user mode in a check', msg({ setup: 'user', sol: 'LOADI 0\nSYS 60' }, 'HALT')
 
 /* ── eight lights as a float ── */
 t('2.5', out(lights('01000001')), /b = 01000001\n  = 65\n  = 0x41 in hex\n  = 2.5 as a float$/);
-t('the drawing’s caption', run(lights('01000001')).draw.cap, 'Sign 0, plus. Exponent 10000 is 16, and 16 − 15 = 1. Mantissa 01 after the hidden 1 makes 1.25. 1.25 × 2^1 = 2.5.');
+t('the drawing’s caption', run(lights('01000001')).draw.cap, 'Sign 0, plus. Exponent 10000 is 16, and 16 − 15 = 1. Mantissa 01 after the hidden 1 makes 1.25. 1.25 × 2¹ = 2.5.');
 t('the drawing labels the parts', run(lights('01000001')).draw.svg, /sign<\/text>.*exponent<\/text>.*mantissa<\/text>/);
 t('a negative exponent', out(lights('00101110')), /= 0\.09375 as a float/);
 t('minus', out(lights('11000110')), /= -6 as a float/);
 t('zero', out(lights('00000000')), /= 0 as a float/);
 t('minus zero', out(lights('10000000')), /= -0 as a float/);
 t('a subnormal', out(lights('00000001')), /= 0\.0000152587890625 as a float/);
-t('a subnormal’s caption', run(lights('00000010')).draw.cap, /Exponent 00000: no hidden 1, so it’s 0\.10 in binary × 2\^−14 = 0\.000030517578125\./);
+t('a subnormal’s caption', run(lights('00000010')).draw.cap, /Exponent 00000: no hidden 1, so it’s 0\.10 in binary × 2⁻¹⁴ = 0\.000030517578125\./);
 t('the largest', out(lights('01111011')), /= 57344 as a float/);
 t('infinity', out(lights('01111100')), /= infinity as a float/);
 t('minus infinity', run(lights('11111100')).draw.cap, 'Exponent all 1s, and a mantissa of 0: minus infinity.');

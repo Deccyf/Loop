@@ -475,9 +475,10 @@ var LOOP_CW = (function () {
     svg += T(26, 90, 'sign', 's b') + T(26 + 3 * step, 90, 'exponent', 's b') + T(26 + 6.5 * step, 90, 'mantissa', 's b') +
       P('M' + (26 + 0.5 * step) + ' 80V96M' + (26 + 5.5 * step) + ' 80V96', 'fl');
     var eb = bin(e, 5), mb = bin(m, 2), sign = s ? '−' : '', val = minus(x);
+    var sup = function (k) { return String(k).replace(/[-−0-9]/g, function (c) { return '⁻⁻⁰¹²³⁴⁵⁶⁷⁸⁹'.charAt('-−0123456789'.indexOf(c)); }); };   // 2¹, 2⁻⁴
     var cap = e === 31 ? (m ? 'Exponent all 1s, and a mantissa that isn’t 0: NaN, not a number.' : 'Exponent all 1s, and a mantissa of 0: ' + (s ? 'minus ' : '') + 'infinity.')
-      : e === 0 ? (m ? 'Exponent 00000: no hidden 1, so it’s ' + sign + '0.' + mb + ' in binary × 2^−14 = ' + val + '.' : 'Exponent and mantissa all 0: ' + (s ? '−0, zero with its sign bit on.' : 'zero.'))
-      : 'Sign ' + (s ? '1, minus' : '0, plus') + '. Exponent ' + eb + ' is ' + e + ', and ' + e + ' − 15 = ' + minus(e - 15) + '. Mantissa ' + mb + ' after the hidden 1 makes ' + (1 + m / 4) + '. ' + sign + (1 + m / 4) + ' × 2^' + minus(e - 15) + ' = ' + val + '.';
+      : e === 0 ? (m ? 'Exponent 00000: no hidden 1, so it’s ' + sign + '0.' + mb + ' in binary × 2⁻¹⁴ = ' + val + '.' : 'Exponent and mantissa all 0: ' + (s ? '−0, zero with its sign bit on.' : 'zero.'))
+      : 'Sign ' + (s ? '1, minus' : '0, plus') + '. Exponent ' + eb + ' is ' + e + ', and ' + e + ' − 15 = ' + minus(e - 15) + '. Mantissa ' + mb + ' after the hidden 1 makes ' + (1 + m / 4) + '. ' + sign + (1 + m / 4) + ' × 2' + sup(e - 15) + ' = ' + val + '.';
     return { w: W, h: H, svg: svgOf(W, H, 1.5, svg),
       alt: '8 lights, ' + outs[0] + ' to ' + outs[outs.length - 1] + ': ' + outs.map(function (o) { return vals[o] ? 'on' : 'off'; }).join(', ') + '. Read as a float: the first is the sign, the next five the exponent, and the last two the mantissa.',
       cap: cap };
