@@ -83,7 +83,7 @@
       nudge: NUDGE,
       hint: 'The count is spelt `length`. What was typed is at `e.target.value`. And `push` changes the old array, which React can’t see: make a new one with `setItems([...items, text])`.',
       sol: 'import { useState } from \'react\';\n\nexport default function App() {\n  const [items, setItems] = useState(["Tea"]);\n  const [text, setText] = useState("");\n\n  function add() {\n    setItems([...items, text]);\n  }\n\n  return (\n    <main>\n      <input\n        value={text}\n        onChange={(e) => setText(e.target.value)}\n      />\n      <button onClick={add}>Add</button>\n      <ul>\n        {items.map((item) => (\n          <li key={item}>{item}</li>\n        ))}\n      </ul>\n      <p className="count">{items.length} items</p>\n    </main>\n  );\n}',
-      why: 'None of those three bugs raised an error. `undefined` was shown where a number should be, the box ignored typing, and the list stood still. Silent bugs like these are what most React debugging is.' }
+      why: 'None of those three bugs raised an error. `undefined` was shown where a number should be, what was typed never reached the state, and the list stood still. Silent bugs like these are what most React debugging is.' }
   ] });
 
   /* ── Cloudflare ── */

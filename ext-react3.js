@@ -1685,7 +1685,7 @@ export default function App() {
         id: 'r12l1', title: 'Keyboards and screen readers', blurb: 'Interfaces that everyone can use',
         steps: [
           { t: 'learn', h: 'Start with the right element',
-            md: 'Both of these respond to a tap. Only one of them is a button. A `<div>` with `onClick` can’t be reached with the Tab key, ignores Enter and Space, and a screen reader walks past it without a word.\n\nA real `<button>` gets all of that from the browser for nothing. The first rule of building for everyone is to use the element that already does the job.', css: '.fake{display:inline-block;border:1px solid #888;border-radius:6px;padding:4px 10px;margin:0 0 8px;cursor:pointer}',
+            md: 'Both of these respond to a tap. Only one of them is a button. A `<div>` with `onClick` can’t be reached with the Tab key, ignores Enter and Space, and a screen reader reads its text without ever saying it can be pressed.\n\nA real `<button>` gets all of that from the browser for nothing. The first rule of building for everyone is to use the element that already does the job.', css: '.fake{display:inline-block;border:1px solid #888;border-radius:6px;padding:4px 10px;margin:0 0 8px;cursor:pointer}',
             code: R3_IMP + `export default function App() {
   const [count, setCount] = useState(0);
   return (
@@ -1705,7 +1705,7 @@ export default function App() {
             opts: ['Keyboard focus, Enter and Space, and being announced as a button', 'A faster response to taps and clicks on phones', 'The ability to hold state, like a component', 'Nothing: they behave exactly the same way'], a: 0,
             why: 'People who use a keyboard, a switch or a screen reader can only press things that the browser knows are pressable.' },
           { t: 'learn', h: 'Labels that belong to their boxes',
-            md: 'A box needs a name that software can read. A placeholder isn’t one: it vanishes as soon as you type. A `<label>` is, once it’s tied to its box with `htmlFor` on the label and a matching `id` on the input. Tap the word Email, and the cursor lands in its box.\n\n`useId` makes an id that’s unique on the page, so the component can be used twice without two boxes sharing one.',
+            md: 'A box needs a name that software can read. A placeholder is a poor one: it vanishes as soon as you type. A `<label>` is, once it’s tied to its box with `htmlFor` on the label and a matching `id` on the input. Tap the word Email, and the cursor lands in its box.\n\n`useId` makes an id that’s unique on the page, so the component can be used twice without two boxes sharing one.',
             code: `import { useId } from 'react';
 
 function Field({ label, type }) {

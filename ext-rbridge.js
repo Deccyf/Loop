@@ -111,7 +111,7 @@
     { t: 'learn', h: 'Out of the app', md: OUT + '\n\nA real React project is a folder of files, with a tool that turns them into a page and refreshes it as you type. The usual tool is called Vite.' },
     NODE,
     { t: 'do', h: 'Make a project',
-      md: 'In a terminal, move into your projects folder, and run these one at a time. The first makes a new folder called my-app with a starter React project in it. The second and third go into it and fetch what it needs.',
+      md: 'In a terminal, move into your projects folder, and run these one at a time. The first makes a new folder called my-app with a starter React project in it. It may ask a question or two first: the suggested answers are fine, but say No to installing and starting now, since the next two lines do that. The second and third go into it and fetch what it needs.',
       code: 'npm create vite@latest my-app -- --template react\ncd my-app\nnpm install',
       items: ['Ran the create command', 'Moved into my-app', 'Ran npm install'] },
     { t: 'do', h: 'Run it',
