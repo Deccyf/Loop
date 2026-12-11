@@ -1141,8 +1141,8 @@ var LOOP_FIGS = (function () {
   /* IT support, Level 3: one entry of a folder's permissions taken apart, and a share's list in front of the folder's own */
   F['it-acl'] = fig(320, 176, 'One entry from icacls, OFFICE-PC14 backslash Sam colon, then I, OI, CI and F, each in brackets, taken apart. OFFICE-PC14 backslash Sam is who it is for. I means it was inherited from the folder above. OI passes it on to the files inside, and CI to the folders inside. F is what is allowed: full control. Underneath, the other letters: M modify, RX read and run, R read, W write.',
     'Who, where it came from, where it reaches, and what it allows.',
-    [['OFFICE-PC14\\Sam:', 'who it is for'], ['(I)', 'inherited, from the folder above'], ['(OI)(CI)', 'passed on to files and folders inside'], ['(F)', 'what is allowed: full control']].map(function (r, i) {
-      return B(8, 8 + i * 30, 124, 24, '', i === 3 ? 'k' : 'r') + T(70, 20 + i * 30, r[0], 'mono b' + (i === 3 ? ' on' : '')) + A(136, 20 + i * 30, 152, 20 + i * 30) + T(158, 20 + i * 30, r[1], 'l s');
+    [['OFFICE-PC14\\Sam:', 'who it is for'], ['(I)', 'inherited from above'], ['(OI)(CI)', 'reaches files, folders'], ['(F)', 'allowed: full control']].map(function (r, i) {
+      return B(6, 8 + i * 30, 134, 24, '', i === 3 ? 'k' : 'r') + T(73, 20 + i * 30, r[0], 'mono b' + (i === 3 ? ' on' : '')) + A(144, 20 + i * 30, 158, 20 + i * 30) + T(164, 20 + i * 30, r[1], 'l s');
     }).join('') +
     T(160, 142, 'F full control  ·  M modify  ·  RX read and run', 'm s') + T(160, 160, 'R read  ·  W write', 'm s'));
   F['it-share'] = fig(320, 206, 'Jo, on another PC, opens the Reports share on OFFICE-PC14. First the share’s own list is checked: it gives Accounts CHANGE. Then the folder’s list, from icacls, is checked: it gives Accounts M, modify. Over the network Jo gets the stricter of the two. Someone sitting at OFFICE-PC14 itself passes only the folder’s list.',

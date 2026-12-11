@@ -2037,3 +2037,93 @@ and the second core; from breadboard to something permanent; a last build that l
 reset is ready for a watchdog (reboot() sets WDT_RESET), but there is no `machine.WDT`, no `asyncio` (Skulpt has none: one would run
 over the pretend clock, as the timers do), no `gc`, no `_thread` and no `rp2`; the drive, the Wi-Fi (`wifi: false`), NTP failures and
 the broker are scriptable for a gadget that has to recover; there is still no `struct`.
+## After Version 59: IT support, Level 3 (11 December 2026, on a branch, not yet published)
+Level 3, Intermediate: looking after Windows. The learner arrives from Level 2 able to work in Command Prompt and PowerShell, and leaves
+able to read and change who may do what in a folder and a share, read the registry and Group Policy without breaking anything, find
+and stop a scheduled task from what the event logs say, and back a PC up, make a restore point, and prove that a backup restores.
+What went in: ext-it3.js (units it9 to it12, 12 lessons, 90 steps, 20 tasks): who may do what (a list on every folder, icacls and its
+letters F, M, RX, R and W, (OI)(CI) and (I), what a new folder at the top of C inherits, including Authenticated Users' modify, a profile
+refused to Sam; groups of your own with net localgroup; /grant, least privilege, /remove leaving inherited entries alone, /inheritance:d
+and why not r, a share's own list in front of the folder's and the stricter winning over the network, net share and Windows' own C$,
+ADMIN$ and IPC$; build: a private folder for the accounts team, shared to them alone); the registry and Group Policy (keys and values,
+HKLM and HKCU, reg query and /v, the Run key, ProductName still saying Windows 10, HKCU being ITAdmin's in an administrator's prompt,
+reg export before reg delete, reg import to undo, Task Manager's Startup apps, Get-ItemProperty on HKCU:; Group Policy from above, Local
+Group Policy on a PC with no domain, MachinePolicy outranking Set-ExecutionPolicy, the Policies key, gpresult /r, gpupdate /force putting
+back a value removed by hand; build: a slow sign-in and a script that won't run); scheduled tasks and event logs (schtasks and /v /fo
+list, Get-ScheduledTask and Get-ScheduledTaskInfo, disable rather than delete, schtasks /create; Event Viewer's logs and levels,
+Get-WinEvent -MaxEvents, -FilterHashtable with Level and Id, Kernel-Power 41 and EventLog 6008, User32 1074 in full with Format-List,
+noise such as DNS Client 1014, the Security log needing an administrator, Jo's ten 4625s and the 4740; build: the PC that restarts at
+night, from the 1074 to PhotoSync's updater task); updates, restore points and backups (Patch Tuesday and cumulative updates, Get-HotFix
+newest first, uninstalling an update and Roll Back Driver from the Settings and Device Manager windows, restore points and what they
+don't touch, Checkpoint-Computer and its one a day; the 3-2-1 rule, robocopy /e to the file server's Backups share, Skipped and Newer on
+the next run, /mir deleting and /l first, File History and Windows Backup, Get-FileHash to prove a restore; build: before the new printer
+driver). Oops cards: a profile refused, /remove leaving inherited entries, ProductName, MachinePolicy, the Security log, /mir.
+ext-zzyours2.js: four more stages of A support kit of your own (who may open it, the Run key saved, tasks and events on file, a backup
+proved) and four Try it for real cards. figs.js: it-acl (one icacls entry taken apart) and it-share (the share's list, then the folder's).
+Engine (sim-win.js, the part headed "Looking after Windows (Level 3)"). Every folder and file has a list: C:\ (as Windows 10 and 11 set
+it, with Authenticated Users' (OI)(CI)(IO)(M) and (AD), and the High Mandatory Level label), C:\Users, and each profile, protected; the
+rest inherit, with (OI)(CI) passed to folders and (OI) to files, and a generic inherit-only entry split in two on each folder below, as
+Windows shows it; Windows' own folders and Public are a note. icacls lists, grants (merging into the same entry), removes (only a
+folder's own entries), and sets /inheritance:e, d or r and /reset; an everyday account may change only what it owns. Once a list has been
+changed it is obeyed: Sam is refused a folder that doesn't let Sam in, and can't write where Sam may not. A copy takes the list of where it
+goes. net localgroup makes, fills, lists and removes groups of your own (System error 1379, 1378, 1377). net share lists, shares with
+/grant:who,READ|CHANGE|FULL (Everyone, READ when none), shows one, and deletes. reg: query (one value, a key, the keys below), export (a
+real .reg file, hex(2) for REG_EXPAND_SZ, asking before overwriting), import, delete (asking, or /f) and add; HKLM needs an administrator
+to change, and HKCU is the signed-in account's own. @gpo POLICY: Local Group Policy sets the execution policy, written to
+HKLM\SOFTWARE\Policies\Microsoft\Windows\PowerShell; MachinePolicy outranks every scope, Set-ExecutionPolicy says it was overridden,
+deleting the value lifts it, and gpupdate /force writes it back. gpresult /r (the computer's part only for an administrator), gpupdate.
+Scheduled tasks: PhotoSync Updater (Sam's, daily at 03:00, /restart) and three of Windows'; schtasks /query (table, /tn, /fo list, /v),
+/create, /change /enable /disable, /run (the updater really restarts the PC), /delete with its question; Get-ScheduledTask (5.1's 46 and
+33 columns), Get-ScheduledTaskInfo, .Actions, Disable-, Enable- and Start-ScheduledTask; Windows' tasks need an administrator. Event
+logs: System, Application, Security (administrators only) and Setup, newest first; Get-WinEvent -LogName, -MaxEvents, -FilterHashtable
+(LogName, Id, Level, ProviderName), -ListLog, -Oldest; the table grouped by ProviderName with the 26, 8 and 16 columns of PowerShell's
+own format, a message cut at its first line and at the 119th column; Format-List folding a long message between words. @overnight: the
+1074, 6006 and 6005 of a restart at 03:00, and the boot time with them. Get-HotFix (13, 16, 13, 20 and 26 columns), Get-ComputerRestorePoint
+and Checkpoint-Computer (administrators only, one a day), Restore-Computer as a note. The file server has a Backups share; robocopy copies
+a tree (/e, /s, /mir, /purge, /l, /np), with its header, New Dir, New File, Newer and *EXTRA File lines, and its table of totals;
+Get-FileHash is the real SHA-256 of a text file's bytes, and a fingerprint carried with any other file's content. New windows that can't
+open: rstrui, regedit, gpedit.msc, taskschd.msc, sysdm.cpl, fsmgmt.msc. schtasks is a program PowerShell can run, and fc is Format-Custom.
+Judging also compares groups of your own (by name, case aside, and before the people in them, saying which group someone should be in),
+lists changed with icacls (saying what's still inherited, who still has access, who lacks it, and what is too much), shares, the
+registry, scheduled tasks (disabled rather than deleted), restore points (by name) and the files in the backup.
+App: the terminal's suggestions gain the new commands (10-editor.js), and icacls, reg, gpresult, gpupdate, schtasks and robocopy are
+coloured as commands (01-languages.js).
+Levels 1 and 2 are untouched, checked rather than assumed: every Level 1 and 2 example, model answer and every first part of one, starter,
+case and open project, run live and not, through the base commit's engine and this one (3,502 comparisons): the same screen, error,
+outputs, questions, verdict, goal, help, tip and end state. Only single commands that Level 3 adds differ, all on purpose: icacls, reg,
+gpresult, gpupdate, schtasks, robocopy, net share, a new group, the new windows, the Backups share, fc in PowerShell, and Get-Command's
+full list, which now has Level 3's cmdlets in it.
+Checked on 11 December 2026, from Microsoft's own documentation (the windows-commands and PowerShell-Docs repositories, as
+learn.microsoft.com couldn't be opened from this workspace): icacls's syntax, permission letters and inheritance flags, and that /remove
+takes a name's entries and /inheritance:e|d|r; reg query, reg export and their syntax; gpresult /r and gpupdate /force; schtasks /query,
+/create, /change (/ENABLE, /DISABLE) and /run, and the SUCCESS and INFO lines of /create; robocopy's /e, /s, /mir, /purge and /l;
+Get-WinEvent's -FilterHashtable keys and levels; Get-HotFix's columns; Get-ComputerRestorePoint's
+columns and BEGIN_SYSTEM_C...; Checkpoint-Computer's one a day and its message; Get-FileHash's SHA256 default; the 5.1 Set-ExecutionPolicy
+override and MachinePolicy outranking the rest. From PowerShell's own source on GitHub: the EventLogRecord table (26, 8 right, 16, then
+Message, grouped by ProviderName), a cell cut at its first line, the last column filling the window, the 119-column line, and lists folded
+between words in English. From searches: the C:\ list (Users RX, Authenticated Users (OI)(CI)(IO)(M) and (AD)) and a new folder's
+(I)(M) and (I)(OI)(CI)(IO)(M) entries; net share's columns and Windows' own shares; the start of the "updated your execution policy
+successfully, but the setting is overridden" message.
+Not confirmed (from memory): the order icacls puts a new grant in among a folder's own entries; the C:\Users list; icacls's "No mapping
+between account names and security IDs was done." and "Invalid parameter" layout; net share's detail lines, its column widths and its
+error for a name already shared; reg's prompts (Delete the registry value ... (Yes/No)? and the export overwrite question) and the
+blank line after reg query; the whole layout of gpresult /r on a PC with no domain (the copyright line, the dashes under the RSOP line,
+the spacing between parts), and that an everyday account sees only the user's part; schtasks's table widths, its /v /fo list fields,
+"Interactive only", and the /delete question; the ScheduledTasks module's views (46 and 33 columns, and Get-ScheduledTaskInfo's list),
+which live in a repository this workspace can't reach; Get-WinEvent's messages for no events, a log that doesn't exist and an everyday
+account reading Security; robocopy's exact spacing, tabs, the "100%" lines, "Newer" and "*EXTRA File", sizes in k and m, and leaving the
+speed out when nothing was copied; the restore point warning as a WARNING line; Get-ComputerRestorePoint's error for an everyday account.
+The KB numbers, Excel's version and the event times are the practice PC's own. Left out: icacls /deny and /save, Get-WinEvent's XPath,
+Register-ScheduledTask, Restore-Computer, robocopy's logs and threads, and wusa or DISM for removing a cumulative update (Settings is
+taught instead).
+Checks: t_it3.js (180 tests) beside t_it.js (190) and t_it2.js (179), unchanged; check-it.js (289 steps, 59 tasks, and 153 other
+answers in itcases.json, 47 of them new: 15 right and 32 wrong, each naming its message); check-all, check-spell, check-choice and
+check-blink clean. Walked: the 12 new lessons in the terminal right, and wrong (62 wrong answers), and the same in the script view,
+and Levels 1 and 2's 26 lessons right, console clean each time; an accessibility scan of every step of the new lessons as it opens, in
+dark and light (180 screens), found nothing. t_term.py (130 pass) gains reg delete's question as the prompt (Enter alone no answer, y taking it), a task that waits for its
+last command, schtasks /delete's question, a Level 3 build carried over with icacls, and robocopy's table in PowerShell.
+Next: Level 4 (it13 to it16), security, sign-in and support at a distance. The engine has a start: the Security log already holds failed
+sign-ins and a lock-out (4625, 4740) for Jo, so Defender's own log and Get-MpComputerStatus fit beside it; Get-NetFirewallProfile wants
+a profile per network (the office's is Private, from NetProfile); manage-bde -status and BitLocker's recovery key want a new part of the
+PC; dsregcmd /status, and a domain, would change systeminfo's WORKGROUP, so a step direction (@domain) is the safe way in, with
+gpresult /r then naming the domain's policies; Quick Assist and Remote Desktop are windows, and TermService is already a stopped service.
