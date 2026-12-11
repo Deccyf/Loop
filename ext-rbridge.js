@@ -72,10 +72,10 @@
   add(COURSE_TSQL, { id: 't4lr', title: 'Now for real: SQL Server', blurb: 'Your own server, and Management Studio', steps: [
     { t: 'learn', h: 'Out of the app', md: OUT.replace('It takes about fifteen minutes', 'It takes about half an hour, mostly waiting for installers') + '\n\nSQL Server’s own tools run on Windows.' },
     { t: 'do', h: 'Install a server of your own',
-      md: 'Microsoft gives away two editions of SQL Server for learning: Developer, which has every feature, and Express, which is smaller. Download either from Microsoft’s SQL Server downloads page and choose the Basic installation.\n\nNothing you do on your own server can touch anyone else’s data, which makes it the right place to experiment.',
+      md: 'Microsoft gives away two editions of SQL Server for learning: Developer, which has every feature (SQL Server 2025 calls it Enterprise Developer), and Express, which is smaller. Download either from Microsoft’s SQL Server downloads page and choose the Basic installation.\n\nNothing you do on your own server can touch anyone else’s data, which makes it the right place to experiment.',
       items: ['Downloaded SQL Server Developer or Express', 'Ran the Basic installation'] },
     { t: 'do', h: 'Install Management Studio',
-      md: 'SQL Server Management Studio, SSMS, is the program for writing and running queries. Install it from Microsoft’s SSMS download page.\n\nOpen it and connect. The server name is `localhost` for Developer edition, or `localhost\\SQLEXPRESS` for Express. Leave the rest as it is.',
+      md: 'SQL Server Management Studio, SSMS, is the program for writing and running queries. Install it from Microsoft’s SSMS download page.\n\nOpen it and connect. The server name is `localhost` for Developer edition, or `localhost\\SQLEXPRESS` for Express. Tick Trust server certificate, since a new server’s own certificate isn’t one your computer trusts yet, and leave the rest as it is.',
       items: ['Installed SQL Server Management Studio', 'Connected to my own server'] },
     { t: 'do', h: 'Run your first query',
       md: 'Press New Query, type this, and press Execute or F5. The first line asks the server what it is. The rest makes a database to play in and moves into it.',

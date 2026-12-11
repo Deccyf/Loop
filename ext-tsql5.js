@@ -297,7 +297,7 @@ COURSE_TSQL.units.push(
             opts: ['A transaction is open, and could still commit what worked', 'The transaction has already been rolled back for you', 'One statement failed, and nothing after it ran at all', 'The error was the first of its kind in this batch'], a: 0,
             why: 'With 1, whatever worked before the error is still there, waiting for `COMMIT` or `ROLLBACK`. Which one is up to your code.' },
           { t: 'learn', h: 'SET XACT_ABORT ON', setup: T2_DB,
-            md: 'With `XACT_ABORT` on, any error dooms the transaction. Now `XACT_STATE()` gives -1: a transaction is open, but it can only be rolled back.\n\nOutside `TRY`, it’s stronger still: the error rolls the whole transaction back at once and ends the batch. Either way, no error can leave half a transaction behind, which is why many teams set it at the top of every procedure that changes data.',
+            md: 'With `XACT_ABORT` on, any run-time error dooms the transaction. Now `XACT_STATE()` gives -1: a transaction is open, but it can only be rolled back.\n\nOutside `TRY`, it’s stronger still: the error rolls the whole transaction back at once and ends the batch. Either way, a run-time error can’t leave half a transaction behind, which is why many teams set it at the top of every procedure that changes data.',
             code: `SET XACT_ABORT ON;\nBEGIN TRY\n  BEGIN TRANSACTION;\n` + T5_SEND + `  COMMIT;\nEND TRY\nBEGIN CATCH\n  PRINT XACT_STATE();\n  ROLLBACK;\nEND CATCH;\n\nSELECT customer, balance FROM credit;` },
           { t: 'learn', h: 'A doomed transaction can’t commit', oops: true, setup: T2_DB,
             md: 'Try to commit a doomed transaction, and SQL Server refuses, in some of its longest words.',

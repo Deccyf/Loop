@@ -1,4 +1,4 @@
-// Tests for what the practice SQL Server gained for Level 5 of the SQL Server course: XACT_ABORT and XACT_STATE(), named transactions and
+// Tests for what the practice SQL Server gained for Level 5 of the SQL Server course, and for its words for broken rules: XACT_ABORT and XACT_STATE(), named transactions and
 // savepoints, a procedure that upsets @@TRANCOUNT, recursive CTEs with SQL Server's own rules and limit, GENERATE_SERIES, REPLICATE, the
 // RANGE rule, system-versioned temporal tables with FOR SYSTEM_TIME, and the practice clock that WAITFOR DELAY moves on.
 // Run: node t_tsql5.js
@@ -115,6 +115,31 @@ async function hasnt(name, code, bit, setup) { const got = await out(code, setup
   await has('a bad time', "WAITFOR DELAY 'soon';", "ERR TSql: Incorrect time syntax in time string 'soon' used with WAITFOR.");
   await has('DATETIME2(0) to the second', "DECLARE @d DATETIME2(0) = '2024-03-01 10:15:30.75';\nPRINT @d;", '2024-03-01 10:15:30\n');
   await has('DATETIME2 to seven places', "DECLARE @d DATETIME2 = '2024-03-01';\nPRINT @d;", '2024-03-01 00:00:00.0000000\n');
+
+  /* ── broken rules, in SQL Server's words (Msg 547, 2627, 2601 and 515): the rule's name, then the database, table and column ── */
+  const ORD = 'CREATE TABLE orders (id INT IDENTITY(1,1) PRIMARY KEY, game_id INT NOT NULL REFERENCES games(id), qty INT NOT NULL CHECK (qty > 0));\n';
+  await has('an unnamed CHECK, with a name of SQL Server’s making', ORD + 'INSERT INTO orders (game_id, qty) VALUES (1, 0);', 'ERR TSql: The INSERT statement conflicted with the CHECK constraint "CK__orders__qty__F0A21F42". The conflict occurred in database "Shop", table "dbo.orders", column \'qty\'.');
+  await has('a named CHECK', 'CREATE TABLE o (id INT PRIMARY KEY, qty INT CONSTRAINT ck_o_qty CHECK (qty > 0));\nINSERT INTO o VALUES (1, -3);', 'conflicted with the CHECK constraint "ck_o_qty". The conflict occurred in database "Shop", table "dbo.o", column \'qty\'.');
+  await has('a CHECK across columns names no column', "CREATE TABLE bk (id INT PRIMARY KEY, a DATE, b DATE, CONSTRAINT ck_bk CHECK (b >= a));\nINSERT INTO bk VALUES (1, '2026-03-10', '2026-03-08');", 'conflicted with the CHECK constraint "ck_bk". The conflict occurred in database "Shop", table "dbo.bk".');
+  await has('an UPDATE that breaks a CHECK, caught', 'BEGIN TRY\n' + SEND + 'END TRY\nBEGIN CATCH\nPRINT ERROR_MESSAGE();\nPRINT ERROR_NUMBER();\nEND CATCH;', 'The UPDATE statement conflicted with the CHECK constraint "CK__credit__balan__F4F37756". The conflict occurred in database "Shop", table "dbo.credit", column \'balance\'.\n547\n', CREDIT);
+  await has('a row that points at nothing', ORD + 'INSERT INTO orders (game_id, qty) VALUES (99, 1);', 'The INSERT statement conflicted with the FOREIGN KEY constraint "FK__orders__game___AD52288B". The conflict occurred in database "Shop", table "dbo.games", column \'id\'.');
+  await has('a row still pointed at', ORD + 'INSERT INTO orders (game_id, qty) VALUES (6, 1);\nDELETE FROM games WHERE id = 6;', 'The DELETE statement conflicted with the REFERENCE constraint "FK__orders__game___AD52288B". The conflict occurred in database "Shop", table "dbo.orders", column \'game_id\'.');
+  await has('a named foreign key', 'CREATE TABLE r (id INT PRIMARY KEY, game_id INT CONSTRAINT fk_r_game REFERENCES games(id));\nINSERT INTO r VALUES (1, 42);', 'FOREIGN KEY constraint "fk_r_game"');
+  await has('a primary key twice', "INSERT INTO studios VALUES (2, 'Tall Ship', 'Norway');", "ERR TSql: Violation of PRIMARY KEY constraint 'PK__studios__761D6D63543ED32E'. Cannot insert duplicate key in object 'dbo.studios'. The duplicate key value is (2).");
+  await has('a UNIQUE value twice', "CREATE TABLE m (id INT IDENTITY(1,1) PRIMARY KEY, email VARCHAR(60) UNIQUE);\nINSERT INTO m (email) VALUES ('a@x.example'), ('b@x.example'), ('a@x.example');", "Violation of UNIQUE KEY constraint 'UQ__m__");
+  await has('… with the value', "CREATE TABLE m (id INT IDENTITY(1,1) PRIMARY KEY, email VARCHAR(60) UNIQUE);\nINSERT INTO m (email) VALUES ('a@x.example'), ('b@x.example'), ('a@x.example');", "Cannot insert duplicate key in object 'dbo.m'. The duplicate key value is (a@x.example).");
+  await has('a unique index', "CREATE TABLE u (a INT, c VARCHAR(5));\nCREATE UNIQUE INDEX ix_c ON u (c);\nINSERT INTO u VALUES (1, 'x'), (2, 'x');", "Cannot insert duplicate key row in object 'dbo.u' with unique index 'ix_c'. The duplicate key value is (x).");
+  await has('its number is 2601', "CREATE TABLE u (a INT, c VARCHAR(5));\nCREATE UNIQUE INDEX ix_c ON u (c);\nBEGIN TRY\nINSERT INTO u VALUES (1, 'x'), (2, 'x');\nEND TRY\nBEGIN CATCH\nPRINT ERROR_NUMBER();\nEND CATCH;", '2601\n');
+  await has('a missing value', 'CREATE TABLE g2 (id INT PRIMARY KEY, guest VARCHAR(40) NOT NULL);\nINSERT INTO g2 VALUES (1, NULL);', "Cannot insert the value NULL into column 'guest', table 'Shop.dbo.g2'; column does not allow nulls. INSERT fails.");
+  await has('an UPDATE through an alias names the real table', 'UPDATE c SET c.balance = -5 FROM credit c WHERE c.id = 1;', 'table "dbo.credit", column \'balance\'', CREDIT);
+
+  /* ── SQL Server's own words, and the engine's explanation under them as a tip ── */
+  const tip = async (code) => { const r = await K.tsql.run(code, { setup: DB }); const f = K.tsql.friendly(r.err, code); return f.detail + ' | ' + f.tip; };
+  const tipIs = async (name, code, want) => { const got = await tip(code); if (got === want) pass++; else { fail++; console.log('FAIL ' + name + '\n  want: ' + want + '\n  got:  ' + got); } };
+  await tipIs('LIMIT', 'SELECT title FROM games LIMIT 2;', "Incorrect syntax near 'LIMIT'. | SQL Server uses TOP, or OFFSET with FETCH.");
+  await tipIs('LENGTH', 'SELECT LENGTH(title) FROM games;', "'LENGTH' is not a recognized built-in function name. | In T-SQL it’s LEN.");
+  await tipIs('your own function, without dbo.', 'CREATE FUNCTION dbo.pb (@p INT) RETURNS INT AS BEGIN RETURN @p; END;\nGO\nSELECT pb(price) FROM games;', "'pb' is not a recognized built-in function name. | A function of your own is called with its schema in front: dbo.pb(…).");
+  await has('ERROR_MESSAGE gives SQL Server’s words only', 'BEGIN TRY\nEXEC (\'SELECT title FROM games LIMIT 2\');\nEND TRY\nBEGIN CATCH\nPRINT ERROR_MESSAGE();\nEND CATCH;', "Incorrect syntax near 'LIMIT'.\n");
 
   console.log(pass + ' passed, ' + fail + ' failed');
   process.exit(fail ? 1 : 0);

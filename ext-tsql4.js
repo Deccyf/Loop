@@ -77,7 +77,7 @@ COURSE_TSQL.units.push(
             nudge: 'The variables can only hold one row’s values, so the second sale is lost. Copy straight from `inserted` instead.',
             hint: 'Take out the `DECLARE` and the `SELECT @game = …`, and write the log with `INSERT INTO sale_log (game_id, copies) SELECT game_id, copies FROM inserted;`',
             sol: `CREATE TRIGGER trg_sale_log\nON sales\nAFTER INSERT\nAS\nBEGIN\n  SET NOCOUNT ON;\n  INSERT INTO sale_log (game_id, copies)\n  SELECT game_id, copies FROM inserted;\nEND;\nGO\n\nINSERT INTO sales (game_id, sold_on, copies)\nVALUES (2, '2024-04-02', 1),\n       (5, '2024-04-02', 2);`,
-            why: 'Putting `inserted` into variables is the most common trigger mistake there is. It works in every test that adds one row, and quietly loses data the first time a statement adds two.' }
+            why: 'Putting `inserted` into variables is one of the commonest trigger mistakes there is. It works in every test that adds one row, and quietly loses data the first time a statement adds two.' }
         ]
       },
       {
@@ -192,7 +192,7 @@ COURSE_TSQL.units.push(
         id: 't14l2', title: 'JSON into rows', blurb: 'JSON_VALUE, ISJSON and OPENJSON',
         steps: [
           { t: 'learn', h: 'Picking out one value',
-            md: '`JSON_VALUE` reads a single value out of some JSON. Its path starts with `$`, which means the whole thing, and each `.name` steps inside. `[0]` picks the first item of a list, because counting starts at 0.\n\nThe `N` before the string makes it `NVARCHAR`, the type JSON is kept in.',
+            md: '`JSON_VALUE` reads a single value out of some JSON. Its path starts with `$`, which means the whole thing, and each `.name` steps inside. `[0]` picks the first item of a list, because counting starts at 0.\n\nThe `N` before the string makes it `NVARCHAR`, the type JSON is usually kept in. SQL Server 2025 adds a `json` type of its own.',
             code: T4_ORDER + `\nSELECT\n  JSON_VALUE(@order, '$.customer') AS who,\n  JSON_VALUE(@order, '$.lines[0].game')\n    AS first_game;` },
           { t: 'learn', h: 'Is it JSON at all?',
             md: 'Text from outside can be broken. `ISJSON` gives 1 for JSON that’s well formed and 0 for anything else, so code can check before it reads.\n\n`JSON_VALUE` only reads single values. For an object or a list, it gives NULL. `JSON_QUERY` hands back that part as JSON.',
