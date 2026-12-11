@@ -59,7 +59,7 @@
     const eta = last14 > 0 && left > 0 ? Math.max(1, Math.round(left * perLesson / (last14 / 14))) : 0;
     const course = c => {
       const n = doneCount(c), lv = curLevel(c), p = Math.round(n / c.lessons.length * 100);
-      return '<button type="button" class="d-course' + (c === C ? ' on' : '') + '" data-course="' + c.id + '"><span class="d-cn"><b>' + esc(c.name) + '</b><small>Level ' + (c.levels.indexOf(lv) + 1) + ' · ' + esc(lv.name) + '</small></span><span class="d-pct">' + p + '%</span>' +
+      return '<button type="button" class="d-course crs' + (c === C ? ' on' : '') + '" data-course="' + c.id + '">' + artTile(c) + '<span class="d-cn"><b>' + esc(c.name) + '</b><small>Level ' + (c.levels.indexOf(lv) + 1) + ' · ' + esc(lv.name) + '</small></span><span class="d-pct">' + p + '%</span>' +
         '<span class="bar" role="img" aria-label="' + n + ' of ' + c.lessons.length + ' lessons done"><i style="width:' + Math.max(n ? 3 : 0, p) + '%"></i></span>' +
         '<small class="d-cm">' + n + ' of ' + c.lessons.length + ' lessons' + (c === C && eta ? ' · about ' + eta + (eta === 1 ? ' day' : ' days') + ' to finish this level at your pace' : '') + '</small></button>';
     };

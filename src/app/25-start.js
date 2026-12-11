@@ -18,7 +18,7 @@
     const steps = [
       () => '<div class="stk-top">' + blink('happy') + '<div><h3>Welcome to Loop</h3><p>I’m Blink. A few minutes a day is all this takes.</p></div></div>' +
         '<div class="ob-q"><b>What would you like to learn first?</b><small>You can switch course whenever you like.</small></div>' +
-        '<div class="ob-list long" data-pick="course">' + grouped().map(g => '<p class="nu grp"># ' + esc(g[0]) + '</p>' + g[1].map(c => '<button type="button" class="key k2" data-v="' + c.id + '" aria-pressed="' + (c.id === pick.course) + '"><b>' + esc(c.name) + '</b><small>' + esc((c.says || COURSE_SAYS[c.id] || '') + (PRE[c.id] ? '. Best after ' + PRE[c.id] : '')) + '</small></button>').join('')).join('') + '</div>',
+        '<div class="ob-list long" data-pick="course">' + grouped().map(g => '<p class="nu grp"># ' + esc(g[0]) + '</p>' + g[1].map(c => '<button type="button" class="key k2 crs" data-v="' + c.id + '" aria-pressed="' + (c.id === pick.course) + '">' + artTile(c) + '<b>' + esc(c.name) + '</b><small>' + esc((c.says || COURSE_SAYS[c.id] || '') + (PRE[c.id] ? '. Best after ' + PRE[c.id] : '')) + '</small></button>').join('')).join('') + '</div>',
       () => '<div class="ob-q"><b>How much each day?</b><small>Little and often beats cramming. You can change this later in settings.</small></div>' +
         seg('goal', [[10, 'Easy', '1 lesson'], [20, 'Regular', '2 lessons'], [40, 'Keen', '4 lessons']]),
       () => '<div class="ob-q"><b>Have you done this before?</b><small>This only decides where you start. You can skip ahead later with the checkpoint at the end of each unit.</small></div>' +

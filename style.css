@@ -1483,3 +1483,16 @@ table.xl td.spill { background: color-mix(in srgb, var(--ok) 8%, transparent); b
 .term .keys button.sg { background: transparent; color: var(--t-fg); box-shadow: inset 0 0 0 1.5px var(--key); }
 .term .con-tip, .term .con-diff div { color: var(--text); }      /* a tip and a goal-against-yours box keep the app's own colours, on their own backgrounds */
 
+/* ── Course illustrations (src/app/01b-art.js): each course's picture on a tile of its own tint, lit from above. On the course list, the
+   first-run choice of course and the dashboard's courses. ── */
+.art { flex: none; display: grid; place-items: center; width: 52px; height: 52px; border-radius: 15px; background: linear-gradient(145deg, var(--a1), var(--a2));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .6), inset 0 -1px 0 rgba(20, 24, 56, .1), 0 3px 8px -3px rgba(var(--sh-rgb), .3); }
+.art svg { width: 82%; height: 82%; }
+.nrow.crs, .ob-list .key.crs { display: grid; grid-template-columns: 52px minmax(0, 1fr); column-gap: 14px; align-items: center; }
+.nrow.crs > .art, .ob-list .key.crs > .art { grid-row: 1 / span 3; }
+.nrow.crs > :not(.art), .ob-list .key.crs > :not(.art) { grid-column: 2; }
+.ob-list .key.crs { padding-left: 12px; }
+.ob-list .key.crs > .art { width: 46px; height: 46px; border-radius: 13px; }
+.ob-list.long .key.crs { padding: 10px 14px 10px 10px; }
+.d-course.crs { grid-template-columns: 48px minmax(0, 1fr) auto; column-gap: 14px; }
+.d-course.crs > .art { width: 48px; height: 48px; border-radius: 14px; }
