@@ -984,14 +984,14 @@ var LOOP_SH = (function () {
     if (inNet(ip, '192.168.1.0/24') && 24 > bits) return { link: true };
     return best || { via: '192.168.1.1', dflt: true };
   };
-  /* Would the firewall let a caller at this address reach this port? Rules that name the caller are looked at before those that don't. */
-  P.letsIn = function (port, from) {
-    var rules = this.fw.rules, i, r, hit = null;
-    if (!this.fw.on) return true;
-    for (i = 0; i < rules.length && !hit; i++) { r = rules[i]; if (r.from && inNet(from, r.from) && (r.port === 'Anywhere' || r.port === port)) hit = r; }
-    for (i = 0; i < rules.length && !hit; i++) { r = rules[i]; if (!r.from && r.port === port) hit = r; }
-    return hit ? hit.act === 'ALLOW' : false;             // nothing said about it: incoming is refused, which is ufw's default
+  /* Would the firewall let a caller at this address reach this TCP port? As in ufw, the rules are read from the top and the first that
+     matches decides, so a deny for one address placed after an allow for its port lets that address in: `ufw insert 1` puts it first. */
+  P.fwVerdict = function (port, from) {
+    var rules = this.fw.rules, i, r;
+    for (i = 0; i < rules.length; i++) { r = rules[i]; if (r.proto !== 'udp' && (r.port === 'Anywhere' || r.port === port) && (!r.from || inNet(from, r.from))) return r.act === 'ALLOW'; }
+    return false;                                         // nothing said about it: incoming is refused, which is ufw's default
   };
+  P.letsIn = function (port, from) { return !this.fw.on || this.fwVerdict(port, from); };
   /* What a caller elsewhere on the home network finds when it tries a port on this machine: 'open', 'refused' (nothing is listening there) or 'silent' (the firewall dropped it). */
   P.knock = function (port, from) {
     var l = this.listening().filter(function (x) { return x.port === port; })[0];
@@ -2033,23 +2033,43 @@ var LOOP_SH = (function () {
   });
 
   /* ── commands: the network ── */
+  /* ping as iputils prints it: a round trip with fewer decimals the longer it took, and a summary with the time taken, the loss as
+     printf's %g writes it (37.5%), and mdev, how much the trips varied */
+  var pingMs = function (t) { return t >= 99.95 ? String(Math.round(t)) : t >= 9.995 ? t.toFixed(1) : t >= 1 ? t.toFixed(2) : t.toFixed(3); };
+  var pingSum = function (n, got, errs, t) {
+    var lines = [n + ' packets transmitted, ' + got + ' received, ' + (errs ? '+' + errs + ' errors, ' : '') + Number(((n - got) * 100 / n).toPrecision(6)) + '% packet loss, time ' + (n > 1 ? (n - 1) * 1002 - 1 : 0) + 'ms'], avg, dev;
+    if (got && t.length) {
+      avg = t.reduce(function (a, b) { return a + b; }, 0) / t.length;
+      dev = Math.sqrt(Math.max(0, t.reduce(function (a, b) { return a + b * b; }, 0) / t.length - avg * avg));
+      lines.push('rtt min/avg/max/mdev = ' + [Math.min.apply(null, t), avg, Math.max.apply(null, t), dev].map(function (x) { return x.toFixed(3); }).join('/') + ' ms');
+    }
+    return lines;
+  };
   Object.assign(CMDS, {
     ss: function (args) {
       var f = args.join(''), proc = /p/.test(f.replace(/[^a-z]/g, ''));
       if (args.length && !/^-/.test(args[0])) throw new Fail('ss: try ss -tln to list the ports this machine is listening on');
       if (/u/.test(f.replace(/[^a-z]/g, '')) && !/t/.test(f.replace(/[^a-z]/g, ''))) return 'State   Local Address:Port' + (proc ? '   Process' : '') + '\nUNCONN  0.0.0.0:68        ' + (proc ? '   dhclient' : '') + '\nUNCONN  0.0.0.0:5353      ' + (proc ? '   avahi-daemon' : '') + '\n';
-      return 'State   Local Address:Port' + (proc ? '   Process' : '') + '\n' + unlines(this.listening().map(function (l) { return 'LISTEN  ' + padR(l.bind + ':' + l.port, 18) + (proc ? '   ' + l.name : ''); }));
+      var prog = { ssh: 'sshd', cups: 'cupsd', mysql: 'mysqld' };      // the program behind a service, which is what ss names: the ssh service's program is sshd
+      return 'State   Local Address:Port' + (proc ? '   Process' : '') + '\n' + unlines(this.listening().map(function (l) { return 'LISTEN  ' + padR(l.bind + ':' + l.port, 18) + (proc ? '   ' + (l.tunnel ? 'ssh' : prog[l.name] || l.name) : ''); }));
     },
     ufw: function (args) {
-      var self = this, sub = args[0], what = args[1], port;
+      var self = this, sub = args[0], what, port, at = null, rule, same, rules = this.fw.rules, on = this.fw.on;
       needRoot(this, 'ERROR: You need to be root to run this script');
       var named = { ssh: 22, http: 80, https: 443, ftp: 21 };
       if (sub === 'status') return this.fw.on ? 'Status: active\n' + (this.fw.rules.length ? '\nTo            Action      From\n--            ------      ----\n' + unlines(this.fw.rules.map(function (r) { return padR(r.port + (r.proto ? '/' + r.proto : ''), 14) + padR(r.act, 12) + (r.from || 'Anywhere'); })) : '') : 'Status: inactive\n';
       if (sub === 'enable') { this.fw.on = true; return 'Firewall is active and enabled on system startup\n'; }
       if (sub === 'disable') { this.fw.on = false; return 'Firewall stopped and disabled on system startup\n'; }
-      if (sub === 'default') return 'Default ' + (args[2] || 'incoming') + ' policy changed to \'' + what + '\'\n';
+      if (sub === 'default') return 'Default ' + (args[2] || 'incoming') + ' policy changed to \'' + args[1] + '\'\n';
       if (sub === 'delete' && args[2] === 'from') { port = args[6] === 'port' ? parseInt(args[7], 10) : 'Anywhere'; this.fw.rules = this.fw.rules.filter(function (r) { return !(r.from === args[3] && r.port === port); }); return 'Rule deleted\n'; }
       if (sub === 'delete') { what = args[2]; port = has(named, what) ? named[what] : parseInt(what, 10); this.fw.rules = this.fw.rules.filter(function (r) { return r.port !== port || r.from; }); return 'Rule deleted\n'; }
+      if (sub === 'insert') {                              // ufw insert 1 deny from 203.0.113.50: the rule goes in at that place, as rules are read from the top
+        at = parseInt(args[1], 10);
+        if (!/^\d+$/.test(args[1] || '') || at < 1 || at > rules.length) throw new Fail('ERROR: Invalid position \'' + (args[1] || '') + '\'');
+        args = args.slice(2); sub = args[0];
+        if (sub !== 'allow' && sub !== 'deny') throw new Fail('ERROR: Invalid syntax\nTry: ufw insert 1 deny from 203.0.113.50');
+      }
+      what = args[1];
       if ((sub === 'allow' || sub === 'deny') && what === 'from') {            // a rule about who is calling: from one address or a whole network, to every port or to one
         if (!/^\d{1,3}(\.\d{1,3}){3}(\/\d{1,2})?$/.test(args[2] || '')) throw new Fail('ERROR: Bad source address');
         port = 'Anywhere';
@@ -2057,16 +2077,21 @@ var LOOP_SH = (function () {
           if (args[3] !== 'to' || args[4] !== 'any' || args[5] !== 'port' || isNaN(parseInt(args[6], 10))) throw new Fail('ERROR: Invalid syntax\nTry: ufw allow from 192.168.1.0/24 to any port 8080');
           port = parseInt(args[6], 10);
         }
-        this.fw.rules = this.fw.rules.filter(function (r) { return !(r.from === args[2] && r.port === port); }); this.fw.rules.push({ port: port, act: sub === 'allow' ? 'ALLOW' : 'DENY', from: args[2] });
-        return (this.fw.on ? 'Rule added' : 'Rules updated') + '\n';
-      }
-      if (sub === 'allow' || sub === 'deny') {
+        rule = { port: port, act: sub === 'allow' ? 'ALLOW' : 'DENY', from: args[2] };
+      } else if (sub === 'allow' || sub === 'deny') {
         port = has(named, what) ? named[what] : parseInt(what, 10);
         if (isNaN(port) || (/\//.test(what) && !/^\d+\/(tcp|udp)$/.test(what))) throw new Fail('ERROR: Bad port');
-        this.fw.rules = this.fw.rules.filter(function (r) { return r.port !== port || r.from; }); this.fw.rules.push({ port: port, act: sub === 'allow' ? 'ALLOW' : 'DENY', proto: (/\/(tcp|udp)$/.exec(what) || [])[1] }); this.fw.rules.sort(function (a, b) { return (a.from ? 1e6 : a.port) - (b.from ? 1e6 : b.port); });
-        return (this.fw.on ? 'Rule added' : 'Rules updated') + '\n';
+        rule = { port: port, act: sub === 'allow' ? 'ALLOW' : 'DENY', proto: (/\/(tcp|udp)$/.exec(what) || [])[1] };
+      } else throw new Fail('ERROR: Invalid syntax\nTry: ufw status, ufw enable, ufw allow 22 or ufw deny 21');
+      // as ufw does it: a new rule goes on the end, the same rule again is skipped, and the same rule with the other action replaces it where it is
+      same = rules.filter(function (r) { return r.port === rule.port && r.proto === rule.proto && r.from === rule.from; })[0];
+      if (at !== null) {
+        if (same) return 'Skipping inserting existing rule\n';
+        rules.splice(at - 1, 0, rule); return (on ? 'Rule inserted' : 'Rules updated') + '\n';
       }
-      throw new Fail('ERROR: Invalid syntax\nTry: ufw status, ufw enable, ufw allow 22 or ufw deny 21');
+      if (same && same.act === rule.act) return 'Skipping adding existing rule\n';
+      if (same) { rules[rules.indexOf(same)] = rule; return (on ? 'Rule updated' : 'Rules updated') + '\n'; }
+      rules.push(rule); return (on ? 'Rule added' : 'Rules updated') + '\n';
     },
 
     ip: function (args) {
@@ -2113,14 +2138,13 @@ var LOOP_SH = (function () {
       out.push('PING ' + target + ' (' + r.ip + ') 56(84) bytes of data.');
       for (i = 1; i <= n; i++) {
         if (state === 'ok' && h && h.lost && h.lost.indexOf(i) >= 0) { gone++; continue; }
-        if (state === 'ok') { t.push(ms + (h && h.wobble ? h.wobble[i - 1] : [0, 0.4, -0.2, 0.3, 0.1, -0.1, 0.2, 0, 0.5, -0.3][i - 1] * (ms > 1 ? 1 : 0.02))); out.push('64 bytes from ' + r.ip + ': icmp_seq=' + i + ' ttl=' + (h && h.lan ? 64 : 56) + ' time=' + t[t.length - 1].toFixed(ms < 1 ? 3 : 1) + ' ms'); }
+        if (state === 'ok') { t.push(ms + (h && h.wobble ? h.wobble[i - 1] : [0, 0.4, -0.2, 0.3, 0.1, -0.1, 0.2, 0, 0.5, -0.3][i - 1] * (ms > 1 ? 1 : 0.02))); out.push('64 bytes from ' + r.ip + ': icmp_seq=' + i + ' ttl=' + (h && h.lan ? 64 : 56) + ' time=' + pingMs(t[t.length - 1]) + ' ms'); }
         else if (state === 'down' || state === 'nogw') out.push('From 192.168.1.42 icmp_seq=' + i + ' Destination Host Unreachable');
       }
       if (o.f.c === undefined) out.push('^C');
       out.push(''); out.push('--- ' + target + ' ping statistics ---');
-      out.push(n + ' packets transmitted, ' + (state === 'ok' ? n - gone : 0) + ' received, ' + (state === 'down' || state === 'nogw' ? '+' + n + ' errors, ' : '') + (state === 'ok' ? Math.round(gone / n * 100) : '100') + '% packet loss');
-      if (state === 'ok' && t.length) out.push('rtt min/avg/max = ' + Math.min.apply(null, t).toFixed(1) + '/' + (t.reduce(function (a, b) { return a + b; }, 0) / t.length).toFixed(1) + '/' + Math.max.apply(null, t).toFixed(1) + ' ms');
-      else res.code = 1;
+      out = out.concat(pingSum(n, state === 'ok' ? n - gone : 0, state === 'down' || state === 'nogw' ? n : 0, state === 'ok' ? t : []));
+      if (!(state === 'ok' && t.length)) res.code = 1;
       return unlines(out);
     },
     nslookup: function (args, stdin, res) {
@@ -2234,7 +2258,7 @@ var LOOP_SH = (function () {
       state = this.reach(r.ip);
       if (r.ip === '127.0.0.1' || r.ip === '192.168.1.42') {
         var l = this.listening().filter(function (z) { return z.port === port && (r.ip === '127.0.0.1' || z.bind !== '127.0.0.1'); })[0], tl = https && l && l.name === 'nginx' ? this.localTls(port, host) : null, ck;
-        if (!l || (https && !tl)) throw dead('curl: (7) Failed to connect to ' + host + ' port ' + port + ': Connection refused', 7);
+        if (!l || (https && !tl)) throw dead('curl: (7) Failed to connect to ' + host + ' port ' + port + ' after 0 ms: Couldn\'t connect to server', 7);
         if (tl) {                                        // this machine's own nginx, over TLS: the certificate is checked first, as for any site
           ck = this.verifyChain(tl.chain, x.ca ? unpem(this.read(x.ca, 'curl')).filter(Boolean).map(function (c) { return c.s; }) : []);
           if (!o.f.k && ck.code) throw dead('curl: (60) ' + CURL60[ck.code], 60);
@@ -2247,7 +2271,7 @@ var LOOP_SH = (function () {
           h = { web: far };
         } else if (l.name === 'nginx' && this.node('/etc/nginx')) {
           h = { web: { served: this.svc.nginx.cfg && this.svc.nginx.cfg.servers ? this.nginxReq({ port: port, ssl: false, host: host, path: m[4] || '/', client: '127.0.0.1', method: method }) : this.nginxServe(m[4] || '/') } };
-          if (!h.web.served) throw dead('curl: (7) Failed to connect to ' + host + ' port ' + port + ': Connection refused', 7);
+          if (!h.web.served) throw dead('curl: (7) Failed to connect to ' + host + ' port ' + port + ' after 0 ms: Couldn\'t connect to server', 7);
         } else if (this.svc[l.name] && this.svc[l.name].app) {      // an app of the household's own, asked directly
           var hh = {}; heads.forEach(function (t) { hh[t.name] = t.value; }); hh.host = host + (m[3] ? ':' + port : '');
           h = { web: { served: this.appServe(l.name, m[4] || '/', hh) } };
@@ -2256,9 +2280,9 @@ var LOOP_SH = (function () {
           if (this.svc[l.name] && this.svc[l.name].root) { h.web.server = 'SimpleHTTP/0.6 Python/3.12.3'; h.web.page = this.node(this.svc[l.name].root + '/index.html'); h.web.page = h.web.page && h.web.page.t === 'f' ? h.web.page.data : '<!doctype html>\n<title>Directory listing for /</title>\n<h1>Directory listing for /</h1>\n'; }
         }
       } else {
-        if (state !== 'ok') throw dead(state === 'nonet' ? 'curl: (7) Failed to connect to ' + host + ' port ' + port + ': Network is unreachable' : 'curl: (28) Failed to connect to ' + host + ' port ' + port + ' after 5000 ms: Timeout was reached', state === 'nonet' ? 7 : 28);
+        if (state !== 'ok') throw dead(state === 'nonet' ? 'curl: (7) Failed to connect to ' + host + ' port ' + port + ' after 0 ms: Couldn\'t connect to server' : 'curl: (28) Failed to connect to ' + host + ' port ' + port + ' after 5000 ms: Timeout was reached', state === 'nonet' ? 7 : 28);
         h = this.hostByIp(r.ip);
-        if (!h || !h.web || (https && !h.web.https)) throw dead('curl: (7) Failed to connect to ' + host + ' port ' + port + ': Connection refused', 7);
+        if (!h || !h.web || (https && !h.web.https)) throw dead('curl: (7) Failed to connect to ' + host + ' port ' + port + ' after 0 ms: Couldn\'t connect to server', 7);
         if (https) {                                       // the certificate is checked before a single byte of the page is asked for
           var cert = CERTS[h.web.cert || 'ok'], named = (has(this.net.hosts, host) && this.net.hosts[host].web === h.web) || (h.web.names || []).indexOf(host) >= 0;
           if (!o.f.k && cert.fault) throw dead('curl: (60) ' + cert.fault, 60);
@@ -2274,9 +2298,9 @@ var LOOP_SH = (function () {
         body = method === 'HEAD' || api.code === 204 ? '' : api.body + '\n';
         head = ['HTTP/2 ' + api.code, 'server: ' + h.web.server, 'content-type: application/json'].concat(api.extra, ['content-length: ' + api.body.length]);
       }
-      else if (h.web.served) {                            // this machine's nginx: a file from its root, with the headers its settings add
+      else if (h.web.served) {                            // this machine's nginx: a file from its root, with the headers its settings add; its own error pages end each line with CR LF, which the length counts
         body = h.web.served.page;
-        head = ['HTTP/1.1 ' + h.web.served.code + ' ' + (h.web.served.code === 200 ? 'OK' : h.web.served.code === 404 ? 'Not Found' : REASON[h.web.served.code] || ''), 'Server: ' + h.web.served.server, 'Content-Type: ' + h.web.served.type, 'Content-Length: ' + body.length].concat(h.web.served.extra);      // nginx over HTTP/1.1 gives its names capitals
+        head = ['HTTP/1.1 ' + h.web.served.code + ' ' + (h.web.served.code === 200 ? 'OK' : h.web.served.code === 404 ? 'Not Found' : REASON[h.web.served.code] || ''), 'Server: ' + h.web.served.server, 'Content-Type: ' + h.web.served.type, 'Content-Length: ' + (body.length + (/^<html>\n<head><title>\d{3} /.test(body) ? body.split('\n').length - 1 : 0))].concat(h.web.served.extra);      // nginx over HTTP/1.1 gives its names capitals
       }
       else if (h.web.redirect && !https && !o.f.L) { status = 'HTTP/1.1 301 Moved Permanently'; head = [status, 'location: https://' + host + (m[4] || '/'), 'content-length: 0']; body = ''; }
       else if (h.web.files && has(h.web.files, (m[4] || '/').split('?')[0])) {      // a file the site really has, such as /.well-known/security.txt
@@ -2860,7 +2884,7 @@ var LOOP_SH = (function () {
       return o.f.q ? '' : 'nginx: the configuration file /etc/nginx/nginx.conf syntax is ok\nnginx: configuration file /etc/nginx/nginx.conf test is successful\n';
     },
     gpg: function (args, stdin, res) {
-      var self = this, ring = this.gpgRing || (this.gpgRing = {}), cmd = null, rest = [], i, a, out = [], k, sig, data, key, made = function () { if (!self.node('~/.gnupg')) { self.node(HOME).kids['.gnupg'] = sd({}, oct('700')); out.push("gpg: directory '" + HOME + "/.gnupg' created", "gpg: keybox '" + HOME + "/.gnupg/pubring.kbx' created"); } };
+      var self = this, ring = this.gpgRing || (this.gpgRing = {}), cmd = null, rest = [], i, a, out = [], k, sig, data, key, made = function () { if (!self.node('~/.gnupg')) { self.node(HOME).kids['.gnupg'] = sd({}, oct('700')); out.push("gpg: directory '" + HOME + "/.gnupg' created", "gpg: keybox '" + HOME + "/.gnupg/pubring.kbx' created", 'gpg: ' + HOME + '/.gnupg/trustdb.gpg: trustdb created'); } };
       for (i = 0; i < args.length; i++) { a = args[i]; if (/^--(import|verify|list-keys|fingerprint|delete-keys)$/.test(a) || a === '-k') cmd = a === '-k' ? '--list-keys' : a; else if (a === '--batch' || a === '--yes' || a === '-q') continue; else rest.push(a); }
       if (!cmd) throw new Fail('gpg: this practice machine knows --import, --verify, --list-keys and --fingerprint', 2);
       if (cmd === '--import') {
@@ -2876,8 +2900,9 @@ var LOOP_SH = (function () {
       }
       if (cmd === '--list-keys' || cmd === '--fingerprint') {
         made(); if (out.length) { res.err.push(out.join('\n')); res.info = true; }
+        // as gpg does: a list of every key starts with the keyring's name, and a list of the keys asked for by name doesn't
         k = keys(ring).filter(function (f) { return !rest.length || ring[f].uid.toLowerCase().indexOf(rest[0].toLowerCase()) >= 0 || f.indexOf(rest[0].replace(/\s+/g, '').toUpperCase()) >= 0; });
-        return k.length ? (cmd === '--list-keys' ? HOME + '/.gnupg/pubring.kbx\n' + '-'.repeat(HOME.length + 19) + '\n' : '') + k.map(function (f) { return 'pub   ed25519 ' + ring[f].made + ' [SC]\n      ' + (cmd === '--fingerprint' ? spaced(f) : f) + '\nuid           [ unknown] ' + ring[f].uid + '\n'; }).join('\n') : '';
+        return k.length ? (!rest.length ? HOME + '/.gnupg/pubring.kbx\n' + '-'.repeat(HOME.length + 19) + '\n' : '') + k.map(function (f) { return 'pub   ed25519 ' + ring[f].made + ' [SC]\n      ' + (cmd === '--fingerprint' ? spaced(f) : f) + '\nuid           [ unknown] ' + ring[f].uid + '\n'; }).join('\n') : '';
       }
       if (cmd === '--delete-keys') { k = keys(ring).filter(function (f) { return rest[0] && f.indexOf(rest[0].replace(/\s+/g, '').toUpperCase()) >= 0; }); if (!k.length) throw new Fail('gpg: key "' + (rest[0] || '') + '" not found: Not found', 2); k.forEach(function (f) { delete ring[f]; }); return ''; }
       // --verify sig [data]
@@ -3853,9 +3878,9 @@ var LOOP_SH = (function () {
       if (this.reach(r.ip) !== 'ok' || !this.net.wifi) throw new Fail('ping: connect: Network is unreachable', 2);
       h = this.hostByIp(r.ip); ms = h ? h.ms + 0.4 : 12.0;
       out.push('PING ' + rest[0] + ' (' + addr + ') ' + (size === null ? 56 : size) + ' data bytes');
-      if (h && h.v6down) { res.code = 1; return unlines(out.concat(['', '--- ' + rest[0] + ' ping statistics ---', n + ' packets transmitted, 0 received, 100% packet loss'])); }      // an IPv6 address that nothing answers on
-      for (i = 1; i <= n; i++) { t.push(ms + [0, 0.4, -0.2, 0.3, 0.1, -0.1, 0.2, 0, 0.5, -0.3][i - 1]); out.push(((size === null ? 56 : size) + 8) + ' bytes from ' + addr + ': icmp_seq=' + i + ' ttl=' + (h && h.lan ? 64 : 56) + ' time=' + t[i - 1].toFixed(1) + ' ms'); }
-      out.push('', '--- ' + rest[0] + ' ping statistics ---', n + ' packets transmitted, ' + n + ' received, 0% packet loss', 'rtt min/avg/max = ' + Math.min.apply(null, t).toFixed(1) + '/' + (t.reduce(function (p, q) { return p + q; }, 0) / n).toFixed(1) + '/' + Math.max.apply(null, t).toFixed(1) + ' ms');
+      if (h && h.v6down) { res.code = 1; return unlines(out.concat(['', '--- ' + rest[0] + ' ping statistics ---'], pingSum(n, 0, 0, []))); }      // an IPv6 address that nothing answers on
+      for (i = 1; i <= n; i++) { t.push(ms + [0, 0.4, -0.2, 0.3, 0.1, -0.1, 0.2, 0, 0.5, -0.3][i - 1]); out.push(((size === null ? 56 : size) + 8) + ' bytes from ' + addr + ': icmp_seq=' + i + ' ttl=' + (h && h.lan ? 64 : 56) + ' time=' + pingMs(t[i - 1]) + ' ms'); }
+      out = out.concat(['', '--- ' + rest[0] + ' ping statistics ---'], pingSum(n, n, 0, t));
       return unlines(out);
     }
     if (size === null) size = 56;
@@ -3874,10 +3899,10 @@ var LOOP_SH = (function () {
         errs++; continue;
       }
       t.push(ms + [0, 0.4, -0.2, 0.3, 0.1, -0.1, 0.2, 0, 0.5, -0.3][i - 1] * (ms > 1 ? 1 : 0.02)); got++;
-      out.push((size + 8) + ' bytes from ' + r.ip + ': icmp_seq=' + i + ' ttl=' + (h && h.lan ? 64 : 56) + ' time=' + t[t.length - 1].toFixed(ms < 1 ? 3 : 1) + ' ms');
+      out.push((size + 8) + ' bytes from ' + r.ip + ': icmp_seq=' + i + ' ttl=' + (h && h.lan ? 64 : 56) + ' time=' + pingMs(t[t.length - 1]) + ' ms');
     }
-    out.push('', '--- ' + rest[0] + ' ping statistics ---', n + ' packets transmitted, ' + got + ' received, ' + (errs ? '+' + errs + ' errors, ' : '') + Math.round((n - got) / n * 100) + '% packet loss');
-    if (got) out.push('rtt min/avg/max = ' + Math.min.apply(null, t).toFixed(1) + '/' + (t.reduce(function (p, q) { return p + q; }, 0) / t.length).toFixed(1) + '/' + Math.max.apply(null, t).toFixed(1) + ' ms'); else res.code = 1;
+    out = out.concat(['', '--- ' + rest[0] + ' ping statistics ---'], pingSum(n, got, errs, t));
+    if (!got) res.code = 1;
     return unlines(out);
   };
   CMDS.ping6 = CMDS.ping;
@@ -3927,7 +3952,7 @@ var LOOP_SH = (function () {
     if (sub !== 'query' || !name) throw new Fail('resolvectl: on this practice machine, resolvectl knows query NAME, flush-caches and status', 1);
     if (!this.net.wifi) throw new Fail(name + ': resolve call failed: No appropriate name servers or networks for name found', 1);
     r = this.stubAsk(name);
-    if (r.fail === 'nx') throw new Fail(name + ": '" + name + "' not found", 1);
+    if (r.fail === 'nx') throw new Fail(name + ": resolve call failed: '" + name + "' not found", 1);      // as systemd 255 to 259 word it
     if (r.fail) throw new Fail(name + ': resolve call failed: All attempts to contact name servers or networks failed', 1);
     pad60 = name + ': ' + r.ip;
     return pad60 + new Array(Math.max(1, 61 - pad60.length)).join(' ') + '-- link: wlan0\n\n-- Information acquired via protocol DNS in ' + (r.cached ? '1.1ms' : '18.4ms') + '.\n-- Data is authenticated: no; Data was acquired via local or encrypted transport: no\n-- Data from: ' + (r.cached ? 'cache' : 'network') + '\n';
@@ -4348,6 +4373,8 @@ var LOOP_SH = (function () {
   });
 
   /* ── commands: accounts, keys and reaching other machines ── */
+  // the names nc gives ports, from /etc/services as Ubuntu 24.04 has it (netbase 6.4); a port it doesn't list shows as *
+  var NC_NAMES = { 21: 'ftp', 22: 'ssh', 25: 'smtp', 53: 'domain', 80: 'http', 143: 'imap2', 443: 'https', 445: 'microsoft-ds', 554: 'rtsp', 631: 'ipp', 993: 'imaps', 3306: 'mysql', 3389: 'ms-wbt-server', 5432: 'postgresql', 8080: 'http-alt' };
   Object.assign(CMDS, {
     useradd: function (args) {
       var o = parse(args, 'useradd', 'mM', 'sGdc'), name = o.rest[0], a = this.acct(), id, self = this, home;
@@ -4459,11 +4486,11 @@ var LOOP_SH = (function () {
         if (!m || ['192.168.1.42', 'loop', 'loop.home'].indexOf(m[1]) < 0 || !port) throw new Fail(cmd[0] + ': from the other machine, this practice can only reach back to this one: ' + (cmd[0] === 'nc' ? 'nc -zv 192.168.1.42 8080' : 'curl -s http://192.168.1.42:8080'), 2);
         found = this.knock(port, r.h.ip);
         if (cmd[0] === 'nc') {
-          if (found === 'open') return 'Connection to 192.168.1.42 ' + port + ' port [tcp/*] succeeded!\n';
+          if (found === 'open') return 'Connection to 192.168.1.42 ' + port + ' port [tcp/' + (NC_NAMES[port] || '*') + '] succeeded!\n';
           throw new Fail('nc: connect to 192.168.1.42 port ' + port + ' (tcp) ' + (found === 'silent' ? 'timed out: Operation now in progress' : 'failed: Connection refused'));
         }
         if (found === 'silent') throw new Fail(quiet ? '' : 'curl: (28) Failed to connect to 192.168.1.42 port ' + port + ' after 5000 ms: Timeout was reached', 28);
-        if (found === 'refused') throw new Fail(quiet ? '' : 'curl: (7) Failed to connect to 192.168.1.42 port ' + port + ': Connection refused', 7);
+        if (found === 'refused') throw new Fail(quiet ? '' : 'curl: (7) Failed to connect to 192.168.1.42 port ' + port + ' after 0 ms: Couldn\'t connect to server', 7);
         found = this.listening().filter(function (x) { return x.port === port; })[0]; page = this.svc[found.name] && this.svc[found.name].root ? this.node(this.svc[found.name].root + '/index.html') : null;
         if (found.name === 'nginx' && this.svc.nginx.cfg && this.svc.nginx.cfg.servers) { page = this.nginxReq({ port: port, ssl: false, host: m[1], path: (/^(?:http:\/\/)?[^\/]+(\/.*)?$/.exec(url) || [])[1] || '/', client: r.h.ip }); return page ? page.page : ''; }      // through nginx, as the far machine: the app sees who really called
         return page && page.t === 'f' ? page.data : '<!doctype html>\n<title>' + found.name + '</title>\n<h1>' + found.name + '</h1>\n';
@@ -4502,7 +4529,7 @@ var LOOP_SH = (function () {
       return 'Address:   ' + dot(ip) + '\nNetmask:   ' + dot(mask) + ' = ' + bits + '\nNetwork:   ' + dot(net) + '/' + bits + '\n' + (bits >= 31 ? '' : 'HostMin:   ' + dot(net + 1) + '\nHostMax:   ' + dot(bc - 1) + '\nBroadcast: ' + dot(bc) + '\n') + 'Hosts/Net: ' + (bits >= 31 ? (bits === 31 ? 2 : 1) : bc - net - 1) + '\n';
     },
     nc: function (args, stdin, res) {
-      var o = parse(args, 'nc', 'zvu', 'w'), host = o.rest[0], port = +o.rest[1], r, state, h, open, names = { 22: 'ssh', 53: 'domain', 80: 'http', 443: 'https', 445: 'microsoft-ds', 631: 'ipp', 9100: 'jetdirect' }, self = this;
+      var o = parse(args, 'nc', 'zvu', 'w'), host = o.rest[0], port = +o.rest[1], r, state, h, open, names = NC_NAMES, self = this;
       if (!o.f.z) throw new Fail('nc: on this practice machine nc only tests whether a port is open: nc -zv host port');
       if (!host || !port) throw new Fail('usage: nc -zv host port');
       r = this.resolve(host);
@@ -4977,8 +5004,16 @@ var LOOP_SH = (function () {
 
   /* ── judging an answer: where things end up, or what was shown ── */
   var LINK = '\u0002link:';
+  /* The firewall as judged: its rules as a set, and what they decide for each port and caller they name, so that rules added in another
+     order pass when they come to the same thing, and fail when the order changes what gets in */
+  function fwShape(sim) {
+    var rules = sim.fw.rules, ports = [22, 80, 443], froms = ['192.168.1.51', '198.18.0.9'];
+    rules.forEach(function (r) { if (typeof r.port === 'number' && ports.indexOf(r.port) < 0) ports.push(r.port); if (r.from && froms.indexOf(r.from.split('/')[0]) < 0) froms.push(r.from.split('/')[0]); });
+    ports.sort(function (a, b) { return a - b; }); froms.sort();
+    return (sim.fw.on ? 'on ' : 'off ') + rules.map(function (r) { return r.port + (r.proto ? '/' + r.proto : '') + r.act + (r.from || ''); }).sort().join(',') + ' ' + ports.map(function (p) { return froms.map(function (f) { return sim.fwVerdict(p, f) ? 1 : 0; }).join(''); }).join('.');
+  }
   function shape(sim) {
-    var s = { files: {}, dirs: {}, procs: {}, pkgs: keys(sim.pkgs).join(' '), svc: {}, fw: (sim.fw.on ? 'on ' : 'off ') + sim.fw.rules.map(function (r) { return r.port + (r.proto ? '/' + r.proto : '') + r.act + (r.from || ''); }).join(','), wifi: sim.net.wifi, routes: sim.net.routes.map(function (r) { return r.dst + ' via ' + r.via; }).sort().join(', '), env: {}, up: sim.upgradable.join(' '), cwd: sim.cwd, remote: '' };
+    var s = { files: {}, dirs: {}, procs: {}, pkgs: keys(sim.pkgs).join(' '), svc: {}, fw: fwShape(sim), wifi: sim.net.wifi, routes: sim.net.routes.map(function (r) { return r.dst + ' via ' + r.via; }).sort().join(', '), env: {}, up: sim.upgradable.join(' '), cwd: sim.cwd, remote: '' };
     // every file and folder, except the system's own programs (/usr/local is where people put programs of their own)
     var ext = [];                                        // groups and access lists, where they matter: set-group-ID folders, what's in them, and anything with an access list
     (function walk(n, p) { keys(n.kids).forEach(function (k) { var c = n.kids[k], q = p + '/' + k; if ((p === '/usr' && k !== 'local') || q === '/dev' || q === HOME + '/.gnupg') return; if (c.acl || (c.mode & 1024) || (n.mode & 1024)) ext.push(q + ' ' + c.grp + (c.acl ? ' ' + JSON.stringify(c.acl) : '')); if (c.t === 'd') { s.dirs[q] = c.mode; walk(c, q); } else s.files[q] = [c.t === 'l' ? LINK + c.to : c.data.replace(/\s+$/, ''), c.mode, c.own]; }); })(sim.root, '');
@@ -5026,7 +5061,7 @@ var LOOP_SH = (function () {
     if (got.pkgs !== want.pkgs) { w = want.pkgs.split(' '); g = got.pkgs.split(' '); for (k = 0; k < w.length; k++) if (g.indexOf(w[k]) < 0) return 'The package `' + w[k] + '` should be installed.'; for (k = 0; k < g.length; k++) if (w.indexOf(g[k]) < 0) return 'The package `' + g[k] + '` shouldn’t be installed at the end.'; }
     for (k in want.svc) if (got.svc[k] !== want.svc[k]) { g = (got.svc[k] || '').split(' '); w = want.svc[k].split(' '); return g[0] !== w[0] ? (/\.timer$/.test(k) ? 'The timer `' : 'The service `') + k + '` should be ' + (/\.timer$/.test(k) ? { running: 'active', stopped: 'inactive' }[w[0]] : w[0]) + ', and it’s ' + (/\.timer$/.test(k) ? { running: 'active', stopped: 'inactive' }[g[0]] || 'missing' : g[0] || 'missing') + '.' : (/\.timer$/.test(k) ? 'The timer `' : 'The service `') + k + '` should be ' + w[1] + ', so that it ' + (w[1] === 'enabled' ? 'starts' : 'doesn’t start') + ' when the machine boots.'; }
     if (got.up !== want.up) { g = got.up.split(' ').filter(Boolean); w = want.up.split(' ').filter(Boolean); k = g.filter(function (x) { return w.indexOf(x) < 0; }); return k.length ? 'There are still updates waiting to be installed: ' + k.join(', ') + '.' : 'Some updates were installed that shouldn’t have been: ' + w.filter(function (x) { return g.indexOf(x) < 0; }).join(', ') + '.'; }
-    if (got.fw !== want.fw) return 'The firewall isn’t set up as asked. Check it with `sudo ufw status`.';
+    if (got.fw !== want.fw) return got.fw.replace(/ \S*$/, '') === want.fw.replace(/ \S*$/, '') ? 'The rules are right, and their order isn’t: ufw reads them from the top, and the first that matches wins. `sudo ufw insert 1` puts a rule first.' : 'The firewall isn’t set up as asked. Check it with `sudo ufw status`.';
     if (got.wg !== want.wg) { g = got.wg.split(' ').map(function (x) { return x.split(':')[0]; }); w = want.wg.split(' ').filter(Boolean); for (k = 0; k < w.length; k++) if (g.indexOf(w[k].split(':')[0]) < 0) return 'The WireGuard interface `' + w[k].split(':')[0] + '` should be up. Bring it up with `sudo wg-quick up ' + w[k].split(':')[0] + '`.'; return want.wg.indexOf(':on') >= 0 ? 'The phone hasn’t connected. Check both keys, the port in its endpoint, and the firewall, then look with `sudo wg show`.' : 'A WireGuard interface is up that shouldn’t be. Look with `sudo wg show`.'; }
     if (got.nginx !== want.nginx) return want.nginx === 'current' ? 'nginx is still running with its old settings. Test them with `sudo nginx -t`, then reload it with `sudo systemctl reload nginx`.' : 'nginx has been reloaded, and it shouldn’t have been yet.';
     if (got.sshd !== want.sshd) return want.sshd === 'current' ? 'The SSH server is still running with its old settings. Check the file with `sudo sshd -t`, then reload it with `sudo systemctl reload ssh`.' : 'The SSH server has been reloaded, and it shouldn’t have been yet.';
@@ -5050,10 +5085,11 @@ var LOOP_SH = (function () {
       if (!s.show) return null;
     }
     wantOut = lastOut(want); gotOut = lastOut(mine);
-    if (mine.runs.some(function (r) { return norm(r.out) === wantOut; })) return null;
+    if (mine.runs.some(function (r) { return bareKeys(norm(r.out)) === bareKeys(wantOut); })) return null;
     if (second) return { ok: false, kind: 'dom', msg: 'That shows the right thing for these files, but not when the files are different. Let the command work the answer out.' };
     return { ok: false, kind: gotOut === '' ? 'empty' : 'out', want: wantOut, got: gotOut, res: mine };
   }
+  var bareKeys = function (t) { return t.replace(/^\/\S+\/pubring\.kbx\n-+\n/, ''); };      // gpg lists every key under the keyring's name, and a key asked for by name without it: either shows the key
   function check(s, code, world) {
     var src = String(code || ''), i, r;
     if (!src.split('\n').some(function (l) { l = l.trim(); return l && l.charAt(0) !== '#'; })) return { ok: false, kind: 'dom', msg: 'Type a command first.' };
@@ -5115,6 +5151,7 @@ var LOOP_SH = (function () {
     [/Temporary failure in name resolution|no servers could be reached/, 'The DNS server didn’t answer, so no name can be looked up. Try an IP address, such as `ping -c 2 1.1.1.1`, to see whether the connection itself works.'],
     [/Network is unreachable/, 'This machine isn’t connected to any network. Check the interface with `ip addr`.'],
     [/Connection refused/, 'The machine answered, but nothing is listening on that port.'],
+    [/Couldn't connect to server/, 'Nothing took the connection: either nothing is listening on that port, or the machine can’t be reached at all. `nc -zv` and the address tell the two apart.'],
     [/timed out: Operation now in progress/, 'Nothing answered at all. The machine may be off, or a firewall on the way is dropping the traffic.'],
     [/Timeout was reached/, 'Nothing answered. The machine may be off, or something on the way is blocking it.'],
     [/could not be found/, 'There’s no service with that name. Check the spelling.'],
