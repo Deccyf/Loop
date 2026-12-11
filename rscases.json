@@ -267,5 +267,273 @@
   "step": "rs4l3#4",
   "code": "en\nconf t\nhostname S1\nno ip domain-lookup\nenable secret Teal4Door\nline con 0\npassword Pine2Gate\nlogin\nbanner motd $Authorised staff only$\nint vlan 1\nip add 192.168.1.2 255.255.255.0\nno shut\nip default-gateway 192.168.1.1\nip domain-name office.example\ncrypto key gen rsa mod 2048\nip ssh ver 2\nusername admin secret Blue7Kite\nline vty 0 15\nlogin local\ntransport input ssh\nend\nwr",
   "ok": true
+ },
+ {
+  "step": "rs5l1#10",
+  "code": "en\nconf t\nint g0/2\nsw mode trunk\nend\nsh int trunk",
+  "ok": true
+ },
+ {
+  "step": "rs5l1#10",
+  "code": "enable\nconfigure terminal\ninterface gigabitEthernet 0/2\nswitchport mode trunk\ndo show interfaces trunk",
+  "ok": true
+ },
+ {
+  "step": "rs5l1#10",
+  "code": "enable\nconfigure terminal\ninterface g0/1\nswitchport mode trunk\nend\nshow interfaces trunk",
+  "ok": false,
+  "msg": "GigabitEthernet0/1 should be left in its default mode"
+ },
+ {
+  "step": "rs5l1#10",
+  "code": "enable\nconfigure terminal\ninterface g0/2\nswitchport mode access\nend\nshow interfaces trunk",
+  "ok": false,
+  "msg": "should be set as a trunk port"
+ },
+ {
+  "step": "rs5l1#10",
+  "code": "enable\nconfigure terminal\ninterface g0/2\nswitchport mode trunk\nend",
+  "ok": false,
+  "msg": "showed"
+ },
+ {
+  "step": "rs5l2#9",
+  "code": "en\nconf t\nint g0/2\nsw mode trunk\nsw trunk allowed vlan 10,20,99\nsw trunk native vlan 99\nend\nsh int trunk",
+  "ok": true
+ },
+ {
+  "step": "rs5l2#9",
+  "code": "enable\nconfigure terminal\ninterface g0/2\nswitchport mode trunk\nswitchport trunk native vlan 99\nswitchport trunk allowed vlan 10\nswitchport trunk allowed vlan add 20,99\nend\nshow interfaces trunk",
+  "ok": true
+ },
+ {
+  "step": "rs5l2#9",
+  "code": "enable\nconfigure terminal\ninterface g0/2\nswitchport mode trunk\nswitchport trunk allowed vlan 10,20,99\nend\nshow interfaces trunk",
+  "ok": false,
+  "msg": "the native VLAN should be 99"
+ },
+ {
+  "step": "rs5l2#9",
+  "code": "enable\nconfigure terminal\ninterface g0/2\nswitchport mode trunk\nswitchport trunk native vlan 99\nswitchport trunk allowed vlan 10,20\nend\nshow interfaces trunk",
+  "ok": false,
+  "msg": "should carry only VLANs 10,20,99"
+ },
+ {
+  "step": "rs5l2#9",
+  "code": "enable\nconfigure terminal\ninterface g0/2\nswitchport mode trunk\nswitchport trunk native vlan 99\nswitchport trunk allowed vlan 10,20\nswitchport trunk allowed vlan 99\nend\nshow interfaces trunk",
+  "ok": false,
+  "msg": "and it carries 99"
+ },
+ {
+  "step": "rs5l3#2",
+  "code": "en\nconf t\nhost S2\nvlan 10\nname STAFF\nvlan 20\nname GUESTS\nint fa0/2\nsw mode acc\nsw acc vlan 20\nint fa0/1\nsw mode acc\nsw acc vlan 10",
+  "ok": true
+ },
+ {
+  "step": "rs5l3#2",
+  "code": "enable\nconfigure terminal\nhostname S2\nvlan 10\nname GUESTS\nvlan 20\nname STAFF\ninterface fa0/1\nswitchport mode access\nswitchport access vlan 10\ninterface fa0/2\nswitchport mode access\nswitchport access vlan 20",
+  "ok": false,
+  "msg": "VLAN 10 should be called STAFF"
+ },
+ {
+  "step": "rs5l3#2",
+  "code": "enable\nconfigure terminal\nhostname S2\nvlan 10\nname STAFF\nvlan 20\nname GUESTS\ninterface fa0/1\nswitchport mode access\nswitchport access vlan 20\ninterface fa0/2\nswitchport mode access\nswitchport access vlan 10",
+  "ok": false,
+  "msg": "Port FastEthernet0/1 should be in VLAN 10"
+ },
+ {
+  "step": "rs5l3#4",
+  "code": "enable\nconfigure terminal\nhostname S2\nvlan 10\nname STAFF\nvlan 20\nname GUESTS\ninterface fa0/1\nswitchport mode access\nswitchport access vlan 10\ninterface fa0/2\nswitchport mode access\nswitchport access vlan 20\ninterface g0/2\nswitchport mode trunk\nswitchport trunk native vlan 99\nswitchport trunk allowed vlan 10,20,99\nend\nshow interfaces trunk\nconfigure terminal\ninterface g0/2\ndescription Trunk to S1\nend\nshow vlan brief",
+  "ok": false,
+  "msg": "nothing is saved"
+ },
+ {
+  "step": "rs5l3#4",
+  "code": "enable\nconfigure terminal\nhostname S2\nvlan 10\nname STAFF\nvlan 20\nname GUESTS\ninterface fa0/1\nswitchport mode access\nswitchport access vlan 10\ninterface fa0/2\nswitchport mode access\nswitchport access vlan 20\ninterface g0/2\nswitchport mode trunk\nswitchport trunk native vlan 99\nswitchport trunk allowed vlan 10,20,99\nend\nshow interfaces trunk\nconf t\nint g0/2\ndesc Trunk to S1\nend\nwr\nsh vlan br",
+  "ok": true
+ },
+ {
+  "step": "rs6l1#9",
+  "code": "en\nconf t\nint g0/0.20\nenc dot1q 20\nip add 192.168.20.1 255.255.255.0\nint g0/0.10\nenc dot1q 10\nip add 192.168.10.1 255.255.255.0\nint g0/0\nno shut\nend\nsh ip int br",
+  "ok": true
+ },
+ {
+  "step": "rs6l1#9",
+  "code": "enable\nconfigure terminal\ninterface g0/0.10\nencapsulation dot1Q 10\nip address 192.168.10.1 255.255.255.0\ninterface g0/0.20\nencapsulation dot1Q 20\nip address 192.168.20.1 255.255.255.0\nend\nshow ip interface brief",
+  "ok": false,
+  "msg": "GigabitEthernet0/0 is still shut down"
+ },
+ {
+  "step": "rs6l1#9",
+  "code": "enable\nconfigure terminal\ninterface g0/0\nno shutdown\ninterface g0/0.10\nencapsulation dot1Q 20\nip address 192.168.10.1 255.255.255.0\ninterface g0/0.20\nencapsulation dot1Q 10\nip address 192.168.20.1 255.255.255.0\nend\nshow ip interface brief",
+  "ok": false,
+  "msg": "GigabitEthernet0/0.10 should carry VLAN 10"
+ },
+ {
+  "step": "rs6l1#9",
+  "code": "enable\nconfigure terminal\ninterface g0/0\nno shutdown\ninterface g0/0.10\nip address 192.168.10.1 255.255.255.0\nencapsulation dot1Q 10\ninterface g0/0.20\nencapsulation dot1Q 20\nip address 192.168.20.1 255.255.255.0\nend\nshow ip interface brief",
+  "ok": false,
+  "msg": "GigabitEthernet0/0.10 should have the address"
+ },
+ {
+  "step": "rs6l1#9",
+  "code": "enable\nconfigure terminal\ninterface g0/0\nno shutdown\ninterface g0/0.1\nencapsulation dot1Q 10\nip address 192.168.10.1 255.255.255.0\ninterface g0/0.2\nencapsulation dot1Q 20\nip address 192.168.20.1 255.255.255.0\nend\nshow ip interface brief",
+  "ok": false,
+  "msg": "There should be an interface GigabitEthernet0/0.10"
+ },
+ {
+  "step": "rs6l2#9",
+  "code": "en\nconf t\nip route 0.0.0.0 0.0.0.0 10.0.0.1\ndo ping 192.168.1.10",
+  "ok": true
+ },
+ {
+  "step": "rs6l2#9",
+  "code": "enable\nconfigure terminal\nip route 192.168.1.0 255.255.255.0 10.0.0.1\nend\nping 192.168.1.10",
+  "ok": false,
+  "msg": "needs the route `ip route 0.0.0.0 0.0.0.0 10.0.0.1`"
+ },
+ {
+  "step": "rs6l2#9",
+  "code": "enable\nconfigure terminal\nip route 0.0.0.0 0.0.0.0 10.0.0.2\nend\nping 192.168.1.10",
+  "ok": false,
+  "msg": "needs the route"
+ },
+ {
+  "step": "rs6l2#9",
+  "code": "enable\nconfigure terminal\nip route 0.0.0.0 0.0.0.0 10.0.0.1\nend",
+  "ok": false,
+  "msg": "showed"
+ },
+ {
+  "step": "rs6l3#3",
+  "code": "enable\nconfigure terminal\ninterface g0/0\nno shutdown\ninterface g0/0.10\nencapsulation dot1Q 10\nip address 192.168.10.1 255.255.255.0\ninterface g0/0.20\nencapsulation dot1Q 20\nip address 192.168.20.1 255.255.255.0\ninterface g0/2\nip address 203.0.113.2 255.255.255.252\ndescription To the ISP\nno shutdown\nip route 0.0.0.0 0.0.0.0 203.0.113.1",
+  "ok": true
+ },
+ {
+  "step": "rs6l3#3",
+  "code": "enable\nconfigure terminal\ninterface g0/0\nno shutdown\ninterface g0/0.10\nencapsulation dot1Q 10\nip address 192.168.10.1 255.255.255.0\ninterface g0/0.20\nencapsulation dot1Q 20\nip address 192.168.20.1 255.255.255.0\ninterface g0/2\nip address 203.0.113.2 255.255.255.0\ndescription To the ISP\nno shutdown\nexit\nip route 0.0.0.0 0.0.0.0 203.0.113.1",
+  "ok": false,
+  "msg": "with the mask 255.255.255.252"
+ },
+ {
+  "step": "rs6l3#3",
+  "code": "enable\nconfigure terminal\ninterface g0/0\nno shutdown\ninterface g0/0.10\nencapsulation dot1Q 10\nip address 192.168.10.1 255.255.255.0\ninterface g0/0.20\nencapsulation dot1Q 20\nip address 192.168.20.1 255.255.255.0\ninterface g0/2\nip address 203.0.113.2 255.255.255.252\nno shutdown\nexit\nip route 0.0.0.0 0.0.0.0 203.0.113.1",
+  "ok": false,
+  "msg": "description"
+ },
+ {
+  "step": "rs7l1#9",
+  "code": "en\nconf t\nip dhcp excluded-address 192.168.1.1 192.168.1.9\nip dhcp pool OFFICE\nnetwork 192.168.1.0 /24\ndefault-router 192.168.1.1\ndns-server 1.1.1.1\ndo show ip dhcp binding",
+  "ok": true
+ },
+ {
+  "step": "rs7l1#9",
+  "code": "enable\nconfigure terminal\nip dhcp pool OFFICE\nnetwork 192.168.1.0 255.255.255.0\ndefault-router 192.168.1.1\ndns-server 1.1.1.1\ndo show ip dhcp binding\nexit\nip dhcp excluded-address 192.168.1.1 192.168.1.9\nend\nshow ip dhcp binding",
+  "ok": false,
+  "msg": "showed"
+ },
+ {
+  "step": "rs7l1#9",
+  "code": "enable\nconfigure terminal\nip dhcp excluded-address 192.168.1.1 192.168.1.9\nip dhcp pool OFFICE\nnetwork 192.168.1.0 255.255.255.0\ndefault-router 192.168.1.1\nend\nshow ip dhcp binding",
+  "ok": false,
+  "msg": "DNS server 1.1.1.1"
+ },
+ {
+  "step": "rs7l1#9",
+  "code": "enable\nconfigure terminal\nip dhcp excluded-address 192.168.1.1 192.168.1.9\nip dhcp pool OFFICE\nnetwork 192.168.1.0 255.255.255.0\ndefault-router 192.168.1.254\ndns-server 1.1.1.1\nend\nshow ip dhcp binding",
+  "ok": false,
+  "msg": "gateway 192.168.1.1"
+ },
+ {
+  "step": "rs7l1#9",
+  "code": "enable\nconfigure terminal\nip dhcp excluded-address 192.168.1.1 192.168.1.9\nip dhcp pool office\nnetwork 192.168.1.0 255.255.255.0\ndefault-router 192.168.1.1\ndns-server 1.1.1.1\nend\nshow ip dhcp binding",
+  "ok": false,
+  "msg": "pool called OFFICE"
+ },
+ {
+  "step": "rs7l1#9",
+  "code": "enable\nconfigure terminal\nip dhcp excluded-address 192.168.1.1 192.168.1.10\nip dhcp pool OFFICE\nnetwork 192.168.1.0 255.255.255.0\ndefault-router 192.168.1.1\ndns-server 1.1.1.1\nend\nshow ip dhcp binding",
+  "ok": false,
+  "msg": "from 192.168.1.1 to 192.168.1.9"
+ },
+ {
+  "step": "rs7l2#8",
+  "code": "en\nconf t\nint g0/1\nip helper-address 10.0.0.2\nint g0/0\nip helper-address 10.0.0.2",
+  "ok": true
+ },
+ {
+  "step": "rs7l2#8",
+  "code": "enable\nconfigure terminal\ninterface g0/0\nip helper-address 10.0.0.2\nend",
+  "ok": false,
+  "msg": "GigabitEthernet0/1 should pass DHCP requests on to 10.0.0.2"
+ },
+ {
+  "step": "rs7l2#8",
+  "code": "enable\nconfigure terminal\ninterface g0/0\nip helper-address 10.0.0.1\ninterface g0/1\nip helper-address 10.0.0.1\nend",
+  "ok": false,
+  "msg": "should pass DHCP requests on to 10.0.0.2"
+ },
+ {
+  "step": "rs7l3#3",
+  "code": "enable\nconfigure terminal\nip dhcp excluded-address 192.168.10.1 192.168.10.9\nip dhcp pool STAFF\nnetwork 192.168.10.0 255.255.255.0\ndefault-router 192.168.10.1\ndns-server 1.1.1.1\nip dhcp excluded-address 192.168.20.1 192.168.20.9\nip dhcp pool GUESTS\nnetwork 192.168.20.0 255.255.255.0\ndefault-router 192.168.20.1\ndns-server 1.1.1.1\nend\nshow ip dhcp binding",
+  "ok": false,
+  "msg": "leases of `lease 0 8`"
+ },
+ {
+  "step": "rs8l1#9",
+  "code": "en\nssh -l admin 192.168.1.2\nBlue7Kite\nen\nTeal4Door\nconf t\nint fa0/5\ndesc Printer\nend\nwr\nexit",
+  "ok": true
+ },
+ {
+  "step": "rs8l1#9",
+  "code": "ssh -l admin 192.168.1.2\nBlue7Kite\nenable\nTeal4Door\nconfigure terminal\ninterface fa0/5\ndescription Printer\nend\ncopy running-config startup-config\nexit",
+  "ok": true
+ },
+ {
+  "step": "rs8l1#9",
+  "code": "enable\nssh -l admin 192.168.1.2\nBlue7Kite\nenable\nTeal4Door\nconfigure terminal\ninterface fa0/5\ndescription Printer\nend\ncopy running-config startup-config",
+  "ok": false,
+  "msg": "still connected to S1"
+ },
+ {
+  "step": "rs8l1#9",
+  "code": "enable\nssh -l admin 192.168.1.2\nBlue7Kite\nenable\nTeal4Door\nconfigure terminal\ninterface fa0/5\ndescription Printer\nend\nexit",
+  "ok": false,
+  "msg": "On S1: .*nothing is saved"
+ },
+ {
+  "step": "rs8l1#9",
+  "code": "enable\nconfigure terminal\ninterface g0/2\ndescription Printer\nend\ncopy running-config startup-config",
+  "ok": false,
+  "msg": "shouldn’t have a description"
+ },
+ {
+  "step": "rs8l1#9",
+  "code": "enable\nssh -l admin 192.168.1.2\nblue7kite\nenable\nTeal4Door\nconfigure terminal\ninterface fa0/5\ndescription Printer\nend\ncopy running-config startup-config\nexit",
+  "ok": false,
+  "msg": "Nothing should be saved yet"
+ },
+ {
+  "step": "rs8l2#9",
+  "code": "en\nconf t\nint g0/1\nno cdp enable\nexit\nlldp run\ndo sh lldp nei",
+  "ok": true
+ },
+ {
+  "step": "rs8l2#9",
+  "code": "enable\nconfigure terminal\nno cdp run\nlldp run\nend\nshow lldp neighbors",
+  "ok": false,
+  "msg": "CDP should be off on GigabitEthernet0/1"
+ },
+ {
+  "step": "rs8l2#9",
+  "code": "enable\nconfigure terminal\ninterface g0/1\nno cdp enable\nend\nshow lldp neighbors",
+  "ok": false,
+  "msg": "LLDP isn’t on yet"
+ },
+ {
+  "step": "rs8l3#4",
+  "code": "enable\nshow cdp neighbors detail\nssh -l admin 192.168.1.2\nBlue7Kite\nenable\nTeal4Door\nconfigure terminal\nlldp run\ninterface fa0/5\ndescription Printer\nend\ncopy running-config startup-config\nexit\nssh -l admin 192.168.2.2\nBlue7Kite\nenable\nTeal4Door\nconfigure terminal\nlldp run\nend\ncopy running-config startup-config\nconfigure terminal\nlldp run\nend\nshow lldp neighbors",
+  "ok": false,
+  "msg": "LLDP isn’t on yet"
  }
 ]

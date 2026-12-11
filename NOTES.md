@@ -1778,3 +1778,66 @@ layout.py clean at 320 px; sweep.py axe 0 problems.
 Next: Level 3 (it9 to it12), looking after Windows. The engine has what it needs to start: PowerShell for `Get-ScheduledTask` and
 `Get-WinEvent` (objects with a default table each), `icacls` and `reg query` in Command Prompt, the file server's shares for share and
 NTFS permissions (Accounts is already refused to Sam), and `@policy` for a PC whose policy is set by Group Policy (`gpresult /r`).
+## After Version 59: Routers and switches, Level 2 (11 December 2026, on a branch, not yet published)
+Level 2, Improver: one network out of several devices. The learner arrives from Level 1 with modes, interfaces, VLANs on one switch,
+passwords and SSH set up, and leaves able to join switches with trunks, route between VLANs and to other networks, hand out addresses,
+and work on every device from one console.
+What went in: ext-rs2.js (units rs5 to rs8, 12 lessons, 88 steps, 20 tasks): trunks between switches (two switches cabled g0/2 to g0/2,
+a VLAN that can't cross an ordinary port, 802.1Q tags, switchport mode trunk, the far end left as it came agreeing by DTP and showing
+`auto`, show interfaces trunk and its four blocks, a trunk missing from show vlan brief; the native VLAN, a mismatch and what spanning
+tree and CDP say about it, switchport trunk allowed vlan, a list that replaces the list and `add`; build: a second switch, matched to
+the first); routing between networks (a router on a stick: subinterfaces, encapsulation dot1Q before the address, the switch's port to
+a router set as a trunk because a router doesn't bargain, a ping across VLANs; a second router on a /30 link, ip route and its next hop,
+[1/0], the way back, a default route and the gateway of last resort, the closest match; build: an office's VLANs and a link to an
+internet provider, where the provider answers the router and, NAT aside, not a PC); addresses handed out (APIPA when nobody answers,
+ip dhcp excluded-address, a pool with network, default-router and dns-server, ipconfig /renew, show ip dhcp binding and its client ID,
+the ping before a lease; ip helper-address to a server on R2, how the relay's address picks the pool, and no answer without a route
+back; build: a pool for each VLAN of the router on a stick, with eight-hour leases for guests); from device to device (ssh -l admin
+192.168.1.2 from R1's console, the password unseen, the other device's banner and prompt, exit and the closed connection, enable asking
+the far device's own secret, `% No password set` over a vty, log messages that stay at the console unless `terminal monitor`, reading
+the prompt before a reload; CDP and its columns, a long Device ID on a line of its own, detail with each neighbour's address, LLDP off
+until lldp run at both ends, no cdp enable on a port that faces outsiders; build: find two switches with CDP, log in to each, turn on
+LLDP everywhere and come back). Oops cards: a native VLAN mismatch, a replaced allowed list, an address before its VLAN, DHCP with no
+server, a relay with no way back, enable with no secret. Diagrams rs-trunk, rs-stick, rs-routes, rs-relay and rs-hop. Four stages of A
+router of your own, and four Try it for real cards (Packet Tracer's 2960s and 2911, a PC's Desktop, IP Configuration, and a map drawn
+from show cdp neighbors detail on a network you're allowed to look after).
+Engine (sim-rs.js). Set-up directions @router, @switch, @pc (an address, or dhcp), @cable and @ip, and @dhcp for PCs that ask for their
+addresses. Frames carry their tags: each switch port says what it puts on the wire and what it takes in (access, trunk, native VLAN,
+allowed list, and dynamic auto becoming a trunk opposite a switch port set as one unless it has switchport nonegotiate), routers take
+frames by their subinterface's tag, and a native VLAN mismatch between two trunks has spanning tree block both VLANs on that link, with
+%SPANTREE-2-BLOCK_PVID_LOCAL and _PEER, CDP's %CDP-4-NATIVE_VLAN_MISMATCH, and UNBLOCK_CONSIST_PORT when the ends agree again. A switch's
+MAC table now holds what it would really have heard: every PC in each VLAN it carries (PCs are never quiet), and routers and other
+switches once they've sent something, on the port they're heard by. Subinterfaces (config-subif), encapsulation dot1Q [native], the
+802.1Q address error and the same-VID error, in show ip interface brief, show interfaces and the running configuration, made in any
+order and listed in order. DHCP: excluded addresses, pools (dhcp-config) with network (a mask or /length), default-router, dns-server,
+domain-name and lease (days hours minutes, or infinite), show ip dhcp binding as IOS 15 prints it, the ping before each lease (a typed-in
+PC or the router's own address is skipped), ip helper-address with the relay's address choosing the pool and the answer needing a route
+back, and leases lost on a reload. PCs that use DHCP have a 169.254 address until a server answers, and ask again whenever time passes,
+which here is at each command at > or #, or at a PC; ipconfig /renew and /release, with Windows' own messages. ssh -l USER [-v 2]
+ADDRESS: reachability there and back, refused by a PC, a device with no keys or vty lines without SSH, the vty's login local (or line
+password), three tries, privilege 15 straight to #, the banner, a stack of connections (exit and logout close the innermost, a reload
+over SSH closes it too), enable over a vty with no secret, and log lines held back unless terminal monitor, with %SYS-5-CONFIG_I saying
+"by admin on vty0 (address)". CDP on by default (cdp run, cdp enable per port), show cdp neighbors and detail with the domain in the
+Device ID, LLDP off until lldp run, show lldp neighbors, and "% CDP is not enabled" and "% LLDP is not enabled". `ip dhcp pool`, `cdp
+run` and `lldp run` typed inside an interface go up to configuration mode, as other commands of the level above already did. The judge
+compares every new setting, names the device when it isn't the one the console is plugged into ("On S1: ..."), and says when the session
+is still connected somewhere else; `verify` may be several probes, a line each. "an trunk port" is now "a trunk port".
+Level 1 is untouched, and this was checked rather than assumed: every Level 1 example, model answer, starter and case, and every
+prefix of each, run live and not, through the old engine and the new (1,922 comparisons): the same screen, error, outputs, questions,
+judgement, goal, help sheet and settings, and the same answers to the open project's probes. t_rs.js and check-rs.js as before.
+App: the router terminal's suggestions gained the new commands (10-editor.js). check-spell.js allows `neighbors`, which is how IOS spells
+its command.
+Checked on the web on 11 December 2026: that "% No password set" is what enable says over a vty when no enable secret or password is set;
+the 802.1Q subinterface address error, word for word, and that the encapsulation must come first; the shape of show interfaces trunk
+(its four blocks, "allowed and active in management domain" meaning the VLANs that exist there); the CDP native VLAN mismatch message,
+and spanning tree blocking a port for an inconsistent native VLAN; show cdp neighbors' column headings and its "Total cdp entries
+displayed" line, and "% CDP is not enabled"; show lldp neighbors' headings and "Total entries displayed"; show ip dhcp binding's heading
+"Bindings from all pools not associated with VRF" with State and Interface on newer releases; the IOS client's form ssh -v 2 -l user
+address, and that SSH is refused without RSA keys or without SSH among the vty's transports.
+Not confirmed: cisco.com, community.cisco.com and the training sites couldn't be opened from this workspace, so all of the above rests on
+search results and not the pages themselves, and these rest on memory: the exact column widths of show cdp neighbors and of show ip dhcp
+binding; the IOS SSH client's "% Authentication failed." after three wrong passwords, "% Connection timed out; remote host not responding"
+for nothing at the address (as telnet says), and what happens with a vty that has login and a line password; the %SPANTREE-2-UNBLOCK
+message; %SYS-5-CONFIG_I's "by admin on vty0 (address)"; the CDP Platform and Capability codes (the practice devices call themselves
+LOOP-RTR and LOOP-SW rather than pretend to be a model); a subinterface showing its port's state when the port is shut. show ip dhcp pool
+and show ip dhcp conflict are left out (the router does record a conflict when its ping is answered, but not where a learner can see it).
