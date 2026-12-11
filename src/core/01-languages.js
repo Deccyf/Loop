@@ -18,7 +18,7 @@
   LANG.py.cmt = function (t) { return '# ' + t; };
   LANG.js.cmt = function (t) { return '// ' + t; };
   // MicroPython (the Electronics course): Python, with the Pico's machine and time names coloured as built-ins
-  LANG.mpy = Object.assign({}, LANG.py, { name: 'MicroPython', BI: Object.assign(set('Pin ADC PWM I2C Timer UART NeoPixel bytearray RTC'), LANG.py.BI) });
+  LANG.mpy = Object.assign({}, LANG.py, { name: 'MicroPython', BI: Object.assign(set('Pin ADC PWM I2C Timer UART NeoPixel bytearray RTC WDT'), LANG.py.BI), KW: Object.assign(set('async await'), LANG.py.KW) });
   // TypeScript is JavaScript with types, so it shares JavaScript's colouring, with the words for types added
   LANG.ts = { name: 'TypeScript', ext: 'ts', indent: '  ', cmt: LANG.js.cmt, re: LANG.js.re, CONST: LANG.js.CONST,
     KW: set('let const var if else for while do function return new class typeof in of break continue switch case default try catch finally throw this import export from async await extends type interface implements readonly keyof as satisfies declare abstract private public protected infer is asserts'),

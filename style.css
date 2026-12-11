@@ -1366,3 +1366,6 @@ table.xl td.spill { background: color-mix(in srgb, var(--ok) 8%, transparent); b
 :is(.brd, .brd-goal) .scr ~ .pgt, :is(.brd, .brd-goal) .scr ~ .url { fill: #1c1830; }
 :is(.brd, .brd-goal) .scr ~ .pgt.m, :is(.brd, .brd-goal) .scr ~ .url { fill: #5b5f6b; }
 .brd-gl { margin: 8px 0 2px; font-size: 14px; }
+/* Level 5: the watchdog's countdown, the moment it resets the Pico, and the heap */
+:is(.brd, .brd-goal) .wdt { fill: var(--key); opacity: .55; }
+:is(.brd, .brd-goal) .gled.bite { fill: #e5484d; }

@@ -2320,3 +2320,93 @@ Checks: check-all, check-spell, check-choice, check-blink and check-new clean; p
 t_pc5 93; t_rs 88, t_rs2 124, check-rs 185 steps, 40 tasks, 95 other answers; t_it 191 (one new), t_it2 179, check-it 199 steps, 39
 tasks, 106 other answers; t_term.py 120. Walked right and wrong, console clean: the 26 changed PC lessons (152 wrong answers), the 8
 changed Routers and switches lessons (43), and all 26 IT support lessons (141).
+## Electronics, Level 5 (11 December 2026, on its own branch, not yet merged or published)
+Units el17 to el20, Expert: gadgets that don't fall over, on the same practice Pico W. The course's last level.
+What went in: ext-el5.js (12 lessons, 94 steps, 25 tasks). Several jobs at once: `asyncio` (built in, and `uasyncio` still works),
+`async def`, `await asyncio.sleep()` and `sleep_ms()`, `asyncio.run()`, tasks with `create_task()` and why `main()` has to keep
+going, `TypeError: coroutine expected` for a function given without its brackets, `time.sleep()` holding up every task, an
+`asyncio.sleep()` with no `await` that waits for nothing; values shared in a dictionary, why tasks can share without locks (a turn ends
+only at an `await`), `asyncio.Event` (`set`, `wait`, `clear`), `wait_for()` and `asyncio.TimeoutError`, `gather()` and its answers,
+`cancel()`, `CancelledError` and `finally`; build: a desk companion (a heartbeat, a sensing task, a screen, and a button that turns the
+page). Gadgets that don't fall over: an uncaught `EIO` from a loose wire, `try` and `except OSError`, why not a bare `except:`, `e.errno`,
+`sys.print_exception()` to the screen and to a file, an error log kept to a size with `os.stat()`; stuck but not stopped, the watchdog
+(`WDT(timeout=…)`, `feed()`, 8,388 ms on a Pico and 16,777 on a Pico 2, no stopping it, where to feed it, Thonny and the watchdog),
+`reset_cause()`, memory (264 KB and 520 KB of RAM, the heap, garbage, `gc.mem_free()`, `mem_alloc()` and `collect()`, a list that only
+grows and `pop(0)`, `MemoryError`); build: a logger that keeps going (a header once, rows that skip a failed reading, an error log, the
+start's reset cause and a watchdog). Inside the chip and onto a board: PIO (two blocks of four state machines, three on an RP2350,
+32 instructions a block), one program read and reasoned about (a 1 Hz blink with `set`, `nop`, delays, `x` and `jmp(x_dec)`, 1,000
+cycles on and 1,000 off at `freq=2000`, and about 1,908 Hz as the slowest at 125 MHz), the second core (`_thread`, one more thread only,
+`OSError: core1 in use`, a lock, still experimental, `asyncio` usually simpler), shown for reading only; stripboard (0.1 inch, cuts with a
+track cutter or a drill bit, a plan on paper), soldering safely (the stand, lead-free solder at about 217 °C, flux fume and asthma,
+ventilation, glasses, no food, nothing powered), a good joint and a cold one, headers and sockets, checks before the power; build: a board
+that tests itself (lights and a beep, ranges and `scan()`, a report file and a pass or fail light, with the sensor's wire loose). A
+complete instrument: a first PCB in outline (KiCad, schematic, layout, design rule check, Gerber files, ordering), a box (standoffs,
+strain relief), outdoors (IP65, a cable gland, a Stevenson screen and why the sensor goes outside the box), calibrating with an offset;
+staying online (the router off for a while, status back to `STAT_CONNECTING`, joining again by itself, check then send in a `try`,
+readings that wait in a list kept to a limit, NTP tried again later); build: a weather station (sense and log, show, report over MQTT
+through an outage, then errors logged, a guard task and a watchdog fed only while sensing is alive). Two `oops` cards (coroutine
+expected, and the loose wire's EIO), and examples of a stall, a missing `await`, a stuck join and a watchdog reset. Diagrams el-tasks,
+el-wdt, el-strip and el-station. Four project stages and four "Try it for real" cards in ext-zzyours2.js. The last build's `why` starts
+"That completes Level 5." and ends "That completes Level 5, and the Electronics course."
+Engine (src/core/12-micropython.js): `async` and `await`. This Skulpt reads neither, and its generators have no `throw` or `yield from`,
+so a program is rewritten line for line before it runs (asyncify: a small tokenizer, so strings and comments are left alone): `async def`
+loses its `async`, `await x` becomes `_lp_aw(x)`, and a call to a coroutine function, `f(…)` or `obj.f(…)`, becomes `_lp_co(f)(…)`, which
+gives a coroutine object (`<generator object 'f' at …>`) without running it; only functions of the program itself count (`__main__`),
+so `asyncio.run` stays itself. MicroPython's "'await' outside function" is kept, a plain `def` that awaits is a coroutine as MicroPython
+allows, and `async for` and `async with` stop with words of the practice board's own. Each task is a thread of Skulpt's suspensions:
+`_lp_aw` on something that must wait gives back a suspension of the board's own, the event loop keeps it, and resumes the task when
+it's due, so `try`, `finally`, return values and exceptions all work as in Python. The loop follows extmod/asyncio/core.py: keys in
+ticks_ms, earliest first and, at the same moment, in the order queued (MicroPython's stable pairing heap), the clock moved on with the
+board's own `tick()` so that timers, interrupts, the watchdog and Thonny's Stop all happen on the way, `run()` ending with its coroutine,
+the main coroutine's exception coming out of `run()`, "Task exception wasn't retrieved" with `<Task>` and a traceback for one nobody
+waited for, and `set_exception_handler`. `create_task`, `run`, `sleep`, `sleep_ms`, `current_task`, `wait_for`, `wait_for_ms` (cancel, then
+`TimeoutError`), `gather` (with `return_exceptions`), `Event`, `Task.done` and `cancel` (passed on to a task it waits on; "can't cancel
+self"), `CancelledError` (a BaseException), `get_event_loop`, `new_event_loop`, and `uasyncio`. Awaiting `None` or a number gives
+MicroPython's "'NoneType' object isn't iterable". `machine.WDT` (only id 0, "timeout exceeds 8388"): when nothing feeds it in time, in a
+sleep, a light sleep, a wait or a read alike, the Pico resets as in Level 4 (WDT_RESET, and the program starts again); a reset stops it
+and empties the event loop. `gc` (collect, mem_free, mem_alloc, enable, disable, isenabled, threshold) over a heap of 160 KB: MicroPython's
+share (9 KB here), the program's variables walked from its globals in 16-byte blocks (small whole numbers free, as in a pointer), and
+garbage left by each line printed, collected by `collect()` or by itself when the heap is full or past the threshold. `sys` as the rp2
+port's (`platform` "rp2", `byteorder`, `print_exception(e, file)`, `exit()`, which ends the program quietly), with what Skulpt's own sys
+held kept, since `print()` reads its stdout; importing it puts no board on the screen. Tracebacks name each line's function from the
+program itself, outermost first, as "main.py", and give ZeroDivisionError MicroPython's "divide by zero". A step's `wifi` can be
+[[from, to]]: the router goes off, the link drops, the status falls back to 1, the Pico joins again JOIN after it's back (all logged on
+the Wi-Fi row), requests and connections fail as in Level 4, and a message published on a connection made before is lost. A step's
+`loose` makes the sensor at 0x18 silent (EIO, and missing from `scan()`). `rp2` (PIO's constants, and a decorator and StateMachine that
+stop with "the practice board has no PIO …") and `_thread` (one core here) import, so that a program reads as on a real Pico. The board
+gains a Level 5 row (the watchdog's time left, a red light when it resets the Pico, and the free heap as last asked), a watchdog row in
+the timeline (running, each feed, each reset), words for both, and EL.view's watchdog, bites and free. Judging: a reset by the watchdog
+that the model answer doesn't have (or the other way round) is named before anything else; the watchdog is judged running or off; and
+under asyncio a task that starts a moment late at 0 s is judged as a late change anywhere else is. Tips for the new errors.
+Older boards draw, say and judge as before: a fingerprint of every example's and model answer's output, error, words, drawings and goal
+box for all 361 of Levels 1 to 4 is unchanged, and t_el.js to t_el4.js pass as they were.
+App, kept small: `async` and `await` coloured as keywords and `WDT` as built in for mpy (01-languages), the editor's words (`import
+asyncio`, `async def`, `await asyncio.sleep(`, `asyncio.create_task(`, `feed()` and so on), a Playground example (two tasks), the new
+styles under the Electronics line at the end of style.css, and src/README.md's row for the engine.
+Checks: t_el5.js (86 tests) beside t_el.js (91), t_el2.js (143), t_el3.js (82) and t_el4.js (151), all passing; check-el.js (500 steps,
+131 tasks, 309 other answers in elcases.json, 55 of them new); check-all, check-spell, check-choice and check-blink clean.
+Checked on 11 December 2026, against their sources: MicroPython's extmod/asyncio (core.py, funcs.py, event.py, task.py, manifest.py with
+`uasyncio.py` and opt=3, so asserts are gone), modasyncio.c, py/pairheap.c (stable), objgenerator.c, compile.c ("'await' outside
+function", allowed in any function), runtime.c ("isn't iterable", "memory allocation failed"), mpprint.c and obj.c (`<Task>`), ports/rp2
+machine_wdt.c (8388 ms, 16777 on the RP2350, "WDT(%d) doesn't exist", "timeout exceeds"), extmod/machine_wdt.c, modmachine.c (the watchdog
+runs through a light sleep), mpthreadport.c ("core1 in use", two threads, no GIL), modthread.c (a lock is a context manager), rp2_pio.c
+(PIO's constants, "freq out of range"), modules/rp2.py, modgc.c, docs on docs.micropython.org (asyncio, machine.WDT, gc, sys, _thread,
+rp2, rp2.StateMachine with 1908 Hz at 125 MHz, the rp2 quickref with the WDT, 125 MHz at boot and "retry to connect forever", the PIO
+tutorial with two blocks of four, three on the RP2350, 32 instructions, the nine instructions, delays and wrap, and the 1 Hz example's
+sum, constrained.rst on fragmentation), and the cyw43 driver's cyw43_ctrl.c (a disassociation restarts the join). RP2040's 264 KB and
+two Cortex-M0+, RP2350's 520 KB and two Cortex-M33 or Hazard3: MicroPython's rp2 page and Wikipedia. Stripboard's 0.1 inch and its
+cuts, KiCad (free, GPL; schematic, layout, DRC, Gerber files), IP65 and a Stevenson screen: Wikipedia. SAC solder's 217 °C: Wikipedia.
+A good joint and a cold one, and ventilation: Adafruit's guide to excellent soldering.
+Through web search only: an iron at 340 to 400 °C for lead-free solder (so the lesson says "well over 300 °C"), rosin flux fume and
+asthma (HSE's leaflets, as listed by search), safety glasses because solder spits (university safety guides), five boards of 10 cm for
+about $2 and postage costing more, a week or two (JLCPCB's pages and a review), track cutters of 3 to 3.5 mm (RS, Rapid).
+Not confirmed: a real Pico W's free heap (search found figures from 187 KB on an RP2040 and nothing firm for a Pico W, so the practice
+board's 160 KB and its estimates are its own, and the lesson says so); what a real Pico W's status is while its router is off, and how
+soon it joins again (the board follows the cyw43 driver's source: back to connecting, and joining again by itself, in 2 s); the exact
+traceback MicroPython prints for a task's exception (it has a frame in asyncio/core.py, which the board leaves out); the docs couldn't
+confirm hand-washing advice, so the lesson says keep food away from the bench; Raspberry Pi's own product pages and data sheets couldn't
+be fetched from here (their pages are behind a check, and the data sheets redirect to a host not allowed), so the chips' figures rest
+on MicroPython's docs and Wikipedia. Not checked: any price for a Pico H or Pico WH, so none is given.
+Next: the Electronics course is complete at Level 5. Worth doing later: running PIO programs on the practice board (rp2.py's assembler
+is in MicroPython's source, and a state machine of `set`, `nop`, `jmp` and delays would draw its pin on the timeline), `asyncio.Lock`,
+`ThreadSafeFlag` and `async with`/`async for` (the rewrite would need to grow), and a second core of green threads like the tasks.

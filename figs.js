@@ -1140,6 +1140,35 @@ var LOOP_FIGS = (function () {
     '<path class="fl k" d="M40 134' + [0, 1, 2, 3].map(function (k) { var x = 52 + k * 66; return ' L' + x + ' 134 L' + x + ' 30 L' + (x + 8) + ' 30 L' + (x + 8) + ' 134'; }).join('') + ' L306 134"/>' +
     L(40, 128, 306, 128, 'dash') + T(250, 120, 'average', 's m') + T(56, 22, 'awake', 's m l') + T(150, 156, 'asleep', 's m') +
     T(160, 170, 'time', 'm s'));
+  /* Electronics, Level 5: tasks taking turns, the watchdog's countdown, stripboard, and a weather station out in the garden */
+  F['el-tasks'] = fig(320, 186, 'The event loop at the top, started by asyncio.run, joined to three tasks below it: blink red, which sleeps for half a second at a time, blink green, which sleeps for a fifth of a second, and main, which sleeps for a second. An arrow from the loop to each task says it gets a turn; a dashed line back from each says it hands the Pico back at its await.',
+    'The event loop runs one task at a time. Each runs until its next `await`, then hands the Pico back for another.',
+    A(130, 52, 58, 108) + A(160, 52, 160, 108) + A(190, 52, 262, 108) + L(72, 108, 142, 58, 'dash') + L(172, 108, 172, 58, 'dash') + L(248, 108, 180, 58, 'dash') +
+    B(100, 8, 120, 44, 'event loop', 'k', 'asyncio.run()') + B(6, 108, 100, 44, 'blink red', 'r', 'sleep 0.5 s') + B(112, 108, 96, 44, 'blink green', 'r', 'sleep 0.2 s') + B(214, 108, 100, 44, 'main', 'r', 'sleep 1 s') +
+    T(76, 74, 'your turn', 's m') + T(250, 74, 'await', 's m') + T(160, 176, 'one at a time, each until its next await', 'm s'));
+  F['el-wdt'] = fig(320, 176, 'A graph of the watchdog’s countdown over time. It starts at 2,000 milliseconds and falls steadily. Each feed puts it back to the top, so while the program feeds it every half second, the line is a row of small teeth near the top. Then the feeding stops, the line falls all the way to zero two seconds later, and the Pico resets.',
+    'Each `feed()` starts the countdown again. If nothing feeds it before it reaches zero, the watchdog resets the Pico.',
+    L(40, 140, 306, 140) + L(40, 140, 40, 22) + T(34, 34, '2,000 ms', 's e') + T(34, 140, '0', 's e') +
+    '<path class="fl k" d="M40 30 L65 57.5 L65 30 L90 57.5 L90 30 L115 57.5 L115 30 L140 57.5 L140 30 L240 140"/>' +
+    L(240, 140, 240, 116, 'k') + B(214, 92, 72, 24, 'reset', 'k') + T(90, 22, 'feed()  feed()  feed()', 's m') + T(206, 72, 'nothing feeds it', 's m') +
+    T(26, 82, 'time left', 's m e') + T(170, 164, 'time', 'm s'));
+  F['el-strip'] = fig(320, 196, 'A piece of stripboard seen from the copper side: five copper strips run across it, each with a row of holes 0.1 inch apart. A resistor’s legs sit in the top strip and the third. An LED’s legs sit in the third strip and the fifth, so the third strip joins the resistor to the LED. The top strip has been cut near its right-hand end, so the holes beyond the cut aren’t joined to the rest.',
+    'Every hole along a strip is joined. A cut, where a strip must not join two parts, breaks it in two.',
+    [0, 1, 2, 3, 4].map(function (i) {
+      var y = 22 + i * 26, h = '';
+      for (var x = 40; x <= 280; x += 20) h += '<circle class="fl" cx="' + x + '" cy="' + (y + 7) + '" r="2.4"/>';
+      return '<rect class="fb r" x="28" y="' + y + '" width="264" height="14" rx="3"/>' + h;
+    }).join('') +
+    L(100, 29, 100, 81, 'k') + B(88, 40, 24, 30, 'R', 'k') + L(180, 81, 180, 133, 'k') + B(168, 92, 24, 30, 'LED', 'k') +
+    '<rect class="fb k" x="236" y="18" width="8" height="22" rx="2"/>' + T(240, 160, 'a cut: the strip stops here', 's m') + L(240, 150, 240, 42, 'dash') +
+    T(160, 186, 'holes 0.1 inch (2.54 mm) apart', 'm s'));
+  F['el-station'] = fig(320, 196, 'A weather station on a post. At the top, a sealed box marked IP65 holds the Pico W and its display. A lead leaves the bottom of the box through a cable gland and runs down to a shield of stacked plates below it, in the shade, with the temperature sensor inside. Arrows show air flowing in between the plates and out again.',
+    'The Pico keeps dry in a sealed box. The sensor hangs below it in a shaded shield, where air flows round it.',
+    L(160, 96, 160, 188) + B(104, 10, 112, 64, 'Pico W', 'r', 'sealed box, IP65') + B(146, 74, 28, 14, '', 'k') + T(206, 86, 'cable gland', 's m l') +
+    L(160, 88, 160, 110, 'dash') +
+    [0, 1, 2, 3].map(function (i) { return L(124, 112 + i * 12, 196, 112 + i * 12); }).join('') + B(148, 122, 24, 18, '', 'k') +
+    A(84, 128, 118, 128) + A(202, 128, 236, 128) + T(70, 118, 'air in', 's m') + T(254, 118, 'air out', 's m') +
+    T(212, 152, 'sensor, in the shade', 's m l') + T(60, 40, 'out of the sun', 's m'));
   /* ── IT support ── */
   F['it-office'] = fig(320, 200, 'The practice office. Sam’s PC, OFFICE-PC14 at 192.168.1.23, is cabled to the router at 192.168.1.1. The router also connects the file server at 192.168.1.10 and the printer at 192.168.1.50, and it leads to the internet. The router hands out addresses and answers DNS questions.',
     'Every PC in the office reaches the others, and the internet, through the router.',

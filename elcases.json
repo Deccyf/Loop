@@ -1412,5 +1412,316 @@
   "step": "el16l3#4",
   "code": "from machine import ADC, deepsleep\nimport os\nimport network\nimport time\nfrom umqtt.simple import MQTTClient\nfrom secrets import SSID, PASSWORD\n\nlight = ADC(26)\ncount = 0\nif \"count.txt\" in os.listdir():\n    with open(\"count.txt\") as f:\n        count = int(f.read())\ncount += 1\nwith open(\"count.txt\", \"w\") as f:\n    f.write(str(count))\nif count == 1:\n    with open(\"log.csv\", \"w\") as f:\n        f.write(\"wake,light\\n\")\nreading = light.read_u16()\nwith open(\"log.csv\", \"a\") as f:\n    f.write(f\"{count},{reading}\\n\")\ndef send(value):\n    wlan = network.WLAN(network.STA_IF)\n    wlan.active(True)\n    wlan.connect(SSID, PASSWORD)\n    while not wlan.isconnected():\n        time.sleep(0.1)\n    c = MQTTClient(\"logger\", \"192.168.1.10\")\n    c.connect()\n    c.publish(\"home/shed/light\", str(value))\n    c.disconnect()\n    wlan.active(False)\n\nif count % 3 == 0:\n    send(reading)\ndeepsleep(2000)",
   "ok": true
+ },
+ {
+  "step": "el17l1#10",
+  "code": "import asyncio\nfrom machine import Pin\n\nasync def blink(led, every):\n    while True:\n        led.on()\n        await asyncio.sleep(every)\n        led.off()\n        await asyncio.sleep(every)\n\nasync def main():\n    asyncio.create_task(blink(Pin(15, Pin.OUT), 0.5))\n    asyncio.create_task(blink(Pin(14, Pin.OUT), 0.3))\n    await asyncio.sleep(60)\n\nasyncio.run(main())",
+  "ok": true
+ },
+ {
+  "step": "el17l1#10",
+  "code": "import asyncio\nfrom machine import Pin\n\nasync def blink(led, every):\n    while True:\n        led.toggle()\n        await asyncio.sleep(every)\n\nasync def main():\n    red = Pin(15, Pin.OUT)\n    amber = Pin(14, Pin.OUT)\n    asyncio.create_task(blink(red, 0.5))\n    asyncio.create_task(blink(amber, 0.5))\n    while True:\n        await asyncio.sleep(1)\n\nasyncio.run(main())",
+  "ok": false,
+  "msg": "amber LED"
+ },
+ {
+  "step": "el17l1#10",
+  "code": "import asyncio\nimport time\nfrom machine import Pin\n\nasync def blink(led, every):\n    while True:\n        led.toggle()\n        time.sleep(every)\n\nasync def main():\n    red = Pin(15, Pin.OUT)\n    amber = Pin(14, Pin.OUT)\n    asyncio.create_task(blink(red, 0.5))\n    asyncio.create_task(blink(amber, 0.3))\n    while True:\n        await asyncio.sleep(1)\n\nasyncio.run(main())",
+  "ok": false,
+  "msg": "await asyncio.sleep|should be"
+ },
+ {
+  "step": "el17l1#10",
+  "code": "import asyncio\nfrom machine import Pin\n\nasync def blink(led, every):\n    while True:\n        led.toggle()\n        await asyncio.sleep(every)\n\nasync def main():\n    red = Pin(15, Pin.OUT)\n    amber = Pin(14, Pin.OUT)\n    asyncio.create_task(blink)\n    asyncio.create_task(blink(amber, 0.3))\n    while True:\n        await asyncio.sleep(1)\n\nasyncio.run(main())",
+  "ok": false,
+  "msg": "coroutine expected"
+ },
+ {
+  "step": "el17l1#11",
+  "code": "import asyncio\nfrom machine import Pin, ADC\n\nled = Pin(\"LED\", Pin.OUT)\nknob = ADC(27)\n\nasync def blink():\n    while True:\n        led.toggle()\n        await asyncio.sleep_ms(250)\n\nasync def main():\n    asyncio.create_task(blink())\n    while True:\n        print(knob.read_u16())\n        await asyncio.sleep(1)\n\nasyncio.run(main())",
+  "ok": true
+ },
+ {
+  "step": "el17l1#11",
+  "code": "import asyncio\nfrom machine import Pin, ADC\n\nasync def blink(led, every):\n    while True:\n        led.toggle()\n        await asyncio.sleep(every)\n\nasync def report(knob):\n    while True:\n        print(knob.read_u16())\n        await asyncio.sleep(2)\n\nasync def main():\n    led = Pin(\"LED\", Pin.OUT)\n    knob = ADC(27)\n    asyncio.create_task(blink(led, 0.25))\n    asyncio.create_task(report(knob))\n    while True:\n        await asyncio.sleep(1)\n\nasyncio.run(main())",
+  "ok": false,
+  "msg": "prints|should"
+ },
+ {
+  "step": "el17l1#11",
+  "code": "import asyncio\nfrom machine import Pin, ADC\n\nasync def blink(led, every):\n    while True:\n        led.toggle()\n        await asyncio.sleep(every)\n\nasync def report(knob):\n    while True:\n        print(knob.read_u16())\n        await asyncio.sleep(1)\n\nasync def main():\n    led = Pin(\"LED\", Pin.OUT)\n    knob = ADC(27)\n    asyncio.create_task(report(knob))\n    while True:\n        await asyncio.sleep(1)\n\nasyncio.run(main())",
+  "ok": false,
+  "msg": "Nothing changed"
+ },
+ {
+  "step": "el17l2#10",
+  "code": "import asyncio\nfrom machine import Pin\n\nred = Pin(15, Pin.OUT)\nbutton = Pin(16, Pin.IN, Pin.PULL_UP)\npressed = asyncio.Event()\n\nasync def watch():\n    last = 1\n    while True:\n        now = button.value()\n        if now == 0 and last == 1:\n            pressed.set()\n        last = now\n        await asyncio.sleep_ms(20)\n\nasync def lamp():\n    while True:\n        await pressed.wait()\n        pressed.clear()\n        red.toggle()\n\nasync def main():\n    asyncio.create_task(lamp())\n    await watch()\n\nasyncio.run(main())",
+  "ok": true
+ },
+ {
+  "step": "el17l2#10",
+  "code": "import asyncio\nfrom machine import Pin\n\nred = Pin(15, Pin.OUT)\nbutton = Pin(16, Pin.IN, Pin.PULL_UP)\npressed = asyncio.Event()\n\nasync def watch():\n    last = 1\n    while True:\n        now = button.value()\n        if now == 0:\n            pressed.set()\n        last = now\n        await asyncio.sleep_ms(20)\n\nasync def lamp():\n    while True:\n        await pressed.wait()\n        pressed.clear()\n        red.toggle()\n\nasync def main():\n    asyncio.create_task(watch())\n    await lamp()\n\nasyncio.run(main())",
+  "ok": false,
+  "msg": "red LED"
+ },
+ {
+  "step": "el17l2#10",
+  "code": "import asyncio\nfrom machine import Pin\n\nred = Pin(15, Pin.OUT)\nbutton = Pin(16, Pin.IN, Pin.PULL_UP)\npressed = asyncio.Event()\n\nasync def watch():\n    last = 1\n    while True:\n        now = button.value()\n        if now == 0 and last == 1:\n            pressed.set()\n        last = now\n        await asyncio.sleep_ms(20)\n\nasync def lamp():\n    while True:\n        await pressed.wait()\n        red.toggle()\n\nasync def main():\n    asyncio.create_task(watch())\n    await lamp()\n\nasyncio.run(main())",
+  "ok": false,
+  "msg": "over 500 times"
+ },
+ {
+  "step": "el17l2#11",
+  "code": "import asyncio\nfrom machine import Pin\n\nbutton = Pin(16, Pin.IN, Pin.PULL_UP)\n\nasync def press():\n    while button.value() == 1:\n        await asyncio.sleep_ms(20)\n\nasync def main():\n    for turn in range(3):\n        try:\n            await asyncio.wait_for(press(), 2)\n            print(\"Pressed\")\n        except Exception:\n            print(\"Too slow\")\n        await asyncio.sleep(0.5)\n\nasyncio.run(main())",
+  "ok": true
+ },
+ {
+  "step": "el17l2#11",
+  "code": "import asyncio\nfrom machine import Pin\n\nbutton = Pin(16, Pin.IN, Pin.PULL_UP)\n\nasync def press():\n    while button.value() == 1:\n        await asyncio.sleep_ms(20)\n\nasync def main():\n    for turn in range(3):\n        try:\n            await asyncio.wait_for(press(), 1)\n            print(\"Pressed\")\n        except asyncio.TimeoutError:\n            print(\"Too slow\")\n        await asyncio.sleep(0.5)\n\nasyncio.run(main())",
+  "ok": false,
+  "msg": "Too slow|prints"
+ },
+ {
+  "step": "el17l2#11",
+  "code": "import asyncio\nfrom machine import Pin\n\nbutton = Pin(16, Pin.IN, Pin.PULL_UP)\n\nasync def press():\n    while button.value() == 1:\n        await asyncio.sleep_ms(20)\n\nasync def main():\n    for turn in range(3):\n        try:\n            await asyncio.wait_for(press(), 2)\n            print(\"Pressed\")\n        except asyncio.TimeoutError:\n            print(\"Too slow\")\n\nasyncio.run(main())",
+  "ok": false,
+  "msg": "prints|Pressed"
+ },
+ {
+  "step": "el17l3#2",
+  "code": "import asyncio\nfrom machine import Pin, ADC, I2C\nfrom ssd1306 import SSD1306_I2C\n\nled = Pin(\"LED\", Pin.OUT)\nbutton = Pin(16, Pin.IN, Pin.PULL_UP)\nlight = ADC(26)\ni2c = I2C(0, sda=Pin(4), scl=Pin(5))\n\ndef read_temp():\n    data = i2c.readfrom_mem(0x18, 0x05, 2)\n    temp = (data[0] & 0x0F) * 16\n    temp += data[1] / 16\n    return temp\n\noled = SSD1306_I2C(128, 64, i2c)\nlatest = {\"temp\": 0, \"light\": 0, \"page\": 0}\n\nasync def heartbeat():\n    while True:\n        led.on()\n        await asyncio.sleep_ms(100)\n        led.off()\n        await asyncio.sleep_ms(900)\n\nasync def sense():\n    while True:\n        temp = round(read_temp(), 1)\n        lt = light.read_u16() * 100 // 65535\n        latest[\"temp\"] = temp\n        latest[\"light\"] = lt\n        print(temp, \"C\", lt, \"%\")\n        await asyncio.sleep(1)\n\nasync def main():\n    asyncio.create_task(heartbeat())\n    asyncio.create_task(sense())\n    while True:\n        await asyncio.sleep(1)\n\nasyncio.run(main())\n",
+  "ok": true
+ },
+ {
+  "step": "el17l3#2",
+  "code": "import asyncio\nfrom machine import Pin, ADC, I2C\nfrom ssd1306 import SSD1306_I2C\n\nled = Pin(\"LED\", Pin.OUT)\nbutton = Pin(16, Pin.IN, Pin.PULL_UP)\nlight = ADC(26)\ni2c = I2C(0, sda=Pin(4), scl=Pin(5))\n\ndef read_temp():\n    data = i2c.readfrom_mem(0x18, 0x05, 2)\n    temp = (data[0] & 0x0F) * 16\n    temp += data[1] / 16\n    return temp\n\noled = SSD1306_I2C(128, 64, i2c)\nlatest = {\"temp\": 0, \"light\": 0, \"page\": 0}\n\nasync def heartbeat():\n    while True:\n        led.on()\n        await asyncio.sleep(0.1)\n        led.off()\n        await asyncio.sleep(0.4)\n\nasync def sense():\n    while True:\n        temp = round(read_temp(), 1)\n        lt = light.read_u16() * 100 // 65535\n        latest[\"temp\"] = temp\n        latest[\"light\"] = lt\n        print(temp, \"C\", lt, \"%\")\n        await asyncio.sleep(1)\n\nasync def main():\n    asyncio.create_task(heartbeat())\n    asyncio.create_task(sense())\n    while True:\n        await asyncio.sleep(1)\n\nasyncio.run(main())\n",
+  "ok": false,
+  "msg": "own LED"
+ },
+ {
+  "step": "el17l3#3",
+  "code": "import asyncio\nfrom machine import Pin, ADC, I2C\nfrom ssd1306 import SSD1306_I2C\n\nled = Pin(\"LED\", Pin.OUT)\nbutton = Pin(16, Pin.IN, Pin.PULL_UP)\nlight = ADC(26)\ni2c = I2C(0, sda=Pin(4), scl=Pin(5))\n\ndef read_temp():\n    data = i2c.readfrom_mem(0x18, 0x05, 2)\n    temp = (data[0] & 0x0F) * 16\n    temp += data[1] / 16\n    return temp\n\noled = SSD1306_I2C(128, 64, i2c)\nlatest = {\"temp\": 0, \"light\": 0, \"page\": 0}\n\nasync def heartbeat():\n    while True:\n        led.on()\n        await asyncio.sleep(0.1)\n        led.off()\n        await asyncio.sleep(0.9)\n\nasync def sense():\n    while True:\n        temp = round(read_temp(), 1)\n        lt = light.read_u16() * 100 // 65535\n        latest[\"temp\"] = temp\n        latest[\"light\"] = lt\n        print(temp, \"C\", lt, \"%\")\n        await asyncio.sleep(1)\n\nasync def show():\n    while True:\n        oled.fill(0)\n        t = str(latest[\"temp\"]) + \" C\"\n        oled.text(t, 0, 0)\n        lt = str(latest[\"light\"]) + \" %\"\n        oled.text(lt, 0, 16)\n        oled.show()\n        await asyncio.sleep(1)\n\nasync def main():\n    asyncio.create_task(heartbeat())\n    asyncio.create_task(sense())\n    asyncio.create_task(show())\n    while True:\n        await asyncio.sleep(1)\n\nasyncio.run(main())\n",
+  "ok": true
+ },
+ {
+  "step": "el17l3#3",
+  "code": "import asyncio\nfrom machine import Pin, ADC, I2C\nfrom ssd1306 import SSD1306_I2C\n\nled = Pin(\"LED\", Pin.OUT)\nbutton = Pin(16, Pin.IN, Pin.PULL_UP)\nlight = ADC(26)\ni2c = I2C(0, sda=Pin(4), scl=Pin(5))\n\ndef read_temp():\n    data = i2c.readfrom_mem(0x18, 0x05, 2)\n    temp = (data[0] & 0x0F) * 16\n    temp += data[1] / 16\n    return temp\n\noled = SSD1306_I2C(128, 64, i2c)\nlatest = {\"temp\": 0, \"light\": 0, \"page\": 0}\n\nasync def heartbeat():\n    while True:\n        led.on()\n        await asyncio.sleep(0.1)\n        led.off()\n        await asyncio.sleep(0.9)\n\nasync def sense():\n    while True:\n        temp = round(read_temp(), 1)\n        lt = light.read_u16() * 100 // 65535\n        latest[\"temp\"] = temp\n        latest[\"light\"] = lt\n        print(temp, \"C\", lt, \"%\")\n        await asyncio.sleep(1)\n\nasync def show():\n    while True:\n        oled.fill(0)\n        t = str(latest[\"temp\"]) + \" C\"\n        oled.text(t, 0, 0)\n        lt = str(latest[\"light\"]) + \" %\"\n        oled.text(lt, 0, 16)\n        await asyncio.sleep(0.5)\n\nasync def main():\n    asyncio.create_task(heartbeat())\n    asyncio.create_task(sense())\n    asyncio.create_task(show())\n    while True:\n        await asyncio.sleep(1)\n\nasyncio.run(main())\n",
+  "ok": false,
+  "msg": "show\\(\\)"
+ },
+ {
+  "step": "el17l3#4",
+  "code": "import asyncio\nfrom machine import Pin, ADC, I2C\nfrom ssd1306 import SSD1306_I2C\n\nled = Pin(\"LED\", Pin.OUT)\nbutton = Pin(16, Pin.IN, Pin.PULL_UP)\nlight = ADC(26)\ni2c = I2C(0, sda=Pin(4), scl=Pin(5))\n\ndef read_temp():\n    data = i2c.readfrom_mem(0x18, 0x05, 2)\n    temp = (data[0] & 0x0F) * 16\n    temp += data[1] / 16\n    return temp\n\noled = SSD1306_I2C(128, 64, i2c)\nlatest = {\"temp\": 0, \"light\": 0, \"page\": 0}\n\nasync def heartbeat():\n    while True:\n        led.on()\n        await asyncio.sleep(0.1)\n        led.off()\n        await asyncio.sleep(0.9)\n\nasync def sense():\n    while True:\n        temp = round(read_temp(), 1)\n        lt = light.read_u16() * 100 // 65535\n        latest[\"temp\"] = temp\n        latest[\"light\"] = lt\n        print(temp, \"C\", lt, \"%\")\n        await asyncio.sleep(1)\n\nasync def show():\n    while True:\n        oled.fill(0)\n        if latest[\"page\"] == 0:\n            t = str(latest[\"temp\"]) + \" C\"\n            oled.text(\"Temperature\", 0, 0)\n            oled.text(t, 0, 16)\n        else:\n            lt = str(latest[\"light\"]) + \" %\"\n            oled.text(\"Light\", 0, 0)\n            oled.text(lt, 0, 16)\n        oled.show()\n        await asyncio.sleep(0.5)\n\nasync def buttons():\n    last = 1\n    while True:\n        now = button.value()\n        if now == 0 and last == 1:\n            flip = 1 - latest[\"page\"]\n            latest[\"page\"] = flip\n        last = now\n        await asyncio.sleep_ms(10)\n\nasync def main():\n    asyncio.create_task(heartbeat())\n    asyncio.create_task(sense())\n    asyncio.create_task(show())\n    asyncio.create_task(buttons())\n    while True:\n        await asyncio.sleep(1)\n\nasyncio.run(main())\n",
+  "ok": true
+ },
+ {
+  "step": "el17l3#4",
+  "code": "import asyncio\nfrom machine import Pin, ADC, I2C\nfrom ssd1306 import SSD1306_I2C\n\nled = Pin(\"LED\", Pin.OUT)\nbutton = Pin(16, Pin.IN, Pin.PULL_UP)\nlight = ADC(26)\ni2c = I2C(0, sda=Pin(4), scl=Pin(5))\n\ndef read_temp():\n    data = i2c.readfrom_mem(0x18, 0x05, 2)\n    temp = (data[0] & 0x0F) * 16\n    temp += data[1] / 16\n    return temp\n\noled = SSD1306_I2C(128, 64, i2c)\nlatest = {\"temp\": 0, \"light\": 0, \"page\": 0}\n\nasync def heartbeat():\n    while True:\n        led.on()\n        await asyncio.sleep(0.1)\n        led.off()\n        await asyncio.sleep(0.9)\n\nasync def sense():\n    while True:\n        temp = round(read_temp(), 1)\n        lt = light.read_u16() * 100 // 65535\n        latest[\"temp\"] = temp\n        latest[\"light\"] = lt\n        print(temp, \"C\", lt, \"%\")\n        await asyncio.sleep(1)\n\nasync def show():\n    while True:\n        oled.fill(0)\n        if latest[\"page\"] == 0:\n            t = str(latest[\"temp\"]) + \" C\"\n            oled.text(\"Temperature\", 0, 0)\n            oled.text(t, 0, 16)\n        else:\n            lt = str(latest[\"light\"]) + \" %\"\n            oled.text(\"Light\", 0, 0)\n            oled.text(lt, 0, 16)\n        oled.show()\n        await asyncio.sleep(0.5)\n\nasync def buttons():\n    last = 1\n    while True:\n        now = button.value()\n        if now == 0:\n            flip = 1 - latest[\"page\"]\n            latest[\"page\"] = flip\n        last = now\n        await asyncio.sleep_ms(20)\n\nasync def main():\n    asyncio.create_task(heartbeat())\n    asyncio.create_task(sense())\n    asyncio.create_task(show())\n    asyncio.create_task(buttons())\n    while True:\n        await asyncio.sleep(1)\n\nasyncio.run(main())\n",
+  "ok": false,
+  "msg": "display"
+ },
+ {
+  "step": "el18l1#9",
+  "code": "from machine import Pin, I2C\nimport time\n\ni2c = I2C(0, sda=Pin(4), scl=Pin(5))\n\ndef read_temp():\n    data = i2c.readfrom_mem(0x18, 0x05, 2)\n    temp = (data[0] & 0x0F) * 16\n    temp += data[1] / 16\n    return temp\n\nmissed = 0\nfor s in range(8):\n    try:\n        print(round(read_temp(), 1))\n    except Exception as e:\n        print(\"Error\", e.errno)\n        missed += 1\n    time.sleep(1)\nprint(\"Missed\", missed)",
+  "ok": true
+ },
+ {
+  "step": "el18l1#9",
+  "code": "from machine import Pin, I2C\nimport time\n\ni2c = I2C(0, sda=Pin(4), scl=Pin(5))\n\ndef read_temp():\n    data = i2c.readfrom_mem(0x18, 0x05, 2)\n    temp = (data[0] & 0x0F) * 16\n    temp += data[1] / 16\n    return temp\n\nmissed = 0\nfor s in range(8):\n    try:\n        print(round(read_temp(), 1))\n    except OSError as e:\n        print(\"Error 5\")\n        missed += 1\n    time.sleep(1)\nprint(\"Missed\", missed)",
+  "ok": false,
+  "msg": "e.errno"
+ },
+ {
+  "step": "el18l1#9",
+  "code": "from machine import Pin, I2C\nimport time\n\ni2c = I2C(0, sda=Pin(4), scl=Pin(5))\n\ndef read_temp():\n    data = i2c.readfrom_mem(0x18, 0x05, 2)\n    temp = (data[0] & 0x0F) * 16\n    temp += data[1] / 16\n    return temp\n\nmissed = 0\nfor s in range(8):\n    try:\n        print(round(read_temp(), 1))\n    except OSError as e:\n        print(\"Error\", e.errno)\n    time.sleep(1)\nprint(\"Missed\", missed)",
+  "ok": false,
+  "msg": "prints"
+ },
+ {
+  "step": "el18l1#10",
+  "code": "from machine import Pin, I2C\nimport time\n\ni2c = I2C(0, sda=Pin(4), scl=Pin(5))\n\ndef read_temp():\n    data = i2c.readfrom_mem(0x18, 0x05, 2)\n    temp = (data[0] & 0x0F) * 16\n    temp += data[1] / 16\n    return temp\n\nfor s in range(8):\n    try:\n        print(round(read_temp(), 1))\n    except OSError as e:\n        with open(\"errors.log\", \"a\") as f:\n            f.write(str(s) + \": \" + str(e) + \"\\n\")\n    time.sleep(1)",
+  "ok": true
+ },
+ {
+  "step": "el18l1#10",
+  "code": "from machine import Pin, I2C\nimport time\n\ni2c = I2C(0, sda=Pin(4), scl=Pin(5))\n\ndef read_temp():\n    data = i2c.readfrom_mem(0x18, 0x05, 2)\n    temp = (data[0] & 0x0F) * 16\n    temp += data[1] / 16\n    return temp\n\nfor s in range(8):\n    try:\n        print(round(read_temp(), 1))\n    except OSError as e:\n        with open(\"errors.log\", \"a\") as f:\n            f.write(f\"{s}: {e.errno}\\n\")\n    time.sleep(1)",
+  "ok": false,
+  "msg": "errors\\.log"
+ },
+ {
+  "step": "el18l1#10",
+  "code": "from machine import Pin, I2C\nimport time\n\ni2c = I2C(0, sda=Pin(4), scl=Pin(5))\n\ndef read_temp():\n    data = i2c.readfrom_mem(0x18, 0x05, 2)\n    temp = (data[0] & 0x0F) * 16\n    temp += data[1] / 16\n    return temp\n\nfor s in range(8):\n    try:\n        print(round(read_temp(), 1))\n    except OSError as e:\n        with open(\"errors.log\", \"w\") as f:\n            f.write(f\"{s}: {e}\\n\")\n    time.sleep(1)",
+  "ok": false,
+  "msg": "\"a\"|errors\\.log"
+ },
+ {
+  "step": "el18l2#10",
+  "code": "from machine import Pin, WDT\nimport time\n\nwdt = WDT(timeout=1500)\nred = Pin(15, Pin.OUT)\nwhile True:\n    wdt.feed()\n    red.on()\n    time.sleep(0.5)\n    red.off()\n    time.sleep(0.5)\n    wdt.feed()",
+  "ok": true
+ },
+ {
+  "step": "el18l2#10",
+  "code": "from machine import Pin, WDT\nimport time\n\nwdt = WDT(timeout=1500)\nred = Pin(15, Pin.OUT)\nwhile True:\n    red.on()\n    time.sleep(0.5)\n    red.off()\n    time.sleep(0.5)\n",
+  "ok": false,
+  "msg": "watchdog reset your Pico"
+ },
+ {
+  "step": "el18l2#10",
+  "code": "from machine import Pin, WDT\nimport time\n\nwdt = WDT(timeout=900)\nred = Pin(15, Pin.OUT)\nwhile True:\n    red.on()\n    time.sleep(0.5)\n    red.off()\n    time.sleep(0.5)\n    wdt.feed()",
+  "ok": false,
+  "msg": "watchdog reset your Pico"
+ },
+ {
+  "step": "el18l2#11",
+  "code": "from machine import ADC\nimport time\n\nlight = ADC(26)\nreadings = []\nfor s in range(8):\n    readings.append(light.read_u16())\n    readings = readings[-5:]\n    print(sum(readings) // len(readings))\n    time.sleep(1)",
+  "ok": true
+ },
+ {
+  "step": "el18l2#11",
+  "code": "from machine import ADC\nimport time\n\nlight = ADC(26)\nreadings = []\nfor s in range(8):\n    readings.append(light.read_u16())\n    print(sum(readings) // len(readings))\n    time.sleep(1)",
+  "ok": false,
+  "msg": "prints"
+ },
+ {
+  "step": "el18l3#2",
+  "code": "from machine import Pin, I2C\nimport time\nimport os\n\ni2c = I2C(0, sda=Pin(4), scl=Pin(5))\n\ndef read_temp():\n    data = i2c.readfrom_mem(0x18, 0x05, 2)\n    temp = (data[0] & 0x0F) * 16\n    temp += data[1] / 16\n    return temp\n\nif \"temps.csv\" not in os.listdir():\n    with open(\"temps.csv\", \"w\") as f:\n        f.write(\"seconds,temp\\n\")\nfor s in range(8):\n    try:\n        temp = round(read_temp() * 10) / 10\n        with open(\"temps.csv\", \"a\") as f:\n            f.write(f\"{s},{temp}\\n\")\n    except OSError as e:\n        print(\"Sensor missing\")\n    time.sleep(1)\n",
+  "ok": true
+ },
+ {
+  "step": "el18l3#2",
+  "code": "from machine import Pin, I2C\nimport time\nimport os\n\ni2c = I2C(0, sda=Pin(4), scl=Pin(5))\n\ndef read_temp():\n    data = i2c.readfrom_mem(0x18, 0x05, 2)\n    temp = (data[0] & 0x0F) * 16\n    temp += data[1] / 16\n    return temp\n\nwith open(\"temps.csv\", \"a\") as f:\n    f.write(\"seconds,temp\\n\")\nfor s in range(8):\n    try:\n        temp = round(read_temp(), 1)\n        with open(\"temps.csv\", \"a\") as f:\n            f.write(f\"{s},{temp}\\n\")\n    except OSError as e:\n        print(\"Sensor missing\")\n    time.sleep(1)\n",
+  "ok": true
+ },
+ {
+  "step": "el18l3#2",
+  "code": "from machine import Pin, I2C\nimport time\nimport os\n\ni2c = I2C(0, sda=Pin(4), scl=Pin(5))\n\ndef read_temp():\n    data = i2c.readfrom_mem(0x18, 0x05, 2)\n    temp = (data[0] & 0x0F) * 16\n    temp += data[1] / 16\n    return temp\n\nif \"temps.csv\" not in os.listdir():\n    with open(\"temps.csv\", \"w\") as f:\n        f.write(\"seconds,temp\\n\")\nfor s in range(8):\n    try:\n        temp = round(read_temp(), 1)\n        with open(\"temps.csv\", \"a\") as f:\n            f.write(f\"{s},{temp}\\n\")\n    except OSError as e:\n        pass\n    time.sleep(1)\n",
+  "ok": false,
+  "msg": "prints|Sensor missing"
+ },
+ {
+  "step": "el18l3#3",
+  "code": "from machine import Pin, I2C\nimport time\nimport os\n\ni2c = I2C(0, sda=Pin(4), scl=Pin(5))\n\ndef read_temp():\n    data = i2c.readfrom_mem(0x18, 0x05, 2)\n    temp = (data[0] & 0x0F) * 16\n    temp += data[1] / 16\n    return temp\n\nif \"temps.csv\" not in os.listdir():\n    with open(\"temps.csv\", \"w\") as f:\n        f.write(\"seconds,temp\\n\")\nfor s in range(8):\n    try:\n        temp = round(read_temp(), 1)\n        with open(\"temps.csv\", \"a\") as f:\n            f.write(f\"{s},{temp}\\n\")\n    except OSError as e:\n        print(\"Sensor missing\")\n        with open(\"errors.log\", \"a\") as f:\n            f.write(f\"{s}: {e}\")\n    time.sleep(1)\n",
+  "ok": false,
+  "msg": "errors\\.log"
+ },
+ {
+  "step": "el18l3#4",
+  "code": "from machine import Pin, I2C, WDT, reset_cause\nimport time\nimport os\n\ni2c = I2C(0, sda=Pin(4), scl=Pin(5))\n\ndef read_temp():\n    data = i2c.readfrom_mem(0x18, 0x05, 2)\n    temp = (data[0] & 0x0F) * 16\n    temp += data[1] / 16\n    return temp\n\nwith open(\"errors.log\", \"a\") as f:\n    f.write(f\"start {reset_cause()}\\n\")\nwdt = WDT(timeout=3000)\nif \"temps.csv\" not in os.listdir():\n    with open(\"temps.csv\", \"w\") as f:\n        f.write(\"seconds,temp\\n\")\nfor s in range(8):\n    try:\n        temp = round(read_temp(), 1)\n        with open(\"temps.csv\", \"a\") as f:\n            f.write(f\"{s},{temp}\\n\")\n    except OSError as e:\n        print(\"Sensor missing\")\n        with open(\"errors.log\", \"a\") as f:\n            f.write(f\"{s}: {e}\\n\")\n    time.sleep(1)\n",
+  "ok": false,
+  "msg": "watchdog"
+ },
+ {
+  "step": "el19l1#9",
+  "code": "delays = [31, 31, 31, 31]\nfreq = 2000\ncycles = len(delays) + sum(delays)\nprint(round(freq / cycles, 1))",
+  "ok": true
+ },
+ {
+  "step": "el19l1#9",
+  "code": "delays = [31, 31, 31, 31]\nfreq = 2000\nprint(round(freq / sum(delays), 1))",
+  "ok": false,
+  "msg": "prints"
+ },
+ {
+  "step": "el19l1#9",
+  "code": "delays = [31, 31, 31, 31]\nfreq = 2000\nprint(15.6)",
+  "ok": false,
+  "msg": "vary"
+ },
+ {
+  "step": "el19l2#9",
+  "code": "from machine import Pin, PWM, ADC\nimport time\n\nfor gp in [15, 14, 13]:\n    led = Pin(gp, Pin.OUT)\n    led.on()\n    time.sleep(0.5)\n    led.off()\nbuzzer = PWM(Pin(18), freq=1000)\nbuzzer.duty_u16(32768)\ntime.sleep(0.2)\nbuzzer.duty_u16(0)\nprint(\"light\", ADC(26).read_u16())\nprint(\"knob\", ADC(27).read_u16())",
+  "ok": false,
+  "msg": "green LED|red LED"
+ },
+ {
+  "step": "el19l2#9",
+  "code": "from machine import Pin, PWM, ADC\nimport time\n\nfor gp in [13, 14, 15]:\n    led = Pin(gp, Pin.OUT)\n    led.on()\n    time.sleep(0.5)\n    led.off()\nbuzzer = PWM(Pin(18), freq=500)\nbuzzer.duty_u16(32768)\ntime.sleep(0.2)\nbuzzer.duty_u16(0)\nprint(\"light\", ADC(26).read_u16())\nprint(\"knob\", ADC(27).read_u16())",
+  "ok": false,
+  "msg": "buzzer"
+ },
+ {
+  "step": "el19l3#3",
+  "code": "from machine import Pin, PWM, ADC, I2C\nimport time\n\nleds = [Pin(13, Pin.OUT), Pin(14, Pin.OUT),\n        Pin(15, Pin.OUT)]\nbuzzer = PWM(Pin(18))\ni2c = I2C(0, sda=Pin(4), scl=Pin(5))\nresults = []\n\nfor led in leds:\n    led.on()\n    time.sleep(0.3)\n    led.off()\nbuzzer.freq(2000)\nbuzzer.duty_u16(32768)\ntime.sleep(0.1)\nbuzzer.duty_u16(0)\n\ndef check(name, ok):\n    word = \"ok\" if ok else \"FAIL\"\n    results.append(name + \" \" + word)\n    print(name, word)\n\nreading = ADC(26).read_u16()\ncheck(\"light\", 1000 < reading < 64000)\nfound = i2c.scan()\ncheck(\"sensor\", 24 in found)\ncheck(\"display\", 0x3C in found)\n",
+  "ok": true
+ },
+ {
+  "step": "el19l3#3",
+  "code": "from machine import Pin, PWM, ADC, I2C\nimport time\n\nleds = [Pin(13, Pin.OUT), Pin(14, Pin.OUT),\n        Pin(15, Pin.OUT)]\nbuzzer = PWM(Pin(18))\ni2c = I2C(0, sda=Pin(4), scl=Pin(5))\nresults = []\n\nfor led in leds:\n    led.on()\n    time.sleep(0.3)\n    led.off()\nbuzzer.freq(2000)\nbuzzer.duty_u16(32768)\ntime.sleep(0.1)\nbuzzer.duty_u16(0)\n\ndef check(name, ok):\n    word = \"ok\" if ok else \"FAIL\"\n    results.append(name + \" \" + word)\n    print(name, word)\n\nreading = ADC(26).read_u16()\ncheck(\"light\", 1000 < reading < 64000)\nfound = i2c.scan()\ncheck(\"sensor\", True)\ncheck(\"display\", 0x3C in found)\n",
+  "ok": false,
+  "msg": "prints"
+ },
+ {
+  "step": "el19l3#4",
+  "code": "from machine import Pin, PWM, ADC, I2C\nimport time\n\nleds = [Pin(13, Pin.OUT), Pin(14, Pin.OUT),\n        Pin(15, Pin.OUT)]\nbuzzer = PWM(Pin(18))\ni2c = I2C(0, sda=Pin(4), scl=Pin(5))\nresults = []\n\nfor led in leds:\n    led.on()\n    time.sleep(0.3)\n    led.off()\nbuzzer.freq(2000)\nbuzzer.duty_u16(32768)\ntime.sleep(0.1)\nbuzzer.duty_u16(0)\n\ndef check(name, ok):\n    word = \"ok\" if ok else \"FAIL\"\n    results.append(name + \" \" + word)\n    print(name, word)\n\nreading = ADC(26).read_u16()\ncheck(\"light\", 1000 < reading < 64000)\nfound = i2c.scan()\ncheck(\"sensor\", 0x18 in found)\ncheck(\"display\", 0x3C in found)\n\nwith open(\"selftest.txt\", \"w\") as f:\n    for line in results:\n        f.write(line + \"\\n\")\ngood = True\nfor line in results:\n    if line.endswith(\"FAIL\"):\n        good = False\nif good:\n    leds[0].on()\nelse:\n    leds[0].on()\n",
+  "ok": false,
+  "msg": "red LED|green LED"
+ },
+ {
+  "step": "el19l3#4",
+  "code": "from machine import Pin, PWM, ADC, I2C\nimport time\n\nleds = [Pin(13, Pin.OUT), Pin(14, Pin.OUT),\n        Pin(15, Pin.OUT)]\nbuzzer = PWM(Pin(18))\ni2c = I2C(0, sda=Pin(4), scl=Pin(5))\nresults = []\n\nfor led in leds:\n    led.on()\n    time.sleep(0.3)\n    led.off()\nbuzzer.freq(2000)\nbuzzer.duty_u16(32768)\ntime.sleep(0.1)\nbuzzer.duty_u16(0)\n\ndef check(name, ok):\n    word = \"ok\" if ok else \"FAIL\"\n    results.append(name + \" \" + word)\n    print(name, word)\n\nreading = ADC(26).read_u16()\ncheck(\"light\", 1000 < reading < 64000)\nfound = i2c.scan()\ncheck(\"sensor\", 0x18 in found)\ncheck(\"display\", 0x3C in found)\n\nwith open(\"selftest.txt\", \"w\") as f:\n    for line in results:\n        f.write(line)\ngood = True\nfor line in results:\n    if line.endswith(\"FAIL\"):\n        good = False\nif good:\n    leds[0].on()\nelse:\n    leds[2].on()\n",
+  "ok": false,
+  "msg": "selftest"
+ },
+ {
+  "step": "el20l1#8",
+  "code": "from machine import Pin, I2C\nimport time\n\ni2c = I2C(0, sda=Pin(4), scl=Pin(5))\n\ndef read_temp():\n    data = i2c.readfrom_mem(0x18, 0x05, 2)\n    temp = (data[0] & 0x0F) * 16\n    temp += data[1] / 16\n    return temp\n\nOFFSET = -1.2\nfor s in range(5):\n    total = 0\n    for i in range(3):\n        total += read_temp()\n        time.sleep(0.1)\n    print(round((total + 3 * OFFSET) / 3, 1))\n    time.sleep(0.7)",
+  "ok": true
+ },
+ {
+  "step": "el20l1#8",
+  "code": "from machine import Pin, I2C\nimport time\n\ni2c = I2C(0, sda=Pin(4), scl=Pin(5))\n\ndef read_temp():\n    data = i2c.readfrom_mem(0x18, 0x05, 2)\n    temp = (data[0] & 0x0F) * 16\n    temp += data[1] / 16\n    return temp\n\nOFFSET = -1.2\nfor s in range(5):\n    total = 0\n    for i in range(3):\n        total += read_temp()\n        time.sleep(0.1)\n    print(round(total / 3, 1))\n    time.sleep(0.7)",
+  "ok": false,
+  "msg": "prints"
+ },
+ {
+  "step": "el20l2#8",
+  "code": "import network\nimport time\nfrom machine import ADC\nfrom umqtt.simple import MQTTClient\nfrom secrets import SSID, PASSWORD\n\nBROKER = \"192.168.1.10\"\nTOPIC = \"home/garden/light\"\nlight = ADC(26)\nwlan = network.WLAN(network.STA_IF)\nwlan.active(True)\nwlan.connect(SSID, PASSWORD)\nwhile not wlan.isconnected():\n    time.sleep(0.1)\nfor s in range(8):\n    reading = light.read_u16()\n    if wlan.status() == 3:\n        try:\n            c = MQTTClient(\"garden\", BROKER)\n            c.connect()\n            c.publish(TOPIC, str(reading))\n            c.disconnect()\n            print(\"Sent\", reading)\n        except OSError:\n            print(\"Send failed\")\n    else:\n        print(\"Offline\")\n    time.sleep(1)",
+  "ok": true
+ },
+ {
+  "step": "el20l2#8",
+  "code": "import network\nimport time\nfrom machine import ADC\nfrom umqtt.simple import MQTTClient\nfrom secrets import SSID, PASSWORD\n\nBROKER = \"192.168.1.10\"\nTOPIC = \"home/garden/light\"\nlight = ADC(26)\nwlan = network.WLAN(network.STA_IF)\nwlan.active(True)\nwlan.connect(SSID, PASSWORD)\nwhile not wlan.isconnected():\n    time.sleep(0.1)\nfor s in range(8):\n    reading = light.read_u16()\n    if True:\n        try:\n            c = MQTTClient(\"garden\", BROKER)\n            c.connect()\n            c.publish(TOPIC, str(reading))\n            c.disconnect()\n            print(\"Sent\", reading)\n        except OSError:\n            print(\"Send failed\")\n    else:\n        print(\"Offline\")\n    time.sleep(1)",
+  "ok": false,
+  "msg": "prints|broker"
+ },
+ {
+  "step": "el20l2#9",
+  "code": "import network\nimport time\nfrom machine import ADC\nfrom umqtt.simple import MQTTClient\nfrom secrets import SSID, PASSWORD\n\nBROKER = \"192.168.1.10\"\nTOPIC = \"home/garden/light\"\nlight = ADC(26)\nwlan = network.WLAN(network.STA_IF)\nwlan.active(True)\nwlan.connect(SSID, PASSWORD)\nwhile not wlan.isconnected():\n    time.sleep(0.1)\nwaiting = []\nfor s in range(8):\n    waiting.append(str(light.read_u16()))\n    if wlan.isconnected():\n        try:\n            c = MQTTClient(\"garden\", BROKER)\n            c.connect()\n            for r in waiting:\n                c.publish(TOPIC, r)\n            waiting = []\n            c.disconnect()\n        except OSError:\n            pass\n    print(len(waiting), \"waiting\")\n    time.sleep(1)",
+  "ok": true
+ },
+ {
+  "step": "el20l2#9",
+  "code": "import network\nimport time\nfrom machine import ADC\nfrom umqtt.simple import MQTTClient\nfrom secrets import SSID, PASSWORD\n\nBROKER = \"192.168.1.10\"\nTOPIC = \"home/garden/light\"\nlight = ADC(26)\nwlan = network.WLAN(network.STA_IF)\nwlan.active(True)\nwlan.connect(SSID, PASSWORD)\nwhile not wlan.isconnected():\n    time.sleep(0.1)\nwaiting = []\nfor s in range(8):\n    waiting.append(str(light.read_u16()))\n    if wlan.isconnected():\n        try:\n            c = MQTTClient(\"garden\", BROKER)\n            c.connect()\n            while waiting:\n                c.publish(TOPIC, waiting[0])\n                waiting.pop()\n            c.disconnect()\n        except OSError:\n            pass\n    print(len(waiting), \"waiting\")\n    time.sleep(1)",
+  "ok": false,
+  "msg": "broker|prints"
+ },
+ {
+  "step": "el20l3#2",
+  "code": "import asyncio\nimport time\nimport os\nimport network\nfrom machine import Pin, ADC, I2C, WDT\nfrom ssd1306 import SSD1306_I2C\nfrom umqtt.simple import MQTTClient\nfrom secrets import SSID, PASSWORD\n\nBROKER = \"192.168.1.10\"\nlight = ADC(26)\ni2c = I2C(0, sda=Pin(4), scl=Pin(5))\n\ndef read_temp():\n    data = i2c.readfrom_mem(0x18, 0x05, 2)\n    temp = (data[0] & 0x0F) * 16\n    temp += data[1] / 16\n    return temp\n\noled = SSD1306_I2C(128, 64, i2c)\nwlan = network.WLAN(network.STA_IF)\nwlan.active(True)\nwlan.connect(SSID, PASSWORD)\nlatest = {\"temp\": 0, \"light\": 0, \"at\": 0}\n\nasync def sense():\n    if \"weather.csv\" not in os.listdir():\n        with open(\"weather.csv\", \"w\") as f:\n            f.write(\"seconds,temp,light\\n\")\n    while True:\n        s = time.ticks_ms() // 1000\n        latest[\"temp\"] = round(read_temp(), 1)\n        lt = light.read_u16() * 100 // 65535\n        latest[\"light\"] = lt\n        t = latest[\"temp\"]\n        with open(\"weather.csv\", \"a\") as f:\n            f.write(f\"{s},{t},{lt}\\n\")\n        await asyncio.sleep(2)\n\nasync def show():\n    while True:\n        oled.fill(0)\n        t = str(latest[\"temp\"]) + \" C\"\n        oled.text(t, 0, 0)\n        lt = str(latest[\"light\"]) + \" %\"\n        oled.text(lt, 0, 16)\n        oled.show()\n        await asyncio.sleep(1)\n\nasync def main():\n    asyncio.create_task(show())\n    asyncio.create_task(sense())\n    while True:\n        await asyncio.sleep(1)\n\nasyncio.run(main())\n",
+  "ok": false,
+  "msg": "display"
+ },
+ {
+  "step": "el20l3#3",
+  "code": "import asyncio\nimport time\nimport os\nimport network\nfrom machine import Pin, ADC, I2C, WDT\nfrom ssd1306 import SSD1306_I2C\nfrom umqtt.simple import MQTTClient\nfrom secrets import SSID, PASSWORD\n\nBROKER = \"192.168.1.10\"\nlight = ADC(26)\ni2c = I2C(0, sda=Pin(4), scl=Pin(5))\n\ndef read_temp():\n    data = i2c.readfrom_mem(0x18, 0x05, 2)\n    temp = (data[0] & 0x0F) * 16\n    temp += data[1] / 16\n    return temp\n\noled = SSD1306_I2C(128, 64, i2c)\nwlan = network.WLAN(network.STA_IF)\nwlan.active(True)\nwlan.connect(SSID, PASSWORD)\nlatest = {\"temp\": 0, \"light\": 0, \"at\": 0}\n\nasync def sense():\n    if \"weather.csv\" not in os.listdir():\n        with open(\"weather.csv\", \"w\") as f:\n            f.write(\"seconds,temp,light\\n\")\n    while True:\n        s = time.ticks_ms() // 1000\n        latest[\"temp\"] = round(read_temp(), 1)\n        lt = light.read_u16() * 100 // 65535\n        latest[\"light\"] = lt\n        t = latest[\"temp\"]\n        with open(\"weather.csv\", \"a\") as f:\n            f.write(f\"{s},{t},{lt}\\n\")\n        await asyncio.sleep(2)\n\nasync def show():\n    while True:\n        oled.fill(0)\n        t = str(latest[\"temp\"]) + \" C\"\n        oled.text(t, 0, 0)\n        lt = str(latest[\"light\"]) + \" %\"\n        oled.text(lt, 0, 16)\n        if wlan.isconnected():\n            oled.text(\"online\", 0, 32)\n        else:\n            oled.text(\"offline\", 0, 32)\n        oled.show()\n        await asyncio.sleep(1)\n\nasync def report():\n    while True:\n        await asyncio.sleep(3)\n        try:\n            c = MQTTClient(\"station\", BROKER)\n            c.connect()\n            msg = str(latest[\"temp\"])\n            c.publish(\"home/garden/temp\", msg)\n            c.disconnect()\n            print(\"Sent\", msg)\n        except OSError as e:\n            print(\"Send failed:\", e)\n\nasync def main():\n    asyncio.create_task(sense())\n    asyncio.create_task(show())\n    asyncio.create_task(report())\n    while True:\n        await asyncio.sleep(1)\n\nasyncio.run(main())\n",
+  "ok": false,
+  "msg": "prints|Send failed"
+ },
+ {
+  "step": "el20l3#4",
+  "code": "import asyncio\nimport time\nimport os\nimport network\nfrom machine import Pin, ADC, I2C, WDT\nfrom ssd1306 import SSD1306_I2C\nfrom umqtt.simple import MQTTClient\nfrom secrets import SSID, PASSWORD\n\nBROKER = \"192.168.1.10\"\nlight = ADC(26)\ni2c = I2C(0, sda=Pin(4), scl=Pin(5))\n\ndef read_temp():\n    data = i2c.readfrom_mem(0x18, 0x05, 2)\n    temp = (data[0] & 0x0F) * 16\n    temp += data[1] / 16\n    return temp\n\noled = SSD1306_I2C(128, 64, i2c)\nwlan = network.WLAN(network.STA_IF)\nwlan.active(True)\nwlan.connect(SSID, PASSWORD)\nlatest = {\"temp\": 0, \"light\": 0, \"at\": 0}\n\nasync def sense():\n    if \"weather.csv\" not in os.listdir():\n        with open(\"weather.csv\", \"w\") as f:\n            f.write(\"seconds,temp,light\\n\")\n    while True:\n        s = time.ticks_ms() // 1000\n        try:\n            temp = round(read_temp(), 1)\n            latest[\"temp\"] = temp\n        except OSError as e:\n            with open(\"errors.log\", \"a\") as f:\n                f.write(f\"{s}: {e}\\n\")\n        lt = light.read_u16() * 100 // 65535\n        latest[\"light\"] = lt\n        t = latest[\"temp\"]\n        with open(\"weather.csv\", \"a\") as f:\n            f.write(f\"{s},{t},{lt}\\n\")\n        latest[\"at\"] = time.ticks_ms()\n        await asyncio.sleep(2)\n\nasync def show():\n    while True:\n        oled.fill(0)\n        t = str(latest[\"temp\"]) + \" C\"\n        oled.text(t, 0, 0)\n        lt = str(latest[\"light\"]) + \" %\"\n        oled.text(lt, 0, 16)\n        if wlan.isconnected():\n            oled.text(\"online\", 0, 32)\n        else:\n            oled.text(\"offline\", 0, 32)\n        oled.show()\n        await asyncio.sleep(1)\n\nasync def report():\n    while True:\n        await asyncio.sleep(3)\n        if not wlan.isconnected():\n            print(\"Offline\")\n            continue\n        try:\n            c = MQTTClient(\"station\", BROKER)\n            c.connect()\n            msg = str(latest[\"temp\"])\n            c.publish(\"home/garden/temp\", msg)\n            c.disconnect()\n            print(\"Sent\", msg)\n        except OSError as e:\n            print(\"Send failed:\", e)\n\nasync def guard(wdt):\n    while True:\n        t = time.ticks_ms()\n        age = time.ticks_diff(t, latest[\"at\"])\n        wdt.feed()\n        await asyncio.sleep(1)\n\nasync def main():\n    wdt = WDT(timeout=5000)\n    asyncio.create_task(sense())\n    asyncio.create_task(show())\n    asyncio.create_task(report())\n    asyncio.create_task(guard(wdt))\n    while True:\n        await asyncio.sleep(1)\n\nasyncio.run(main())\n",
+  "ok": true
+ },
+ {
+  "step": "el20l3#4",
+  "code": "import asyncio\nimport time\nimport os\nimport network\nfrom machine import Pin, ADC, I2C, WDT\nfrom ssd1306 import SSD1306_I2C\nfrom umqtt.simple import MQTTClient\nfrom secrets import SSID, PASSWORD\n\nBROKER = \"192.168.1.10\"\nlight = ADC(26)\ni2c = I2C(0, sda=Pin(4), scl=Pin(5))\n\ndef read_temp():\n    data = i2c.readfrom_mem(0x18, 0x05, 2)\n    temp = (data[0] & 0x0F) * 16\n    temp += data[1] / 16\n    return temp\n\noled = SSD1306_I2C(128, 64, i2c)\nwlan = network.WLAN(network.STA_IF)\nwlan.active(True)\nwlan.connect(SSID, PASSWORD)\nlatest = {\"temp\": 0, \"light\": 0, \"at\": 0}\n\nasync def sense():\n    if \"weather.csv\" not in os.listdir():\n        with open(\"weather.csv\", \"w\") as f:\n            f.write(\"seconds,temp,light\\n\")\n    while True:\n        s = time.ticks_ms() // 1000\n        try:\n            temp = round(read_temp(), 1)\n            latest[\"temp\"] = temp\n        except OSError as e:\n            with open(\"errors.log\", \"a\") as f:\n                f.write(f\"{s}: {e}\\n\")\n        lt = light.read_u16() * 100 // 65535\n        latest[\"light\"] = lt\n        t = latest[\"temp\"]\n        with open(\"weather.csv\", \"a\") as f:\n            f.write(f\"{s},{t},{lt}\\n\")\n        latest[\"at\"] = time.ticks_ms()\n        await asyncio.sleep(2)\n\nasync def show():\n    while True:\n        oled.fill(0)\n        t = str(latest[\"temp\"]) + \" C\"\n        oled.text(t, 0, 0)\n        lt = str(latest[\"light\"]) + \" %\"\n        oled.text(lt, 0, 16)\n        if wlan.isconnected():\n            oled.text(\"online\", 0, 32)\n        else:\n            oled.text(\"offline\", 0, 32)\n        oled.show()\n        await asyncio.sleep(1)\n\nasync def report():\n    while True:\n        await asyncio.sleep(3)\n        if not wlan.isconnected():\n            print(\"Offline\")\n            continue\n        try:\n            c = MQTTClient(\"station\", BROKER)\n            c.connect()\n            msg = str(latest[\"temp\"])\n            c.publish(\"home/garden/temp\", msg)\n            c.disconnect()\n            print(\"Sent\", msg)\n        except OSError as e:\n            print(\"Send failed:\", e)\n\nasync def guard(wdt):\n    while True:\n        t = time.ticks_ms()\n        age = time.ticks_diff(t, latest[\"at\"])\n        pass\n        await asyncio.sleep(1)\n\nasync def main():\n    wdt = WDT(timeout=5000)\n    asyncio.create_task(sense())\n    asyncio.create_task(show())\n    asyncio.create_task(report())\n    asyncio.create_task(guard(wdt))\n    while True:\n        await asyncio.sleep(1)\n\nasyncio.run(main())\n",
+  "ok": false,
+  "msg": "watchdog reset your Pico"
+ },
+ {
+  "step": "el20l3#4",
+  "code": "import asyncio\nimport time\nimport os\nimport network\nfrom machine import Pin, ADC, I2C, WDT\nfrom ssd1306 import SSD1306_I2C\nfrom umqtt.simple import MQTTClient\nfrom secrets import SSID, PASSWORD\n\nBROKER = \"192.168.1.10\"\nlight = ADC(26)\ni2c = I2C(0, sda=Pin(4), scl=Pin(5))\n\ndef read_temp():\n    data = i2c.readfrom_mem(0x18, 0x05, 2)\n    temp = (data[0] & 0x0F) * 16\n    temp += data[1] / 16\n    return temp\n\noled = SSD1306_I2C(128, 64, i2c)\nwlan = network.WLAN(network.STA_IF)\nwlan.active(True)\nwlan.connect(SSID, PASSWORD)\nlatest = {\"temp\": 0, \"light\": 0, \"at\": 0}\n\nasync def sense():\n    if \"weather.csv\" not in os.listdir():\n        with open(\"weather.csv\", \"w\") as f:\n            f.write(\"seconds,temp,light\\n\")\n    while True:\n        s = time.ticks_ms() // 1000\n        try:\n            temp = round(read_temp(), 1)\n            latest[\"temp\"] = temp\n        except OSError as e:\n            with open(\"errors.log\", \"a\") as f:\n                f.write(f\"{s}: {e}\\n\")\n        lt = light.read_u16() * 100 // 65535\n        latest[\"light\"] = lt\n        t = latest[\"temp\"]\n        with open(\"weather.csv\", \"a\") as f:\n            f.write(f\"{s},{t},{lt}\\n\")\n        await asyncio.sleep(2)\n\nasync def show():\n    while True:\n        oled.fill(0)\n        t = str(latest[\"temp\"]) + \" C\"\n        oled.text(t, 0, 0)\n        lt = str(latest[\"light\"]) + \" %\"\n        oled.text(lt, 0, 16)\n        if wlan.isconnected():\n            oled.text(\"online\", 0, 32)\n        else:\n            oled.text(\"offline\", 0, 32)\n        oled.show()\n        await asyncio.sleep(1)\n\nasync def report():\n    while True:\n        await asyncio.sleep(3)\n        if not wlan.isconnected():\n            print(\"Offline\")\n            continue\n        try:\n            c = MQTTClient(\"station\", BROKER)\n            c.connect()\n            msg = str(latest[\"temp\"])\n            c.publish(\"home/garden/temp\", msg)\n            c.disconnect()\n            print(\"Sent\", msg)\n        except OSError as e:\n            print(\"Send failed:\", e)\n\nasync def guard(wdt):\n    while True:\n        t = time.ticks_ms()\n        age = time.ticks_diff(t, latest[\"at\"])\n        if age < 5000:\n            wdt.feed()\n        await asyncio.sleep(1)\n\nasync def main():\n    wdt = WDT(timeout=5000)\n    asyncio.create_task(sense())\n    asyncio.create_task(show())\n    asyncio.create_task(report())\n    asyncio.create_task(guard(wdt))\n    while True:\n        await asyncio.sleep(1)\n\nasyncio.run(main())\n",
+  "ok": false,
+  "msg": "watchdog reset your Pico"
  }
 ]
