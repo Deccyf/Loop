@@ -166,7 +166,7 @@
   ] });
 
   add(COURSE_XL, { id: 'x4lr', title: 'Now for real: a real spreadsheet', blurb: 'The same formulas, in Excel itself', steps: [
-    { t: 'learn', h: 'Out of the app', md: OUT.replace('with the tools professionals use', 'in the real thing').replace('It takes about fifteen minutes', 'It takes about ten minutes') + '\n\nEvery formula in this course works unchanged in Excel, and in Google Sheets, which is free.' },
+    { t: 'learn', h: 'Out of the app', md: OUT.replace('with the tools professionals use', 'in the real thing').replace('It takes about fifteen minutes', 'It takes about ten minutes') + '\n\nEvery formula so far works unchanged in Excel 2021 or later, in Microsoft 365, and in Google Sheets, which is free. Later levels say when a function needs a newer Excel.' },
     { t: 'do', h: 'Rebuild the invoice',
       md: 'Open a blank workbook. Type a few items, quantities and prices into columns A, B and C, and write a formula in D2 that multiplies the quantity by the price. Start it with an equals sign, as always.',
       code: '=B2*C2', as: 'xl',

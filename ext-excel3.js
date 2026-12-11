@@ -61,7 +61,7 @@ COURSE_XL.units.push(
         id: 'x9l2', title: 'Text, taken apart', blurb: 'TEXTBEFORE, TEXTAFTER and TEXTSPLIT',
         steps: [
           { t: 'learn', h: 'Either side of a marker',
-            md: 'Level 1 cut text up by counting characters, with `LEFT`, `MID` and `FIND`. Two newer functions do the commonest job in one step. `TEXTBEFORE` gives everything before a marker, and `TEXTAFTER` gives everything after it.\n\nThey’re in Excel 365 and Excel 2024. Older versions need the counting way.',
+            md: 'Level 1 cut text up by counting characters, with `LEFT`, `RIGHT` and `LEN`. Two newer functions do the commonest job in one step. `TEXTBEFORE` gives everything before a marker, and `TEXTAFTER` gives everything after it.\n\nThey’re in Excel 365 and Excel 2024. Older versions need the counting way.',
             sheet: [['Email', 'Name', 'Domain'], ['ann.lee@northwind.example'], ['bo@harbourcafe.example']], code: `B2: =TEXTBEFORE(A2, "@")\nC2: =TEXTAFTER(A2, "@")\nB3: =TEXTBEFORE(A3, "@")\nC3: =TEXTAFTER(A3, "@")` },
           { t: 'learn', h: 'When the marker comes more than once',
             md: 'With nothing more said, both functions stop at the first marker they meet. A third part chooses another: 2 for the second, and so on. A negative number counts from the end, so -1 means the last one.',
@@ -368,7 +368,7 @@ COURSE_XL.units.push(
         id: 'x12l1', title: 'Inputs, workings, answers', blurb: 'Lay a sheet out so that it can be checked and changed',
         steps: [
           { t: 'learn', h: 'A number buried in a formula',
-            md: 'These formulas work, and they hide something. The 1.2 is the VAT rate, typed into every one of them. When the rate changes, somebody has to find and edit each formula, and nothing on the sheet says what 1.2 means.\n\nA number typed into a formula is called hard-coded. Hard-coded numbers are the commonest reason a spreadsheet is quietly wrong.',
+            md: 'These formulas work, and they hide something. The 1.2 is the VAT rate, typed into every one of them. When the rate changes, somebody has to find and edit each formula, and nothing on the sheet says what 1.2 means.\n\nA number typed into a formula is called hard-coded. Hard-coded numbers are one of the commonest reasons a spreadsheet is quietly wrong.',
             sheet: [['Item', 'Net', 'Gross'], ['Desk', 100], ['Lamp', 30]], code: `C2: =B2*1.2\nC3: =B3*1.2` },
           { t: 'learn', h: 'Inputs get cells of their own',
             md: 'Every number that somebody might want to change goes in a cell of its own, with a label beside it. The formulas point at that cell. Change the rate once, at the top, and every answer follows.',

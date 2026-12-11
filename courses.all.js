@@ -8424,7 +8424,7 @@ var COURSE_XL = {
               sheet: [['Item', 'Price'], ['Tea', 3], ['Jam', 2], ['Both']], code: `B4: =B2+B3` },
             { t: 'choice', q: 'What does every formula start with?',
               opts: ['An equals sign', 'A plus sign', 'A bracket', 'The word SUM'], a: 0,
-              why: 'Without the equals sign, Excel treats what you typed as plain text.' },
+              why: 'Without the equals sign, Excel keeps what you typed as it is, a number or plain text, and works nothing out.' },
             { t: 'learn', h: 'The four sums',
               md: 'Plus and minus are as you’d expect. Times is a star, and divide is a forward slash.',
               sheet: [['Price', 8], ['Qty', 4], ['Times'], ['Divide'], ['Minus']], code: `B3: =B1*B2\nB4: =B1/B2\nB5: =B1-B2` },

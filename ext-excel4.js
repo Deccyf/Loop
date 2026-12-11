@@ -196,7 +196,7 @@ COURSE_XL.units.push(
             hint: '`MAP(B2:B6, WITHVAT)`.',
             sol: `=MAP(B2:B6, WITHVAT)` },
           { t: 'learn', h: 'BYROW: one answer for each row',
-            md: '`BYROW` hands the function one row at a time, and gives one answer for each row. Here each runner has three times, and the function picks the best, which is the smallest.\n\nA built-in function works too, by name: `BYROW(B2:D4, MIN)` does the same.',
+            md: '`BYROW` hands the function one row at a time, and gives one answer for each row. Here each runner has three times, and the function picks the best, which is the smallest.\n\nIn Microsoft 365, a built-in function works too, by name: `BYROW(B2:D4, MIN)` does the same.',
             sheet: [['Runner', 'Run 1', 'Run 2', 'Run 3', 'Best'], ['Ann', 31.2, 30.8, 31.5], ['Bo', 29.9, 30.4, 30.1], ['Cy', 33, 32.1, 32.6]], code: `E2: =BYROW(B2:D4, LAMBDA(times, MIN(times)))` },
           { t: 'choice', q: 'How many answers does `=BYROW(B2:D6, SUM)` give?',
             opts: ['Five, one for each row', 'Fifteen, one for each cell', 'Three, one for each column', 'One, the total of them all'], a: 0,
@@ -259,7 +259,7 @@ COURSE_XL.units.push(
         id: 'x15l1', title: 'GROUPBY', blurb: 'A summary that keeps itself up to date',
         steps: [
           { t: 'learn', h: 'A summary in one formula',
-            md: 'In Level 2, a PivotTable summed a list by region. It works, but it has to be refreshed when the list changes, and other formulas can’t easily build on it.\n\n`GROUPBY` does the same job as a formula. Give it the column to group by, the values, and a function to sum them up with. The answer spills: one row for each region, sorted A to Z, and a total at the foot.\n\n`GROUPBY` is in Excel for Microsoft 365 and Excel for the web.',
+            md: 'In Level 2, a PivotTable summed a list by region. It works, but it usually has to be refreshed when the list changes, and other formulas can’t easily build on it.\n\n`GROUPBY` does the same job as a formula. Give it the column to group by, the values, and a function to sum them up with. The answer spills: one row for each region, sorted A to Z, and a total at the foot.\n\n`GROUPBY` is in Excel for Microsoft 365 and Excel for the web.',
             sheet: X4_SALES, code: `E2: =GROUPBY(A2:A8, C2:C8, SUM)` },
           { t: 'choice', q: 'In `=GROUPBY(A2:A8, C2:C8, SUM)`, what does `SUM` do?',
             opts: ['Adds up the sales within each region', 'Adds the regions’ names together', 'Sorts the regions by their sales', 'Counts the rows in the whole list'], a: 0,
