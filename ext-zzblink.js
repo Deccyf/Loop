@@ -22,10 +22,10 @@ var LOOP_BLINK = {
       'Nobody learns Python without getting some of it wrong first.']
   },
   js: {
-    first: 'JavaScript runs in every browser on the planet, including the one you’re using now.',
+    first: 'JavaScript runs in every major browser, including the one you’re using now.',
     early: ['Semicolons and curly brackets feel like a lot at first. They settle in quickly.',
       'Everyone mixes up one equals sign and three at the start. It passes.'],
-    go: ['Every button you’ve ever pressed on a web page had JavaScript behind it.',
+    go: ['Many of the buttons you’ve pressed on web pages had JavaScript behind them.',
       'JavaScript forgives a lot. Use that to experiment.',
       'The console is the best teacher JavaScript has. Log things, and look.',
       'A function is a set of instructions with a name. You follow those every day.',

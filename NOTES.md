@@ -2462,3 +2462,21 @@ for a model with "distil" in its name, not one whose name ends in it (DistilBERT
 text, AdamW's decoupled weight decay (PyTorch's source), Elo's logistic curve (Wikipedia). Resting on web search alone: GPT-3's 300
 billion tokens and 3.2 million batch, Llama 2's 4 million batch, SparseGPT, Falcon Mamba and the OpenAI token rule. Not confirmed from a
 source, and left as it stands: that people agree more often when they compare two replies than when they score them (a15l2).
+
+## Fact-check of JavaScript, TypeScript and Lua (11 December 2026)
+Every step of the three courses read, all five levels, with their projects, Try it for real cards, Now for real lessons, Blink's lines
+and diagrams. Every example, choice, typed answer and model answer was run for real: JavaScript in Node.js 22.23, TypeScript with tsc
+6.0.2 (strict, ES2022 with the DOM's types) and Node's own type stripping, spot checks with tsc 7.0.2 (npm's latest), Lua in Lua 5.4.6
+and 5.3.6, and in Lua 5.5 through lupa. Each was also run in the app's own engine, and the two compared.
+JavaScript (66 lessons, 406 steps): no output in the lessons was wrong, except in how it's laid out. The app prints an array as
+`[1, 2]` and an object as `{a: 1}`, where Node.js prints `[ 1, 2 ]` and `{ a: 1 }`, and browsers have consoles of their own. Changing
+the engine would change every lesson that prints a list, in three courses, so the engine stays, and the lessons now say so where an
+array and an object are first printed (j5l1, j8l1), and the two typed answers that print an array accept Node's way too (j9l2, j10l1).
+12 other corrections: `const` stops a name being given a new value, not the array it holds changing, which the course went on to do
+(j2l1, and a line in j10l1 where a `const` array is first sorted); `.sort()` puts capitals before small letters (j10l1); semicolons
+can usually be left out, though it's safest not to (j1l1); arrow functions work the same for most jobs, not all (j9l1); a class whose
+balance is a plain property can still be changed from outside, so it's the withdrawal that can't overdraw it (j14l3); and five claims
+that were too wide ("every page that reacts", "the most common bug there is", "every code editor", and Blink's "every browser on the
+planet" and "every button you've ever pressed"). One slip of the course's own: j17l1 said `.indexOf()` had been used before.
+Confirmed: F12 and Command, Option and J for Chrome's console (Chrome's shortcut docs on GitHub, MDN), VS Code as the editor most
+people use (75.9% in Stack Overflow's 2025 survey, from Wikipedia), Node's test runner and `node --test`, the books' years in j20l3.
