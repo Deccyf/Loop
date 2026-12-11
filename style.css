@@ -1348,3 +1348,21 @@ table.xl td.spill { background: color-mix(in srgb, var(--ok) 8%, transparent); b
 :is(.brd, .brd-goal) .pxb { fill: #3a3f4b; stroke: #5a6070; stroke-width: 1; }
 :is(.brd, .brd-goal) .pxo { fill: #1a1c22; }
 :is(.brd, .brd-goal) .c-gps { fill: var(--key); opacity: .45; }
+/* Level 4: the Wi-Fi, the power, the clock, the broker, the Pico's files and the phone */
+:is(.brd, .brd-goal) .rtr { fill: var(--raise); stroke: var(--faint); stroke-width: 1.2; }
+:is(.brd, .brd-goal) .wav { fill: none; stroke: var(--line); stroke-width: 2; stroke-linecap: round; }
+:is(.brd, .brd-goal) .wav.on { stroke: var(--key-edge); }
+:is(.brd, .brd-goal) .zz { fill: var(--muted); font-size: 10px; font-weight: 700; }
+:is(.brd, .brd-goal) .ptr.thin { stroke-width: 1; }
+:is(.brd, .brd-goal) .srv4 { fill: #23262d; }
+:is(.brd, .brd-goal) .drv { fill: var(--surface); stroke: var(--line); stroke-width: 1.2; }
+:is(.brd, .brd-goal) .fsn, :is(.brd, .brd-goal) .url, :is(.brd, .brd-goal) .pgt { fill: var(--text); font-size: 10px; font-weight: 600; font-family: "Recursive", ui-monospace, "SFMono-Regular", "Roboto Mono", Menlo, Consolas, monospace; }
+:is(.brd, .brd-goal) .fsn.b { font-family: inherit; font-weight: 700; }
+:is(.brd, .brd-goal) .fsn.m, :is(.brd, .brd-goal) .pgt.m, :is(.brd, .brd-goal) .url { fill: var(--muted); }
+:is(.brd, .brd-goal) .url { font-size: 7.5px; }
+:is(.brd, .brd-goal) .pgt { font-size: 9px; }
+:is(.brd, .brd-goal) .phn { fill: #23262d; }
+:is(.brd, .brd-goal) .scr { fill: #fbfbfd; }
+:is(.brd, .brd-goal) .scr ~ .pgt, :is(.brd, .brd-goal) .scr ~ .url { fill: #1c1830; }
+:is(.brd, .brd-goal) .scr ~ .pgt.m, :is(.brd, .brd-goal) .scr ~ .url { fill: #5b5f6b; }
+.brd-gl { margin: 8px 0 2px; font-size: 14px; }

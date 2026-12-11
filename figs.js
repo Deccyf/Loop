@@ -1086,6 +1086,31 @@ var LOOP_FIGS = (function () {
     T(107, 82, 'press', 's m') + T(213, 82, 'press', 's m') + T(160, 152, 'press', 's m') +
     T(55, 58, 'dark', 's m') + T(160, 58, 'all red', 's m') + T(265, 58, 'red, flashing', 's m') +
     T(160, 178, 'events move it on; each state sets the outputs', 'm s'));
+  /* Electronics, Level 4: the Pico W on a home network, a request and its answer, MQTT's broker, and the current of a gadget that sleeps */
+  F['el-wifi'] = fig(320, 196, 'A Pico W on the left, with the address 192.168.1.42, joins the home router, HomeWiFi, at 192.168.1.1, over Wi-Fi on the 2.4 gigahertz band. A phone joins the same router. The router is joined to the internet, where a weather service, weather.example, answers.',
+    'The Pico W joins the router as a phone does. The router gives it an address, and passes what it sends on to the internet.',
+    L(70, 72, 118, 72, 'dash') + L(160, 92, 160, 132, 'dash') + A(202, 72, 232, 72) + A(232, 82, 202, 82) +
+    B(6, 50, 64, 44, 'Pico W', 'k', '192.168.1.42') + B(118, 50, 84, 44, 'router', 'r', 'HomeWiFi') + B(232, 50, 82, 44, 'internet', 'dash', 'weather.example') +
+    B(118, 132, 84, 34, 'phone', 'r', '192.168.1.23') + T(94, 64, 'Wi-Fi', 's m') + T(94, 86, '2.4 GHz', 's m') + T(206, 120, 'Wi-Fi', 's m l') +
+    T(160, 40, 'gives out addresses', 's m') + T(160, 188, 'everything at home shares one router', 'm s'));
+  F['el-http'] = fig(320, 196, 'A request and its answer. The Pico, on the left, sends a request across to the server on the right: GET slash now dot json, HTTP 1.1, with the server’s name. The server sends back an answer: a status line, HTTP 1.1 200 OK, then headers, then a blank line, then the body, which holds the data as JSON.',
+    'The request names what it wants. The answer starts with a status, then the body: the page, or the data.',
+    A(80, 58, 232, 58) + A(232, 118, 80, 118) +
+    B(6, 36, 74, 110, 'Pico', 'k', 'asks') + B(232, 36, 82, 110, 'server', 'r', 'answers') +
+    T(156, 48, 'GET /now.json HTTP/1.1', 'mono s') + T(156, 72, 'Host: weather.example', 'mono s m') +
+    T(156, 100, 'HTTP/1.1 200 OK', 'mono s') + T(156, 132, '{"temp":7.5, …}', 'mono s m') +
+    T(160, 170, '200 is OK; 404 is Not Found', 'm s'));
+  F['el-mqtt'] = fig(320, 196, 'MQTT through a broker. On the left, a Pico publishes the message 7.5 to the topic home slash garden slash temp. The broker, in the middle, passes it on to the two things that subscribed to that topic: a phone app and a dashboard, on the right.',
+    'Gadgets never talk to each other directly. Each publishes to the broker, and the broker passes each message on to whoever subscribed to its topic.',
+    A(72, 96, 122, 96) + A(198, 86, 236, 56) + A(198, 106, 236, 136) +
+    B(4, 74, 68, 44, 'Pico', 'k', 'publishes') + B(122, 70, 76, 52, 'broker', 'r', '192.168.1.10') + B(236, 34, 80, 40, 'phone app', 'r', 'subscribed') + B(236, 116, 80, 40, 'dashboard', 'r', 'subscribed') +
+    T(97, 140, 'home/garden/temp', 'mono s') + T(97, 154, '7.5', 'mono s m') + T(160, 186, 'one topic, any number of listeners', 'm s'));
+  F['el-sleep'] = fig(320, 176, 'A graph of a sleeping gadget’s current over time. Most of the time it sits at a low floor of about 2 milliamps, asleep. Every so often it wakes for a moment, and the current jumps to about 45 milliamps with the Wi-Fi on, then falls again. A dashed line shows the average, only a little above the floor.',
+    'Awake for moments, asleep for minutes: the average sits close to the sleeping current, so that’s the figure that matters.',
+    L(40, 140, 306, 140) + L(40, 140, 40, 20) + T(34, 30, '45 mA', 's e') + T(34, 134, '2 mA', 's e') +
+    '<path class="fl k" d="M40 134' + [0, 1, 2, 3].map(function (k) { var x = 52 + k * 66; return ' L' + x + ' 134 L' + x + ' 30 L' + (x + 8) + ' 30 L' + (x + 8) + ' 134'; }).join('') + ' L306 134"/>' +
+    L(40, 128, 306, 128, 'dash') + T(250, 120, 'average', 's m') + T(56, 22, 'awake', 's m l') + T(150, 156, 'asleep', 's m') +
+    T(160, 170, 'time', 'm s'));
   /* ── IT support ── */
   F['it-office'] = fig(320, 200, 'The practice office. Sam’s PC, OFFICE-PC14 at 192.168.1.23, is cabled to the router at 192.168.1.1. The router also connects the file server at 192.168.1.10 and the printer at 192.168.1.50, and it leads to the internet. The router hands out addresses and answers DNS questions.',
     'Every PC in the office reaches the others, and the internet, through the router.',

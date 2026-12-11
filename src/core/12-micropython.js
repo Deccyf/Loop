@@ -26,7 +26,19 @@
        - the GPS sends only RMC and GGA sentences, and ignores anything sent to it; at the wrong speed, every character arrives as one
          wrong byte, except that the ends of lines come through;
        - asking a UART how much is waiting takes 1 ms, as reading a pin does; writing to the strip takes no time.
-     Tasks without `expect` are judged against the model answer: what it printed, and which part was on when (EL.check). */
+     Level 4 makes the board a Pico W on a home network. A drive of its own (`open`, `os`, littlefs's ways: what is written reaches the
+     drive when the file is closed or flushed), with `secrets.py` on it unless the step says (`files`). `network.WLAN` joins `HomeWiFi`
+     in two seconds, with the cyw43 driver's statuses; `requests` and `socket` reach a few pretend servers (weather.example), a phone
+     visits the Pico's own web page when the step says (`visits`), and `umqtt.simple` talks to a broker at 192.168.1.10 (`mqtt` scripts
+     what arrives). The RTC is as Thonny set it (`rtc`), `ntptime` sets it from the pretend pool.ntp.org (`ntp` fails that many times
+     first), and `machine.lightsleep` and `deepsleep` sleep; a deep sleep wakes by starting the program again, as main.py, with only
+     the files kept. More simplifications, each said in a lesson:
+       - joining the Wi-Fi takes 2 s, a scan 2 s and a web request 120 ms; asking the Wi-Fi's status takes 1 ms, as reading a pin does;
+       - a wrong password or a missing network leaves the status at STAT_CONNECTING for ever, as MicroPython's rp2 quickref says;
+       - the board's currents are round figures of its own: 20 mA awake, 25 mA more while the Wi-Fi is on, 2 mA asleep;
+       - what every wake prints is shown, where a real Pico on its own would print to nobody.
+     Tasks without `expect` are judged against the model answer: what it printed, and which part was on when (EL.check), then the files
+     it left, the pages the phone got and the messages the broker got. */
   var EL = (function () {
     var US = 1000000;
     /* What is wired to the practice board, and where. LEDs go through a resistor to ground; the button joins GP16 to ground. */
@@ -57,10 +69,30 @@
       { pin: 'GPS', k: 'gps', addr: 1, name: 'the GPS', short: 'GPS' },
       { pin: 'VSYS', k: 'bat', addr: 1, name: 'the battery', short: 'battery' }
     ];
-    var PART = {}; PARTS.concat(MORE, MORE3).forEach(function (p) { PART[p.pin] = p; });
+    /* Level 4's: the Wi-Fi, the Pico's own sleep, its drive, a phone that visits its web page, and an MQTT broker on the home network.
+       None is a pin: each is drawn, put into words and judged as what it is. */
+    var MORE4 = [
+      { pin: 'WIFI', k: 'wifi', addr: 1, name: 'the Wi-Fi', short: 'Wi-Fi' },
+      { pin: 'SLEEP', k: 'sleep', addr: 1, name: 'the Pico', short: 'power' },
+      { pin: 'FS', k: 'fs', addr: 1, name: 'the Pico’s files', short: 'files' },
+      { pin: 'PHONE', k: 'phone', addr: 1, name: 'the phone', short: 'phone' },
+      { pin: 'MQTT', k: 'mqtt', addr: 1, name: 'the broker', short: 'MQTT' }
+    ];
+    var PART = {}; PARTS.concat(MORE, MORE3, MORE4).forEach(function (p) { PART[p.pin] = p; });
     PART.GP11 = PART.GP10;
+    var L4 = { WIFI: 1, SLEEP: 1, FS: 1, PHONE: 1, MQTT: 1 };
+    /* The home network: its name and password (in secrets.py on the practice Pico W), the address its router gives the Pico, the
+       networks in range, and the pretend servers on the internet. Addresses outside the home are from the ranges kept for examples. */
+    var HOME = { ssid: 'HomeWiFi', key: 'kettle-on-42', ip: '192.168.1.42', mask: '255.255.255.0', gw: '192.168.1.1' };
+    var SECRETS = '# The home Wi-Fi. Keep this file to yourself.\nSSID = "HomeWiFi"\nPASSWORD = "kettle-on-42"\n';
+    var AIR = [['HomeWiFi', '9c5322a1071e', 6, -52, 5], ['NextDoor', 'b4fbe4c2190a', 11, -78, 5], ['Cafe Guest', 'f09fc2d4e1a2', 1, -86, 0]];
+    var MAC = '28cdc10f3a5e', PHONE = '192.168.1.23', BROKER = '192.168.1.10';
+    var HOSTS = { 'weather.example': '203.0.113.7', 'pool.ntp.org': '198.51.100.123' };
+    var JOIN = 2 * US, NOIP = 1.5 * US, SCAN = 2 * US, WEB = 120000, NTP_US = 40000, MAX_SLEEP = 4294967;
+    var THONNY = Date.UTC(2026, 11, 10, 10, 15, 0) / 1000;      // what Thonny set the clock to: the GPS's day and time (10 December 2026, GMT, which is UTC)
     var DEF = { secs: 10, press: [[2, 3]], light: [[0, 52000], [10, 6000]], knob: [[0, 0], [10, 65535]], temp: [[0, 21], [10, 29]],
-      vsys: [[0, 4.8]], cap: 100, gps: { fix: 3, speed: [[0, 0], [3, 2.6], [6, 8.1], [10, 13.5]] } };
+      vsys: [[0, 4.8]], cap: 100, gps: { fix: 3, speed: [[0, 0], [3, 2.6], [6, 8.1], [10, 13.5]] },
+      files: { 'secrets.py': SECRETS }, visits: [[2, '/'], [5, '/']] };
     var SDA = 4, SCL = 5;               // where the practice board's I2C bus is wired
     var RC_OHMS = 10000, PULL_OHMS = 50000, STRIP_N = 8;
 
@@ -75,14 +107,22 @@
         temp: u(cfg.temp), bus: {}, fbs: [], frames: [{ px: new Uint8Array(1024), lit: 0, con: 0x7F, texts: [] }], fkey: {}, shown: 0, drew: false, sens: null, oled: null, timers: [], irq: {}, edges: null, ei: 0, busy: 0, fired: 0, later: [],
         buses: [], pend: false, sent: false, flast: -1, fburst: 0,
         vsys: u(cfg.vsys), rc: { v: 0, t: 0, u: 0, r: null }, rclog: [], uarts: {}, wire: [], gpsText: {},
-        px: new Uint8Array(3 * STRIP_N), sframes: [new Uint8Array(3 * STRIP_N)], skey: {}, sshown: 0, slast: -1, sburst: 0 };
+        px: new Uint8Array(3 * STRIP_N), sframes: [new Uint8Array(3 * STRIP_N)], skey: {}, sshown: 0, slast: -1, sburst: 0,
+        fs: fsFrom(cfg.files), fs0: fsFrom(cfg.files), fh: [], fsnaps: [], fslog: [], wl: { active: false, join: null, v: 0 }, rtc: cfg.rtc, rtclog: [[0, cfg.rtc]],
+        socks: [], visits: cfg.visits.map(function (v, i) { return { t: Math.round(v[0] * US), path: v[1], port: 50312 + 7 * i, st: '' }; }), listenAt: null,
+        mq: { msgs: [], subs: [], inbox: cfg.mqtt.map(function (m) { return [Math.round(m[0] * US), m[1], m[2]]; }), ii: 0, on: false, last: -1, burst: 0 },
+        ntpFail: cfg.ntp, boots: 1, cause: 1, t0: 0, bburst: 0, resetting: false, mods: null };
     }
+    /* A step's files, as the drive keeps them: strings of bytes, by name. */
+    function fsFrom(o) { var fs = {}; Object.keys(o || {}).forEach(function (k) { fs[k] = unescape(encodeURIComponent(String(o[k]))); }); return fs; }
     var py = function (v) { return typeof v === 'string' ? new Sk.builtin.str(v) : v === null || v === undefined ? Sk.builtin.none.none$ : new Sk.builtin.int_(v); };
     var js = function (v) { return v === undefined || v === Sk.builtin.none.none$ ? null : Sk.ffi.remapToJs(v); };
     var stop = function () { throw Sk.misceval.callsimArray(Sk.builtins.KeyboardInterrupt, []); };
     function tick(n) {
+      if (P.resetting) throw resetExc();      // a program that caught the reset of a deep sleep still starts again
       if (!(n > 0)) return;
       var to = P.now + n;
+      if (P.wl.join) wlCatch(Math.min(to, P.end));
       // timers and pin interrupts that fall due on the way run in turn, each at its own moment (not while one of them is still running)
       if (!P.busy && (P.timers.length || P.edges)) for (var e; (e = due(Math.min(to, P.end - 1)));) { if (e.t > P.now) P.now = e.t; fire(e); }      // what falls due at the very end is never reached, as a line after a last sleep isn't
       if (to > P.now) P.now = to;
@@ -455,6 +495,153 @@
       else { P.slast = P.now; P.sburst = 0; }
     }
 
+    /* ── Level 4: the Pico W's Wi-Fi, as the cyw43 driver reports it: STAT_IDLE (0) until it is asked to join, STAT_CONNECTING (1)
+       while it joins, 2 once it has joined and waits for an address, and STAT_GOT_IP (3) once the router has given it one. With a
+       wrong password, or no such network, it keeps trying, and stays at 1. In the log, WIFI is 0 off, 1 on, 2 joining, 3 connected. ── */
+    function wlStatus() { var w = P.wl; if (!w.active || !w.join) return 0; if (!w.join.ok) return 1; var d = P.now - w.join.t0; return d >= JOIN ? 3 : d >= NOIP ? 2 : 1; }
+    function wlLog(t, v) { if (v === P.wl.v) return; P.wl.v = v; P.used.WIFI = 'wifi'; P.log.push([t, 'WIFI', v, 0]); }
+    function wlCatch(to) { var j = P.wl.join; if (P.wl.active && j && j.ok && P.wl.v !== 3 && j.t0 + JOIN <= to) wlLog(j.t0 + JOIN, 3); }
+    var online = function () { if (P.wl.join) wlCatch(P.now); return wlStatus() === 3; };
+    var oserrN = function (n) { return Sk.misceval.callsimArray(Sk.builtins.OSError, [new Sk.builtin.int_(n)]); };
+    /* A name to an address, as the router's DNS gives it: lwIP's OSError -2 for a name it can't find, or with no network to ask. */
+    function dns(host) {
+      if (/^\d+\.\d+\.\d+\.\d+$/.test(host)) return host;
+      tick(20000);
+      if (!online() || !HOSTS[host]) throw oserrN(-2);
+      return HOSTS[host];
+    }
+    /* The pretend internet: a weather service, in a page, in plain text and in JSON. Anything else there is a 404. */
+    function served(ip, path, cfg) {
+      if (ip !== HOSTS['weather.example']) return null;
+      var w = cfg.weather, q = path.split('?')[0], deg = Math.round(interp(pts(w.temp, [[0, 7.5]]), P.now / US) * 10) / 10, now = w.place + ': ' + w.sky + ', ' + deg.toFixed(1) + ' C';
+      var hours = w.hours.map(function (h) { return '{"hour":' + h[0] + ',"temp":' + h[1].toFixed(1) + ',"rain":' + h[2] + '}'; }).join(',');
+      if (q === '/' || q === '/index.html') return [200, 'text/html', '<!DOCTYPE html>\n<html><head><title>Weather</title></head>\n<body><h1>Weather</h1><p>' + now + '</p></body></html>\n'];
+      if (q === '/now.txt') return [200, 'text/plain', now + '\n'];
+      if (q === '/now.json') return [200, 'application/json', '{"place":"' + w.place + '","temp":' + deg.toFixed(1) + ',"sky":"' + w.sky + '","wind":' + w.wind + '}'];
+      if (q === '/hours.json') return [200, 'application/json', '{"place":"' + w.place + '","hours":[' + hours + ']}'];
+      return [404, 'text/html', '<!DOCTYPE html>\n<html><body><h1>404 Not Found</h1></body></html>\n'];
+    }
+    var REASON = { 200: 'OK', 404: 'Not Found' };
+    /* One HTTP exchange with a server out there: [status, reason, [[header, value]], body], all as text of bytes. */
+    function exchange(ip, port, path) {
+      if (!online()) throw oserrN(113);
+      var pg = port === 80 || port === 443 ? served(ip, path, P.cfg) : null;
+      if (!pg) { tick(3 * US); throw oserrN(113); }
+      tick(WEB - 20000);
+      var body = unescape(encodeURIComponent(pg[2]));
+      return [pg[0], REASON[pg[0]], [['Content-Type', pg[1]], ['Content-Length', String(body.length)], ['Connection', 'close']], body];
+    }
+    var rawHttp = function (x) { return 'HTTP/1.1 ' + x[0] + ' ' + x[1] + '\r\n' + x[2].map(function (h) { return h[0] + ': ' + h[1] + '\r\n'; }).join('') + '\r\n' + x[3]; };
+    var bstr = function (s) { var a = new Uint8Array(s.length); for (var i = 0; i < s.length; i++) a[i] = s.charCodeAt(i) & 255; return a; };
+    var sbytes = function (a) { var s = ''; for (var i = 0; i < a.length; i++) s += String.fromCharCode(a[i]); return s; };
+    var text = function (d) { try { return decodeURIComponent(escape(d)); } catch (e) { return d; } };
+
+    /* ── the Pico's drive. Names without folders; what a file holds is a string of bytes. A file open for writing keeps what it's
+       given to itself until it is closed or flushed, as littlefs does: then the drive has it, and the board notes the change. A new
+       file is on the drive, empty, from the moment it is opened. The listing comes in order of name, as littlefs keeps it. ── */
+    var fsKey = function (p) { if (!Sk.builtin.checkString(p)) throw new Sk.builtin.TypeError('can\'t convert \'' + Sk.abstr.typeName(p) + '\' object to str implicitly'); return p.v.replace(/^\/+/, ''); };
+    var has = function (k) { return Object.prototype.hasOwnProperty.call(P.fs, k); };
+    function linesOf(d) { var ls = text(d).split('\n'); if (ls[ls.length - 1] === '') ls.pop(); return ls; }
+    function fsNote(at) {      // the drive as the board draws it: each file's name, size, lines and last line
+      P.used.FS = 'fs';
+      var snap = Object.keys(P.fs).sort().map(function (k) { var ls = linesOf(P.fs[k]); return [k, P.fs[k].length, ls.length, ls.length ? ls[ls.length - 1] : '']; });
+      var key = JSON.stringify(snap), last = P.fslog.length ? P.fsnaps[P.fslog[P.fslog.length - 1][1]] : null;
+      if (last && last.key === key) return;
+      P.fsnaps.push({ key: key, files: snap }); P.fslog.push([at === undefined ? P.now : at, P.fsnaps.length - 1]);
+    }
+    var fsTouch = function () { P.touched = true; if (!P.fslog.length) fsNote(0); };
+    function fsSet(k, d) { if (d === null) delete P.fs[k]; else P.fs[k] = d; if (/\.py$/.test(k) && P.mods) { if (d === null) delete P.mods['./' + k]; else P.mods['./' + k] = text(d); } fsNote(); }
+    function fsCommit(h) { if (h.wr && h.open) fsSet(h.name, h.data); }
+    function fsOpen(file, mode) {
+      fsTouch();
+      var m = mode === undefined || mode === Sk.builtin.none.none$ ? 'r' : Sk.builtin.checkString(mode) ? mode.v : null, f = '', h = { name: fsKey(file), bin: false, pos: 0, open: true };
+      if (m === null) throw new Sk.builtin.TypeError('can\'t convert \'' + Sk.abstr.typeName(mode) + '\' object to str implicitly');
+      for (var i = 0; i < m.length; i++) {
+        var c = m[i];
+        if (c === '+') h.plus = true; else if (c === 'b') h.bin = true; else if (c === 't') h.bin = false;
+        else if ('rwxa'.indexOf(c) >= 0) { if (f) throw new Sk.builtin.ValueError(''); f = c; }
+      }
+      f = f || 'r';
+      if (f === 'r' && !has(h.name)) throw oserrN(2);
+      if (f === 'x' && has(h.name)) throw oserrN(17);
+      h.rd = f === 'r' || !!h.plus; h.wr = f !== 'r' || !!h.plus; h.app = f === 'a';
+      h.data = f === 'w' || f === 'x' || !has(h.name) ? '' : P.fs[h.name];
+      if (h.app) h.pos = h.data.length;
+      if (!has(h.name)) fsSet(h.name, '');
+      P.fh.push(h);
+      return Sk.misceval.callsimArray(h.bin ? FILEIO : TEXTIO, [new Sk.builtin.int_(P.fh.length - 1)]);
+    }
+    function fsEnd(keep) { P.fh.forEach(function (h) { if (keep) fsCommit(h); h.open = false; }); P.fh = []; }      // keep: the program ended, and MicroPython's soft reset closes its files
+
+    /* ── json, as MicroPython's (extmod/modjson.c): whole numbers stay whole, a bad document is "syntax error in JSON", and dumps puts
+       ", " and ": " between things unless told otherwise. ── */
+    function jsonLoads(s) {
+      var i = 0, bad = function () { return new Sk.builtin.ValueError('syntax error in JSON'); };
+      var ws = function () { while (i < s.length && ' \t\n\r'.indexOf(s[i]) >= 0) i++; };
+      var val = function () {
+        ws();
+        var c = s[i], m;
+        if (c === '{') {
+          i++; var d = new Sk.builtin.dict([]); ws();
+          if (s[i] === '}') { i++; return d; }
+          for (;;) { ws(); if (s[i] !== '"') throw bad(); var k = val(); ws(); if (s[i++] !== ':') throw bad(); d.mp$ass_subscript(k, val()); ws(); if (s[i] === ',') { i++; continue; } if (s[i++] === '}') return d; throw bad(); }
+        }
+        if (c === '[') {
+          i++; var a = []; ws();
+          if (s[i] === ']') { i++; return new Sk.builtin.list(a); }
+          for (;;) { a.push(val()); ws(); if (s[i] === ',') { i++; continue; } if (s[i++] === ']') return new Sk.builtin.list(a); throw bad(); }
+        }
+        if (c === '"') {
+          m = /^"((?:[^"\\]|\\.)*)"/.exec(s.slice(i)); if (!m) throw bad(); i += m[0].length;
+          try { return new Sk.builtin.str(JSON.parse(m[0])); } catch (e) { throw bad(); }
+        }
+        if ((m = /^-?\d+(\.\d+)?([eE][-+]?\d+)?/.exec(s.slice(i)))) { i += m[0].length; return m[1] || m[2] ? new Sk.builtin.float_(parseFloat(m[0])) : new Sk.builtin.int_(parseInt(m[0], 10)); }
+        if (s.substr(i, 4) === 'true') { i += 4; return Sk.builtin.bool.true$; }
+        if (s.substr(i, 5) === 'false') { i += 5; return Sk.builtin.bool.false$; }
+        if (s.substr(i, 4) === 'null') { i += 4; return Sk.builtin.none.none$; }
+        throw bad();
+      };
+      var v = val(); ws();
+      if (i < s.length) throw bad();
+      return v;
+    }
+    function jsonDumps(o, sep, colon) {
+      if (o === Sk.builtin.none.none$) return 'null';
+      if (o === Sk.builtin.bool.true$) return 'true';
+      if (o === Sk.builtin.bool.false$) return 'false';
+      if (Sk.builtin.checkString(o)) return JSON.stringify(o.v);
+      if (o instanceof Sk.builtin.int_ || o instanceof Sk.builtin.float_) return new Sk.builtin.str(Sk.misceval.objectRepr(o)).v;
+      if (o instanceof Sk.builtin.list || o instanceof Sk.builtin.tuple) return '[' + Sk.misceval.arrayFromIterable(o).map(function (x) { return jsonDumps(x, sep, colon); }).join(sep) + ']';
+      if (o instanceof Sk.builtin.dict) return '{' + Sk.misceval.arrayFromIterable(o).map(function (k) { return jsonDumps(k, sep, colon) + colon + jsonDumps(o.mp$subscript(k), sep, colon); }).join(sep) + '}';
+      throw new Sk.builtin.TypeError('can\'t convert ' + Sk.abstr.typeName(o) + ' to json');
+    }
+    /* ── the time of day: the RTC as seconds since 1970 when the run began (Thonny's, unless the step says), and the calendar as
+       MicroPython's timeutils keeps it: weekday 0 is Monday, and day 1 of the year is 1 January. ── */
+    var rtcNow = function () { return Math.floor(P.rtc + (P.now + 1e-6) / US); };
+    function calendar(s) {
+      var d = new Date(s * 1000), y = d.getUTCFullYear();
+      return [y, d.getUTCMonth() + 1, d.getUTCDate(), d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds(), (d.getUTCDay() + 6) % 7, Math.floor((Date.UTC(y, d.getUTCMonth(), d.getUTCDate()) - Date.UTC(y, 0, 1)) / 864e5) + 1];
+    }
+    var tuple = function (a) { return new Sk.builtin.tuple(a.map(function (x) { return typeof x === 'string' ? new Sk.builtin.str(x) : new Sk.builtin.int_(x); })); };
+
+    /* ── a deep sleep, or machine.reset(): everything on the Pico goes back to how it was at power-up, the clock included, and the
+       program starts again. The parts on the board keep what they show, and the drive keeps what was closed. ── */
+    var RESET = null, resetExc = function () { return Sk.misceval.callsimArray(RESET, []); };
+    function reboot() {
+      Object.keys(P.fn).forEach(function (p) { P.fn[p] = undefined; P.mode[p] = 0; P.out[p] = 0; P.pull[p] = 0; delete P.duty[p]; delete P.inv[p]; refresh(p); });
+      P.fq = {}; P.dead = {}; P.timers.forEach(function (t) { t.on = false; }); P.irq = {}; P.edges = null; P.later = [];
+      Object.keys(P.uarts).forEach(function (k) { var u = P.uarts[k]; u.on = false; u.q = []; u.baud = 0; });
+      P.wl.active = false; P.wl.join = null; if (P.wl.v) wlLog(P.now, 0);
+      P.socks.forEach(function (s) { s.closed = true; }); P.listenAt = null; P.visits.forEach(function (v) { if (v.st === 'open') v.st = 'lost'; });
+      P.mq.on = false; P.mq.subs = [];
+      fsEnd(false);
+      if (P.now === P.t0 && ++P.bburst > 20) throw new Sk.builtin.RuntimeError('the Pico reset over and over with no time passing');
+      // the RTC is reset with the rest of the chip, and MicroPython starts it again at 1 January 2021, as at power-up
+      P.rtc = Date.UTC(2021, 0, 1) / 1000 - P.now / US; P.rtclog.push([P.now / US, P.rtc]);
+      P.t0 = P.now; P.cause = 3; P.boots++; P.resetting = true;
+      throw resetExc();
+    }
+
     /* ── framebuf: MicroPython's drawing module, line for line (extmod/modframebuf.c), working on the bytes of a bytearray. ── */
     /* The 8 by 8 font MicroPython draws text with: font_petme128_8x8, 96 characters from the space on, each eight columns with the
        top dot in the lowest bit. From MicroPython (extmod/font_petme128_8x8.h), Copyright (c) 2013, 2014 Damien P. George, and the
@@ -620,9 +807,25 @@
         F('sleep', function (s) { tick(Math.round(js(s) * US)); return none; });
         F('sleep_ms', function (n) { tick(whole(n) * 1000); return none; });
         F('sleep_us', function (n) { tick(whole(n)); return none; });
-        F('ticks_ms', function () { return py(Math.floor(P.now / 1000) % 1073741824); });
-        F('ticks_us', function () { return py(P.now % 1073741824); });
-        F('ticks_cpu', function () { return py(P.now % 1073741824); });
+        F('ticks_ms', function () { return py(Math.floor((P.now - P.t0) / 1000) % 1073741824); });      // t0: when the Pico last started, which is 0 unless it has woken from a deep sleep
+        F('ticks_us', function () { return py((P.now - P.t0) % 1073741824); });
+        F('ticks_cpu', function () { return py((P.now - P.t0) % 1073741824); });
+        /* the date and time, from the RTC; on the rp2 port localtime and gmtime are the same, with no time zones */
+        var when = function (x) { return x === undefined || x === none ? rtcNow() : Math.floor(Sk.ffi.remapToJs(Sk.builtin.checkNumber(x) ? x : intOf(x))); };
+        F('time', function () { P.used.RTC = 'rtc'; return py(rtcNow()); });
+        F('time_ns', function () {
+          P.used.RTC = 'rtc';
+          var t = P.rtc + P.now / US, w = Math.floor(t), ns = String(Math.min(999999999, Math.round((t - w) * 1e9)));
+          return Sk.misceval.callsimArray(Sk.builtin.int_, [new Sk.builtin.str(w + '000000000'.slice(ns.length) + ns)]);
+        });
+        F('localtime', function (x) { if (x === undefined || x === none) P.used.RTC = 'rtc'; return tuple(calendar(when(x))); });
+        F('gmtime', function (x) { if (x === undefined || x === none) P.used.RTC = 'rtc'; return tuple(calendar(when(x))); });
+        F('mktime', function (t) {
+          var a = Sk.misceval.arrayFromIterable(t);
+          if (a.length < 8 || a.length > 9) throw new Sk.builtin.TypeError('mktime needs a tuple of length 8 or 9');
+          var n = a.map(intOf);
+          return py(Date.UTC(n[0], n[1] - 1, n[2], n[3], n[4], n[5]) / 1000);
+        });
         F('ticks_add', function (t, d) { return py(((js(t) + js(d)) % 1073741824 + 1073741824) % 1073741824); });
         F('ticks_diff', function (a, b) { return py((((js(a) - js(b) + 536870912) % 1073741824) + 1073741824) % 1073741824 - 536870912); });
         return m;
@@ -829,6 +1032,183 @@
         if (p === 'GP22' && P.fn[p] === 'sio' && P.mode[p] === 1) { P.used.STRIP = 'np'; stripSent(a); }
         return none;
       });
+      /* Level 4: the drive */
+      F('fs_list', function () { fsTouch(); return new Sk.builtin.list(Object.keys(P.fs).sort().map(function (k) { return new Sk.builtin.str(k); })); });
+      F('fs_remove', function (p) { fsTouch(); var k = fsKey(p); if (!has(k)) throw oserrN(2); fsSet(k, null); return none; });
+      F('fs_rename', function (a, b) { fsTouch(); var k = fsKey(a), j = fsKey(b); if (!has(k)) throw oserrN(2); var d = P.fs[k]; fsSet(k, null); fsSet(j, d); return none; });
+      F('fs_stat', function (p) {
+        fsTouch(); var k = fsKey(p);
+        if (k === '' || k === '.') return tuple([16384, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+        if (!has(k)) throw oserrN(2);
+        var t = rtcNow(); return tuple([32768, 0, 0, 0, 0, 0, P.fs[k].length, t, t, t]);
+      });
+      F('fs_free', function () {      // the Pico W's 848 KB in blocks of 4 KB, less two for the drive's own records and a block for every 4 KB a file holds
+        var used = 2; Object.keys(P.fs).forEach(function (k) { used += Math.ceil(P.fs[k].length / 4096); });
+        return tuple([4096, 4096, 212, 212 - used, 212 - used, 0, 0, 0, 0, 255]);
+      });
+      /* the Wi-Fi */
+      F('wl_active', function (v) {
+        if (v === undefined || v === none) return P.wl.active ? Sk.builtin.bool.true$ : Sk.builtin.bool.false$;
+        var on = Sk.misceval.isTrue(v);
+        if (!on) P.wl.join = null;
+        P.wl.active = on; P.used.WIFI = 'wifi'; wlLog(P.now, on ? 1 : 0);
+        return none;
+      });
+      F('wl_connect', function (ssid, key) {
+        if (!P.wl.active) throw oserrN(1);
+        var s = sbytes(bytesOf(ssid)), k = key === none ? '' : sbytes(bytesOf(key));
+        P.wl.join = { ssid: s, ok: P.cfg.wifi && s === HOME.ssid && k === HOME.key, t0: P.now };
+        P.wl.v = -1; wlLog(P.now, 2);
+        return none;
+      });
+      F('wl_disconnect', function () { if (P.wl.join) { P.wl.join = null; wlLog(P.now, P.wl.active ? 1 : 0); } return none; });
+      F('wl_status', function () { var st = (online(), wlStatus()); tick(1000); return py(st); });
+      F('wl_up', function () { var up = online(); tick(1000); return up ? Sk.builtin.bool.true$ : Sk.builtin.bool.false$; });
+      F('wl_ip', function () { var up = online(); return new Sk.builtin.list((up ? [HOME.ip, HOME.mask, HOME.gw, HOME.gw] : ['0.0.0.0', '0.0.0.0', '0.0.0.0', '0.0.0.0']).map(function (a) { return new Sk.builtin.str(a); })); });
+      F('wl_ssid', function () { return py(P.wl.join ? P.wl.join.ssid : ''); });
+      F('wl_mac', function () { return B(bstr(MAC.replace(/../g, function (x) { return String.fromCharCode(parseInt(x, 16)); }))); });
+      F('wl_rssi', function () { if (!online()) throw oserrN(1); return py(-52); });
+      F('wl_scan', function () {
+        if (!P.wl.active) throw oserrN(1);
+        tick(SCAN);
+        var seen = AIR.filter(function (a) { return P.cfg.wifi || a[0] !== HOME.ssid; });
+        return new Sk.builtin.list(seen.map(function (a) {
+          return new Sk.builtin.tuple([B(bstr(a[0])), B(bstr(a[1].replace(/../g, function (x) { return String.fromCharCode(parseInt(x, 16)); }))), py(a[2]), py(a[3]), py(a[4]), py(1)]);
+        }));
+      });
+      /* the internet, and the home network */
+      F('dns', function (host) { return py(dns(Sk.ffi.remapToJs(host))); });
+      F('http', function (host, port, path) {
+        var ip = dns(Sk.ffi.remapToJs(host)), x = exchange(ip, js(port), Sk.ffi.remapToJs(path));
+        return new Sk.builtin.list([py(x[0]), B(bstr(x[1])), new Sk.builtin.list(x[2].map(function (h) { return new Sk.builtin.list([py(h[0]), py(h[1])]); })), B(bstr(x[3]))]);
+      });
+      F('ntp', function (host, wait) {
+        dns(Sk.ffi.remapToJs(host));
+        if (P.ntpFail > 0) { P.ntpFail--; tick(Math.round(Sk.ffi.remapToJs(wait) * US)); throw oserrN(110); }
+        tick(NTP_US);
+        return py(Math.floor(THONNY + P.now / US));
+      });
+      /* sockets: a server for the phone to visit, and a client for the pretend servers */
+      var S = function (h) { return P.socks[js(h)]; };
+      F('sock_new', function (type) { P.socks.push({ type: js(type), port: 0, timeout: null, out: '', inp: '', got: 0 }); return py(P.socks.length - 1); });
+      F('sock_timeout', function (h, t) { S(h).timeout = t === none ? null : Sk.ffi.remapToJs(t); return none; });
+      F('sock_bind', function (h, port) {
+        var s = S(h), n = js(port);
+        if (P.socks.some(function (o) { return o !== s && !o.closed && o.listening && o.port === n; })) throw oserrN(98);
+        s.port = n; return none;
+      });
+      F('sock_listen', function (h) {
+        var s = S(h); s.listening = true; P.used.PHONE = 'srv'; if (P.listenAt === null || s.port !== 80) P.listenAt = s.port === 80 ? P.now : P.listenAt;
+        return none;
+      });
+      F('sock_accept', function (h) {
+        var s = S(h);
+        if (!s.listening) throw oserrN(22);
+        var give = s.timeout === null ? null : P.now + Math.round(s.timeout * US);
+        for (;;) {
+          // a visit gets through if the Pico was on the Wi-Fi and listening on port 80 when the phone asked; otherwise the phone gave up
+          var v = P.visits.filter(function (x) { return !x.st; })[0];
+          if (v && v.t <= P.now && (s.port !== 80 || P.listenAt === null || v.t < P.listenAt || !online())) { v.st = 'failed'; continue; }
+          var at = v ? v.t : Infinity;
+          if (give !== null && at > give) { tick(give - P.now); throw oserrN(110); }
+          if (!v) { tick(P.end - P.now + US); continue; }
+          if (at > P.now) { tick(at - P.now); continue; }
+          v.st = 'open'; v.at = P.now; v.req = 'GET ' + v.path + ' HTTP/1.1\r\nHost: ' + HOME.ip + '\r\nUser-Agent: Mozilla/5.0 (Android 15; Mobile)\r\nAccept: text/html\r\n\r\n';
+          P.socks.push({ type: 1, peer: v, inp: v.req, got: 0, out: '', timeout: null });
+          return new Sk.builtin.list([py(P.socks.length - 1), new Sk.builtin.tuple([py(PHONE), py(v.port)])]);
+        }
+      });
+      F('sock_connect', function (h, host, port) {
+        var s = S(h), ip = Sk.ffi.remapToJs(host), n = js(port);
+        if (!online()) throw oserrN(113);
+        if (ip === BROKER && n === 1883) { s.remote = 'mqtt'; return none; }
+        if (!served(ip, '/', P.cfg) || (n !== 80 && n !== 443)) { tick(3 * US); throw oserrN(113); }
+        s.remote = ip; s.rport = n; return none;
+      });
+      F('sock_send', function (h, buf) {
+        var s = S(h), d = sbytes(bytesOf(buf));
+        if (s.closed) throw oserrN(9);
+        s.out += d;
+        if (s.remote && s.remote !== 'mqtt' && !s.answered && /\r\n\r\n/.test(s.out)) {      // the request is complete: the server answers
+          var first = s.out.split('\r\n')[0].split(' '), x = exchange(s.remote, s.rport, first[1] || '/');
+          s.inp = rawHttp(x); s.got = 0; s.answered = true;
+        }
+        return py(d.length);
+      });
+      F('sock_recv', function (h, n, line) {
+        var s = S(h);
+        if (s.closed) throw oserrN(9);
+        if (s.got >= s.inp.length) {
+          if (s.answered) return B(new Uint8Array(0));      // the server said all it had to, and closed
+          // nothing more is coming until this end says something: a read waits, as long as its timeout lets it
+          if (s.timeout !== null) { tick(Math.round(s.timeout * US)); throw oserrN(110); }
+          tick(P.end - P.now + US);
+        }
+        var k = js(n), rest = s.inp.slice(s.got), take = Sk.misceval.isTrue(line) ? (rest.indexOf('\n') + 1 || rest.length) : k < 0 ? rest.length : Math.min(k, rest.length);
+        s.got += take;
+        return B(bstr(rest.slice(0, take)));
+      });
+      F('sock_close', function (h) {
+        var s = S(h);
+        if (s.closed) return none;
+        s.closed = true;
+        if (s.peer && s.peer.st === 'open') { s.peer.st = 'done'; s.peer.done = P.now; s.peer.page = s.out; }      // the phone has the whole page once the Pico closes the connection
+        return none;
+      });
+      /* MQTT, through the broker on the home network */
+      var match = function (f, t) { var a = f.split('/'), b = t.split('/'); for (var i = 0; i < a.length; i++) { if (a[i] === '#') return true; if (i >= b.length || (a[i] !== '+' && a[i] !== b[i])) return false; } return a.length === b.length; };
+      F('mq_connect', function (server, port) {
+        var ip = dns(Sk.ffi.remapToJs(server));
+        if (!online()) throw oserrN(113);
+        if (ip !== BROKER || js(port) !== 1883) { tick(3 * US); throw oserrN(113); }
+        tick(30000); P.mq.on = true; P.used.MQTT = 'mq';
+        return none;
+      });
+      F('mq_off', function () { P.mq.on = false; return none; });
+      F('mq_pub', function (topic, msg, retain) {
+        var t = text(sbytes(bytesOf(topic))), d = text(sbytes(bytesOf(msg)));
+        P.mq.msgs.push([P.now, t, d, Sk.misceval.isTrue(retain)]);
+        if (P.now === P.mq.last) { if (++P.mq.burst > 300) throw new Sk.builtin.RuntimeError('the broker was sent over 300 messages with no time passing'); }
+        else { P.mq.last = P.now; P.mq.burst = 0; }
+        if (P.mq.subs.some(function (s) { return match(s[0], t); })) { P.mq.inbox.push([P.now + 5000, t, d]); P.mq.inbox.sort(function (a, b) { return a[0] - b[0]; }); }      // a client that subscribes to its own topic hears itself
+        return none;
+      });
+      F('mq_sub', function (topic) { P.mq.subs.push([text(sbytes(bytesOf(topic))), P.now]); return none; });
+      F('mq_wait', function (block) {
+        var q = P.mq;
+        for (;;) {
+          while (q.ii < q.inbox.length && q.inbox[q.ii][0] <= P.now) {
+            var m = q.inbox[q.ii++];
+            if (q.subs.some(function (s) { return s[1] <= m[0] && match(s[0], m[1]); })) return new Sk.builtin.list([B(bstr(unescape(encodeURIComponent(m[1])))), B(bstr(unescape(encodeURIComponent(m[2]))))]);
+          }
+          if (!Sk.misceval.isTrue(block)) { tick(1000); return none; }
+          tick(q.ii < q.inbox.length ? q.inbox[q.ii][0] - P.now : P.end - P.now + US);
+        }
+      });
+      /* the clock, and sleep */
+      F('rtc_get', function () { P.used.RTC = 'rtc'; var c = calendar(rtcNow()); return tuple([c[0], c[1], c[2], c[6], c[3], c[4], c[5], 0]); });
+      F('rtc_set', function (dt) {
+        var a = Sk.misceval.arrayFromIterable(dt);
+        if (a.length !== 8) throw new Sk.builtin.ValueError('requested length 8 but object has length ' + a.length);
+        var n = a.map(intOf), s = Date.UTC(n[0], n[1] - 1, n[2], n[4], n[5], n[6]) / 1000;
+        P.used.RTC = 'rtc'; P.rtc = s - P.now / US; P.rtclog.push([P.now / US, P.rtc]);
+        return none;
+      });
+      F('sleep', function (ms, kind) {
+        var k = js(kind), n = ms === none ? null : intOf(ms);
+        if (n !== null && n <= 1) { tick(Math.max(0, n) * 1000); if (k === 2) reboot(); return none; }      // too short to sleep: a plain wait
+        if (n !== null && n >= MAX_SLEEP) throw new Sk.builtin.ValueError('sleep too long');
+        P.used.SLEEP = 'sleep'; P.log.push([P.now, 'SLEEP', k, 0]);
+        tick(n === null ? P.end - P.now + US : n * 1000);      // with no time given, nothing on the practice board wakes it
+        P.log.push([P.now, 'SLEEP', 0, 0]);
+        if (k === 2) reboot();
+        return none;
+      });
+      F('reset', function () { reboot(); return none; });
+      F('cause', function () { return py(P.cause); });
+      /* json */
+      F('json_loads', function (s) { return jsonLoads(Sk.builtin.checkString(s) ? s.v : text(sbytes(bytesOf(s)))); });
+      F('json_dumps', function (o, a, b) { return py(jsonDumps(o, a === none ? ', ' : Sk.ffi.remapToJs(a), b === none ? ': ' : Sk.ffi.remapToJs(b))); });
       return m;
     }
 
@@ -1072,6 +1452,30 @@
       '',
       '    def __repr__(self):',
       '        return _pico.uart_show(self._u)',
+      '',
+      'class RTC:',
+      '    def __init__(self, id=0):',
+      '        pass',
+      '',
+      '    def datetime(self, datetimetuple=None):',
+      '        if datetimetuple is None:',
+      '            return _pico.rtc_get()',
+      '        _pico.rtc_set(datetimetuple)',
+      '',
+      'PWRON_RESET = 1',
+      'WDT_RESET = 3',
+      '',
+      'def lightsleep(time_ms=None):',
+      '    _pico.sleep(time_ms, 1)',
+      '',
+      'def deepsleep(time_ms=None):',
+      '    _pico.sleep(time_ms, 2)',
+      '',
+      'def reset():',
+      '    _pico.reset()',
+      '',
+      'def reset_cause():',
+      '    return _pico.cause()',
       '',
       'def bitstream(pin, encoding, timing, data):',
       '    _pico.bitstream(pin._p if isinstance(pin, Pin) else _pico.find(pin), encoding, timing, data)',
@@ -1388,6 +1792,363 @@ class NeoPixel:
         bitstream(self.pin, 0, self.timing, self.buf)
 `;
 
+    /* ── Level 4's modules, in Python over the board: os, network, socket, requests, ntptime, json and umqtt.simple. requests and
+       umqtt.simple keep micropython-lib's names, arguments and errors (python-ecosys/requests, micropython/umqtt.simple), with the
+       talking over the network done by the board. ── */
+    var OS_PY = [
+      '# os for the practice Pico: its drive, which has no folders.',
+      'import _pico',
+      '',
+      'sep = "/"',
+      '',
+      'def listdir(path=""):',
+      '    return _pico.fs_list()',
+      '',
+      'def remove(path):',
+      '    _pico.fs_remove(path)',
+      '',
+      'def rename(old, new):',
+      '    _pico.fs_rename(old, new)',
+      '',
+      'def stat(path):',
+      '    return _pico.fs_stat(path)',
+      '',
+      'def statvfs(path):',
+      '    return _pico.fs_free()',
+      '',
+      'def getcwd():',
+      '    return "/"',
+      '',
+      'def sync():',
+      '    pass',
+      ''
+    ].join('\n');
+    var NETWORK_PY = [
+      '# network for the practice Pico W: its one Wi-Fi interface, as the cyw43 driver has it.',
+      'import _pico',
+      '',
+      'STA_IF = 0',
+      'AP_IF = 1',
+      'STAT_IDLE = 0',
+      'STAT_CONNECTING = 1',
+      'STAT_WRONG_PASSWORD = -3',
+      'STAT_NO_AP_FOUND = -2',
+      'STAT_CONNECT_FAIL = -1',
+      'STAT_GOT_IP = 3',
+      '_country = ["XX"]',
+      '',
+      'def country(code=None):',
+      '    if code is None:',
+      '        return _country[0]',
+      '    _country[0] = code',
+      '',
+      'class WLAN:',
+      '    IF_STA = 0',
+      '    IF_AP = 1',
+      '    SEC_OPEN = 0',
+      '',
+      '    def __init__(self, interface_id=0):',
+      '        if interface_id != 0:',
+      '            raise ValueError("the practice Pico W has only its station interface")',
+      '',
+      '    def active(self, is_active=None):',
+      '        return _pico.wl_active(is_active)',
+      '',
+      '    def connect(self, ssid=None, key=None, *, bssid=None, security=-1, channel=0, auth=-1):',
+      '        _pico.wl_connect(ssid, key)',
+      '',
+      '    def disconnect(self):',
+      '        _pico.wl_disconnect()',
+      '',
+      '    def isconnected(self):',
+      '        return _pico.wl_up()',
+      '',
+      '    def status(self, param=None):',
+      '        if param is None:',
+      '            return _pico.wl_status()',
+      '        if param == "rssi":',
+      '            return _pico.wl_rssi()',
+      '        raise ValueError("unknown status param")',
+      '',
+      '    def scan(self, *, passive=False, ssid=None, bssid=None):',
+      '        return _pico.wl_scan()',
+      '',
+      '    def ifconfig(self, *args):',
+      '        return tuple(_pico.wl_ip())',
+      '',
+      '    def ipconfig(self, param):',
+      '        a = _pico.wl_ip()',
+      '        if param == "addr4":',
+      '            return (a[0], a[1])',
+      '        if param == "gw4":',
+      '            return a[2]',
+      '        raise ValueError("unexpected key")',
+      '',
+      '    def config(self, param):',
+      '        if param == "mac":',
+      '            return _pico.wl_mac()',
+      '        if param in ("ssid", "essid"):',
+      '            return _pico.wl_ssid()',
+      '        raise ValueError("unknown config param")',
+      '',
+      '    def deinit(self):',
+      '        _pico.wl_active(False)',
+      '',
+      '    def __repr__(self):',
+      '        st = _pico.wl_status() if self.active() else 0',
+      '        word = {0: "down", 1: "join", 2: "join", 3: "up"}[st]',
+      '        return "<CYW43 STA %s %s>" % (word, _pico.wl_ip()[0])',
+      ''
+    ].join('\n');
+    var SOCKET_PY = [
+      '# socket for the practice Pico W, with lwIP\'s numbers.',
+      'import _pico',
+      '',
+      'AF_INET = 2',
+      'AF_INET6 = 10',
+      'SOCK_STREAM = 1',
+      'SOCK_DGRAM = 2',
+      'SOL_SOCKET = 1',
+      'SO_REUSEADDR = 4',
+      'IPPROTO_IP = 0',
+      'IPPROTO_TCP = 6',
+      '',
+      'def getaddrinfo(host, port, af=0, type=0, proto=0, flags=0):',
+      '    return [(AF_INET, SOCK_STREAM, 0, "", (_pico.dns(host), port))]',
+      '',
+      'class socket:',
+      '    def __init__(self, af=AF_INET, type=SOCK_STREAM, proto=0, _h=None):',
+      '        self._s = _pico.sock_new(type) if _h is None else _h',
+      '',
+      '    def setsockopt(self, level, opt, value):',
+      '        pass',
+      '',
+      '    def settimeout(self, value):',
+      '        _pico.sock_timeout(self._s, value)',
+      '',
+      '    def setblocking(self, flag):',
+      '        _pico.sock_timeout(self._s, None if flag else 0)',
+      '',
+      '    def bind(self, address):',
+      '        _pico.sock_bind(self._s, address[1])',
+      '',
+      '    def listen(self, backlog=2):',
+      '        _pico.sock_listen(self._s)',
+      '',
+      '    def accept(self):',
+      '        h, address = _pico.sock_accept(self._s)',
+      '        return socket(_h=h), address',
+      '',
+      '    def connect(self, address):',
+      '        _pico.sock_connect(self._s, address[0], address[1])',
+      '',
+      '    def send(self, data):',
+      '        return _pico.sock_send(self._s, data)',
+      '',
+      '    def sendall(self, data):',
+      '        _pico.sock_send(self._s, data)',
+      '',
+      '    def write(self, data):',
+      '        return _pico.sock_send(self._s, data)',
+      '',
+      '    def recv(self, size):',
+      '        return _pico.sock_recv(self._s, size, False)',
+      '',
+      '    def read(self, size=-1):',
+      '        return _pico.sock_recv(self._s, size, False)',
+      '',
+      '    def readline(self):',
+      '        return _pico.sock_recv(self._s, -1, True)',
+      '',
+      '    def close(self):',
+      '        _pico.sock_close(self._s)',
+      ''
+    ].join('\n');
+    var REQUESTS_PY = [
+      '# requests for the practice Pico W: micropython-lib\'s names and ways, over the practice network.',
+      'import _pico',
+      '',
+      'class _Raw:',
+      '    def __init__(self, body):',
+      '        self._b = body',
+      '',
+      '    def read(self):',
+      '        return self._b',
+      '',
+      '    def close(self):',
+      '        pass',
+      '',
+      'class Response:',
+      '    def __init__(self, f):',
+      '        self.raw = f',
+      '        self.encoding = "utf-8"',
+      '        self._cached = None',
+      '',
+      '    def close(self):',
+      '        if self.raw:',
+      '            self.raw.close()',
+      '            self.raw = None',
+      '        self._cached = None',
+      '',
+      '    @property',
+      '    def content(self):',
+      '        if self._cached is None:',
+      '            try:',
+      '                self._cached = self.raw.read()',
+      '            finally:',
+      '                self.raw.close()',
+      '                self.raw = None',
+      '        return self._cached',
+      '',
+      '    @property',
+      '    def text(self):',
+      '        return str(self.content, self.encoding)',
+      '',
+      '    def json(self):',
+      '        import json',
+      '        return json.loads(self.content)',
+      '',
+      '    def __enter__(self):',
+      '        return self',
+      '',
+      '    def __exit__(self, exc_type, exc_val, exc_tb):',
+      '        self.close()',
+      '',
+      'def request(method, url, data=None, json=None, headers=None, stream=None, auth=None, timeout=None, parse_headers=True):',
+      '    try:',
+      '        proto, dummy, host, path = url.split("/", 3)',
+      '    except ValueError:',
+      '        proto, dummy, host = url.split("/", 2)',
+      '        path = ""',
+      '    if proto == "http:":',
+      '        port = 80',
+      '    elif proto == "https:":',
+      '        port = 443',
+      '    else:',
+      '        raise ValueError("Unsupported protocol: " + proto)',
+      '    if ":" in host:',
+      '        host, port = host.split(":", 1)',
+      '        port = int(port)',
+      '    status, reason, heads, body = _pico.http(host, port, "/" + path)',
+      '    resp = Response(_Raw(body))',
+      '    resp.status_code = status',
+      '    resp.reason = reason',
+      '    if parse_headers is not False:',
+      '        resp.headers = {}',
+      '        for k, v in heads:',
+      '            resp.headers[k] = v',
+      '    return resp',
+      '',
+      'def head(url, **kw):',
+      '    return request("HEAD", url, **kw)',
+      '',
+      'def get(url, **kw):',
+      '    return request("GET", url, **kw)',
+      '',
+      'def post(url, **kw):',
+      '    return request("POST", url, **kw)',
+      ''
+    ].join('\n');
+    var NTPTIME_PY = [
+      '# ntptime for the practice Pico W: micropython-lib\'s, asking the pretend pool.ntp.org through the board.',
+      'from time import gmtime',
+      'import _pico',
+      '',
+      'host = "pool.ntp.org"',
+      'timeout = 1',
+      '',
+      'def time():',
+      '    return _pico.ntp(host, timeout)',
+      '',
+      '# There\'s currently no timezone support in MicroPython, and the RTC is set in UTC time.',
+      'def settime():',
+      '    t = time()',
+      '    import machine',
+      '    tm = gmtime(t)',
+      '    machine.RTC().datetime((tm[0], tm[1], tm[2], tm[6] + 1, tm[3], tm[4], tm[5], 0))',
+      ''
+    ].join('\n');
+    var JSON_PY = [
+      '# json for the practice Pico, as MicroPython\'s.',
+      'import _pico',
+      '',
+      'def loads(s):',
+      '    return _pico.json_loads(s)',
+      '',
+      'def dumps(obj, separators=None):',
+      '    if separators is None:',
+      '        return _pico.json_dumps(obj, None, None)',
+      '    return _pico.json_dumps(obj, separators[0], separators[1])',
+      '',
+      'def load(f):',
+      '    return loads(f.read())',
+      '',
+      'def dump(obj, f, separators=None):',
+      '    f.write(dumps(obj, separators))',
+      ''
+    ].join('\n');
+    var UMQTT_PY = [
+      '# umqtt.simple for the practice Pico W: micropython-lib\'s names and errors, talking to the broker through the board.',
+      'import _pico',
+      '',
+      'class MQTTException(Exception):',
+      '    pass',
+      '',
+      'class MQTTClient:',
+      '    def __init__(self, client_id, server, port=0, user=None, password=None, keepalive=0, ssl=None, ssl_params={}):',
+      '        if port == 0:',
+      '            port = 8883 if ssl else 1883',
+      '        self.client_id = client_id',
+      '        self.sock = None',
+      '        self.server = server',
+      '        self.port = port',
+      '        self.cb = None',
+      '        self.user = user',
+      '        self.pswd = password',
+      '        self.keepalive = keepalive',
+      '',
+      '    def set_callback(self, f):',
+      '        self.cb = f',
+      '',
+      '    def connect(self, clean_session=True, timeout=None):',
+      '        _pico.mq_connect(self.server, self.port)',
+      '        self.sock = True',
+      '        return 0',
+      '',
+      '    def disconnect(self):',
+      '        self._sock()',
+      '        _pico.mq_off()',
+      '        self.sock = None',
+      '',
+      '    def ping(self):',
+      '        self._sock()',
+      '',
+      '    def publish(self, topic, msg, retain=False, qos=0):',
+      '        self._sock()',
+      '        _pico.mq_pub(topic, msg, retain)',
+      '',
+      '    def subscribe(self, topic, qos=0):',
+      '        assert self.cb is not None, "Subscribe callback is not set"',
+      '        self._sock()',
+      '        _pico.mq_sub(topic)',
+      '',
+      '    def wait_msg(self):',
+      '        self._sock()',
+      '        m = _pico.mq_wait(True)',
+      '        self.cb(m[0], m[1])',
+      '',
+      '    def check_msg(self):',
+      '        self._sock()',
+      '        m = _pico.mq_wait(False)',
+      '        if m:',
+      '            self.cb(m[0], m[1])',
+      '',
+      '    def _sock(self):',
+      '        if self.sock is None:',
+      '            raise AttributeError("\'NoneType\' object has no attribute \'write\'")',
+      ''
+    ].join('\n');
+
     /* MicroPython's random has these functions. Seeded the same on every run, so that a task with a random wait can be checked. */
     var RANDOM_PY = [
       '# random for the practice Pico: the same numbers on every run.',
@@ -1439,12 +2200,17 @@ class NeoPixel:
     function config(setup) {
       var s = setup && typeof setup === 'object' ? setup : {}, g = s.gps || {};
       return { secs: s.secs || DEF.secs, press: s.press || DEF.press, bounce: !!s.bounce, light: pts(s.light, DEF.light), knob: pts(s.knob, DEF.knob), temp: pts(s.temp, DEF.temp),
-        vsys: pts(s.vsys, DEF.vsys), bat: s.vsys !== undefined, cap: s.cap || DEF.cap, gps: { fix: g.fix !== undefined ? g.fix : DEF.gps.fix, speed: pts(g.speed, DEF.gps.speed) } };
+        vsys: pts(s.vsys, DEF.vsys), bat: s.vsys !== undefined, cap: s.cap || DEF.cap, gps: { fix: g.fix !== undefined ? g.fix : DEF.gps.fix, speed: pts(g.speed, DEF.gps.speed) },
+        files: s.files || DEF.files, visits: (s.visits || DEF.visits).slice().sort(function (a, b) { return a[0] - b[0]; }), mqtt: s.mqtt || [], ntp: s.ntp || 0,
+        wifi: s.wifi !== false, weather: Object.assign({ place: 'Greenwich', temp: 7.5, sky: 'cloudy', wind: 14, hours: [[11, 8, 10], [12, 8.5, 30], [13, 8, 70], [14, 7, 90]] }, s.weather || {}), rtc: s.rtc === 'reset' ? Date.UTC(2021, 0, 1) / 1000 : Array.isArray(s.rtc) ? Date.UTC(s.rtc[0], s.rtc[1] - 1, s.rtc[2], s.rtc[3] || 0, s.rtc[4] || 0, s.rtc[5] || 0) / 1000 : THONNY };
     }
     var stub = function (name) { return 'var $builtinmodule = function () { return Sk.loopPico(' + JSON.stringify(name) + '); };'; };
     var FILES = { 'src/lib/_pico.js': stub('_pico'), 'src/lib/time.js': stub('time'), 'src/lib/utime.js': stub('time'),
       'src/lib/machine.py': MACHINE_PY, 'src/lib/random.py': RANDOM_PY, 'src/lib/urandom.py': 'from random import *\n',
-      'src/lib/framebuf.py': FRAMEBUF_PY, 'src/lib/micropython.py': MICROPYTHON_PY, 'src/lib/ssd1306.py': SSD1306_PY, 'src/lib/neopixel.py': NEOPIXEL_PY };
+      'src/lib/framebuf.py': FRAMEBUF_PY, 'src/lib/micropython.py': MICROPYTHON_PY, 'src/lib/ssd1306.py': SSD1306_PY, 'src/lib/neopixel.py': NEOPIXEL_PY,
+      'src/lib/os.py': OS_PY, 'src/lib/uos.py': 'from os import *\n', 'src/lib/network.py': NETWORK_PY, 'src/lib/socket.py': SOCKET_PY, 'src/lib/requests.py': REQUESTS_PY,
+      'src/lib/urequests.py': 'from requests import *\n', 'src/lib/ntptime.py': NTPTIME_PY, 'src/lib/json.py': JSON_PY, 'src/lib/ujson.py': 'from json import *\n',
+      'src/lib/umqtt/__init__.py': '# umqtt\n', 'src/lib/umqtt/simple.py': UMQTT_PY };
 
     /* ── running: one at a time, since Skulpt keeps its state in one place ── */
     var queue = Promise.resolve();
@@ -1452,6 +2218,7 @@ class NeoPixel:
       // Skulpt has no KeyboardInterrupt. Real Python's comes from BaseException, so `except Exception` doesn't catch it.
       if (!Sk.builtins.KeyboardInterrupt) Sk.builtins.KeyboardInterrupt = Sk.misceval.buildClass({ __name__: new Sk.builtin.str('builtins') }, function () {}, 'KeyboardInterrupt', [Sk.builtin.BaseException]);
       if (!Sk.builtins.OSError) builtins();
+      if (!RESET) level4();
       Sk.loopPico = module;
     }
     /* Two names this Skulpt doesn't have, and I2C needs: OSError, printed the way MicroPython prints it ("[Errno 5] EIO"), and
@@ -1511,14 +2278,101 @@ class NeoPixel:
         $loc.decode = F(function (self) { return S(decodeURIComponent(escape(String.fromCharCode.apply(null, self.$v)))); });
       }, 'bytearray', []);
     }
+    /* Level 4's names: the reset that a deep sleep ends in, the two kinds of file object littlefs gives (text and bytes), with
+       MicroPython's names and errors (a closed file is a bare ValueError; reading a file opened only to write is EBADF), and `open`
+       itself, which reaches the practice Pico's drive while a program of the course runs, and Skulpt's own otherwise. */
+    var TEXTIO = null, FILEIO = null;
+    function level4() {
+      var G = { __name__: new Sk.builtin.str('builtins') }, none = Sk.builtin.none.none$, F = function (fn) { return new Sk.builtin.func(fn); };
+      RESET = Sk.misceval.buildClass(G, function () {}, '_reset', [Sk.builtin.BaseException]);
+      var make = function (bin) {
+        return Sk.misceval.buildClass(G, function ($gbl, $loc) {
+          var H = function (self, rd, wr) {
+            var h = P.fh[self.$i];
+            if (!h || !h.open) throw new Sk.builtin.ValueError('');
+            if ((rd && !h.rd) || (wr && !h.wr)) throw oserrN(9);
+            return h;
+          };
+          var give = function (d) { return bin ? new Sk.builtin.bytes(bstr(d)) : new Sk.builtin.str(text(d)); };
+          var take = function (h, n) {      // n characters (or bytes) from where the file is up to
+            var rest = h.data.slice(h.pos), d;
+            if (n < 0) d = rest;
+            else if (bin) d = rest.slice(0, n);
+            else d = unescape(encodeURIComponent(text(rest).slice(0, n)));
+            h.pos += d.length; return d;
+          };
+          var line = function (h) { var rest = h.data.slice(h.pos), k = rest.indexOf('\n'), d = k < 0 ? rest : rest.slice(0, k + 1); h.pos += d.length; return d; };
+          $loc.__init__ = F(function (self, i) { self.$i = Sk.ffi.remapToJs(i); return none; });
+          $loc.read = F(function (self, n) { var h = H(self, true); return give(take(h, n === undefined || n === none ? -1 : intOf(n))); });
+          $loc.readline = F(function (self) { return give(line(H(self, true))); });
+          $loc.readlines = F(function (self) { var h = H(self, true), a = [], d; while ((d = line(h))) a.push(give(d)); return new Sk.builtin.list(a); });
+          $loc.write = F(function (self, buf) {
+            var h = H(self, false, true), d = sbytes(bytesOf(buf));
+            if (h.app) h.pos = h.data.length;
+            h.data = h.data.slice(0, h.pos) + d + h.data.slice(h.pos + d.length); h.pos += d.length;
+            return new Sk.builtin.int_(d.length);
+          });
+          $loc.flush = F(function (self) { var h = H(self); fsCommit(h); return none; });
+          $loc.close = F(function (self) { var h = P.fh[self.$i]; if (h && h.open) { fsCommit(h); h.open = false; } return none; });
+          $loc.seek = F(function (self, off, whence) {
+            var h = H(self), o = intOf(off), w = whence === undefined || whence === none ? 0 : intOf(whence);
+            h.pos = Math.max(0, w === 0 ? o : w === 1 ? h.pos + o : h.data.length + o);
+            return new Sk.builtin.int_(h.pos);
+          });
+          $loc.tell = F(function (self) { return new Sk.builtin.int_(H(self).pos); });
+          $loc.__enter__ = F(function (self) { H(self); return self; });
+          $loc.__exit__ = F(function (self) { var h = P.fh[self.$i]; if (h && h.open) { fsCommit(h); h.open = false; } return none; });
+          $loc.__iter__ = F(function (self) { return self; });
+          $loc.__next__ = F(function (self) { var d = line(H(self, true)); if (!d) throw new Sk.builtin.StopIteration(); return give(d); });
+          $loc.__repr__ = F(function () { return new Sk.builtin.str('<io.' + (bin ? 'FileIO' : 'TextIOWrapper') + '>'); });
+        }, bin ? 'FileIO' : 'TextIOWrapper', []);
+      };
+      TEXTIO = make(false); FILEIO = make(true);
+      var skOpen = Sk.builtins.open, open = function (file, mode, buffering, encoding) {
+        if (P && P.live) return fsOpen(file, mode);
+        return Sk.misceval.callsimArray(skOpen, [file].concat(mode === undefined || mode === none ? [] : [mode]));
+      };
+      open.co_varnames = ['file', 'mode', 'buffering', 'encoding']; open.$defaults = [none, none, none];
+      Sk.builtins.open = new Sk.builtin.func(open);
+    }
     function run(code, opts) {
       opts = opts || {};
       var cfg = config(opts.setup);
       var go = function () {
         if (typeof Sk === 'undefined' || !Sk.misceval) return runPy(code, opts);
         ready(); P = fresh(cfg);
-        var me = P, o = { onOut: opts.onOut, inputs: opts.inputs, input: opts.input, limit: opts.limit, files: FILES };
-        return runPy(code, o).then(function (r) {
+        // the course's own modules, and any .py file on the practice Pico's drive (secrets.py, say), which `import` finds after the built-in ones
+        var me = P, files = Object.assign({}, FILES), all = { out: '', screen: '' }, add = function (r) { all.out += r.out; all.screen += r.screen; };
+        Object.keys(me.fs).forEach(function (k) { if (/\.py$/.test(k)) files['./' + k] = text(me.fs[k]); });
+        me.mods = files; me.live = true;
+        var o = { onOut: opts.onOut, inputs: opts.inputs, input: opts.input, limit: opts.limit, files: files };
+        /* One start of the Pico: boot.py, if the drive has one (MicroPython prints an error in it, and carries on), then the program, as
+           main.py. A deep sleep (or machine.reset()) ends in a reset, and the Pico starts again, while the run has time left. */
+        var boot = function () {
+          if (me.fs['boot.py'] === undefined) return Promise.resolve(null);
+          return runPy(text(me.fs['boot.py']), o).then(function (b) {
+            add(b);
+            if (b.err && !me.resetting && !/^KeyboardInterrupt/.test(b.err)) {
+              var tb = 'Traceback (most recent call last):\n  File "boot.py", line ' + (b.line || 1) + ', in <module>\n' + b.err.replace(/ on line \d+$/, '') + '\n';
+              all.out += tb; all.screen += tb; if (opts.onOut) opts.onOut(tb);
+            }
+            return b;
+          });
+        };
+        var start = function () {
+          return boot().then(function (b) {
+            if (b && (me.resetting || /^KeyboardInterrupt/.test(b.err || ''))) return b;
+            return runPy(code, o).then(function (r) { add(r); return r; });
+          }).then(function (r) {
+            if (me.resetting) { me.resetting = false; return start(); }
+            return r;
+          });
+        };
+        return start().then(function (r) {
+          me.live = false; P = me; fsEnd(true);      // the program has ended: a soft reset closes its files, and what they held reaches the drive
+          r.out = all.out; r.screen = all.screen;
+          // MicroPython's words for a module that isn't there
+          if (r.err) r.err = r.err.replace(/^ImportError: No module named ([\w.]+)/, 'ImportError: no module named \'$1\'');
           // an error raised inside the practice modules is reported on the learner's line that led to it
           if (r.err && r.tb && r.tb.length && r.tb[0].filename !== '<stdin>.py') {
             var mine = r.tb.filter(function (f) { return f.filename === '<stdin>.py'; })[0];
@@ -1549,6 +2403,12 @@ class NeoPixel:
       if (g.frames.length > 1 || g.drew || g.sent) { b.frames = g.frames; b.drew = !!g.pend; b.sent = !!g.sent; }      // drew: something drawn that was never sent to the display
       if (g.rclog.length) b.rc = g.rclog;                       // how GP20 drove the capacitor: [[seconds, volts it heads for, ohms, or null to hold]]
       if (g.sframes.length > 1 || g.used.STRIP) b.sframes = g.sframes;
+      // Level 4: the drive (what it held at the start and the end, and as it changed), the phone's visits, the broker's messages and the clock
+      if (g.used.FS || g.fslog.length) { b.fs0 = g.fs0; b.fs = g.fs; b.fsnaps = g.fsnaps.map(function (x) { return x.files; }); b.fslog = g.fslog.map(function (x) { return [x[0] / US, x[1]]; }); }
+      if (g.used.PHONE) b.visits = g.visits.map(function (v) { return { t: v.t / US, path: v.path, st: v.st, at: v.at === undefined ? null : v.at / US, done: v.done === undefined ? null : v.done / US, page: v.page === undefined ? null : v.page }; });
+      if (g.used.MQTT || g.mq.msgs.length) b.mqtt = { msgs: g.mq.msgs.map(function (m) { return [m[0] / US, m[1], m[2]]; }), inbox: g.cfg.mqtt };
+      if (g.used.RTC) b.rtclog = g.rtclog;
+      if (g.boots > 1) b.boots = g.boots;
       return b;
     }
 
@@ -1658,6 +2518,24 @@ class NeoPixel:
       }
       return null;
     }
+    /* Level 4's parts, read back: the Pico's current, its clock, its drive, and the phone's screen, at any moment of a run. */
+    function currentAt(b, t) { var sl = stateAt(b, 'SLEEP', t).v, w = stateAt(b, 'WIFI', t).v; return (sl ? 2 : 20) + (w ? 25 : 0); }
+    function clockAt(b, t) { var l = b.rtclog || [[0, (b.cfg && b.cfg.rtc) || THONNY]], base = l[0][1]; l.forEach(function (x) { if (x[0] <= t) base = x[1]; }); return calendar(Math.floor(base + t + 1e-9)); }
+    var two = function (n) { return (n < 10 ? '0' : '') + n; };
+    function fsAt(b, t) { var i = 0; (b.fslog || []).forEach(function (x) { if (x[0] <= t) i = x[1]; }); return (b.fsnaps && b.fsnaps[i]) || []; }
+    function fsWords(snap) { return !snap.length ? 'the Pico has no files' : 'the Pico has ' + snap.map(function (f) { return f[0] + ' (' + f[2] + (f[2] === 1 ? ' line' : ' lines') + (f[2] && f[3].length <= 24 ? ', the last ' + quote(f[3]) : '') + ')'; }).join(', '); }
+    function phoneAt(b, t) {
+      var done = b.visits.filter(function (v) { return v.st === 'done' && v.done <= t; }).pop(), going = b.visits.filter(function (v) { return v.t <= t && !(v.st === 'done' && v.done <= t); }).pop();
+      if (going && (!done || going.t > done.t)) return { path: going.path, text: going.st === 'failed' || going.st === 'lost' ? 'Can’t reach this page' : 'Loading…', dim: true };
+      if (done) return { path: done.path, text: pageText(done.page) || '(a blank page)' };
+      return { path: '/', text: 'Waiting to visit', dim: true };
+    }
+    function wrapText(s, n) {
+      var out = [], line = '';
+      s.split(' ').forEach(function (w) { while (w.length > n) { if (line) { out.push(line); line = ''; } out.push(w.slice(0, n)); w = w.slice(n); } if ((line + ' ' + w).trim().length > n) { out.push(line); line = w; } else line = (line + ' ' + w).trim(); });
+      if (line) out.push(line);
+      return out;
+    }
     /* What an open project's checks see: board.on('GP15', 2.5), board.changes('GP15'), and so on. */
     function view(b) {
       b = b || { log: [], end: 0, used: {}, cfg: config() };
@@ -1679,7 +2557,16 @@ class NeoPixel:
         pixel: function (i, t) { return pixel(stripOf(b, stateAt(b, 'STRIP', t).v), i); },
         cap: function (t) { return capAt(b, t); },
         vsys: function (t) { return interp(b.cfg.vsys, t); },
-        fix: function (t) { return fixAt(b.cfg, t); }
+        fix: function (t) { return fixAt(b.cfg, t); },
+        wifi: function (t) { return stateAt(b, 'WIFI', t).v; },
+        asleep: function (t) { return stateAt(b, 'SLEEP', t).v; },
+        current: function (t) { return currentAt(b, t); },
+        clock: function (t) { return clockAt(b, t); },
+        files: function () { return Object.keys(b.fs || {}).sort(); },
+        file: function (name) { return b.fs && b.fs[name] !== undefined ? text(b.fs[name]) : null; },
+        pages: function () { return (b.visits || []).filter(function (v) { return v.st === 'done'; }).map(function (v) { return pageText(v.page); }); },
+        messages: function () { return b.mqtt ? b.mqtt.msgs.map(function (q) { return [q[1], q[2]]; }) : []; },
+        boots: function () { return b.boots || 1; }
       };
     }
 
@@ -1692,6 +2579,8 @@ class NeoPixel:
       if (k === 'buzz') return sounding(st) ? 'sounding at ' + st.hz + ' Hz' : 'silent';
       if (k === 'servo') return 'at ' + Math.round(st.deg) + '°';
       if (k === 'motor') return Math.abs(st.sp) < 0.005 ? 'stopped' : 'turning ' + (st.sp > 0 ? 'forwards' : 'backwards') + ' at ' + Math.round(Math.abs(st.sp) * 100) + '%';
+      if (k === 'wifi') return ['off', 'on, but not connected', 'still joining', 'connected'][st.v] || 'off';
+      if (k === 'sleep') return ['awake', 'in a light sleep', 'in a deep sleep'][st.v] || 'awake';
       if (pwm && st.v > 0 && st.v < 65535) return 'at ' + pct(st.v) + (k === 'rc' ? ' duty' : ' brightness');
       return st.v > 0 ? 'on' : 'off';
     }
@@ -1748,14 +2637,14 @@ class NeoPixel:
       var atol = step.deg !== undefined ? step.deg : 2, stol = step.speed !== undefined ? step.speed : 0.05;
       var T = Math.max(want.end, got.end, 0.001), one = function (b) { var o = pinsOf(b); if (o.GP11) { delete o.GP11; o.GP10 = 1; } return o; }, mine = one(want), theirs = one(got);
       // the pins the model answer uses come first, so that the message is about the part the task is about
-      var by = function (set) { return PARTS.concat(MORE, MORE3).map(function (p) { return p.pin; }).filter(function (p) { return set[p]; }).concat(Object.keys(set).filter(function (p) { return !PART[p]; }).sort()); };
+      var by = function (set) { return PARTS.concat(MORE, MORE3, MORE4).map(function (p) { return p.pin; }).filter(function (p) { return set[p]; }).concat(Object.keys(set).filter(function (p) { return !PART[p]; }).sort()); };
       var order = by(mine).concat(by(theirs).filter(function (p) { return !mine[p]; })), nm = by(mine).length;
       var first = null, best = null;
       order.forEach(function (pin, n) {
         if (n >= nm && best) return;      // a part the model answer never uses is only reported when all the rest match
         first = null;
         var k = PART[pin] ? PART[pin].k : 'pin', wt = trackOf(want, pin), gt = trackOf(got, pin), edges = [], times = [], i;
-        var pwm = want.log.concat(got.log).some(function (e) { return e[1] === pin && e[2] > 0 && e[2] < 65535; });
+        var pwm = k !== 'wifi' && k !== 'sleep' && want.log.concat(got.log).some(function (e) { return e[1] === pin && e[2] > 0 && e[2] < 65535; });
         // the moment either side of a change that isn't judged: `tol`, or less where the light is only on (or off) for a moment
         wt.forEach(function (s, j) { if (j > 0) edges.push([s[0], Math.min(tol, 0.4 * Math.min(s[1] - s[0], wt[j - 1][1] - wt[j - 1][0]))]); });
         for (i = 0; i <= T + 1e-9; i += 0.05) times.push(i);
@@ -1770,6 +2659,7 @@ class NeoPixel:
           else if (k === 'motor') same = Math.abs(a.sp - b.sp) <= stol;
           else if (k === 'oled') { why = oledDiff(frameOf(want, a.v), frameOf(got, b.v), step); same = !why; }
           else if (k === 'strip') { why = stripDiff(stripOf(want, a.v), stripOf(got, b.v), step.rgb !== undefined ? step.rgb : 4); same = !why; }
+          else if (k === 'wifi' || k === 'sleep') same = a.v === b.v;
           else same = pwm ? Math.abs(a.v - b.v) <= dtol : (a.v > 0) === (b.v > 0);
           if (!same) first = { t: t, pin: pin, a: a, b: b, pwm: pwm, why: why };
         });
@@ -1791,6 +2681,60 @@ class NeoPixel:
       for (var i = 0; i < ta.length; i++) if (i % 2 ? Math.abs(+ta[i] - +tb[i]) > near : ta[i] !== tb[i]) return false;
       return true;
     }
+    /* ── Level 4's judging: the files the run left on the drive, the pages the phone got, and the messages the broker got ── */
+    var quote = function (s) { s = String(s); return '“' + (s.length > 40 ? s.slice(0, 38) + '…' : s) + '”'; };
+    function pageText(raw) {      // what a browser shows of a reply: the body, without its tags
+      var k = raw.search(/\r?\n\r?\n/), body = k < 0 ? raw : raw.slice(k).replace(/^\s+/, '');
+      return text(body).replace(/<(style|script)[^]*?<\/\1>/gi, ' ').replace(/<[^>]*>/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+    }
+    var statusOf = function (raw) { var m = /^HTTP\/1\.[01] (\d{3})[^\r\n]*/.exec(raw || ''); return m ? m[0].slice(9) : null; };
+    function driveDiff(want, got, step) {
+      if (step.files === false || !want.fs) return null;
+      var A = want.fs, Bf = got.fs || fsFrom(got.cfg.files), names = Object.keys(A).concat(Object.keys(Bf).filter(function (k) { return !(k in A); })).sort();
+      for (var i = 0; i < names.length; i++) {
+        var k = names[i];
+        if (!(k in Bf)) return 'At the end, the Pico should have a file called `' + k + '`, but yours has none.';
+        if (!(k in A)) return 'At the end, there should be no file called `' + k + '` on the Pico, but yours has one.';
+        if (A[k] === Bf[k]) continue;
+        var a = linesOf(A[k]), b = linesOf(Bf[k]), n = 0;
+        while (n < a.length && n < b.length && sameOut(a[n], b[n], step.near)) n++;
+        if (n === a.length && n === b.length) continue;
+        var first = n < a.length && n < b.length ? ' The first difference is line ' + (n + 1) + ': it should be ' + quote(a[n]) + ', but yours is ' + quote(b[n]) + '.' : '';
+        if (a.length !== b.length) return 'At the end, `' + k + '` should have ' + a.length + (a.length === 1 ? ' line' : ' lines') + ', but yours has ' + b.length + '.' + first + (b.length > a.length && n === a.length ? ' Yours goes on with ' + quote(b[n]) + '.' : '');
+        return 'At the end, line ' + (n + 1) + ' of `' + k + '` should be ' + quote(a[n]) + ', but yours is ' + quote(b[n]) + '.';
+      }
+      return null;
+    }
+    function phoneDiff(want, got, step) {
+      if (!want.visits) return null;
+      var gv = got.visits || [];
+      for (var i = 0; i < want.visits.length; i++) {
+        var a = want.visits[i], b = gv[i] || { st: '' }, at = 'The phone’s visit to `' + a.path + '` at ' + secs(a.t);
+        if (a.st === 'done' && b.st !== 'done') {
+          if (b.st === 'open') return at + ' is still waiting for the page. Close the connection with `close()` once the page is sent.';
+          return at + ' couldn’t reach a page. The Pico has to be on the Wi-Fi, listening on port 80, and taking each visit with `accept()`.';
+        }
+        if (a.st !== 'done' && b.st === 'done') return at + ' shouldn’t get a page: the model answer isn’t ready for it yet.';
+        if (a.st !== 'done') continue;
+        var sa = statusOf(a.page), sb = statusOf(b.page);
+        if (sa && !sb) return at + ' got a reply the browser couldn’t read. It has to start with a status line, such as `HTTP/1.0 200 OK`, then a blank line before the page.';
+        var ta = pageText(a.page), tb = pageText(b.page);
+        if (!sameOut(ta, tb, step.near)) return at + ' should show ' + quote(ta) + ', but yours shows ' + quote(tb) + '.';
+        if (sa && sb && sa.slice(0, 3) !== sb.slice(0, 3)) return at + ' should get the status ' + sa + ', but yours sends ' + sb + '.';
+      }
+      return null;
+    }
+    function brokerDiff(want, got, step) {
+      if (!want.mqtt && !got.mqtt) return null;
+      var A = want.mqtt ? want.mqtt.msgs : [], Bm = got.mqtt ? got.mqtt.msgs : [], tol = Math.max(0.1, step.tol || 0);
+      for (var i = 0; i < Math.min(A.length, Bm.length); i++) {
+        var a = A[i], b = Bm[i];
+        if (a[1] !== b[1] || !sameOut(a[2], b[2], step.near)) return 'The broker should get ' + quote(a[2]) + ' on `' + a[1] + '` at ' + secs(a[0]) + ', but yours sent ' + quote(b[2]) + ' on `' + b[1] + '`.';
+        if (Math.abs(a[0] - b[0]) > tol) return 'The broker should get ' + quote(a[2]) + ' on `' + a[1] + '` at ' + secs(a[0]) + ', but yours sent it at ' + secs(b[0]) + '.';
+      }
+      if (A.length !== Bm.length) return 'The broker should get ' + A.length + (A.length === 1 ? ' message' : ' messages') + ', but yours sent ' + Bm.length + '.';
+      return null;
+    }
     var models = {};
     function model(step, runFn) {
       var key = JSON.stringify([step.sol, step.setup || null]);
@@ -1806,14 +2750,17 @@ class NeoPixel:
           if (m.err) return { ok: false, kind: 'must', msg: 'The model answer for this task didn’t run, so it can’t be checked here.' };
           var want = norm(m.out), got = norm(r.out);
           if ((want !== '' || step.out) && step.out !== false && !sameOut(want, got, step.near)) return { ok: false, kind: got ? 'out' : 'empty', res: r, got: got, want: want, near: loose(got) === loose(want) };
+          var rb = r.board || (m.board && { log: [], end: 0, used: {}, cfg: m.board.cfg });
           if (step.pins !== false && m.board && m.board.log.length) {
-            var has = function (b, pin) { return !!b && b.log.some(function (e) { return e[1] === pin; }); };
+            var has = function (b, pin) { return !!b && b.log.some(function (e) { return e[1] === pin; }); }, pinny = m.board.log.some(function (e) { return !L4[e[1]]; });
             if (has(m.board, 'OLED') && !has(r.board, 'OLED') && !(r.board && r.board.sent && !r.board.drew)) return { ok: false, kind: 'dom', msg: r.board && r.board.drew ? 'Nothing reached the display. Your drawing is still in the Pico’s memory: call `show()` to send it to the screen.' : 'Nothing appeared on the display. Make it with `SSD1306_I2C(128, 64, i2c)`, draw on it, then call its `show()`.' };
             if (has(m.board, 'STRIP') && !has(r.board, 'STRIP') && !(r.board && r.board.used.STRIP)) return { ok: false, kind: 'dom', msg: r.board && r.board.used.GP22 ? 'Nothing reached the strip. Setting a pixel only changes the colours in the Pico’s memory: call `np.write()` to send them.' : 'Nothing appeared on the strip. Make it with `NeoPixel(Pin(22), 8)`, set its colours, then call its `write()`.' };
-            if (!r.board || (!r.board.log.length && !r.board.sent)) return { ok: false, kind: 'dom', msg: 'Nothing changed on the board. Set the pin up with `Pin(…, Pin.OUT)`, then switch it on.' };
-            var miss = compare(m.board, r.board, step);
+            if (pinny && (!r.board || (!r.board.log.length && !r.board.sent))) return { ok: false, kind: 'dom', msg: 'Nothing changed on the board. Set the pin up with `Pin(…, Pin.OUT)`, then switch it on.' };
+            var miss = compare(m.board, rb, step);
             if (miss) return { ok: false, kind: 'dom', msg: miss };
           }
+          var l4 = m.board && (phoneDiff(m.board, rb, step) || brokerDiff(m.board, rb, step) || driveDiff(m.board, rb, step));
+          if (l4) return { ok: false, kind: 'dom', msg: l4 };
           var i;
           for (i = 0; i < (step.must || []).length; i++) if (!step.must[i][0].test(src)) return { ok: false, kind: 'must', msg: step.must[i][1] };
           for (i = 0; i < (step.mustNot || []).length; i++) if (step.mustNot[i][0].test(src)) return { ok: false, kind: 'must', msg: step.mustNot[i][1] };
@@ -1841,11 +2788,31 @@ class NeoPixel:
       else if (/bad (SCL|SDA) pin/.test(m)) f.tip = 'Each I2C bus only reaches certain pins. On bus 0, SDA can be GP0, GP4, GP8, GP12, GP16 or GP20, and SCL the pin after each. The practice board’s bus is `I2C(0, sda=Pin(4), scl=Pin(5))`.';
       else if (/I2C\(-?\d+\) doesn't exist/.test(m)) f.tip = 'The Pico has two I2C buses, numbered 0 and 1. The practice board’s parts are on bus 0.';
       else if (/Timer doesn't exist/.test(m)) f.tip = 'On the Pico, timers have no numbers. Leave the number out: `Timer(period=500, callback=tick)`.';
+      else if (/buffer protocol/.test(m) && /\bopen\s*\(|socket|MQTTClient/.test(code || '') && /\.(write|send|sendall|publish)\s*\(/.test(String(code || '').split('\n')[(f.line || 1) - 1] || '')) f.tip = 'This sends text, or bytes. Turn a number into text first, with `str()`: `f.write(str(reading))`.';
       else if (/buffer protocol/.test(m)) f.tip = 'This wants bytes: something like `b"\\x00"`, `bytes([0])` or a `bytearray`, not a plain number or a list.';
       else if (/object to str implicitly/.test(m)) f.tip = '`text()` draws a string. Turn a number into one first, with `str()`: `oled.text(str(count), 0, 0)`.';
       else if (/display changed over 300 times/.test(m)) { f.detail = 'the display was redrawn over and over with no time passing'; f.tip = 'Your loop sends a new picture again and again without a pause. Put a `time.sleep()` inside the loop.'; }
       else if (/ran over 20,000 times/.test(m)) { f.detail = 'timers and interrupts ran over 20,000 times'; f.tip = 'A timer is firing far too often to follow. Give it a longer `period`, in milliseconds.'; }
       else if (/local variable (.* )?referenced before assignment/.test(m)) f.tip = 'A function that changes a variable made outside it has to say so first. Put `global` and the variable’s name on the first line inside the function.';
+      else if (/\[Errno 2\] ENOENT/.test(m)) f.tip = 'There’s no file of that name on the Pico. `os.listdir()` lists the files there are, and opening with `"w"` or `"a"` makes a new one.';
+      else if (/\[Errno 1\] EPERM/.test(m) && /connect|scan/.test(code || '')) f.tip = 'The Wi-Fi has to be switched on first: `wlan.active(True)`, then `wlan.connect()`.';
+      else if (/\[Errno 9\] EBADF/.test(m)) f.tip = 'The file was opened for something else. Open it with `"r"` to read it, and with `"w"` or `"a"` to write to it.';
+      else if (/^OSError: -2\b/.test(m)) f.tip = 'That name couldn’t be looked up. Check that the Wi-Fi is connected first, and that the address is spelt right.';
+      else if (/\[Errno 113\] EHOSTUNREACH/.test(m)) f.tip = 'Nothing answered at that address. Check that the Wi-Fi is connected, and the address and port are right.';
+      else if (/\[Errno 110\] ETIMEDOUT/.test(m) && /ntptime/.test(code || '')) f.tip = 'The time server didn’t answer in time. It happens now and then: try again, a few times, in a loop with `try` and `except OSError`.';
+      else if (/\[Errno 110\] ETIMEDOUT/.test(m)) f.tip = 'Nothing arrived before the timeout ran out. Catch it with `except OSError`, and carry on with something else.';
+      else if (/\[Errno 98\] EADDRINUSE/.test(m)) f.tip = 'Something is already listening on that port. On a real Pico, this happens when a server is started twice: press Stop, then run it again, or reset the Pico.';
+      else if (/sleep too long/.test(m)) f.tip = 'One sleep on the Pico can’t be longer than 4,294,966 ms, about 71 minutes. For longer, sleep several times over.';
+      else if (/syntax error in JSON/.test(m)) f.tip = 'That text isn’t JSON. Print `r.text` to see what the server really sent.';
+      else if (/requested length 8/.test(m)) f.tip = '`datetime()` takes eight numbers: year, month, day, weekday, hours, minutes, seconds and subseconds.';
+      else if (/the Pico reset over and over/.test(m)) { f.detail = 'the Pico kept resetting with no time passing'; f.tip = 'Each start ends in a reset straight away. Give it something to do, or a sleep, before the reset.'; }
+      else if (/over 300 messages/.test(m)) { f.detail = 'the broker was sent message after message with no time passing'; f.tip = 'Your loop publishes again and again without a pause. Put a `time.sleep()` inside the loop.'; }
+      else if (/^ValueError: *( on line \d+)?$/.test(m) && /open\s*\(/.test(code || '')) f.tip = 'That file has already been closed. Read or write it inside the `with` block, or before `close()`.';
+      else if (/'NoneType' object has no attribute 'read'/.test(m) && /requests/.test(code || '')) f.tip = 'Read `r.text` or `r.json()` before `r.close()`: once it’s closed, the answer has gone.';
+      else if (/'NoneType' object has no attribute 'write'/.test(m) && /MQTTClient/.test(code || '')) f.tip = 'The client isn’t connected to the broker. Call `connect()` before `publish()`.';
+      else if (/ImportError/.test(m) && /'secrets'/.test(m)) f.tip = 'There’s no `secrets.py` on this Pico. Make one with the Wi-Fi’s name and password in it, and save it to the Pico.';
+      else if (/NameError/.test(m) && /'(network|socket|requests|ntptime|json|os)'/.test(m)) f.tip = 'It has to be imported first: put `import ' + /'(\w+)'/.exec(m)[1] + '` at the top.';
+      else if (/NameError/.test(m) && /'(RTC|lightsleep|deepsleep)'/.test(m)) f.tip = 'It has to be imported first: `from machine import ' + /'(\w+)'/.exec(m)[1] + '`, or `import machine` and then `machine.' + /'(\w+)'/.exec(m)[1] + '`.';
       else if (/bad (TX|RX) pin/.test(m)) f.tip = 'Each UART only reaches certain pins. UART0 sends on GP0, GP12, GP16 or GP28 and listens on the pin after; UART1 sends on GP4, GP8 or GP20. On the practice board the GPS is `UART(0, baudrate=9600, tx=Pin(0), rx=Pin(1))`.';
       else if (/UART\(-?\d+\) doesn't exist/.test(m)) f.tip = 'The Pico has two UARTs, numbered 0 and 1. The practice board’s GPS is on UART0, and the wire that loops back is on UART1.';
       else if (/^UnicodeError/.test(m)) f.tip = 'Those bytes aren’t text. When a UART reads nonsense, the usual cause is the wrong speed: the GPS talks at `baudrate=9600`.';
@@ -1946,6 +2913,46 @@ class NeoPixel:
         out += '<text class="lab" x="160" y="' + (y3 + 46) + '">strip</text><text class="lab pin" x="160" y="' + (y3 + 59) + '">GP22</text></g>';
         H += 66;
       }
+      var u4 = { wifi: !!used.WIFI, sleep: !!used.SLEEP, rtc: !!used.RTC, mq: !!used.MQTT };
+      if (u4.wifi || u4.sleep || u4.rtc || u4.mq) {      // Level 4's row: the Wi-Fi, the power, the clock and the broker
+        var y4 = H + 4, lab4 = function (x, one, two) { return '<text class="lab" x="' + x + '" y="' + (y4 + 60) + '">' + e(one) + '</text><text class="lab pin" x="' + x + '" y="' + (y4 + 73) + '">' + e(two) + '</text></g>'; };
+        var open4 = function (on) { return '<g class="part' + (on ? '' : ' idle') + '">'; };
+        var ws = stateAt(b, 'WIFI', t).v, cy = y4 + 34;
+        out += open4(u4.wifi) + '<rect class="rtr" x="22" y="' + (y4 + 30) + '" width="36" height="14" rx="3"/>' +
+          [1, 2, 3].map(function (k) { var r = 5 + k * 5; return '<path class="wav' + (ws >= 3 || (ws === 2 && k === 1) ? ' on' : '') + '" d="M' + (40 - r * 0.7).toFixed(1) + ' ' + (cy - 6 - r * 0.7 + 2).toFixed(1) + ' a' + r + ' ' + r + ' 0 0 1 ' + (r * 1.4).toFixed(1) + ' 0"/>'; }).join('') +
+          '<circle class="gled' + (ws === 3 ? ' on' : '') + '" cx="50" cy="' + (y4 + 37) + '" r="2.4"/>' + lab4(40, !u4.wifi ? 'Wi-Fi' : ['Wi-Fi off', 'not joined', 'joining', 'connected'][ws] || 'Wi-Fi off', HOME.ssid);
+        var sl = stateAt(b, 'SLEEP', t).v, ma = currentAt(b, t), fill = Math.min(1, ma / 45);
+        out += open4(u4.sleep || u4.wifi) + '<rect class="bat" x="104" y="' + (y4 + 12) + '" width="32" height="34" rx="4"/><rect class="batfill" x="107" y="' + (y4 + 15 + 28 * (1 - fill)).toFixed(1) + '" width="26" height="' + (28 * fill).toFixed(1) + '" rx="2"/>' +
+          (sl ? '<text class="zz" x="140" y="' + (y4 + 14) + '">z</text><text class="zz" x="146" y="' + (y4 + 7) + '">z</text>' : '') + lab4(120, u4.sleep || u4.wifi ? ma + ' mA' : 'power', ['awake', 'light sleep', 'deep sleep'][sl]);
+        var ck = clockAt(b, t), hh = ck[3] % 12 + ck[4] / 60, mm = ck[4] + ck[5] / 60, hand = function (a, r) { return (200 + r * Math.sin(a)).toFixed(1) + '" y2="' + (y4 + 28 - r * Math.cos(a)).toFixed(1); };
+        out += open4(u4.rtc) + '<circle class="sens" cx="200" cy="' + (y4 + 28) + '" r="15"/><line class="ptr" x1="200" y1="' + (y4 + 28) + '" x2="' + hand(hh / 6 * Math.PI, 8) + '"/><line class="ptr thin" x1="200" y1="' + (y4 + 28) + '" x2="' + hand(mm / 30 * Math.PI, 12) + '"/>' +
+          lab4(200, u4.rtc ? two(ck[3]) + ':' + two(ck[4]) + ':' + two(ck[5]) : 'clock', 'RTC');
+        var heard = (b.mqtt ? b.mqtt.msgs : []).filter(function (m) { return m[0] <= t; }), lm = heard[heard.length - 1];
+        out += open4(u4.mq) + '<rect class="srv4" x="262" y="' + (y4 + 10) + '" width="36" height="36" rx="4"/><path class="legs" d="M268 ' + (y4 + 20) + 'h24m-24 8h24m-24 8h24"/>' +
+          (lm && t - lm[0] < 0.4 ? '<circle class="gled on" cx="292" cy="' + (y4 + 15) + '" r="2.4"/>' : '') + lab4(280, lm ? (lm[2].length > 9 ? lm[2].slice(0, 8) + '…' : lm[2]) : 'MQTT', 'broker');
+        H += 82;
+      }
+      if (used.FS && b.fsnaps) {      // the Pico's drive: each file, with how many lines it holds and the last of them
+        var snap = fsAt(b, t), shown = snap.slice(0, 5), y5 = H + 4, fh = 26 + 15 * Math.max(1, shown.length) + (snap.length > 5 ? 13 : 0);
+        out += '<g class="part"><rect class="drv" x="8" y="' + y5 + '" width="304" height="' + fh + '" rx="5"/><text class="fsn b" x="16" y="' + (y5 + 15) + '">The Pico’s files</text>';
+        if (!snap.length) out += '<text class="fsn m" x="16" y="' + (y5 + 32) + '">none</text>';
+        shown.forEach(function (f, i) {
+          var yy = y5 + 32 + 15 * i, last = f[3].length > 17 ? f[3].slice(0, 16) + '…' : f[3];
+          out += '<text class="fsn" x="16" y="' + yy + '">' + e(f[0].length > 16 ? f[0].slice(0, 15) + '…' : f[0]) + '</text><text class="fsn m" x="130" y="' + yy + '">' + f[2] + (f[2] === 1 ? ' line' : ' lines') + '</text>' +
+            (f[2] ? '<text class="fsn m" x="200" y="' + yy + '">' + e(last) + '</text>' : '');
+        });
+        if (snap.length > 5) out += '<text class="fsn m" x="16" y="' + (y5 + 32 + 75) + '">and ' + (snap.length - 5) + ' more</text>';
+        out += '</g>';
+        H += fh + 6;
+      }
+      if (used.PHONE && b.visits) {      // the phone that visits the Pico's page, showing the last page it got
+        var y6 = H + 4, pv = phoneAt(b, t), words = wrapText(pv.text, 17).slice(0, 6);
+        out += '<g class="part"><rect class="phn" x="108" y="' + y6 + '" width="104" height="128" rx="12"/><rect class="scr" x="114" y="' + (y6 + 12) + '" width="92" height="104" rx="3"/>' +
+          '<text class="url" x="117" y="' + (y6 + 22) + '">' + e((HOME.ip + pv.path).slice(0, 19)) + '</text>' +
+          words.map(function (w, i) { return '<text class="pgt' + (pv.dim ? ' m' : '') + '" x="117" y="' + (y6 + 38 + 12 * i) + '">' + e(w) + '</text>'; }).join('') +
+          '<text class="lab" x="58" y="' + (y6 + 60) + '">phone</text><text class="lab pin" x="58" y="' + (y6 + 73) + '">' + PHONE + '</text></g>';
+        H += 136;
+      }
       return '<svg viewBox="0 0 320 ' + H + '" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">' + out + '</svg>';
     }
     /* One of the strip's LEDs: its colour at full strength, as bright as its largest part (a real one at 40 is already bright). */
@@ -1985,6 +2992,11 @@ class NeoPixel:
       if (used.GPS) list.push({ pin: 'GPS', k: 'gps', label: 'GPS' });
       if (b.cfg.bat && used.GP29) list.push({ pin: 'VSYS', k: 'bat', label: 'battery' });
       if (used.STRIP) list.push({ pin: 'STRIP', k: 'strip', label: 'GP22 strip' });
+      if (used.WIFI) list.push({ pin: 'WIFI', k: 'wifi', label: 'Wi-Fi' });
+      if (used.SLEEP || used.WIFI) list.push({ pin: 'SLEEP', k: 'sleep', label: 'power' });
+      if (used.FS && b.fslog) list.push({ pin: 'FS', k: 'fs', label: 'files' });
+      if (used.PHONE && b.visits) list.push({ pin: 'PHONE', k: 'phone', label: 'phone' });
+      if (b.mqtt && (used.MQTT || b.mqtt.msgs.length)) list.push({ pin: 'MQTT', k: 'mqtt', label: 'MQTT' });
       Object.keys(have).filter(function (p) { return !PART[p]; }).sort().forEach(function (p) { list.push({ pin: p, k: 'pin', label: p }); });
       return list;
     }
@@ -2038,6 +3050,22 @@ class NeoPixel:
             if (m) out += '<rect x="' + x(s[0]) + '" y="' + (y + 4 + i * 1.65).toFixed(2) + '" width="' + w.toFixed(1) + '" height="1.4" style="fill:rgb(' + c.map(function (v) { return Math.round(v / m * 255); }).join(',') + ')"/>';
           }
         });
+        else if (r.k === 'wifi') track(b, 'WIFI').forEach(function (s) {      // on, joining and connected, as bands of more and more height
+          if (s[0] >= T || !s[2]) return;
+          var wh = [0, 3, 6, 12][s[2]] || 3;
+          out += '<rect class="st ' + (s[2] === 3 ? 'c-bz' : 'c-rev') + '" x="' + x(s[0]) + '" y="' + (base - wh) + '" width="' + Math.max(0.8, x(Math.min(s[1], T)) - x(s[0])).toFixed(1) + '" height="' + wh + '"/>';
+        });
+        else if (r.k === 'sleep') {      // the current the Pico takes, as steps: the top of the row is 45 mA
+          var cs = [], ts = [0];
+          b.log.forEach(function (e2) { if ((e2[1] === 'SLEEP' || e2[1] === 'WIFI') && e2[0] < T) ts.push(e2[0]); });
+          ts.push(T);
+          for (var jj = 0; jj < ts.length - 1; jj++) { var yy = (base - 13 * Math.min(1, currentAt(b, ts[jj]) / 45)).toFixed(1); cs.push(x(ts[jj]) + ',' + yy, x(ts[jj + 1]) + ',' + yy); }
+          out += '<polyline class="curve stair" points="' + cs.join(' ') + '"/>';
+        } else if (r.k === 'fs' || r.k === 'phone' || r.k === 'mqtt') {      // a mark for each change to the drive, each page the phone got, and each message
+          var marks = r.k === 'fs' ? b.fslog.slice(1).map(function (q) { return q[0]; }) : r.k === 'phone' ? b.visits.filter(function (v) { return v.st === 'done'; }).map(function (v) { return v.done; }) : b.mqtt.msgs.map(function (q) { return q[0]; });
+          marks.forEach(function (tm) { if (tm < T) out += '<rect class="st c-new" x="' + x(tm) + '" y="' + (base - 12) + '" width="1.6" height="12"/>'; });
+          if (r.k === 'phone') b.visits.forEach(function (v) { if (v.t < T) out += '<rect class="st in" x="' + x(v.t) + '" y="' + (base - 5) + '" width="3" height="5"/>'; });
+        }
         else track(b, r.pin).forEach(function (s) {
           if (s[0] >= T) return;
           var on = r.k === 'buzz' ? sounding({ v: s[2], hz: s[3] }) : s[2] > 0, w = Math.max(0.8, x(Math.min(s[1], T)) - x(s[0]));
@@ -2069,14 +3097,35 @@ class NeoPixel:
         else if (r.k === 'gps') bits.push(fixAt(b.cfg, t) ? 'the GPS has a fix, moving at ' + interp(b.cfg.gps.speed, t).toFixed(1) + ' knots' : 'the GPS is still looking for satellites');
         else if (r.k === 'bat') bits.push('the battery is at ' + interp(b.cfg.vsys, t).toFixed(2) + ' V');
         else if (r.k === 'strip') bits.push('the strip shows ' + stripWords(stripOf(b, stateAt(b, 'STRIP', t).v)));
+        else if (r.k === 'wifi') bits.push('the Wi-Fi is ' + say('WIFI', stateAt(b, 'WIFI', t)));
+        else if (r.k === 'sleep') bits.push('the Pico is ' + say('SLEEP', stateAt(b, 'SLEEP', t)) + ', taking about ' + currentAt(b, t) + ' mA');
+        else if (r.k === 'fs') bits.push(fsWords(fsAt(b, t)));
+        else if (r.k === 'phone') bits.push('the phone shows ' + quote(phoneAt(b, t).text));
+        else if (r.k === 'mqtt') { var hm = b.mqtt.msgs.filter(function (q) { return q[0] <= t; }).pop(); bits.push(hm ? 'the broker last got ' + quote(hm[2]) + ' on ' + hm[1] : 'the broker has had no messages'); }
         else { var st = stateAt(b, r.pin, t); bits.push((PART[r.pin] ? PART[r.pin].name : 'pin ' + r.pin) + ' is ' + say(r.pin, st, st.v > 0 && st.v < 65535)); }
       });
       return 'The practice board at ' + secs(t) + (bits.length ? ': ' + bits.join(', ') + '.' : '. Nothing on it has been used.');
     }
     function tell(b) {
       var times = function (n) { return n === 1 ? 'once' : n === 2 ? 'twice' : n + ' times'; };
-      var bits = rows(b).filter(function (r) { return r.k === 'led' || r.k === 'buzz' || r.k === 'pin' || r.k === 'servo' || r.k === 'motor' || r.k === 'oled' || r.k === 'lamp' || r.k === 'strip'; }).map(function (r) {
+      var bits = rows(b).filter(function (r) { return r.k === 'led' || r.k === 'buzz' || r.k === 'pin' || r.k === 'servo' || r.k === 'motor' || r.k === 'oled' || r.k === 'lamp' || r.k === 'strip' || L4[r.pin]; }).map(function (r) {
         var was = 0, nm = PART[r.pin] ? PART[r.pin].name : 'pin ' + r.pin;
+        if (r.k === 'fs') return (b.fslog.length > 1 ? 'the Pico’s files changed ' + times(b.fslog.length - 1) : 'the Pico’s files stayed as they were') + ', and at the end ' + fsWords(b.fsnaps[b.fslog[b.fslog.length - 1][1]]).replace(/^the Pico has /, 'it has ');
+        if (r.k === 'phone') {
+          var got = b.visits.filter(function (v) { return v.st === 'done'; });
+          return 'the phone visited ' + times(b.visits.filter(function (v) { return v.t <= span(b); }).length) + (got.length ? ', and got ' + got.slice(0, 3).map(function (v) { return quote(pageText(v.page)) + ' from ' + v.path + ' at ' + secs(v.done); }).join(', ') + (got.length > 3 ? ', and so on' : '') : ', and got no page');
+        }
+        if (r.k === 'mqtt') return b.mqtt.msgs.length ? 'the broker got ' + (b.mqtt.msgs.length === 1 ? 'one message' : b.mqtt.msgs.length + ' messages') + ': ' + b.mqtt.msgs.slice(0, 4).map(function (q) { return quote(q[2]) + ' on ' + q[1] + ' at ' + secs(q[0]); }).join(', ') + (b.mqtt.msgs.length > 4 ? ', and so on' : '') : 'the broker got no messages';
+        if (r.k === 'wifi') {
+          var ws = track(b, 'WIFI').filter(function (g, n) { return n > 0 || g[2]; });
+          if (!ws.length) return 'the Wi-Fi stayed off';
+          return 'the Wi-Fi was ' + ws.slice(0, 4).map(function (g) { return say('WIFI', { v: g[2] }) + ' at ' + secs(g[0]); }).join(', then ') + (ws.length > 4 ? ', and so on' : '');
+        }
+        if (r.k === 'sleep') {
+          var zs = track(b, 'SLEEP').filter(function (g) { return g[2] > 0; });
+          if (!zs.length) return 'the Pico stayed awake';
+          return 'the Pico slept ' + times(zs.length) + ': ' + zs.slice(0, 4).map(function (g) { return (g[2] === 2 ? 'a deep sleep' : 'a light sleep') + ' at ' + secs(g[0]); }).join(', ') + (zs.length > 4 ? ', and so on' : '');
+        }
         if (r.k === 'strip') {
           var ss = track(b, 'STRIP').filter(function (g, n) { return n > 0 || g[2]; });
           if (!ss.length) return nm + ' stayed off';
@@ -2103,6 +3152,15 @@ class NeoPixel:
       var last = b && b.frames && b.log.filter(function (x) { return x[1] === 'OLED'; }).pop();
       if (last && frameOf(b, last[2]).lit) html += '<div class="brd-oled" role="img" aria-label="' + e('At the end, the display ' + shows(frameOf(b, last[2]), ['reads', 'shows', 'is']) + '.') + '">' +
         '<svg viewBox="0 0 202 106" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false"><rect class="oled" x="0" y="0" width="202" height="106" rx="6"/>' + dots(frameOf(b, last[2]), 5, 5, 1.5) + '</svg></div>';
+      // Level 4: the files the model answer leaves changed, the pages the phone gets, and the messages the broker gets
+      if (b && b.fs) Object.keys(b.fs).sort().filter(function (k) { return b.fs[k] !== b.fs0[k]; }).slice(0, 3).forEach(function (k) {
+        var ls = linesOf(b.fs[k]);
+        html += '<p class="brd-gl">At the end, <code>' + e(k) + '</code> holds:</p><pre>' + e(ls.length > 10 ? ls.slice(0, 8).join('\n') + '\n… and ' + (ls.length - 8) + ' more lines' : ls.join('\n') || '(nothing)') + '</pre>';
+      });
+      if (b && b.visits) b.visits.filter(function (v) { return v.st === 'done'; }).slice(0, 3).forEach(function (v) {
+        html += '<p class="brd-gl">The phone’s visit to <code>' + e(v.path) + '</code> at ' + secs(v.t) + ' shows:</p><pre>' + e(wrapText(pageText(v.page), 40).join('\n') || '(a blank page)') + '</pre>';
+      });
+      if (b && b.mqtt && b.mqtt.msgs.length) html += '<p class="brd-gl">The broker gets:</p><pre>' + e(b.mqtt.msgs.slice(0, 8).map(function (q) { return secs(q[0]) + '  ' + q[1] + '  ' + q[2]; }).join('\n') + (b.mqtt.msgs.length > 8 ? '\n… and ' + (b.mqtt.msgs.length - 8) + ' more' : '')) + '</pre>';
       var said = r ? norm(r.out).split('\n') : [''];
       if (said.join('')) html += '<pre>' + e(said.length > 10 ? said.slice(0, 8).join('\n') + '\n… and ' + (said.length - 8) + ' more lines' : said.join('\n')) + '</pre>';
       return html;
