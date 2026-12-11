@@ -2480,3 +2480,15 @@ that were too wide ("every page that reacts", "the most common bug there is", "e
 planet" and "every button you've ever pressed"). One slip of the course's own: j17l1 said `.indexOf()` had been used before.
 Confirmed: F12 and Command, Option and J for Chrome's console (Chrome's shortcut docs on GitHub, MDN), VS Code as the editor most
 people use (75.9% in Stack Overflow's 2025 survey, from Wikipedia), Node's test runner and `node --test`, the books' years in j20l3.
+TypeScript (61 lessons, 345 steps): the engine and real tsc 6.0.2 agreed on every type error of every example and answer, and tsc 7.0.2
+(npm's latest since July) gives the same error codes; the run output matched Node's but for the same list and object layout, now noted
+where TypeScript first prints each (ts1l3, ts10l2). 12 other corrections. Now for real's hello.ts named its variable `name`, which
+clashes with the DOM's own `name`: both tsc 6 and 7 refuse it (TS2451), so the learner's "saw no errors" couldn't happen. It's `who`
+now (ext-rbridge.js). TypeScript 6 made `strict` the default and stopped loading `@types/node` by itself (its release notes, and both
+versions tried here), so the Try it for real cards now turn strict off with `--strict false` (ts5) and pass `--types node` (ts6);
+Vitest checks `expectTypeOf` only with `--typecheck` (its docs; ts20). ts1l1 said most editors and build tools run nothing until the
+types are right, and the ts-erase diagram said so too: tsc writes JavaScript despite errors, and Node.js doesn't check, so both now
+say it's Loop that waits. Also: using a `void` result is refused in a sum or a test, not everywhere (ts2l2); `tsc --init` turns on
+`noUncheckedIndexedAccess`, so a `Record` lookup isn't always assumed present (ts6l2); since 5.5 a check with no return type is a
+type guard by itself (ts11l2, the 5.5 release notes); objects keep insertion order too, except keys that look like numbers (ts14l1,
+MDN); `toSorted` is ES2023, which Loop's ES2022 types refuse (ts14l2); Blink's "most big web apps" became "many".

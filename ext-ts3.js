@@ -621,7 +621,7 @@ console.log(pick(s, "theme").toUpperCase());` }
         id: 'ts10l2', title: 'Utility types', blurb: 'Partial, Pick, Omit and Readonly: new types made from old ones',
         steps: [
           { t: 'learn', h: 'Partial',
-            md: 'TypeScript has generic types built in for making new types from old. `Partial<User>` is a `User` with every property optional: just right for a set of changes.',
+            md: 'TypeScript has generic types built in for making new types from old. `Partial<User>` is a `User` with every property optional: just right for a set of changes.\n\nLoop prints an object as `{name: \'Ann\'}`. Node.js puts spaces inside the curly brackets: `{ name: \'Ann\' }`.',
             code: `type User = { name: string; town: string; age: number };
 
 function update(u: User, changes: Partial<User>): User {
@@ -801,7 +801,7 @@ if (typeof saved === "number") {
         id: 'ts11l2', title: 'Type guards', blurb: 'Functions that check a type, and tell TypeScript what they found',
         steps: [
           { t: 'learn', h: 'A check, moved into a function', oops: true,
-            md: 'A check worth keeping goes into a function. But a function that returns a `boolean` only tells TypeScript “yes or no”, not what it checked, so the narrowing is lost.',
+            md: 'A check worth keeping goes into a function. But a function whose return type says `boolean` only tells TypeScript “yes or no”, not what it checked, so the narrowing is lost. (Since version 5.5, leaving the return type off a check this simple lets TypeScript work the guard out itself. Writing it, as on the next card, says what you mean.)',
             code: `function isText(x: unknown): boolean {
   return typeof x === "string";
 }

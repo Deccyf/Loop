@@ -350,7 +350,7 @@ var LOOP_BLINK = {
     early: ['A red line from TypeScript isn’t a telling-off. It’s a bug that never reached anyone.',
       'Types feel like extra typing at first. They pay for themselves the first time they catch something.'],
     go: ['Every type you write is a promise that TypeScript keeps checking for you.',
-      'Most big web apps are written in TypeScript now. You’re learning what they use.',
+      'Many big web apps are written in TypeScript now. You’re learning what they use.',
       'When TypeScript complains, read the message slowly. It usually says exactly what’s wrong.',
       'A union of words is a menu. Nothing that isn’t on it can be ordered.',
       'Types are notes about your code that can’t go out of date.',

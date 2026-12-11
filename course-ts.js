@@ -101,7 +101,7 @@ price = "four";
 console.log(price * 3);` },
             { t: 'choice', q: 'When does TypeScript find a type error?',
               opts: ['Before the code runs', 'Only when that line runs', 'After the program finishes', 'Never: types are only notes'], a: 0,
-              why: 'The check happens first. In Loop, nothing runs until the types are right, which is how most editors and build tools treat TypeScript too.' },
+              why: 'The check happens first. In Loop, nothing runs until the types are right. Elsewhere, editors underline errors as you type, but Node.js runs TypeScript without checking it, and `tsc` still writes JavaScript when there are errors unless told not to.' },
             { t: 'learn', h: 'The three you’ll use most',
               md: '`string` is text, `number` is any number, whole or not, and `boolean` is `true` or `false`. They’re written in small letters.',
               code: `let player: string = "Ada";
@@ -190,7 +190,7 @@ console.log(lives);` }
           id: 'ts1l3', title: 'Lists, and turning checks off', blurb: 'Arrays of one type, and why any is best avoided',
           steps: [
             { t: 'learn', h: 'A list of one type',
-              md: 'Put `[]` after a type to mean a list of them. `number[]` is a list of numbers, and only numbers can go in.',
+              md: 'Put `[]` after a type to mean a list of them. `number[]` is a list of numbers, and only numbers can go in.\n\nLoop prints a list as `[3, 7, 9, 4]`. Node.js puts spaces inside the brackets: `[ 3, 7, 9, 4 ]`.',
               code: `let scores: number[] = [3, 7, 9];
 scores.push(4);
 console.log(scores);` },
@@ -328,7 +328,7 @@ console.log(greet("Ada", "Dr"));` },
 console.log(addVat(10));
 console.log(addVat(10, 0));` },
             { t: 'learn', h: 'Returning nothing',
-              md: 'A function that does its job and gives nothing back has the return type `void`. Trying to use its result is then an error, which catches a common slip.',
+              md: 'A function that does its job and gives nothing back has the return type `void`. Trying to use its result as a value, in a sum or an `if`, is then an error, which catches a common slip.',
               code: `function log(message: string): void {
   console.log("> " + message);
 }

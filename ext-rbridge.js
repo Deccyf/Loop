@@ -331,7 +331,7 @@
     { t: 'learn', h: 'Out of the app', md: OUT },
     NODE, EDITOR,
     { t: 'do', h: 'Run a TypeScript file',
-      md: 'In your projects folder, make a file called hello.ts with two lines: `const name: string = "world";` and `console.log("Hello, " + name);`. Save it.\n\nNode.js runs a TypeScript file as it is. It removes the types, just as Loop does, and runs what’s left. Run it from the editor’s own terminal, under View, then Terminal.',
+      md: 'In your projects folder, make a file called hello.ts with two lines: `const who: string = "world";` and `console.log("Hello, " + who);`. Save it.\n\nNode.js runs a TypeScript file as it is. It removes the types, just as Loop does, and runs what’s left. Run it from the editor’s own terminal, under View, then Terminal.',
       code: 'node hello.ts',
       items: ['Made hello.ts, and saved it', 'Ran it, and saw the message'] },
     { t: 'do', h: 'Check the types',

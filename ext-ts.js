@@ -396,7 +396,7 @@ let total = 0;
 for (const s of order) total += price[s];
 console.log(total);` },
           { t: 'learn', h: 'A key that isn’t there',
-            md: 'With `Record<string, number>`, TypeScript assumes every key you ask for has a number. Ask for one that isn’t there, and you get `undefined` when it runs. Check with `in`, or use `??`, whenever a key might be missing.',
+            md: 'With `Record<string, number>`, TypeScript normally assumes every key you ask for has a number. (The setting `noUncheckedIndexedAccess`, which `tsc --init` turns on, makes it add `undefined` instead.) Ask for one that isn’t there, and you get `undefined` when it runs. Check with `in`, or use `??`, whenever a key might be missing.',
             code: `const stock: Record<string, number> = { apples: 12 };
 console.log("kiwis" in stock);
 console.log(stock["kiwis"] ?? 0);` },

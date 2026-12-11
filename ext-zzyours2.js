@@ -584,7 +584,7 @@
     ts17: ['Brands for real', 'In a TypeScript file of your own, make a brand for an id, such as `UserId`, and a function that takes one. Pass it a plain number, and run `npx tsc --noEmit --strict` to see it refused.'],
     ts18: ['Real JSON', 'With Node.js, `fetch` a JSON file from a public API you like, and give what comes back the `Json` type. Write a function that walks it and counts every value inside.'],
     ts19: ['A real time limit', 'Put your `withLimit` around a real `fetch` in Node.js. Give it a very short limit, such as 5 ms, to see it fail, and then a sensible one.'],
-    ts20: ['A real test runner', 'In a projects folder, run `npm install --save-dev vitest`, write a test file for a function of yours, and run `npx vitest`. Its `expectTypeOf` tests types the way `@ts-expect-error` did here.'],
+    ts20: ['A real test runner', 'In a projects folder, run `npm install --save-dev vitest`, write a test file for a function of yours, and run `npx vitest`. For types it has `expectTypeOf`, which `npx vitest --typecheck` checks the way `@ts-expect-error` did here.'],
     /* Lua, Level 2 */
     lu5: ['Tidy a real file', 'On your own computer, go through a text file of your own with `for line in io.lines("notes.txt") do`. Print each line with its spaces tidied, and count the words in the whole file.'],
     lu6: ['Save a table', 'Write a table to a file as Lua code, starting `return {`, with `io.open("save.lua", "w")`. Load it back with `dofile("save.lua")`. Many games keep their settings this way.'],
@@ -618,8 +618,8 @@
     pc10: ['Test a restore', 'Take the backup you have of your own files, and restore three of them to a different folder. A backup that has never been restored is only a hope.'],
     pc11: ['Read the logs', 'On your own computer, find where it records crashes and errors: Event Viewer on Windows, or the system log elsewhere. Read the last week, and look up one entry you don’t understand.'],
     /* TypeScript, Level 2 */
-    ts5: ['Turn strict on, and off', 'In a TypeScript file on your own computer, call `find` on a list and use the result without checking it. Run `npx tsc --noEmit --strict` on the file, then the same without `--strict`, and see which one lets the mistake through.'],
-    ts6: ['Count a real file', 'Install the types for Node with `npm install --save-dev @types/node`, so that TypeScript knows what `fs` has. Read a text file of your own with `readFileSync`, count its words into a `Record`, and print the five most common.'],
+    ts5: ['Turn strict on, and off', 'In a TypeScript file on your own computer, call `find` on a list and use the result without checking it. Run `npx tsc --noEmit` on the file, then again with `--strict false`, and see which one lets the mistake through. Since TypeScript 6, strict is on unless you turn it off.'],
+    ts6: ['Count a real file', 'Install the types for Node with `npm install --save-dev @types/node`, and check with `npx tsc --noEmit --types node`, so that TypeScript knows what `fs` has. Read a text file of your own with `readFileSync`, count its words into a `Record`, and print the five most common.'],
     ts7: ['States you know', 'Pick something in an app you use that moves through states, such as a parcel, a download or a match. Write its states as a tagged union in a file of your own, with a `never` check, then add a state and watch the check catch it.'],
     ts8: ['Read the built-in types', 'In an editor that understands TypeScript, such as VS Code, hover over `find` and `map` on a list of your own. Read the generic types it shows, and say what each type parameter stands for.'],
     pc12: ['Your upgrade path', 'For a computer you own, find out which CPU socket and which kind of memory it has, and what the fastest parts are that would still fit. Decide whether an upgrade is worth it.'],

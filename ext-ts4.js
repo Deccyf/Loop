@@ -404,7 +404,7 @@ go("/shop/hats");` }
         id: 'ts14l1', title: 'Map and Set', blurb: 'Lookups with any kind of key, and lists without repeats',
         steps: [
           { t: 'learn', h: 'Map',
-            md: 'A `Map` keeps pairs of a key and a value, and its type names both: `Map<string, number>`. Unlike a plain object, its keys can be of any type, it remembers the order they went in, and `size` says how many there are.',
+            md: 'A `Map` keeps pairs of a key and a value, and its type names both: `Map<string, number>`. Unlike a plain object, its keys can be of any type, it always keeps them in the order they went in, and `size` says how many there are.',
             code: `const stock = new Map<string, number>();
 stock.set("tea", 4);
 stock.set("jam", 0);
@@ -479,7 +479,7 @@ const more: Cart = { ...cart, items: [...cart.items, "jam"] };
 const done: Cart = { ...more, paid: true };
 console.log(cart.items, more.items, done.paid, more.paid);` },
           { t: 'learn', h: 'Sorting without changing',
-            md: '`sort` changes the list it’s called on. For a `readonly` list, copy it first, with `[...list]`, and sort the copy. Newer JavaScript has `toSorted`, which does both at once.',
+            md: '`sort` changes the list it’s called on. For a `readonly` list, copy it first, with `[...list]`, and sort the copy. Newer JavaScript has `toSorted`, which does both at once. It arrived in 2023, after the version Loop’s TypeScript knows, so here it’s refused.',
             code: `const scores: readonly number[] = [30, 10, 20];
 const ordered = [...scores].sort((a, b) => a - b);
 console.log(ordered, scores);` },

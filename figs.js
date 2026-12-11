@@ -655,7 +655,7 @@ var LOOP_FIGS = (function () {
 
   /* ── TypeScript ── */
   F['ts-erase'] = fig(320, 136, 'Four boxes in a row: your code, in main.ts; check the types; remove the types; and run it as JavaScript. From check the types, a second arrow leads down to a type error, where nothing runs.',
-    'TypeScript checks the types first. Only when they’re right are the types removed, and the JavaScript that’s left runs.',
+    'In Loop, TypeScript checks the types first. Only when they’re right are the types removed, and the JavaScript that’s left runs.',
     B(4, 20, 66, 40, 'your code', 'r', 'main.ts') + A(70, 40, 84, 40) + B(84, 20, 76, 40, 'check', 'k', 'the types') + A(160, 40, 174, 40) +
     B(174, 20, 76, 40, 'remove', '', 'the types') + A(250, 40, 264, 40) + B(264, 20, 52, 40, 'run', '', 'as JS') +
     A(122, 60, 122, 90) + T(130, 76, 'a mistake', 's m l') + B(70, 90, 104, 40, 'type error', 'dash', 'nothing runs'));
