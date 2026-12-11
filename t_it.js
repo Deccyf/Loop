@@ -29,7 +29,8 @@ t('variables', last('echo %USERPROFILE% %COMPUTERNAME%'), 'C:\\Users\\Sam OFFICE
 t('unknown variable stays', last('echo %NOPE%'), '%NOPE%');
 
 // folders
-t('dir header', last('dir'), /^ Volume in drive C has no label\.\n Volume Serial Number is 6E2A-91C4\n\n Directory of C:\\Users\\Sam\n\n02\/09\/2026  10:14    <DIR>          \.\n/);
+t('dir header', last('dir'), /^ Volume in drive C is Windows\n Volume Serial Number is 6E2A-91C4\n\n Directory of C:\\Users\\Sam\n\n02\/09\/2026  10:14    <DIR>          \.\n/);
+t('C: has one label: dir, chkdsk and Get-Volume agree', [last('dir').split('\n')[0], /Volume label is \w+/.exec(last('chkdsk', '@admin'))[0], /^C +(\w+)/m.exec(last('Get-Volume -DriveLetter C', '@ps'))[1]].join('|'), ' Volume in drive C is Windows|Volume label is Windows|Windows');
 t('dir file line', last('dir Documents'), /\n03\/12\/2026  10:41 {16}94 notes\.txt\n/);
 t('dir summary', last('dir Documents'), /\n {15}3 File\(s\) {9}35,873 bytes\n {15}3 Dir\(s\)  48,213,512,192 bytes free$/);
 t('dir hides AppData', last('dir /b'), /^Desktop\nDocuments\nDownloads\nMusic\nPictures\nVideos$/);

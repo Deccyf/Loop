@@ -240,7 +240,7 @@ var LOOP_BLINK = {
   it: {
     first: 'Every working office has someone who keeps the PCs going, and today that’s you.',
     early: ['The prompt always says which folder you’re in. Glance at it before every command.',
-      'A typo gets a polite “not recognised”. Nothing breaks: just type it again.'],
+      'A typo just gets a polite reply that the command isn’t known. Nothing breaks: type it again.'],
     go: ['Look before you change anything. Most faults show themselves to the right command.',
       'From the inside out: the PC, the router, the internet, then names.',
       'Ask what changed. It’s the question that solves the most tickets.',

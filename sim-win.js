@@ -412,7 +412,7 @@ var LOOP_WIN = (function () {
   };
   PC.prototype.canonParts = function (p) { return this.canon(p); };
   PC.prototype.head = function (parts, at) {
-    var r = (parts || at || this.cwd)[0], vol = r === 'C:' ? ' Volume in drive C has no label.\n Volume Serial Number is 6E2A-91C4\n' : ' Volume in drive ' + r.replace(/:$/, '') + ' is ' + SHARE_VOL.label + '\n Volume Serial Number is ' + SHARE_VOL.serial + '\n';
+    var r = (parts || at || this.cwd)[0], vol = r === 'C:' ? ' Volume in drive C is Windows\n Volume Serial Number is 6E2A-91C4\n' : ' Volume in drive ' + r.replace(/:$/, '') + ' is ' + SHARE_VOL.label + '\n Volume Serial Number is ' + SHARE_VOL.serial + '\n';
     return vol + (parts ? '\n Directory of ' + this.here(parts) + '\n' : '');
   };
   PC.prototype.type = function (rest) {

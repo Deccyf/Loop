@@ -335,7 +335,7 @@ var COURSE_IT = {
               md: '`net user` and a name gives everything about one account. `Account active` says `Yes`, `No` if it’s switched off, or `Locked`. `Local Group Memberships` says what kind of account it is: `*Users` for an everyday account, `*Administrators` for one that can change anything.',
               setup: '@user Jo locked', code: 'net user Jo' },
             { t: 'learn', h: 'Locked out',
-              md: 'Too many wrong passwords in a row, and Windows locks the account for a while, so nobody can guess their way in. Unless someone has changed the rules, Windows 11 locks it after 10 wrong tries, for 10 minutes. `net accounts` shows the rules.\n\nAn administrator can unlock it at once: `/active:yes`.',
+              md: 'Too many wrong passwords in a row, and Windows locks the account for a while, so nobody can guess their way in. Unless someone has changed the rules, a fresh install of Windows 11 locks it after 10 wrong tries, for 10 minutes. `net accounts` shows the rules.\n\nAn administrator can unlock it at once: `/active:yes`.',
               setup: '@admin\n@user Jo locked', code: 'net accounts\nnet user Jo /active:yes' },
             { t: 'learn', h: 'First, who’s asking?',
               md: 'Before you unlock an account or reset a password, make sure the person is who they say they are, in the way your organisation sets out: in person, or by calling them back on a number you already have.\n\nA friendly voice on the phone asking for a quick reset is how many break-ins start. Being careful is part of the job, and nobody good minds being checked.' },

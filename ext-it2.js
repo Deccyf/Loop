@@ -24,7 +24,7 @@ COURSE_IT.units.push(
         id: 'it5l1', title: 'Meet PowerShell', blurb: 'The PS prompt, cmdlets, and asking for help',
         steps: [
           { t: 'learn', h: 'A second command line',
-            md: 'Windows has two command lines. Command Prompt, from Level 1, is the older. PowerShell is the newer one, and it’s what Windows 11’s Terminal opens with. Most of the scripts support teams write today are PowerShell.\n\nType `powershell` in Command Prompt and it starts in the same window, with a few lines about itself. `exit` goes back. This is Windows PowerShell 5.1, which comes with Windows. PowerShell 7, a newer version, can be installed beside it, and starts with `pwsh`.',
+            md: 'Windows has two command lines. Command Prompt, from Level 1, is the older. PowerShell is the newer one, and it’s what Windows 11’s Terminal opens with. Many of the scripts support teams write today are PowerShell.\n\nType `powershell` in Command Prompt and it starts in the same window, with a few lines about itself. `exit` goes back. This is Windows PowerShell 5.1, which comes with Windows. PowerShell 7, a newer version, can be installed beside it, and starts with `pwsh`.',
             code: 'powershell\nhostname\nexit' },
           { t: 'learn', h: 'Which one am I in?',
             md: 'Look at the prompt. PowerShell’s starts with `PS`: `PS C:\\Users\\Sam>`. Command Prompt’s is only the folder: `C:\\Users\\Sam>`.\n\nThe programs from Level 1, such as `ipconfig`, `ping` and `hostname`, work in both. Some of Command Prompt’s own commands don’t: `ver` is one of them, and PowerShell answers in red.',
@@ -58,7 +58,7 @@ COURSE_IT.units.push(
         id: 'it5l2', title: 'Objects down the pipeline', blurb: 'Choose, filter, sort and lay out what comes back',
         steps: [
           { t: 'learn', h: 'Objects, not text', fig: 'it-pipe',
-            md: 'Command Prompt’s commands print text. A cmdlet hands back objects: each service is an object with properties, such as its name, its display name and whether it’s running. The table shows three of them.\n\n`|` passes the objects on to the next cmdlet. `Format-List` shows every property, each on a line of its own.',
+            md: 'Command Prompt’s commands print text. A cmdlet hands back objects: each service is an object with properties, such as its name, its display name and whether it’s running. The table shows three of them.\n\n`|` passes the objects on to the next cmdlet. `Format-List` shows more of them, each on a line of its own, and `Format-List *` shows every one.',
             setup: '@ps', code: 'Get-Service Spooler | Format-List' },
           { t: 'learn', h: 'Choosing properties: Select-Object',
             md: '`Select-Object` keeps the properties you name, in that order, and makes a new table of them. `-First 3` keeps only the first three objects.',
@@ -99,7 +99,7 @@ COURSE_IT.units.push(
             nudge: 'Every service has a Status. Keep the ones whose Status is Stopped.',
             hint: '`Get-Service | Where-Object Status -eq Stopped`.',
             sol: `Get-Service | Where-Object Status -eq Stopped` },
-          { t: 'code', setup: IT2_SVC, carry: true, show: true, q: 'Stage 2. The Print Spooler is one of them. Show all of its properties, each on its own line, to see what it depends on.',
+          { t: 'code', setup: IT2_SVC, carry: true, show: true, q: 'Stage 2. The Print Spooler is one of them. Show its properties as a list, each on its own line, to see what it depends on.',
             starter: `Get-Service | Where-Object Status -eq Stopped\n`,
             nudge: 'One service by its name, then the cmdlet that puts each property on a line of its own.',
             hint: '`Get-Service Spooler | Format-List`.',
