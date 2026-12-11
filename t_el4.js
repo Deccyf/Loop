@@ -191,6 +191,7 @@ const MQ = J + 'from umqtt.simple import MQTTClient\nc = MQTTClient("pico", "192
   // and nothing else has changed
   t('Python\'s own open() is Skulpt\'s, as before', await K.run('py', 'open("nope.txt")').then(r => r.err), "ExternalError: File not found: 'nope.txt' on line 1");
   t('Level 1 boards are as they were', /viewBox="0 0 320 128"/.test(E.pic((await run('from machine import Pin\nPin(15, Pin.OUT).on()')).board, 0)), true);
+  t('a Pico W from Level 4, and a Pico before', /Raspberry Pi Pico W</.test(E.pic(ls.board, 0)) && /Raspberry Pi Pico</.test(E.pic((await run('from machine import Pin\nPin(15, Pin.OUT).on()')).board, 0)), true);
   t('a program that never uses the drive shows none of it', /The Pico’s files/.test(E.pic((await run('from machine import Pin\nPin(15, Pin.OUT).on()')).board, 0)), false);
   t('Python still has no machine', await K.run('py', 'import machine').then(r => r.err), /ImportError|No module named machine/);
   console.log(n + ' tests, ' + bad + ' failures');

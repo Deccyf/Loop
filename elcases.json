@@ -1069,5 +1069,348 @@
   "code": "from machine import Pin, ADC\nfrom neopixel import NeoPixel\nimport time\n\nnp = NeoPixel(Pin(22), 8)\nbutton = Pin(16, Pin.IN, Pin.PULL_UP)\nvsys = ADC(29)\nNEXT = {\"OFF\": \"ON\", \"ON\": \"FLASH\", \"FLASH\": \"OFF\", \"LOW\": \"OFF\"}\nstate = \"OFF\"\nwas = 1\nwhile True:\n    t = time.ticks_ms()\n    volts = vsys.read_u16() * 3.3 / 65535 * 3\n    b = button.value()\n    if b == 0 and was == 1:\n        state = NEXT[state]\n    was = b\n    if volts < 3.8 and state != \"OFF\":\n        state = \"LOW\"\n    np.fill((0, 0, 0))\n    if state == \"ON\":\n        np.fill((40, 0, 0))\n    elif state in (\"FLASH\", \"LOW\") and t % 500 < 250:\n        np.fill((40, 0, 0))\n    np.write()\n    time.sleep_ms(10)",
   "ok": false,
   "msg": "pixel 0 of the strip should be off"
+ },
+ {
+  "step": "el13l1#11",
+  "code": "f = open(\"note.txt\", \"w\")\nf.write(\"Pico was here\\n\")\nf.close()\nf = open(\"note.txt\")\nprint(f.readline().strip())\nf.close()",
+  "ok": true
+ },
+ {
+  "step": "el13l1#11",
+  "code": "with open(\"notes.txt\", \"w\") as f:\n    f.write(\"Pico was here\\n\")\nwith open(\"notes.txt\") as f:\n    print(f.read().strip())",
+  "ok": false,
+  "msg": "should have a file called `note.txt`"
+ },
+ {
+  "step": "el13l1#11",
+  "code": "with open(\"note.txt\", \"w\") as f:\n    f.write(\"Pico was here\\n\")\nprint(\"Pico was here\")",
+  "ok": false,
+  "msg": "Print what the file holds"
+ },
+ {
+  "step": "el13l1#12",
+  "code": "with open(\"visits.txt\", \"a\") as f:\n    f.write(\"visit\\n\")\ncount = 0\nfor line in open(\"visits.txt\"):\n    count += 1\nprint(count)",
+  "ok": true
+ },
+ {
+  "step": "el13l1#12",
+  "code": "with open(\"visits.txt\", \"w\") as f:\n    f.write(\"visit\\n\")\nwith open(\"visits.txt\") as f:\n    print(len(f.readlines()))",
+  "ok": false,
+  "msg": "prints"
+ },
+ {
+  "step": "el13l1#12",
+  "code": "with open(\"visits.txt\") as f:\n    print(len(f.readlines()))",
+  "ok": false,
+  "msg": "prints"
+ },
+ {
+  "step": "el13l2#12",
+  "code": "temps = []\nwith open(\"temps.csv\") as f:\n    for line in f.readlines()[1:]:\n        temps.append(float(line.split(\",\")[1]))\nprint(\"Highest:\", max(temps))\nprint(\"Average:\", round(sum(temps) / len(temps), 1))",
+  "ok": true
+ },
+ {
+  "step": "el13l2#12",
+  "code": "temps = []\nwith open(\"temps.csv\") as f:\n    for line in f:\n        temps.append(float(line.split(\",\")[1]))\nprint(\"Highest:\", max(temps))",
+  "ok": false,
+  "msg": "ValueError"
+ },
+ {
+  "step": "el13l2#12",
+  "code": "temps = []\nwith open(\"temps.csv\") as f:\n    f.readline()\n    for line in f:\n        temps.append(line.strip().split(\",\")[1])\nprint(\"Highest:\", max(temps))\nnums = [float(t) for t in temps]\nprint(\"Average:\", round(sum(nums) / len(nums), 1))",
+  "ok": false,
+  "msg": "prints"
+ },
+ {
+  "step": "el13l2#13",
+  "code": "from machine import ADC\nimport time\n\nvsys = ADC(29)\nf = open(\"battery.csv\", \"w\")\nf.write(\"seconds,volts\\n\")\nfor s in range(5):\n    v = vsys.read_u16() * 3.3 / 65535 * 3\n    f.write(str(s) + \",\" + str(round(v, 2)) + \"\\n\")\n    time.sleep(1)\nf.close()",
+  "ok": true
+ },
+ {
+  "step": "el13l2#13",
+  "code": "from machine import ADC\nimport time\n\nvsys = ADC(29)\nfor s in range(5):\n    volts = vsys.read_u16() * 3.3 / 65535 * 3\n    with open(\"battery.csv\", \"a\") as f:\n        f.write(f\"{s},{round(volts, 2)}\\n\")\n    time.sleep(1)",
+  "ok": false,
+  "msg": "should have 6 lines, but yours has 5"
+ },
+ {
+  "step": "el13l2#13",
+  "code": "from machine import ADC\nimport time\n\nvsys = ADC(29)\nwith open(\"battery.csv\", \"w\") as f:\n    f.write(\"seconds,volts\\n\")\nfor s in range(5):\n    volts = vsys.read_u16() * 3.3 / 65535\n    with open(\"battery.csv\", \"a\") as f:\n        f.write(f\"{s},{round(volts, 2)}\\n\")\n    time.sleep(1)",
+  "ok": false,
+  "msg": "line 2 of `battery.csv` should be"
+ },
+ {
+  "step": "el13l3#2",
+  "code": "from machine import ADC\nimport time\n\nlight = ADC(26)\nwith open(\"light.csv\", \"w\") as f:\n    f.write(\"seconds,light\\n\")\nfor s in range(8):\n    with open(\"light.csv\", \"a\") as f:\n        f.write(\"{},{}\\n\".format(s, light.read_u16()))\n    time.sleep(1)",
+  "ok": true
+ },
+ {
+  "step": "el13l3#2",
+  "code": "from machine import ADC\nimport time\n\nlight = ADC(26)\nfor s in range(8):\n    reading = light.read_u16()\n    with open(\"light.csv\", \"w\") as f:\n        f.write(\"seconds,light\\n\")\n        f.write(f\"{s},{reading}\\n\")\n    time.sleep(1)",
+  "ok": false,
+  "msg": "should have 9 lines, but yours has 2"
+ },
+ {
+  "step": "el13l3#3",
+  "code": "from machine import ADC\nimport time\nimport os\n\nlight = ADC(26)\nnew = \"light.csv\" not in os.listdir()\nwith open(\"light.csv\", \"a\") as f:\n    if new:\n        f.write(\"seconds,light\\n\")\nfor s in range(8):\n    reading = light.read_u16()\n    with open(\"light.csv\", \"a\") as f:\n        f.write(f\"{s},{reading}\\n\")\n    time.sleep(1)",
+  "ok": true
+ },
+ {
+  "step": "el13l3#3",
+  "code": "from machine import ADC\nimport time\nimport os\n\nlight = ADC(26)\nos.listdir()\nwith open(\"light.csv\", \"w\") as f:\n    f.write(\"seconds,light\\n\")\nfor s in range(8):\n    reading = light.read_u16()\n    with open(\"light.csv\", \"a\") as f:\n        f.write(f\"{s},{reading}\\n\")\n    time.sleep(1)",
+  "ok": false,
+  "msg": "should have 12 lines, but yours has 9"
+ },
+ {
+  "step": "el13l3#4",
+  "code": "from machine import ADC\nimport time\nimport os\n\nlight = ADC(26)\nif \"light.csv\" not in os.listdir():\n    with open(\"light.csv\", \"w\") as f:\n        f.write(\"seconds,light\\n\")\nfor s in range(8):\n    reading = light.read_u16()\n    with open(\"light.csv\", \"a\") as f:\n        f.write(f\"{s},{reading}\\n\")\n    time.sleep(1)\nwith open(\"light.csv\") as f:\n    rows = f.readlines()[1:]\nlevels = [int(r.split(\",\")[1]) for r in rows]\nprint(\"Readings:\", len(levels))\nprint(\"Darkest:\", min(levels))",
+  "ok": true
+ },
+ {
+  "step": "el13l3#4",
+  "code": "from machine import ADC\nimport time\nimport os\n\nlight = ADC(26)\nif \"light.csv\" not in os.listdir():\n    with open(\"light.csv\", \"w\") as f:\n        f.write(\"seconds,light\\n\")\nfor s in range(8):\n    reading = light.read_u16()\n    with open(\"light.csv\", \"a\") as f:\n        f.write(f\"{s},{reading}\\n\")\n    time.sleep(1)\ncount = 0\nwith open(\"light.csv\") as f:\n    for line in f:\n        count += 1\nprint(\"Readings:\", count)",
+  "ok": false,
+  "msg": "prints"
+ },
+ {
+  "step": "el14l1#10",
+  "code": "import network\nimport time\nimport secrets\n\nwlan = network.WLAN(network.STA_IF)\nwlan.active(True)\nwlan.connect(secrets.SSID, secrets.PASSWORD)\nwhile wlan.status() != 3:\n    time.sleep(0.5)\nprint(\"Connected\", wlan.ifconfig()[0])",
+  "ok": true
+ },
+ {
+  "step": "el14l1#10",
+  "code": "import network\nimport time\n\nwlan = network.WLAN(network.STA_IF)\nwlan.active(True)\nwlan.connect(\"HomeWiFi\", \"kettle-on-42\")\nwhile not wlan.isconnected():\n    time.sleep(0.1)\nprint(\"Connected\", wlan.ipconfig(\"addr4\")[0])",
+  "ok": false,
+  "msg": "Import the name and password|Keep the name and password"
+ },
+ {
+  "step": "el14l1#10",
+  "code": "import network\nimport time\nfrom secrets import SSID, PASSWORD\n\nwlan = network.WLAN(network.STA_IF)\nwlan.active(True)\nwlan.connect(SSID, PASSWORD)\nprint(\"Connected\", wlan.ipconfig(\"addr4\")[0])",
+  "ok": false,
+  "msg": "prints"
+ },
+ {
+  "step": "el14l1#11",
+  "code": "import network\nimport time\nfrom secrets import SSID, PASSWORD\n\nwlan = network.WLAN(network.STA_IF)\nwlan.active(True)\nwlan.connect(SSID, PASSWORD)\ntries = 0\nwhile tries < 10 and not wlan.isconnected():\n    time.sleep(0.5)\n    tries += 1\nif wlan.isconnected():\n    print(\"Connected\", wlan.ipconfig(\"addr4\")[0])\nelse:\n    print(\"No Wi-Fi\")",
+  "ok": true
+ },
+ {
+  "step": "el14l1#11",
+  "code": "import network\nimport time\nfrom secrets import SSID, PASSWORD\n\nwlan = network.WLAN(network.STA_IF)\nwlan.active(True)\nwlan.connect(SSID, PASSWORD)\nwhile not wlan.isconnected():\n    time.sleep(0.5)\nprint(\"Connected\")",
+  "ok": false,
+  "msg": "prints"
+ },
+ {
+  "step": "el14l2#10",
+  "code": "import network\nimport time\nimport requests\nfrom secrets import SSID, PASSWORD\n\nwlan = network.WLAN(network.STA_IF)\nwlan.active(True)\nwlan.connect(SSID, PASSWORD)\nwhile not wlan.isconnected():\n    time.sleep(0.1)\nr = requests.get(\"http://weather.example/now.json\")\nd = r.json()\nr.close()\nprint(f\"{d['place']}: {d['temp']} C\")",
+  "ok": true
+ },
+ {
+  "step": "el14l2#10",
+  "code": "import network\nimport time\nimport requests\nfrom secrets import SSID, PASSWORD\n\nwlan = network.WLAN(network.STA_IF)\nwlan.active(True)\nwlan.connect(SSID, PASSWORD)\nwhile not wlan.isconnected():\n    time.sleep(0.1)\nprint(\"Greenwich: 4.5 C\")",
+  "ok": false,
+  "msg": "Print the place from the data"
+ },
+ {
+  "step": "el14l2#10",
+  "code": "import network\nimport time\nimport requests\nfrom secrets import SSID, PASSWORD\n\nwlan = network.WLAN(network.STA_IF)\nwlan.active(True)\nwlan.connect(SSID, PASSWORD)\nwhile not wlan.isconnected():\n    time.sleep(0.1)\nr = requests.get(\"http://weather.example/now.json\")\nd = r.json()\nr.close()\nprint(d[\"place\"], d[\"temp\"])",
+  "ok": false,
+  "msg": "prints"
+ },
+ {
+  "step": "el14l2#11",
+  "code": "import network\nimport time\nimport requests\nfrom secrets import SSID, PASSWORD\n\nwlan = network.WLAN(network.STA_IF)\nwlan.active(True)\nwlan.connect(SSID, PASSWORD)\nwhile not wlan.isconnected():\n    time.sleep(0.1)\nr = requests.get(\"http://weather.example/hours.json\")\nhours = r.json()[\"hours\"]\nr.close()\nwet = max(hours, key=lambda h: h[\"rain\"])\nprint(\"Rain most likely at\", str(wet[\"hour\"]) + \":00\")",
+  "ok": true
+ },
+ {
+  "step": "el14l2#11",
+  "code": "import network\nimport time\nimport requests\nfrom secrets import SSID, PASSWORD\n\nwlan = network.WLAN(network.STA_IF)\nwlan.active(True)\nwlan.connect(SSID, PASSWORD)\nwhile not wlan.isconnected():\n    time.sleep(0.1)\nr = requests.get(\"http://weather.example/hours.json\")\nhours = r.json()[\"hours\"]\nr.close()\nwarm = max(hours, key=lambda h: h[\"temp\"])\nprint(\"Rain most likely at\", str(warm[\"hour\"]) + \":00\")",
+  "ok": false,
+  "msg": "prints"
+ },
+ {
+  "step": "el14l3#2",
+  "code": "import network\nimport time\nimport requests\nfrom machine import Pin, I2C\nfrom ssd1306 import SSD1306_I2C\nfrom secrets import SSID, PASSWORD\n\nwlan = network.WLAN(network.STA_IF)\nwlan.active(True)\nwlan.connect(SSID, PASSWORD)\nwhile not wlan.isconnected():\n    time.sleep(0.1)\nwith requests.get(\"http://weather.example/now.json\") as r:\n    data = r.json()\nprint(data[\"temp\"], \"C,\", data[\"sky\"])",
+  "ok": true
+ },
+ {
+  "step": "el14l3#3",
+  "code": "import network\nimport time\nimport requests\nfrom machine import Pin, I2C\nfrom ssd1306 import SSD1306_I2C\nfrom secrets import SSID, PASSWORD\n\nwlan = network.WLAN(network.STA_IF)\nwlan.active(True)\nwlan.connect(SSID, PASSWORD)\nwhile not wlan.isconnected():\n    time.sleep(0.1)\nURL = \"http://weather.example/now.json\"\nr = requests.get(URL)\ndata = r.json()\nr.close()\nprint(data[\"temp\"], \"C,\", data[\"sky\"])\ni2c = I2C(0, sda=Pin(4), scl=Pin(5))\noled = SSD1306_I2C(128, 64, i2c)\noled.text(data[\"place\"], 0, 0)\noled.text(str(data[\"temp\"]) + \" C\", 0, 16)\noled.text(data[\"sky\"], 0, 32)",
+  "ok": false,
+  "msg": "Nothing reached the display"
+ },
+ {
+  "step": "el14l3#3",
+  "code": "import network\nimport time\nimport requests\nfrom machine import Pin, I2C\nfrom ssd1306 import SSD1306_I2C\nfrom secrets import SSID, PASSWORD\n\nwlan = network.WLAN(network.STA_IF)\nwlan.active(True)\nwlan.connect(SSID, PASSWORD)\nwhile not wlan.isconnected():\n    time.sleep(0.1)\nURL = \"http://weather.example/now.json\"\nr = requests.get(URL)\ndata = r.json()\nr.close()\nprint(data[\"temp\"], \"C,\", data[\"sky\"])\ni2c = I2C(0, sda=Pin(4), scl=Pin(5))\noled = SSD1306_I2C(128, 64, i2c)\noled.text(data[\"place\"], 0, 0)\noled.text(str(data[\"temp\"]), 0, 16)\noled.text(data[\"sky\"], 0, 32)\noled.show()",
+  "ok": false,
+  "msg": "the display should"
+ },
+ {
+  "step": "el14l3#4",
+  "code": "import network\nimport time\nimport requests\nfrom machine import Pin, I2C\nfrom ssd1306 import SSD1306_I2C\nfrom secrets import SSID, PASSWORD\n\nwlan = network.WLAN(network.STA_IF)\nwlan.active(True)\nwlan.connect(SSID, PASSWORD)\nwhile not wlan.isconnected():\n    time.sleep(0.1)\ni2c = I2C(0, sda=Pin(4), scl=Pin(5))\noled = SSD1306_I2C(128, 64, i2c)\nURL = \"http://weather.example/now.json\"\nwhile True:\n    r = requests.get(URL)\n    data = r.json()\n    r.close()\n    print(data[\"temp\"], \"C,\", data[\"sky\"])\n    oled.text(data[\"place\"], 0, 0)\n    oled.text(str(data[\"temp\"]) + \" C\", 0, 16)\n    oled.text(data[\"sky\"], 0, 32)\n    oled.show()\n    time.sleep(3)",
+  "ok": false,
+  "msg": "display"
+ },
+ {
+  "step": "el15l1#11",
+  "code": "import time\n\nt = time.localtime()\nprint(\"%d-%02d-%02d %02d:%02d:%02d\" % t[:6])",
+  "ok": true
+ },
+ {
+  "step": "el15l1#11",
+  "code": "import time\n\nt = time.localtime()\nprint(f\"{t[0]}-{t[1]}-{t[2]} {t[3]}:{t[4]}:{t[5]}\")",
+  "ok": false,
+  "msg": "prints"
+ },
+ {
+  "step": "el15l1#12",
+  "code": "import network\nimport time\nimport ntptime\nfrom secrets import SSID, PASSWORD\n\nwlan = network.WLAN(network.STA_IF)\nwlan.active(True)\nwlan.connect(SSID, PASSWORD)\nwhile not wlan.isconnected():\n    time.sleep(0.1)\ntries = 0\nwhile tries < 3:\n    try:\n        ntptime.settime()\n        break\n    except OSError:\n        tries += 1\nt = time.localtime()\nprint(\"{:02d}:{:02d}:{:02d}\".format(t[3], t[4], t[5]))",
+  "ok": true
+ },
+ {
+  "step": "el15l1#12",
+  "code": "import network\nimport time\nimport ntptime\nfrom secrets import SSID, PASSWORD\n\nwlan = network.WLAN(network.STA_IF)\nwlan.active(True)\nwlan.connect(SSID, PASSWORD)\nwhile not wlan.isconnected():\n    time.sleep(0.1)\nntptime.settime()\nt = time.localtime()\nprint(f\"{t[3]:02d}:{t[4]:02d}:{t[5]:02d}\")",
+  "ok": false,
+  "msg": "ETIMEDOUT"
+ },
+ {
+  "step": "el15l2#11",
+  "code": "from machine import ADC\nimport network\nimport socket\nimport time\nfrom secrets import SSID, PASSWORD\n\nwlan = network.WLAN(network.STA_IF)\nwlan.active(True)\nwlan.connect(SSID, PASSWORD)\nwhile not wlan.isconnected():\n    time.sleep(0.1)\ns = socket.socket()\ns.bind((\"0.0.0.0\", 80))\ns.listen(1)\nlight = ADC(26)\nwhile True:\n    cl, addr = s.accept()\n    cl.recv(1024)\n    page = f\"<h1>Light</h1><p>{light.read_u16()}</p>\"\n    cl.send(\"HTTP/1.0 200 OK\\r\\nContent-Type: text/html\\r\\n\\r\\n\" + page)\n    cl.close()",
+  "ok": true
+ },
+ {
+  "step": "el15l2#11",
+  "code": "from machine import ADC\nimport network\nimport socket\nimport time\nfrom secrets import SSID, PASSWORD\n\nwlan = network.WLAN(network.STA_IF)\nwlan.active(True)\nwlan.connect(SSID, PASSWORD)\nwhile not wlan.isconnected():\n    time.sleep(0.1)\ns = socket.socket()\ns.bind((\"0.0.0.0\", 80))\ns.listen(1)\nlight = ADC(26)\nreading = light.read_u16()\nwhile True:\n    cl, addr = s.accept()\n    cl.recv(1024)\n    cl.send(\"HTTP/1.0 200 OK\\r\\n\")\n    cl.send(\"Content-Type: text/html\\r\\n\\r\\n\")\n    cl.send(\"<h1>Light</h1>\")\n    cl.send(\"<p>\" + str(reading) + \"</p>\")\n    cl.close()",
+  "ok": false,
+  "msg": "visit to `/` at 3 s should show"
+ },
+ {
+  "step": "el15l2#11",
+  "code": "from machine import ADC\nimport network\nimport socket\nimport time\nfrom secrets import SSID, PASSWORD\n\nwlan = network.WLAN(network.STA_IF)\nwlan.active(True)\nwlan.connect(SSID, PASSWORD)\nwhile not wlan.isconnected():\n    time.sleep(0.1)\ns = socket.socket()\ns.bind((\"0.0.0.0\", 80))\ns.listen(1)\nlight = ADC(26)\nwhile True:\n    cl, addr = s.accept()\n    cl.recv(1024)\n    reading = light.read_u16()\n    cl.send(\"HTTP/1.0 200 OK\\r\\n\")\n    cl.send(\"Content-Type: text/html\\r\\n\\r\\n\")\n    cl.send(\"<h1>Light</h1>\")\n    cl.send(\"<p>\" + str(reading) + \"</p>\")",
+  "ok": false,
+  "msg": "still waiting"
+ },
+ {
+  "step": "el15l2#12",
+  "code": "from machine import ADC\nimport network\nimport time\nfrom umqtt.simple import MQTTClient\nfrom secrets import SSID, PASSWORD\n\nwlan = network.WLAN(network.STA_IF)\nwlan.active(True)\nwlan.connect(SSID, PASSWORD)\nwhile not wlan.isconnected():\n    time.sleep(0.1)\nlight = ADC(26)\nc = MQTTClient(\"desk\", \"192.168.1.10\")\nc.connect()\nn = 0\nwhile n < 4:\n    c.publish(b\"home/desk/light\", str(light.read_u16()).encode())\n    time.sleep(2)\n    n += 1\nc.disconnect()",
+  "ok": true
+ },
+ {
+  "step": "el15l2#12",
+  "code": "from machine import ADC\nimport network\nimport time\nfrom umqtt.simple import MQTTClient\nfrom secrets import SSID, PASSWORD\n\nwlan = network.WLAN(network.STA_IF)\nwlan.active(True)\nwlan.connect(SSID, PASSWORD)\nwhile not wlan.isconnected():\n    time.sleep(0.1)\nlight = ADC(26)\nc = MQTTClient(\"pico\", \"192.168.1.10\")\nc.connect()\nfor i in range(4):\n    c.publish(\"home/light\", str(light.read_u16()))\n    time.sleep(2)\nc.disconnect()",
+  "ok": false,
+  "msg": "The broker should get"
+ },
+ {
+  "step": "el15l2#12",
+  "code": "from machine import ADC\nimport network\nimport time\nfrom umqtt.simple import MQTTClient\nfrom secrets import SSID, PASSWORD\n\nwlan = network.WLAN(network.STA_IF)\nwlan.active(True)\nwlan.connect(SSID, PASSWORD)\nwhile not wlan.isconnected():\n    time.sleep(0.1)\nlight = ADC(26)\nc = MQTTClient(\"pico\", \"192.168.1.10\")\nc.connect()\nfor i in range(4):\n    c.publish(\"home/desk/light\", light.read_u16())\n    time.sleep(2)\nc.disconnect()",
+  "ok": false,
+  "msg": "buffer protocol"
+ },
+ {
+  "step": "el15l3#2",
+  "code": "import network\nimport socket\nimport time\nfrom machine import Pin, I2C\nfrom secrets import SSID, PASSWORD\n\ni2c = I2C(0, sda=Pin(4), scl=Pin(5))\n\ndef read_temp():\n    data = i2c.readfrom_mem(0x18, 0x05, 2)\n    temp = (data[0] & 0x0F) * 16\n    temp += data[1] / 16\n    return temp\n\nwlan = network.WLAN(network.STA_IF)\nwlan.active(True)\nwlan.connect(SSID, PASSWORD)\nwhile not wlan.isconnected():\n    time.sleep(0.1)\ns = socket.socket()\ns.bind((\"0.0.0.0\", 80))\ns.listen(1)\nwhile True:\n    cl, who = s.accept()\n    cl.recv(1024)\n    temp = read_temp()\n    cl.send(\"HTTP/1.0 200 OK\\r\\n\")\n    cl.send(\"Content-Type: text/html\\r\\n\\r\\n\")\n    cl.send(\"<h1>Thermometer</h1>\")\n    cl.send(f\"<p>{temp} C</p>\")\n    cl.close()",
+  "ok": false,
+  "msg": "should show"
+ },
+ {
+  "step": "el15l3#2",
+  "code": "import network\nimport socket\nimport time\nfrom machine import Pin, I2C\nfrom secrets import SSID, PASSWORD\n\ni2c = I2C(0, sda=Pin(4), scl=Pin(5))\n\ndef read_temp():\n    data = i2c.readfrom_mem(0x18, 0x05, 2)\n    temp = (data[0] & 0x0F) * 16\n    temp += data[1] / 16\n    return temp\n\nwlan = network.WLAN(network.STA_IF)\nwlan.active(True)\nwlan.connect(SSID, PASSWORD)\nwhile not wlan.isconnected():\n    time.sleep(0.1)\ns = socket.socket()\ns.bind((\"0.0.0.0\", 80))\ns.listen(1)\nwhile True:\n    cl, who = s.accept()\n    cl.recv(1024)\n    page = \"<h1>Thermometer</h1><p>\" + str(round(read_temp(), 1)) + \" C</p>\"\n    cl.send(\"HTTP/1.0 200 OK\\r\\n\")\n    cl.send(\"Content-Type: text/html\\r\\n\\r\\n\")\n    cl.send(page)\n    cl.close()",
+  "ok": true
+ },
+ {
+  "step": "el15l3#3",
+  "code": "import network\nimport socket\nimport time\nfrom machine import Pin, I2C\nfrom secrets import SSID, PASSWORD\n\ni2c = I2C(0, sda=Pin(4), scl=Pin(5))\n\ndef read_temp():\n    data = i2c.readfrom_mem(0x18, 0x05, 2)\n    temp = (data[0] & 0x0F) * 16\n    temp += data[1] / 16\n    return temp\n\nwlan = network.WLAN(network.STA_IF)\nwlan.active(True)\nwlan.connect(SSID, PASSWORD)\nwhile not wlan.isconnected():\n    time.sleep(0.1)\ns = socket.socket()\ns.bind((\"0.0.0.0\", 80))\ns.listen(1)\nimport ntptime\nfor i in range(3):\n    try:\n        ntptime.settime()\n        break\n    except OSError:\n        print(\"No answer from NTP\")\nwhile True:\n    cl, who = s.accept()\n    cl.recv(1024)\n    temp = round(read_temp(), 1)\n    t = time.localtime()\n    at = f\"{t[3]}:{t[4]}:{t[5]}\"\n    cl.send(\"HTTP/1.0 200 OK\\r\\n\")\n    cl.send(\"Content-Type: text/html\\r\\n\\r\\n\")\n    cl.send(\"<h1>Thermometer</h1>\")\n    cl.send(f\"<p>{temp} C</p>\")\n    cl.send(f\"<p>at {at}</p>\")\n    cl.close()",
+  "ok": false,
+  "msg": "should show"
+ },
+ {
+  "step": "el16l1#9",
+  "code": "from machine import Pin, lightsleep\nimport time\n\nled = Pin(\"LED\", Pin.OUT)\nwhile True:\n    led.toggle()\n    time.sleep_ms(50)\n    led.toggle()\n    lightsleep(1950)",
+  "ok": true
+ },
+ {
+  "step": "el16l1#9",
+  "code": "from machine import Pin, lightsleep\nimport time\n\nled = Pin(\"LED\", Pin.OUT)\nwhile True:\n    led.on()\n    time.sleep_ms(50)\n    led.off()\n    time.sleep_ms(1950)",
+  "ok": false,
+  "msg": "Sleep between the flashes|light sleep"
+ },
+ {
+  "step": "el16l1#9",
+  "code": "from machine import Pin, lightsleep\nimport time\n\nled = Pin(\"LED\", Pin.OUT)\nwhile True:\n    led.on()\n    lightsleep(50)\n    led.off()\n    lightsleep(1950)",
+  "ok": false,
+  "msg": "should be awake|light sleep"
+ },
+ {
+  "step": "el16l1#10",
+  "code": "from machine import ADC, lightsleep\n\nlight = ADC(26)\nn = 0\nwhile n < 4:\n    reading = light.read_u16()\n    print(reading)\n    lightsleep(3000)\n    n += 1",
+  "ok": true
+ },
+ {
+  "step": "el16l1#10",
+  "code": "from machine import ADC, lightsleep\nimport time\n\nlight = ADC(26)\nfor i in range(4):\n    print(light.read_u16())\n    time.sleep(3)",
+  "ok": false,
+  "msg": "light sleep"
+ },
+ {
+  "step": "el16l2#9",
+  "code": "awake = 3\nasleep = 600 - awake\naverage = (awake * 45 + asleep * 2) / 600\nhours = 2000 * 0.8 / average\nprint(round(hours / 24))",
+  "ok": true
+ },
+ {
+  "step": "el16l2#9",
+  "code": "awake = 3\nma = (45 * awake + 2 * (600 - awake)) / 600\nprint(round(2000 / ma / 24))",
+  "ok": false,
+  "msg": "prints|vary"
+ },
+ {
+  "step": "el16l2#10",
+  "code": "from machine import deepsleep\nimport os\n\ntry:\n    with open(\"count.txt\") as f:\n        count = int(f.read())\nexcept OSError:\n    count = 0\ncount = count + 1\nwith open(\"count.txt\", \"w\") as f:\n    f.write(str(count))\nprint(\"Wake\", count)\ndeepsleep(2000)",
+  "ok": true
+ },
+ {
+  "step": "el16l2#10",
+  "code": "from machine import deepsleep\nimport os\n\ncount = 0\ncount += 1\nprint(\"Wake\", count)\ndeepsleep(2000)",
+  "ok": false,
+  "msg": "prints"
+ },
+ {
+  "step": "el16l2#10",
+  "code": "from machine import deepsleep\nimport os\n\ncount = 0\nif \"count.txt\" in os.listdir():\n    with open(\"count.txt\") as f:\n        count = int(f.read())\ncount += 1\nf = open(\"count.txt\", \"w\")\nf.write(str(count))\nprint(\"Wake\", count)\ndeepsleep(2000)",
+  "ok": false,
+  "msg": "ValueError"
+ },
+ {
+  "step": "el16l3#2",
+  "code": "from machine import ADC, deepsleep\nimport os\n\nlight = ADC(26)\ntry:\n    count = int(open(\"count.txt\").read())\nexcept OSError:\n    count = 0\ncount += 1\nwith open(\"count.txt\", \"w\") as f:\n    f.write(str(count))\nreading = light.read_u16()\nwith open(\"log.csv\", \"a\") as f:\n    f.write(str(count) + \",\" + str(reading) + \"\\n\")\ndeepsleep(2000)",
+  "ok": true
+ },
+ {
+  "step": "el16l3#2",
+  "code": "from machine import ADC, deepsleep\nimport os\n\nlight = ADC(26)\ncount = 0\nif \"count.txt\" in os.listdir():\n    with open(\"count.txt\") as f:\n        count = int(f.read())\ncount += 1\nwith open(\"count.txt\", \"w\") as f:\n    f.write(str(count))\nreading = light.read_u16()\nwith open(\"log.csv\", \"w\") as f:\n    f.write(f\"{count},{reading}\\n\")\ndeepsleep(2000)",
+  "ok": false,
+  "msg": "`log.csv` should have 6 lines, but yours has 1"
+ },
+ {
+  "step": "el16l3#3",
+  "code": "from machine import ADC, deepsleep\nimport os\n\nlight = ADC(26)\ncount = 0\nif \"count.txt\" in os.listdir():\n    with open(\"count.txt\") as f:\n        count = int(f.read())\ncount += 1\nwith open(\"count.txt\", \"w\") as f:\n    f.write(str(count))\nwith open(\"log.csv\", \"a\") as f:\n    f.write(\"wake,light\\n\")\nreading = light.read_u16()\nwith open(\"log.csv\", \"a\") as f:\n    f.write(f\"{count},{reading}\\n\")\ndeepsleep(2000)",
+  "ok": false,
+  "msg": "should have 7 lines, but yours has 12"
+ },
+ {
+  "step": "el16l3#4",
+  "code": "from machine import ADC, deepsleep\nimport os\nimport network\nimport time\nfrom umqtt.simple import MQTTClient\nfrom secrets import SSID, PASSWORD\n\nlight = ADC(26)\ncount = 0\nif \"count.txt\" in os.listdir():\n    with open(\"count.txt\") as f:\n        count = int(f.read())\ncount += 1\nwith open(\"count.txt\", \"w\") as f:\n    f.write(str(count))\nif count == 1:\n    with open(\"log.csv\", \"w\") as f:\n        f.write(\"wake,light\\n\")\nreading = light.read_u16()\nwith open(\"log.csv\", \"a\") as f:\n    f.write(f\"{count},{reading}\\n\")\nif count % 3 == 0:\n    wlan = network.WLAN(network.STA_IF)\n    wlan.active(True)\n    wlan.connect(SSID, PASSWORD)\n    while not wlan.isconnected():\n        time.sleep(0.1)\n    c = MQTTClient(\"logger\", \"192.168.1.10\")\n    c.connect()\n    c.publish(\"home/shed/light\", str(reading))\n    c.disconnect()\ndeepsleep(2000)",
+  "ok": false,
+  "msg": "Wi-Fi should be off"
+ },
+ {
+  "step": "el16l3#4",
+  "code": "from machine import ADC, deepsleep\nimport os\nimport network\nimport time\nfrom umqtt.simple import MQTTClient\nfrom secrets import SSID, PASSWORD\n\nlight = ADC(26)\ncount = 0\nif \"count.txt\" in os.listdir():\n    with open(\"count.txt\") as f:\n        count = int(f.read())\ncount += 1\nwith open(\"count.txt\", \"w\") as f:\n    f.write(str(count))\nif count == 1:\n    with open(\"log.csv\", \"w\") as f:\n        f.write(\"wake,light\\n\")\nreading = light.read_u16()\nwith open(\"log.csv\", \"a\") as f:\n    f.write(f\"{count},{reading}\\n\")\nwlan = network.WLAN(network.STA_IF)\nwlan.active(True)\nwlan.connect(SSID, PASSWORD)\nwhile not wlan.isconnected():\n    time.sleep(0.1)\nc = MQTTClient(\"logger\", \"192.168.1.10\")\nc.connect()\nc.publish(\"home/shed/light\", str(reading))\nc.disconnect()\nwlan.active(False)\ndeepsleep(2000)",
+  "ok": false,
+  "msg": "should|broker"
+ },
+ {
+  "step": "el16l3#4",
+  "code": "from machine import ADC, deepsleep\nimport os\nimport network\nimport time\nfrom umqtt.simple import MQTTClient\nfrom secrets import SSID, PASSWORD\n\nlight = ADC(26)\ncount = 0\nif \"count.txt\" in os.listdir():\n    with open(\"count.txt\") as f:\n        count = int(f.read())\ncount += 1\nwith open(\"count.txt\", \"w\") as f:\n    f.write(str(count))\nif count == 1:\n    with open(\"log.csv\", \"w\") as f:\n        f.write(\"wake,light\\n\")\nreading = light.read_u16()\nwith open(\"log.csv\", \"a\") as f:\n    f.write(f\"{count},{reading}\\n\")\ndef send(value):\n    wlan = network.WLAN(network.STA_IF)\n    wlan.active(True)\n    wlan.connect(SSID, PASSWORD)\n    while not wlan.isconnected():\n        time.sleep(0.1)\n    c = MQTTClient(\"logger\", \"192.168.1.10\")\n    c.connect()\n    c.publish(\"home/shed/light\", str(value))\n    c.disconnect()\n    wlan.active(False)\n\nif count % 3 == 0:\n    send(reading)\ndeepsleep(2000)",
+  "ok": true
  }
 ]

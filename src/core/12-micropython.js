@@ -2841,7 +2841,7 @@ class NeoPixel:
       var used = b.used || {}, cfg = b.cfg, out = '';
       var on = function (pin) { return lit(stateAt(b, pin, t)); };
       out += '<rect class="pk" x="12" y="6" width="298" height="34" rx="4"/><rect class="usb" x="2" y="15" width="14" height="16" rx="2"/>' +
-        '<text class="pkt" x="170" y="27">Raspberry Pi Pico</text>';
+        '<text class="pkt" x="170" y="27">Raspberry Pi Pico' + (used.WIFI || used.FS || used.SLEEP || used.RTC || used.MQTT || used.PHONE ? ' W' : '') + '</text>';      // from Level 4, a Pico W
       var ob = on('LED');
       out += '<rect class="led-c c-green' + (ob ? '' : ' off') + '" x="24" y="12" width="8" height="6" rx="1.5" style="opacity:' + (0.25 + 0.75 * ob).toFixed(2) + '"/>' +
         (ob ? '<circle class="glow c-green" cx="28" cy="15" r="9" style="opacity:' + (0.45 * ob).toFixed(2) + '"/>' : '') + '<text class="pkt s" x="28" y="34">LED</text>';

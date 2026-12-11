@@ -52,7 +52,7 @@ with open("light.csv") as f:
 print("Readings:", count)
 print("Darkest:", darkest)
 `;
-var EL4_YESTERDAY = { files: EL4_FILES({ 'light.csv': 'seconds,light\n0,9984\n1,9536\n2,9104\n' }) };
+var EL4_YESTERDAY = { files: EL4_FILES({ 'light.csv': 'seconds,light\n0,60304\n1,59456\n2,58608\n' }) };
 var EL4_JOIN = `import network
 import time
 from secrets import SSID, PASSWORD
@@ -492,8 +492,9 @@ for s in range(5):
             nudge: 'One check, round the part that writes the header. Everything else stays as it is.',
             hint: 'Add `import os`. Put the header’s two lines inside `if "light.csv" not in os.listdir():`.',
             sol: EL4_LIGHT2 },
-          { t: 'code', carry: true, setup: EL4_YESTERDAY, q: 'Stage 3. When the eight new readings are in, read the whole file back. Skip the header, and print how many readings it holds and the darkest of them, as in `Readings: 11` and `Darkest: 6000`.',
+          { t: 'code', carry: true, setup: EL4_YESTERDAY, q: 'Stage 3. When the eight new readings are in, read the whole file back. Skip the header, and print how many readings it holds and the darkest of them, as in `Readings: 11` and `Darkest: 19764`.',
             starter: EL4_LIGHT2,
+            mustNot: [[/print\s*\(\s*["']Darkest:\s*\d/, 'Work the darkest out from the file, not by hand.']],
             nudge: 'Read the header line to skip it. Then each line is split at its comma, counted, and its reading compared with the darkest so far.',
             hint: 'After the loop: `count = 0` and `darkest = 65535`. Open the file, `f.readline()`, then `for line in f:` with `parts = line.strip().split(",")`, `count += 1` and `darkest = min(darkest, int(parts[1]))`. Print both.',
             sol: EL4_LIGHT3,
@@ -640,7 +641,7 @@ for h in data["hours"]:
             code: EL4_WEB + `URL = "http://weather.exmaple/now.txt"
 r = requests.get(URL)` },
           { t: 'learn', h: 'Encrypted, but not checked',
-            md: '`requests` fetches `https://` addresses too, and the conversation is then encrypted. But MicroPython’s `requests` doesn’t check the server’s certificate, the proof of who it is, unless it’s set up to. So an `https` answer is private, but not proven. Keep that in mind before sending anything that matters.' },
+            md: '`requests` fetches `https://` addresses too, and the conversation is then encrypted. But MicroPython’s `requests` doesn’t check the server’s certificate, the proof of who it is. So an `https` answer is private, but not proven. Keep that in mind before sending anything that matters.' },
           { t: 'code', q: 'Fetch `http://weather.example/now.json`, and print the place and the temperature, as in `Greenwich: 7.5 C`.',
             setup: { weather: { temp: 4.5 } },
             starter: EL4_WEB,

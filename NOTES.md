@@ -1945,3 +1945,95 @@ walked right, console clean; layout.py clean at 320 px (1,106 screens); sweep.py
 Next: the course is complete. Ideas for more, if it grows: a superscalar CPU that runs two instructions a tick when they don't
 depend on each other, and out-of-order running, on the same report; a cache with sets, to show conflict misses beside capacity ones;
 a 2-bit guesser beside the 1-bit one; and the TLB from Level 4 on the workbench, as a cache of page-table entries.
+## Electronics, Level 4 (11 December 2026, on its own branch, not yet merged or published)
+Units el13 to el16, Advanced: a Pico that's connected and remembers, on the same practice board, now a Pico W on a home network.
+What went in: ext-el4.js (12 lessons, 107 steps, 28 tasks). Files on the Pico: RAM and flash, the drive's size (about 1.4 MB on a
+Pico, 3 MB on a Pico 2, 848 KB on a Pico W), `open()` with `"w"`, `"r"` and `"a"`, `write()` and `\n`, `read()`, `with` and why closing
+matters, reading a line at a time, `OSError: [Errno 2] ENOENT`, `readlines()`, `os.listdir()` and `os.remove()`; CSV logs (a header
+once, a row per reading with an f-string, open, add and close each time, reading a log back with `split(",")`, how long a drive
+lasts, littlefs spreading its writes), `main.py` and `boot.py` and the order they run in; build: a light logger (a log, yesterday's
+log kept, the log read back and summed up). On the Wi-Fi: the W boards (the CYW43439, 2.4 GHz only, `Pin("LED")`), `scan()`, a
+password kept in `secrets.py` and out of Git, `connect()` and `isconnected()`, `ipconfig("addr4")` (and the older `ifconfig()`), the
+statuses 0 to 3 and their names, `EPERM` before `active(True)`, a wrong password that keeps it connecting for ever, so a time limit;
+`requests` (a URL, `status_code`, `text`, 404, `close()` and `with`, `json()`, a list inside JSON, `OSError: -2` for a name it can't
+find, https encrypted but not checked); build: a weather display (fetch it, show it, keep it fresh). The time, and pages of its own:
+`ticks_ms()` and the RTC, 1 January 2021 at power-up and Thonny's setting on connection, `time.localtime()`, `:02d`, `time.time()`,
+NTP with `ntptime.settime()`, UTC and British Summer Time, `ETIMEDOUT` and trying again, `machine.RTC().datetime()` with its weekday
+fourth; the Pico as a web server with `socket` (bind, listen, accept, recv, send, close), the status line, the path, a page that
+switches the LED, only at home and never forwarded, MQTT in outline (a broker, topics, publish and subscribe, `umqtt.simple`,
+`check_msg()`); build: a thermometer on the web (a page, the time from NTP, a record in CSV). Saving power: what `time.sleep()` costs,
+`lightsleep()` and what it keeps, what wakes it, `ValueError: sleep too long` past 4,294,966 ms, the Wi-Fi off first, USB keeping it
+awake, average currents; `deepsleep()` as a light sleep ending in a reset (only the files kept, the clock lost), a count kept in a
+file, `reset_cause()` (PWRON_RESET or WDT_RESET; the Pico has no DEEPSLEEP_RESET), outputs left on through the sleep, the sums for
+months; build: a logger that lasts (a row per wake, a header once, the Wi-Fi every third wake to publish over MQTT). Three `oops`
+cards (ENOENT, EPERM, OSError -2) and two more (ETIMEDOUT, sleep too long). Diagrams el-wifi, el-http, el-mqtt and el-sleep. Four
+project stages and four "Try it for real" cards in ext-zzyours2.js.
+Engine (src/core/12-micropython.js): the board gains a drive, a Wi-Fi chip, a pretend internet, a phone, a broker and sleep. The
+drive: `open()` (Skulpt's own is kept for the Python course, and used whenever no program of this course is running) with littlefs's
+ways from extmod/vfs_lfsx_file.c: the modes and their ValueError, EEXIST for `"x"`, EBADF for reading a file opened to write, a bare
+ValueError for a closed file, `<io.TextIOWrapper>` and `<io.FileIO>`, a new file on the drive at once, and what's written reaching the
+drive at `close()` or `flush()` (and at the end of a program, as a soft reset's finalisers do, but not at a reset). `os` with listdir
+(in order of name), remove, rename, stat, statvfs, getcwd and sync. Any .py file on the drive can be imported (secrets.py, which is
+there unless a step's `files` say otherwise), and boot.py runs before the program, with an error in it printed and the program run
+after. MicroPython's "no module named 'x'". `network` from extmod/network_cyw43.c and modnetwork.c: WLAN with active, connect,
+disconnect, isconnected, status (and 'rssi'), scan (tuples ending in 1, as the driver gives), ifconfig, ipconfig, config('mac') and
+('ssid'), deinit and the repr; STAT_ constants, STA_IF and WLAN.IF_STA, country. Joining takes 2 s (1 for 1.5 s, 2 for half a second,
+then 3); a wrong password or a router that's off (`wifi: false`) stays at 1, as the rp2 quickref says. `socket` with lwIP's numbers:
+getaddrinfo, bind, listen, accept (with a timeout: ETIMEDOUT), recv, send, sendall, write, read, readline, connect (to the pretend
+servers), close, EADDRINUSE. `requests` with micropython-lib's names and errors (its Response, `reason` as bytes, `headers`,
+"Unsupported protocol", the AttributeError after `close()`), over a pretend weather.example (a page, now.txt, now.json, hours.json, a
+404; `weather` scripts it). `json` as MicroPython's (whole numbers stay whole, "syntax error in JSON", separators). `ntptime` as
+micropython-lib's, asking a pretend pool.ntp.org (`ntp` makes it time out first). `umqtt.simple` with its names and errors
+(publish before connect, subscribe with no callback), a broker at 192.168.1.10 that sends a client its own messages back on a topic
+it subscribed to, and drops messages sent before a subscription (`mqtt` scripts what arrives). `time.localtime`, `gmtime`, `mktime`,
+`time` and `time_ns` on the RTC, which Thonny set to 10:15 on 10 December 2026 (the GPS's day) unless `rtc` says 'reset' (1 January
+2021) or a date. `machine.RTC`, `lightsleep`, `deepsleep`, `reset`, `reset_cause`, PWRON_RESET and WDT_RESET. A deep sleep (or
+`machine.reset()`) resets the pins, timers, UARTs, Wi-Fi, sockets and the RTC (to 2021), loses files not yet closed, and starts the
+program again a millisecond later with `ticks_ms()` from 0; a program that catches the reset still restarts, and resets with no time
+between them are stopped. More names for OSError's numbers (py/moderrno.c). Judging, after the pins: the pages the phone got (their
+words, a missing status line, a phone left waiting, a visit that couldn't get through), the broker's messages (topic, words, time and
+count) and the drive at the end (a missing or extra file, a line that differs, or how many lines, with `near` for numbers; `files:
+false` leaves it out). The Wi-Fi and sleep are compared like pins ("the Pico should be in a light sleep, but yours is awake"). Drawing:
+a fourth row (the router, a battery that shows the current, a clock with the RTC's time, the broker with its last message), the
+drive (each file's lines and last line, as it was at that moment) and a phone showing the page it got; rows in the timeline for the
+Wi-Fi, the current, the drive, the phone and the broker; words for screen readers; the goal box shows the files the model answer
+leaves, the pages and the messages. EL.view gains wifi, asleep, current, clock, files, file, pages, messages and boots. Tips for
+the new errors. Older boards draw, say and judge as before: check-el.js --show prints the same for all 299 earlier steps, and a hash
+of every drawing, timeline, words and goal box of their examples and model answers is unchanged.
+The practice board's simplifications, each said in a lesson or the engine's header: joining takes 2 s, a scan 2 s, a request 120 ms
+and NTP 40 ms; asking the Wi-Fi's status takes 1 ms; the currents are round figures of its own (20 mA awake, 25 more with the Wi-Fi
+on, 2 mA asleep); every wake's printing is shown; only the station interface (WLAN(1) is refused in words of its own).
+App, kept small: the editor's words (`with open(`, `import network`, `from secrets import SSID, PASSWORD`, `lightsleep(` and so on),
+`RTC` coloured as built in, the Playground's start text says the Pico W and its Wi-Fi, two more Playground examples (a log, the
+Wi-Fi), a task's goal box says "It should do this" when the model answer leaves files, pages or messages (18-step-code.js), the new
+parts' styles under the Electronics line at the end of style.css, and src/README.md's row for the engine. The board is labelled a
+Pico W once a program uses any of Level 4's parts, and a Pico as before otherwise.
+Checks: t_el4.js (151 tests) beside t_el.js (91), t_el2.js (143) and t_el3.js (82), all passing and the older three unchanged;
+check-el.js (406 steps, 106 tasks, 254 other answers in elcases.json, 61 of them new); check-all, check-spell, check-choice and
+check-blink clean. Walked: the 12 new lessons right, and wrong (70 wrong answers), console clean, and Levels 1 to 3 right (38
+lessons). Layout clean at 320 px (layout.py, 1120 screens, and its search run on all 295 screens of the new lessons' steps,
+examples, goals and misses); accessibility 0 problems (sweep.py axe, and the same scan on every card, board, goal box and first miss
+of the new lessons, in both themes, 230 screens).
+Checked on 11 December 2026. The makers' sites couldn't be reached from here, so MicroPython's facts come from its source and docs'
+source on GitHub: ports/rp2/modmachine.c (lightsleep's limit, deepsleep as lightsleep then reset, reset_cause, the Wi-Fi chip's
+pending work, USB kept while mounted), main.c (the RTC at 2021), machine_rtc.c, modtime.c, mpconfigport.h (the 1970 epoch, f-strings),
+the four boards' storage sizes and host names (PicoW, Pico2W), extmod/network_cyw43.c, modnetwork.c, network_lwip.c (ifconfig
+deprecated for ipconfig), modlwip.c (getaddrinfo's -2, the socket constants and timeouts), vfs_lfsx_file.c, modjson.c, py/moderrno.c,
+objexcept.c, obj.c and builtinimport.c; docs/rp2/quickref.rst (joining retries for ever), docs/library/machine.rst and
+docs/reference/reset_boot.rst (boot.py, main.py); micropython-lib's requests, ntptime, umqtt.simple and bundle-networking (what a W
+board has built in); the cyw43 driver's link statuses and EPERM; the Pico SDK's watchdog.c (a program's reset reads as a watchdog
+reset). Through web search: Thonny sets the RTC to local time when it connects (its wiki); a deep sleep resets the RTC (forum
+reports); a Pico W with Wi-Fi on at about 43 to 45 mA, and a light sleep at about 2 mA on a Pico (hobbyists' and Stanford's
+measurements); a Pico 2 W at £6.80 at launch and £7.70 at The Pi Hut, so "about £7".
+Not confirmed: how long a real join, scan or request takes (the board's own figures, and the lessons say "a couple of seconds"); what
+lwIP gives when there's no Wi-Fi at all (the board gives -2 for a name and EHOSTUNREACH for an address) or for an address on the LAN
+that nobody has (EHOSTUNREACH after 3 s); the order littlefs lists names in (by name here, which a littlefs fix about name ordering
+suggests; the lessons' listings come out the same either way); statvfs's free blocks (an estimate); whether the RTC keeps time
+through a light sleep (bug reports for 1.24 to 1.26 say not; the board keeps time, and no lesson leans on it); whether a Pico 2 W's
+RTC also resets in a deep sleep; how browsers treat a reply with no status line on port 80 (the board asks for one); how long a Pico
+takes to start again after a reset (a millisecond here); the security number a scan gives for WPA2 (5 here, and no lesson prints it).
+Next: Level 5 (asyncio for several jobs at once; the watchdog, memory and `gc`, and errors caught and logged to a file; PIO in outline
+and the second core; from breadboard to something permanent; a last build that logs, shows, reports and recovers). Worth knowing: a
+reset is ready for a watchdog (reboot() sets WDT_RESET), but there is no `machine.WDT`, no `asyncio` (Skulpt has none: one would run
+over the pretend clock, as the timers do), no `gc`, no `_thread` and no `rp2`; the drive, the Wi-Fi (`wifi: false`), NTP failures and
+the broker are scriptable for a gadget that has to recover; there is still no `struct`.

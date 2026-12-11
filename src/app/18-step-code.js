@@ -121,7 +121,7 @@
     // the practice Pico: the goal is what the model answer does on the board, as a timeline, and what it prints
     if (lang === 'mpy' && !s.hideGoal && !s.goal && s.expect === undefined && s.sol) runCode(lang, s.sol, { setup: s.setup }).then(r => {
       const pl = $('.pane-l', el); if (!L || !pl || !pl.isConnected || r.err) return;
-      const g = K.el.goal(r); if (g) pl.insertAdjacentHTML('beforeend', '<div class="goal-box brd-goal"><span>' + esc(s.goalNote || (r.board && r.board.log.length ? 'It should do this' : 'It should print')) + '</span>' + g + '</div>');
+      const g = K.el.goal(r); if (g) pl.insertAdjacentHTML('beforeend', '<div class="goal-box brd-goal"><span>' + esc(s.goalNote || (r.board && (r.board.log.length || r.board.fs || r.board.visits || r.board.mqtt) ? 'It should do this' : 'It should print')) + '</span>' + g + '</div>');
     });
     if (lang === 'tsql' && !s.hideGoal && s.sol) runCode(lang, s.sol + (s.verify ? '\n;\n' + s.verify : '')).then(r => {
       const eh = $('.ed-host', el); if (!L || !eh || !eh.isConnected || r.err) return;
