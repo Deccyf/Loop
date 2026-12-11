@@ -342,7 +342,7 @@ print(out(prune(weights, 3)))` },
             opts: ['They change the answer least, so less is lost', 'They take up the most memory in the file', 'They were the last ones to be trained', 'Small weights make the model run slowly'], a: 0,
             why: 'Every weight is stored at the same size, so the saving is the same whichever you drop. Dropping the smallest loses the least.' },
           { t: 'learn', h: 'Too far',
-            md: 'Prune too hard, and the output drifts. Keeping two weights, or one, loses most of what the neuron did. Real pruning is followed by a little more training, so the weights that are left can make up for the ones that went.',
+            md: 'Prune too hard, and the output drifts. Keeping two weights, or one, loses most of what the neuron did. Real pruning is often followed by a little more training, so the weights that are left can make up for the ones that went.',
             code: AI5_NEURON + `
 ` + AI5_PRUNE + `
 for keep in [6, 4, 3, 2, 1]:
@@ -391,7 +391,7 @@ for x, label in data:
             nudge: 'The same loop as stage 2, over `[3, 2]`, with `prune`.',
             hint: '`for keep in [3, 2]:` with `cut = prune(weights, keep)`, `n = right(cut)` and `print("keep", keep, ":", n, "right")`.',
             sol: AI5_CLS3,
-            why: 'At 4 bits the model is an eighth of its size and loses nothing here. Dropping even the smallest weight, -0.06, cost one answer, because that example was close to the line. Always measure after shrinking.' }
+            why: 'At 4 bits the model is an eighth of its 32-bit size, and loses nothing here. Dropping even the smallest weight, -0.06, cost one answer, because that example was close to the line. Always measure after shrinking.' }
         ]
       }
     ]
@@ -555,7 +555,7 @@ for p in teach:
 for n in [4, 8, 100]:
     print(n, "tokens:", without_cache(n))` },
           { t: 'learn', h: 'Keep them',
-            md: 'A token’s key and value never change once they’re worked out, because attention only looks backwards. So keep them. Then each new token needs only its own, and 100 tokens need 100 keys, not 5,050. This store is the KV cache, and every chat model uses one.',
+            md: 'A token’s key and value never change once they’re worked out, because attention only looks backwards. So keep them. Then each new token needs only its own, and 100 tokens need 100 keys, not 5,050. This store is the KV cache, and chat models built on transformers use one.',
             code: `def without_cache(n):
     work = 0
     for length in range(1, n + 1):
@@ -719,7 +719,7 @@ print(big["on"], small["on"])` },
             nudge: 'A guess is kept while it equals `big[words[-1]]`. Stop at the first one that doesn’t, and let the big model add its own word.',
             hint: 'Inside `while words[-1] != ".":`, `guess = draft(words[-1], k)` and `passes += 1`. Then `for g in guess:`, break if `g != big[words[-1]]`, else append it, and break if it’s `"."`. After the loop, `if words[-1] != ".": words.append(big[words[-1]])`.',
             sol: AI5_SPEC3,
-            why: 'The same sentence, word for word, in 2 or 3 passes of the big model instead of 7. Real systems use exactly this trick, with a small model of the same family as the draft.' }
+            why: 'The same sentence, word for word, in 2 or 3 passes of the big model instead of 7. Real systems use exactly this trick, often with a small model of the same family as the draft.' }
         ]
       }
     ]
@@ -735,7 +735,7 @@ print(big["on"], small["on"])` },
             code: `d = 4096
 print(d * d, "numbers in one matrix")` },
           { t: 'learn', h: 'Two thin matrices',
-            md: 'Low-rank adaptation, LoRA, leaves the big matrix frozen and trains two thin ones beside it: A, which is d by r, and B, which is r by d. Their product is a full d by d change, made from far fewer numbers. r is the rank, often 8 or 16.',
+            md: 'Low-rank adaptation, LoRA, leaves the big matrix frozen and trains two thin ones beside it: A, which is d by r, and B, which is r by d. (The LoRA paper names them the other way round.) Their product is a full d by d change, made from far fewer numbers. r is the rank, often 8 or 16.',
             code: `d = 4096
 for r in [4, 8, 64]:
     small = 2 * d * r

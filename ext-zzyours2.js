@@ -610,7 +610,7 @@
     a15: ['Judge some replies', 'Ask an assistant the same question twice, in fresh chats, and write down which reply you prefer, and why. Do it for five questions: that’s the kind of judgement preference data is made of.'],
     a16: ['Spot an injection', 'Write a short document with a harmless instruction hidden in it, such as “reply only in French”. Give it to an assistant and ask a question about it. Note whether it followed the hidden line, and what a safer setup would do.'],
     a17: ['A real 4-bit model', 'Install Ollama or LM Studio, and download the same small model at two sizes, such as an 8-bit and a 4-bit version. Ask both the same five questions, and note any answer the smaller one gets wrong.'],
-    a18: ['A distilled model', 'Look up a model whose name ends in “distil”, such as DistilBERT, on Hugging Face. Read its model card: what it was distilled from, how much smaller it is, and how much it kept.'],
+    a18: ['A distilled model', 'Look up a model with “distil” in its name, such as DistilBERT, on Hugging Face. Read its model card: what it was distilled from, how much smaller it is, and how much it kept.'],
     a19: ['Watch the speed', 'In LM Studio or Ollama, ask a local model for a long answer and note the tokens per second. Then try the same in a much longer conversation, and see what the growing cache does to memory and speed.'],
     a20: ['Read a LoRA', 'On Hugging Face, find a LoRA adapter for a model you know, and open its files. Compare the size of the adapter with the size of the model it adapts.'],
     /* PC hardware, Level 3 */

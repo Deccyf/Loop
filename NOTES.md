@@ -2433,3 +2433,32 @@ Doc/faq/design.rst; Doc/reference/lexical_analysis.rst; Doc/tutorial/controlflow
 "division by zero" (Python says "integer division or modulo by zero" for `//`, and "integer modulo by zero" for `%`); a SyntaxError
 reads "Python couldn't read this line" rather than Python's own detail; an endless recursion stops as running too long, where Python
 stops with a RecursionError (the lesson that says so doesn't run its example).
+AI from scratch: all 355 steps of the 61 lessons read, with the 20 project stages, 16 "Try it for real" cards, Blink's lines and the
+16 diagrams' words, and every example, question and model answer run in CPython 3.13 and in Skulpt. The maths all checks out: every
+figure a card quotes (losses, perplexities, counts, 27 ** 6, 50,000 ** 3, the GPT-2 count's 124,318,464 against the 124,439,808 of the
+real model, within a tenth of one per cent) matches what Python prints. What didn't: Skulpt's `random` seeded and picked in ways of its
+own, so every seeded example and three builds printed numbers that Python itself never would (`random.seed(3)` gave 9 cats where Python
+gives 10, and the text generator's and the names model's output differed throughout); and its `round(x, 2)` multiplied first, so
+a13l1 showed 1.78 where Python shows 1.79. Engine (src/core/02-python.js, tested by t_py.js): `random` is now CPython's own, the same
+Mersenne Twister seeded as CPython seeds it (whole numbers, decimals by their hash, text by SHA-512) with every function written as
+Lib/random.py writes it, so a seed gives the same numbers, choices, shuffles and samples as on a computer (gauss() and the other curves
+use the browser's sin, log and exp, which can differ in the last digit); and `round()` to places rounds the exact value, half to even.
+The practice Pico keeps its own random and MicroPython's multiply-first round(), which py/modbuiltins.c confirms. Lessons updated to
+match: a2l3's stage 2 and 3 and a4l3's stage 3 expected output; a6l2's second seed is now 3 (with Python's numbers seed 2 sticks at a
+loss of 0.13, where the card says both seeds fall below 0.01); a2l2's temperature example uses seed 17 (seed 7 never picked "dog" at
+3, where the card says the others get a real look in). Corrections to the text (11): vocabularies are "tens or hundreds of thousands"
+of tokens, not "tens of thousands" (Llama 3's is 128,000, GPT-4's 100,258: Wikipedia), in a1l2, a7l2 and a12l1; embeddings have
+"hundreds or thousands" of numbers (GPT-3's are 12,288 long, GPT-2 small's 768: Wikipedia, the transformers GPT2Config); gradient
+descent is how every modern language model is trained "in one form or another" (a3l3, and its blurb no longer says "every modern
+model"); "many" real tokenisers start from the 256 bytes (byte-level BPE is GPT-2's and RoBERTa's; others start from characters:
+Wikipedia); large models need "tens or hundreds of thousands" of steps (GPT-3: 300 billion tokens at 3.2 million a batch, about 94,000;
+Llama 2: 2 trillion at 4 million, 500,000); pruning is "often" followed by more training (SparseGPT prunes in one shot); a 4-bit model
+is an eighth of its "32-bit" size; the KV cache is used by chat models "built on transformers" (Mamba models such as Falcon Mamba 7B
+keep none); speculative decoding "often" drafts with a model of the same family; LoRA's paper names A and B the other way round
+(microsoft/LoRA's loralib: `lora_A` is r by d and `lora_B`, which starts at nought, d by r), now said on the card; and the a18 card asks
+for a model with "distil" in its name, not one whose name ends in it (DistilBERT). Confirmed as they stand: GPT-2 small's 50,257 tokens
+(256 bytes, 50,000 merges and `<|endoftext|>` at 50256, from tiktoken), 768, 12 blocks, 1,024 and 124M (transformers, nanoGPT),
+"Attention Is All You Need" (2017), a token as about three quarters of a word (OpenAI's help article), Ollama's seed giving the same
+text, AdamW's decoupled weight decay (PyTorch's source), Elo's logistic curve (Wikipedia). Resting on web search alone: GPT-3's 300
+billion tokens and 3.2 million batch, Llama 2's 4 million batch, SparseGPT, Falcon Mamba and the OpenAI token rule. Not confirmed from a
+source, and left as it stands: that people agree more often when they compare two replies than when they score them (a15l2).

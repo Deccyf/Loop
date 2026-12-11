@@ -486,7 +486,7 @@ for kind in tally:
         id: 'a12l1', title: 'Top-k and top-p', blurb: 'Cutting off the unlikely tail before picking',
         steps: [
           { t: 'learn', h: 'The trouble with the tail',
-            md: 'These are a model’s chances for the word after “I’d like a cup of”. Pick by chance, as Level 1 did, and one cup in eight is mud or gravel.\n\nIn a real model the tail isn’t two words. It’s tens of thousands of tokens, each very unlikely, that add up to a real share of the picks. Turning the temperature down helps, and it also squashes the good choices together. It’s better to cut the tail off first.',
+            md: 'These are a model’s chances for the word after “I’d like a cup of”. Pick by chance, as Level 1 did, and one cup in eight is mud or gravel.\n\nIn a real model the tail isn’t two words. It’s tens of thousands of tokens or more, each very unlikely, that add up to a real share of the picks. Turning the temperature down helps, and it also squashes the good choices together. It’s better to cut the tail off first.',
             code: AI3_CUP + `
 tail = chances["mud"] + chances["gravel"]
 print(tail)

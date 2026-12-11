@@ -298,7 +298,7 @@ print(decode([5, 2, 1, 4]))`) },
               opts: ['tan', 'ant', '201', 'nat'], a: 0,
               why: 'Id 2 is `t`, id 0 is `a` and id 1 is `n`. Decoding looks each id up in the vocabulary, in order.' },
             { t: 'learn', h: 'Words, characters, or something between',
-              md: 'Whole words make short lists of tokens, but the vocabulary is enormous, and a word the model never met has no id at all. Single characters need a tiny vocabulary, but every sentence becomes a very long list.\n\nReal models split the difference. Their tokens are pieces of words, tens of thousands of them, so that common words are one token and rare ones are spelt from a few.',
+              md: 'Whole words make short lists of tokens, but the vocabulary is enormous, and a word the model never met has no id at all. Single characters need a tiny vocabulary, but every sentence becomes a very long list.\n\nReal models split the difference. Their tokens are pieces of words, tens or hundreds of thousands of them, so that common words are one token and rare ones are spelt from a few.',
               code: `text = "the cat sat on the mat"
 
 print(len(text.split()), "word tokens")
@@ -510,7 +510,7 @@ for t in [0.1, 10]:
 ` + AI_REHEAT + `
 row = {"cat": 6, "mat": 3, "dog": 1}
 for t in [0.3, 3]:
-    random.seed(7)
+    random.seed(17)
     out = []
     for i in range(10):
         out.append(pick(reheat(row, t)))
@@ -555,14 +555,14 @@ for t in [0.5, 2]:
               sol: AI_B1 },
             { t: 'code', carry: true, q: 'Stage 2. Make it write. Underneath, set the seed to 10 with `random.seed(10)`. Start from the word `the`, and add 12 more words, each picked from the row of the word before. Print all 13 on one line, with spaces between.',
               starter: AI_B1 + `\n`,
-              expect: `9\n{'on': 2}\nthe dog sat on the mat . the dog sat on the log`,
+              expect: `9\n{'on': 2}\nthe dog . the cat on the dog sat on the cat on`,
               must: [[/random\.seed\s*\(\s*10\s*\)/, 'Set the seed first, with `random.seed(10)`, so that the dice falls the same way each time.'], [/pick\s*\(/, 'Choose each next word with `pick(table[word])`.']],
               nudge: 'Keep the latest word in a variable. Each turn of the loop replaces it with a pick from its own row, and adds that to a list.',
               hint: '`random.seed(10)`, `word = "the"`, `out = [word]`. Then `for i in range(12):` with `word = pick(table[word])` and `out.append(word)` inside. Last: `print(" ".join(out))`.',
               sol: AI_B2 },
             { t: 'code', carry: true, q: 'Stage 3. Give it a dial. Add `reheat(row, t)` from the last lesson. Then write `write(t)`: it starts from `the`, keeps picking from the reheated row of the latest word, and stops after a full stop or at 20 words. It returns the words joined by spaces. Last, set the seed to 8, and print `write(0.3)` twice and `write(4)` twice.',
               starter: AI_B2 + `\n`,
-              expect: `9\n{'on': 2}\nthe dog sat on the mat . the dog sat on the log\nthe dog saw the mat .\nthe cat saw the mat .\nthe dog .\nthe dog saw the mat .`,
+              expect: `9\n{'on': 2}\nthe dog . the cat on the dog sat on the cat on\nthe cat on the dog sat on the cat saw the mat .\nthe cat on the cat sat on the dog .\nthe cat sat on the dog .\nthe dog .`,
               must: [[/def\s+write\s*\(/, 'Write a function called `write`, which takes the temperature: `def write(t):`.'], [/def\s+reheat\s*\(/, 'Add the `reheat(row, t)` function from the last lesson.'], [/random\.seed\s*\(\s*8\s*\)/, 'Set the seed to 8, with `random.seed(8)`, just before the four prints.']],
               nudge: 'It’s the writing loop from stage 2 inside a function, with two changes: the row is reheated before the pick, and the loop knows when to stop.',
               hint: '`def reheat(row, t):` as before. `def write(t):` starts with `word = "the"` and `out = [word]`, then `while word != "." and len(out) < 20:` with `word = pick(reheat(table[word], t))` and `out.append(word)` inside, and ends `return " ".join(out)`. Then `random.seed(8)` and the four prints.',
@@ -679,7 +679,7 @@ print(round(loss(5), 2))` }
           ]
         },
         {
-          id: 'a3l3', title: 'Downhill', blurb: 'How every modern model is trained',
+          id: 'a3l3', title: 'Downhill', blurb: 'How modern models are trained',
           steps: [
             { t: 'learn', h: 'Which way is down?',
               md: 'Picture the loss as a valley, with the best weight at the bottom. From any spot, you can find the way down by taking a tiny step and seeing whether the ground rose or fell. That’s the slope.\n\nA negative slope means that raising the weight lowers the loss. A positive slope means the opposite. Either way, the rule is to move against the slope.',
@@ -691,7 +691,7 @@ print(round(slope(4), 1))` },
               opts: ['Down: make it smaller', 'Up: make it bigger', 'It shouldn’t move at all', 'It should be set back to 0'], a: 0,
               why: 'A positive slope says that the loss rises as the weight does. So the way down is the other way.' },
             { t: 'learn', h: 'One step, then many',
-              md: 'Move the weight a little, against the slope. Then measure the slope again from the new spot, and repeat. That loop is called gradient descent, and it’s how every modern model is trained. The slope is called the gradient, and `rate`, the size of each step, is the learning rate.\n\nThe weight starts at 0. Watch it home in on 2, while the loss falls away.',
+              md: 'Move the weight a little, against the slope. Then measure the slope again from the new spot, and repeat. That loop is called gradient descent, and, in one form or another, it’s how every modern language model is trained. The slope is called the gradient, and `rate`, the size of each step, is the learning rate.\n\nThe weight starts at 0. Watch it home in on 2, while the loss falls away.',
               code: AI_LOSS + `
 ` + AI_SLOPE + `
 w = 0
@@ -762,7 +762,7 @@ print(round(w, 2))`,
           id: 'a4l1', title: 'Meaning as direction', blurb: 'Give each word a list of numbers, and compare them',
           steps: [
             { t: 'learn', h: 'A list of numbers for every word',
-              md: 'An id says which token this is, and nothing about what it means. So a model gives each token a list of numbers, called an embedding, and learns values that put related tokens close together. Real ones have hundreds of numbers each. Two are enough to see the idea: here the first is roughly “animal”, and the second “vehicle”.\n\nThe dot product multiplies two lists pair by pair, and adds up. It’s large when both lists are big in the same places.',
+              md: 'An id says which token this is, and nothing about what it means. So a model gives each token a list of numbers, called an embedding, and learns values that put related tokens close together. Real ones have hundreds or thousands of numbers each. Two are enough to see the idea: here the first is roughly “animal”, and the second “vehicle”.\n\nThe dot product multiplies two lists pair by pair, and adds up. It’s large when both lists are big in the same places.',
               code: AI_VEC + `
 ` + AI_DOT + `
 print(round(dot(vec["cat"], vec["dog"]), 2))
@@ -936,7 +936,7 @@ print(out)` }
               sol: AI_M2 },
             { t: 'code', carry: true, q: 'Stage 3. Make it invent names. Set the seed to 10. Then, five times: start at the full stop, which is id 0, and keep picking the next id with `pick(softmax(scores[at]))`. Stop when it picks the full stop again, or once the name is longer than 8 letters. Otherwise add that letter to the name. Print each name.',
               starter: AI_M2 + `\n`,
-              expect: '40\n[(0, 3), (3, 2), (2, 4)]\n1 1.59\n10 1.31\n30 1.29\nmanima\nma\nmi\ninan\nnan',
+              expect: '40\n[(0, 3), (3, 2), (2, 4)]\n1 1.59\n10 1.31\n30 1.29\nima\nnin\nimann\nnaman\nmi',
               must: [[/random\.seed\s*\(\s*10\s*\)/, 'Set the seed first, with `random.seed(10)`.'], [/pick\s*\(\s*softmax\s*\(/, 'Choose each next letter with `pick(softmax(scores[at]))`.']],
               nudge: 'It’s the writing loop from your text generator. The row is now a row of scores, which softmax turns into chances just before the pick.',
               hint: '`random.seed(10)`, then `for n in range(5):`. Inside: `word = ""` and `at = 0`, then `while True:` with `at = pick(softmax(scores[at]))`, then `if at == 0 or len(word) > 8: break`, then `word += vocab[at]`. After the `while`, still inside the `for`: `print(word)`.',

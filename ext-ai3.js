@@ -276,7 +276,7 @@ print(top_pair(count_pairs(list(text))))`,
 ` + AI3_TRAIN + `
 print(train(text, 3))` },
           { t: 'learn', h: 'Text it has never seen',
-            md: 'To encode new text, split it into letters and apply the same merges in the same order.\n\n“ringer” and “wing” were never in the training text, and they still come out as pieces the tokeniser knows, with single letters filling the gaps. Nothing is ever unknown. Real tokenisers start from the 256 possible bytes, not from letters, so that any text at all can be encoded.',
+            md: 'To encode new text, split it into letters and apply the same merges in the same order.\n\n“ringer” and “wing” were never in the training text, and they still come out as pieces the tokeniser knows, with single letters filling the gaps. Nothing is ever unknown. Many real tokenisers start from the 256 possible bytes, not from letters, so that any text at all can be encoded.',
             code: AI3_SING + `
 ` + AI3_TOOLS + `
 ` + AI3_TRAIN + `

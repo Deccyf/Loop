@@ -245,7 +245,7 @@ for step in range(6):
     w -= 0.02 * grad(w, batch)
     print(step, round(w, 2))` },
           { t: 'learn', h: 'How big is a batch?',
-            md: 'A bigger batch gives a steadier slope, but each step costs more. Large language models use batches of millions of tokens, spread across many chips, and still need hundreds of thousands of steps.\n\nOne pass through all the data is called an epoch. Most models see their data only once or a few times.' },
+            md: 'A bigger batch gives a steadier slope, but each step costs more. Large language models use batches of millions of tokens, spread across many chips, and still need tens or hundreds of thousands of steps.\n\nOne pass through all the data is called an epoch. Most models see their data only once or a few times.' },
           { t: 'choice', q: 'A batch of four examples gives slopes of 2, 4, 6 and 8 for one weight. What slope does the step use?',
             opts: ['5', '20', '8', '2'], a: 0,
             why: 'The slopes are averaged: 20 divided by 4 is 5. Averaging keeps the step the same size whatever the batch size.' },

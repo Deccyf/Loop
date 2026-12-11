@@ -563,7 +563,7 @@ for x, y in data:
             code: `import random
 ` + AI2_NET + `
 ` + AI2_TRAIN + `
-for seed in [1, 2]:
+for seed in [1, 3]:
     random.seed(seed)
     w = []
     for i in range(9):
@@ -761,7 +761,7 @@ for name in tries:
         id: 'a7l2', title: 'The table explodes', blurb: 'Why counting can’t scale, and what to do about a context never seen',
         steps: [
           { t: 'learn', h: 'Count the rows',
-            md: 'If two letters back beat one, why not ten? Because the table needs a row for every possible context, and the number of contexts multiplies with each step back.\n\nWith 27 symbols, six letters of context is nearly 400 million rows. A real model has tens of thousands of tokens and looks back thousands of them. No table could hold that, and no amount of text could fill it.',
+            md: 'If two letters back beat one, why not ten? Because the table needs a row for every possible context, and the number of contexts multiplies with each step back.\n\nWith 27 symbols, six letters of context is nearly 400 million rows. A real model has tens or hundreds of thousands of tokens and looks back thousands of them. No table could hold that, and no amount of text could fill it.',
             code: `for size in range(1, 7):
     print(size, 27 ** size)` },
           { t: 'choice', q: 'A model has 50,000 tokens. How many rows would a table need for a context of just 3 tokens?',
