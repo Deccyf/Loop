@@ -190,6 +190,28 @@ with sync_playwright() as p:
     ok(p1 == 'S2(config-if-range)#' and 'Creating a port-channel interface Port-channel 1' in screen() and 'Port-channel1, changed state to up' in screen(), 'channel-group makes Port-channel1, which comes up: ' + repr(p1))
     enter('end'); enter('show etherchannel summary'); pg.wait_for_timeout(400)
     ok('fb ok' in foot() and 'Po1(SU)' in screen(), 'the summary shows the bundle, and the task completes: ' + foot()[:40])
+    # Level 4: OSPF's own prompt, the neighbour coming up as it is typed, and the task completing when the neighbours are listed
+    task('rs13l1', 11); enter('enable'); enter('configure terminal'); enter('router ospf 1'); p1 = prompt()
+    enter('router-id 1.1.1.1'); enter('network 192.168.1.0 0.0.0.255 area 0'); enter('network 10.0.0.0 0.0.0.3 area 0'); pg.wait_for_timeout(300)
+    ok(p1 == 'R1(config-router)#' and 'from LOADING to FULL, Loading Done' in screen() and 'fb' not in foot(), 'router ospf has its own prompt, the neighbour comes up as the line is entered, and the task waits: ' + repr(p1))
+    enter('end'); enter('show ip ospf neighbor'); pg.wait_for_timeout(400)
+    ok('fb ok' in foot() and 'FULL/DR' in screen(), 'and completes when the neighbours are listed: ' + foot()[:40])
+    # clear ip ospf process asks, and Enter alone answers no
+    ev("window.__loop.state().pgLang = 'rs'; window.__loop.go('play')"); pg.wait_for_timeout(400)
+    pg.locator('.term [data-again]').click(); pg.wait_for_timeout(150)
+    enter('enable'); enter('configure terminal'); enter('interface g0/0'); enter('ip address 192.168.1.1 255.255.255.0'); enter('no shutdown'); enter('router ospf 1'); p0 = prompt(); enter('end'); enter('clear ip ospf process'); p1 = prompt()
+    enter(''); p2 = prompt()
+    ok([p0, p1, p2] == ['Router(config-router)#', 'Reset ALL OSPF processes? [no]: ', 'Router#'], 'clear ip ospf process asks, and Enter alone answers it: ' + str([p0, p1, p2]))
+    # IPv6 addresses, colons and all, typed at the terminal; the colon is on the key row
+    task('rs14l2', 9)
+    ok(ev("[...document.querySelectorAll('.keys [data-k]')].some(b => b.textContent === ':')"), 'the router console’s keys have a colon, for IPv6 addresses')
+    enter('enable'); enter('configure terminal'); enter('ipv6 route 2001:db8:3::/64 2001:db8:12::2'); enter('end'); enter('ping 2001:db8:3::10'); pg.wait_for_timeout(400)
+    ok('ICMP Echos to 2001:DB8:3::10' in screen() and '!!!!!' in screen() and 'fb ok' in foot(), 'an IPv6 route and ping, typed a line at a time, complete the task: ' + foot()[:40])
+    # HSRP: the state change appears as the line is entered, and the task completes at the summary
+    task('rs15l1', 10); enter('enable'); enter('configure terminal'); enter('interface g0/0'); enter('standby 1 ip 192.168.1.1'); pg.wait_for_timeout(300)
+    ok('Grp 1 state Speak -> Standby' in screen() and 'fb' not in foot(), 'joining an HSRP group says so at once, and the task waits for the summary')
+    enter('end'); enter('show standby brief'); pg.wait_for_timeout(400)
+    ok('fb ok' in foot() and 'Standby 192.168.1.2' in screen(), 'and completes when the summary is shown: ' + foot()[:40])
     # 10. Windows
     task('it1l2', 9)
     ok(prompt() == 'C:\\Users\\Sam>', 'Command Prompt shows its folder: ' + repr(prompt()))

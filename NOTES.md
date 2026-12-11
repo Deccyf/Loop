@@ -2812,3 +2812,100 @@ cut down; the practice SSH keys are 130 and 86 bytes, not about 399 and 90.
 Checks: check-all, check-spell, check-choice, check-blink and check-new clean; t_net4 (115), t_net5 (124), t_sec4 (65), t_sec5
 (54), t_sh to t_sh4 and t_linux5 passing; shcases for net4, net5, sec4, sec5, linux4 and linux5 all as expected. The Linux course's
 examples and answers show exactly what they did before. Walked: the 51 lessons whose text or output changed, right and wrong.
+## After Version 59: Routers and switches, Level 4 (11 December 2026, on a branch, not yet published)
+Level 4, Advanced: routing that looks after itself, and the services around it. The learner arrives from Level 3 with access lists,
+NAT, port security, spanning tree and EtherChannel, and leaves able to let routers share their routes, run IPv6 beside IPv4, give PCs a
+gateway that survives a router failing, set every clock from one source, keep and send log messages, and find a fault from the cable up.
+What went in: ext-rs4.js (units rs13 to rs16, 12 lessons, 91 steps, 20 tasks): routers that share their routes (why static routes don't
+last, router ospf and its own mode, router-id, network statements with wildcard bits and area 0, the neighbour coming up as it's typed,
+show ip ospf neighbor with FULL, the DR and the BDR, an O route's [110/2], administrative distance against a static route, a statement
+that misses, show ip ospf interface brief, ip ospf 1 area 0 on the interface; three routers in a triangle with equal-cost routes and a
+cost from the reference bandwidth, ip ospf cost moving a route, auto-cost reference-bandwidth and its warning, passive-interface, and
+default-information originate giving O*E2 and a gateway of last resort; build: a third router at the edge joins, hands out its default
+route, and PC1 reaches WEB through its PAT); IPv6 (128 bits, the two rules for writing it short, a /64 prefix, 2001:db8::/32 for
+examples, ipv6 unicast-routing, ipv6 address, the link-local address made by EUI-64 from the card's address, eui-64; show ipv6 route
+with C, L and FF00::/8, ping by either kind of address, ipv6 route and ::/0, a PC's IPv6 ping and ipconfig, a router without
+unicast-routing that answers but passes nothing on; build: dual stack on R1); a spare gateway and the right time (first-hop redundancy
+in outline: HSRP, VRRP and GLBP named, standby ip, priority and the election, show standby brief, the virtual MAC in the switch's table,
+the active router failing and the standby taking over, preempt; an unset clock's *, NTP and stratum, show ntp associations, a switch
+taking its time from the router, service timestamps log datetime msec; build: R2 joins R1's HSRP group, takes its time from R1, keeps
+its log); finding what's wrong (a message's facility, severity and name, the eight levels, logging buffered and show logging, logging
+host and logging trap, logging console; a method from the bottom up, show ip interface brief, traceroute with !H, a neighbour missing for
+an area that differs and for a passive interface; build: three faults on R1, a shut link, an area mismatch and an access list on the
+wrong interface, found in that order). Oops cards: a network statement that misses, a router without ipv6 unicast-routing, the active
+router failing, an area mismatch, a passive link. Diagrams rs-ospf, rs-tri, rs-v6, rs-hsrp, rs-ntp and rs-layers. Four stages of A
+router of your own (OSPF on your own router with passive ports, IPv6 on it, two gateways and a time chain on paper, and a fault told in
+show logging), and four Try it for real cards (three 2911s in OSPF with a cable pulled, IPv6 at home and in Packet Tracer, HSRP with the
+active router unplugged, a home router's log and Packet Tracer's SYSLOG service).
+Engine (sim-rs.js, the parts headed Level 4). OSPF: router ospf PID with (config-router)#, router-id, network A W area N (host bits under
+the wildcard cleared, a second area refused), passive-interface [default] and no passive-interface, default-information originate
+[always], auto-cost reference-bandwidth with IOS's warning, log-adjacency-changes and maximum-paths taken; ip ospf cost and ip ospf PID area
+A on an interface (which starts the process). A process picks its router ID as it starts (router-id, or the highest address on an
+interface that is up) and keeps it; a router-id typed once an interface is in OSPF says "Reload or use clear ip ospf process", and clear
+ip ospf process asks before it starts again. At each moment time passes (after every command, and between set-up lines) the neighbours
+are found on each network (same area and network, neither end passive), the DR and BDR chosen by router ID, an SPF run from each router
+with equal-cost paths kept, the default route handed out as an E2 route of cost 1 by a router that has one, and every adjacency that
+comes or goes logged at both ends (%OSPF-5-ADJCHG, LOADING to FULL; FULL to DOWN with "Interface down or detached" or "Dead timer
+expired"). route() uses O routes after static ones, which win a tie as their distance does; pings, access lists, NAT and DHCP's relay follow
+them without change. show ip ospf neighbor, show ip ospf interface brief, show ip route ospf (and static, connected), O and O*E2 lines
+with a second line for an equal-cost path, the router ospf block in the running configuration. Neighbours know each other's card
+addresses, since OSPF's exchange is sent to each one's own address. IPv6: addresses parsed and written short (capitals for IOS, small
+letters for Windows), ipv6 unicast-routing, ipv6 address X/LEN [eui-64], ipv6 address FE80::X link-local, ipv6 enable, the link-local
+address from EUI-64, ipv6 route PREFIX/LEN NEXT-HOP, show ipv6 interface brief and show ipv6 route, routing hop by hop with only routers
+that have unicast-routing passing packets on, ping (with "% No valid route for destination"), and PCs given IPv6 by @ip6 PC
+ADDRESS/LEN GATEWAY, with Windows' ping and ipconfig lines. HSRP: standby G ip|priority|preempt, an election at each moment (priority,
+then address; the standby takes over; a higher priority takes over only with preempt), %HSRP-5-STATECHANGE at each router, show standby
+brief, the active router answering for the virtual address and the virtual MAC (0000.0c07.acXX) in the switch's table. The clock: 2.357
+seconds a command; show clock with its *; ntp server, a PC set up with @ntp as a stratum 1 server, a synchronised router answering others
+one stratum further on, show ntp associations; service timestamps log datetime [msec] or uptime. Logging: every message on every device
+is counted and, once asked, kept (logging buffered [size] [level]) and sent (logging host, or logging A.B.C.D; logging trap by name or
+number); logging console hides the milder ones; show logging as a C2900 running IOS 15.2 prints it; what a show command prints is never
+taken for a new message. traceroute: probes with a time to live, each router's answer, !H where a router has no route on, !A where a list
+refuses it, and stars to 30 hops. The judge compares every new setting; OSPF by what it does (which interfaces, in which area, passive,
+cost, router ID, reference, default), so network statements, one wide statement and ip ospf on each interface pass alike, and two
+answers that each saved what they run pass the save check. Every Level 4 setting is added to a device's settings only when used, so
+earlier lessons' settings are unchanged. Help: ? in router ospf and after the new words, help-sheet lines for every new command, tips
+for the new errors; the console's suggestions gained the new commands, and its keys a colon for IPv6 (10-editor.js).
+Levels 1 to 3 are untouched, checked rather than assumed: every Level 1 to 3 example, model answer, starter, case and open project's
+probe, and every prefix of each, live and not, through the base commit's engine and this one (5,676 comparisons): the same screen,
+error, outputs, questions, settings, judgement, goal and help sheet. The 360 single commands in four set-ups that Level 3's author kept
+differ only in `show ?` (which now lists ntp and standby, as IOS does, and says what logging and ipv6 show), `?` inside a router's
+interface (standby now described), and `logging buffered`, which is now a setting; the Playground's "Ask for help" shows the new `show ?`.
+`show clock` now moves with time; no earlier lesson used it.
+Checked on the web on 11 December 2026 (cisco.com can't be read from here; these rest on search results, Cisco's own pages among
+them, and on real devices' outputs kept as test data in networktocode/ntc-templates and sample IOS configurations in
+mpenning/ciscoconfparse, both read from GitHub): show ip ospf neighbor's columns and FULL/DR; show ip ospf interface brief's heading;
+O, O E2 and O*E2 lines, the second line for an equal-cost path, and the gateway of last resort through OSPF; %OSPF-5-ADJCHG ... from
+LOADING to FULL, Loading Done; "% OSPF: Reload or use "clear ip ospf process" command, for this to take effect"; the reference
+bandwidth's warning, word for word; the router ospf block (router-id, then network lines, then default-information originate) after the
+interfaces and before the routes; default-information originate needing a default route unless always; show ipv6 interface brief's
+layout and show ipv6 route's two-line entries; show standby brief's layout, Init with unknown, %HSRP-5-STATECHANGE and the Active ->
+Speak, Speak -> Standby sequence; show logging's layout on a C2900 with IOS 15.2(1)T1; buffered logging off by default on most platforms
+(Cisco's command reference); timestamps "*Mar  1 00:12:31.104: " and a synchronised clock without the *; ntp server and logging lines
+at the end of the configuration; show ntp associations' columns and legend; traceroute's layout with "VRF info", " * " for a timeout,
+!H as no route and !A as an access list; Windows' IPv6 ping, "Reply from ADDRESS: time<1ms" (Microsoft's own archived post).
+Not confirmed (memory, or search too thin): exactly when IOS takes a new router ID at once rather than asking for clear ip ospf process
+(here: at once until an interface is in OSPF); the blank line before show ip ospf neighbor's heading, and its output with no neighbours;
+the Neighbor Down reasons' wording; HSRP's "Speak -> Active" when a router preempts, and where its message falls among the link
+messages; show ipv6 route's Codes block (it differs between releases); "% No valid route for destination"; IOS's IPv6 ping not losing
+its first packet; Windows' ipconfig IPv6 lines and its %11 (Windows makes its link-local identifier at random; the practice PC's comes
+from its name); show ntp associations' figures for delay, offset and dispersion (placeholders) and 15937. for a server not reached; NTP
+settling at once (a real one takes minutes); "Buffer logging: disabled" and the Log Buffer section left out when it's off, and 8192 bytes
+as the size; the order of ip ospf, standby and ipv6 lines inside an interface; `show ?`'s words for ntp, standby, logging and ipv6;
+whether a factory router has service timestamps on (sources differ, so the lesson says many have it on); traceroute's exact spacing
+after !H, and whether its first probe is lost to ARP (here it isn't); Packet Tracer's HSRP on the 2911 and its Server's SYSLOG service
+(both from memory). Left out rather than guessed: show ip protocols, show ip ospf (the process), show ip ospf interface (in full), show
+ipv6 interface (in full), show standby (in full), show ntp status, show clock detail, OSPFv3, ipv6 route with an exit interface, SLAAC on
+the PCs (the lesson says what it is), ntp master, tracert on the PCs, and the %OSPF-4-ERRRCV message for an area mismatch.
+Checks: t_rs4.js (109 tests) beside t_rs.js (88), t_rs2.js (124) and t_rs3.js (164), unchanged; check-rs.js (371 steps, 80 tasks, and
+181 other answers in rscases.json, 43 of them new: 12 right and 31 wrong, each wrong one naming its message); check-all, check-spell,
+check-choice and check-blink clean; t_term.py 131 (seven new: OSPF's prompt with the neighbour coming up as typed and the task completing
+at show ip ospf neighbor, clear ip ospf process answered by Enter, the colon key and an IPv6 route and ping, and HSRP's state change and
+summary). check-spell.js allows `neighbor`, IOS's spelling in show ip ospf neighbor.
+Walked: the 12 new lessons in the terminal, right and wrong (65 wrong answers), and the same in the script view; Levels 1 to 3's 39
+lessons right in the terminal and in the script view, as before; console clean each time.
+Next: Level 5 (rs17 to rs20), running a network as a job. The engine has what a broken office needs already: set-up directions can shut
+a port, put a port in the wrong VLAN, a network statement in the wrong area or a list on the wrong interface (RS4_BROKEN shows how), and
+every device keeps its own log. AAA wants aaa new-model with login authentication and a RADIUS or TACACS+ server as a PC set up like @ntp,
+which answers or doesn't; backups want a TFTP server the same way (copy running-config tftp:, and back), show flash: and boot system for
+an upgrade; automation can be read and reasoned about from JSON that the engine writes from a device's settings (shape() is most of it).

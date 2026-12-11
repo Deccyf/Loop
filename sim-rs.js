@@ -1805,18 +1805,22 @@ var LOOP_RS = (function () {
      terminal monitor. */
   var LOGLINE = /^%[A-Z][A-Z0-9_]*-\d-[A-Z0-9_]+:/;
   /* From Level 4, a log message may start with its timestamp, and logging console can ask for only the more severe ones. */
+  /* What a show command prints (show logging's buffer, say) is never a new message: its first `keep` lines are left alone. */
   Sim.prototype.exec = function (line) {
-    var d = this.dev(), out = this.exec1(line), top = this.stack[this.stack.length - 1], lc = d && d.cfg.log, cl = lc && lc.con ? SEV.indexOf(lc.con) : 7;
-    if (top && !top.mon && typeof out === 'string' && out) out = out.split('\n').filter(function (l) { return !LOGANY.test(l); }).join('\n');
-    else if (top && top.mon && typeof out === 'string' && out) out.split('\n').forEach(function (l) { if (LOGANY.test(l)) d.lg.mon++; });
-    else if (cl < 7 && typeof out === 'string' && out) out = out.split('\n').filter(function (l) { var m = LOGANY.exec(l); return !m || +m[1] <= cl; }).join('\n');
+    var d = this.dev(), out = this.exec1(line), top = this.stack[this.stack.length - 1], lc = d && d.cfg.log, cl = lc && lc.con ? SEV.indexOf(lc.con) : 7, keep = this.keep || 0;
+    var msg = function (l, k) { return k >= keep && LOGANY.test(l); };
+    if (top && !top.mon && typeof out === 'string' && out) out = out.split('\n').filter(function (l, k) { return !msg(l, k); }).join('\n');
+    else if (top && top.mon && typeof out === 'string' && out) out.split('\n').forEach(function (l, k) { if (msg(l, k)) d.lg.mon++; });
+    else if (cl < 7 && typeof out === 'string' && out) out = out.split('\n').filter(function (l, k) { var m = k >= keep && LOGANY.exec(l); return !m || +m[1] <= cl; }).join('\n');
     return out;
   };
   /* Time passes with each command: port security learns and catches strangers, BPDU guard catches switches, a loop with no spanning
      tree storms, and channels come up or go down. What the console's own device says about it follows the command's output. */
   Sim.prototype.exec1 = function (line) {
-    var d = this.dev(), po = this.chanStates(d), st = this.storms(d), out = this.exec0(line), more;
-    this.t++; out = this.logged(d, out); more = this.after(d, po, st);
+    var d = this.dev(), po = this.chanStates(d), st = this.storms(d), out = this.exec0(line), more, shown = !this.pending && /^\s*(?:do\s+)?sh(?:ow?)?(?:\s|\||$)/i.test(line);
+    this.t++; this.keep = shown && typeof out === 'string' && out ? out.split('\n').length : 0;
+    if (!shown) out = this.logged(d, out);
+    more = this.after(d, po, st);
     if (more) out = typeof out === 'string' && out ? out + '\n' + more : out || more;
     return out;
   };

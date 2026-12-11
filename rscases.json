@@ -786,40 +786,40 @@
   "msg": "access port"
  },
  {
-  "step": "rs13l1#10",
+  "step": "rs13l1#11",
   "code": "en\nconf t\nrouter ospf 1\nrouter-id 1.1.1.1\nnet 192.168.1.0 0.0.0.255 area 0\nnet 10.0.0.0 0.0.0.3 area 0\nend\nsh ip ospf nei",
   "ok": true
  },
  {
-  "step": "rs13l1#10",
+  "step": "rs13l1#11",
   "code": "enable\nconfigure terminal\nrouter ospf 1\nrouter-id 1.1.1.1\ninterface g0/0\nip ospf 1 area 0\ninterface g0/2\nip ospf 1 area 0\nend\nshow ip ospf neighbor",
   "ok": true
  },
  {
-  "step": "rs13l1#10",
+  "step": "rs13l1#11",
   "code": "enable\nconfigure terminal\nrouter ospf 1\nrouter-id 1.1.1.1\nnetwork 192.168.1.1 0.0.0.0 area 0\nnetwork 10.0.0.1 0.0.0.0 area 0\nend\nshow ip ospf neighbor",
   "ok": true
  },
  {
-  "step": "rs13l1#10",
+  "step": "rs13l1#11",
   "code": "enable\nconfigure terminal\nrouter ospf 1\nrouter-id 1.1.1.1\nnetwork 192.168.1.0 0.0.0.255 area 0\nend\nshow ip ospf neighbor",
   "ok": false,
   "msg": "OSPF isn’t running on GigabitEthernet0/2"
  },
  {
-  "step": "rs13l1#10",
+  "step": "rs13l1#11",
   "code": "enable\nconfigure terminal\nrouter ospf 1\nnetwork 192.168.1.0 0.0.0.255 area 0\nnetwork 10.0.0.0 0.0.0.3 area 0\nend\nshow ip ospf neighbor",
   "ok": false,
   "msg": "router ID should be 1.1.1.1"
  },
  {
-  "step": "rs13l1#10",
+  "step": "rs13l1#11",
   "code": "enable\nconfigure terminal\nrouter ospf 1\nrouter-id 1.1.1.1\nnetwork 192.168.1.0 0.0.0.255 area 0\nnetwork 10.0.0.0 0.0.0.3 area 1\nend\nshow ip ospf neighbor",
   "ok": false,
   "msg": "should be in area 0"
  },
  {
-  "step": "rs13l1#10",
+  "step": "rs13l1#11",
   "code": "enable\nconfigure terminal\nrouter ospf 1\nrouter-id 1.1.1.1\nnetwork 192.168.1.0 0.0.0.255 area 0\nnetwork 10.0.0.0 0.0.0.3 area 0\nend",
   "ok": false,
   "msg": "showed"
@@ -876,24 +876,24 @@
   "ok": true
  },
  {
-  "step": "rs14l1#9",
+  "step": "rs14l1#10",
   "code": "en\nconf t\nipv6 unicast-routing\nint g0/0\nipv6 add 2001:DB8:1:0::1/64\nint g0/2\nipv6 address 2001:0db8:0012::1/64\nend\nsh ipv6 int br",
   "ok": true
  },
  {
-  "step": "rs14l1#9",
+  "step": "rs14l1#10",
   "code": "enable\nconfigure terminal\ninterface g0/0\nipv6 address 2001:db8:1::1/64\ninterface g0/2\nipv6 address 2001:db8:12::1/64\nend\nshow ipv6 interface brief",
   "ok": false,
   "msg": "ipv6 unicast-routing"
  },
  {
-  "step": "rs14l1#9",
+  "step": "rs14l1#10",
   "code": "enable\nconfigure terminal\nipv6 unicast-routing\ninterface g0/0\nipv6 address 2001:db8:1::1/48\ninterface g0/2\nipv6 address 2001:db8:12::1/64\nend\nshow ipv6 interface brief",
   "ok": false,
   "msg": "should have the IPv6 address 2001:DB8:1::1/64"
  },
  {
-  "step": "rs14l1#9",
+  "step": "rs14l1#10",
   "code": "enable\nconfigure terminal\nipv6 unicast-routing\ninterface g0/0\nipv6 address 2001:db8:1::/64 eui-64\ninterface g0/2\nipv6 address 2001:db8:12::1/64\nend\nshow ipv6 interface brief",
   "ok": false,
   "msg": "should have the IPv6 address 2001:DB8:1::1/64"
@@ -928,18 +928,18 @@
   "msg": "IPv6 address, 2001:db8:3::10"
  },
  {
-  "step": "rs15l1#9",
+  "step": "rs15l1#10",
   "code": "en\nconf t\nint g0/0\nstandby 1 ip 192.168.1.1\ndo sh standby br",
   "ok": true
  },
  {
-  "step": "rs15l1#9",
+  "step": "rs15l1#10",
   "code": "enable\nconfigure terminal\ninterface g0/0\nstandby 2 ip 192.168.1.1\nend\nshow standby brief",
   "ok": false,
   "msg": "should be in HSRP group 1"
  },
  {
-  "step": "rs15l1#9",
+  "step": "rs15l1#10",
   "code": "enable\nconfigure terminal\ninterface g0/0\nstandby 1 ip 192.168.1.1\nstandby 1 priority 120\nend\nshow standby brief",
   "ok": false,
   "msg": "priority should be 100"
