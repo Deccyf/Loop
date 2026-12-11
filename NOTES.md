@@ -2414,3 +2414,22 @@ on MicroPython's docs and Wikipedia. Not checked: any price for a Pico H or Pico
 Next: the Electronics course is complete at Level 5. Worth doing later: running PIO programs on the practice board (rp2.py's assembler
 is in MicroPython's source, and a state machine of `set`, `nop`, `jmp` and delays would draw its pin on the timeline), `asyncio.Lock`,
 `ThreadSafeFlag` and `async with`/`async for` (the rewrite would need to grow), and a second core of green threads like the tasks.
+
+## Fact-check of Python and AI from scratch (11 December 2026)
+Python: all 403 steps of the 66 lessons read (every level, the Now for real lesson, the bug hunts, tidy-ups and projects), with the 20
+project stages, 16 "Try it for real" cards, Blink's lines and the words of the 15 diagrams. Every example, shown output, "what does this
+print" question, model answer and starter was also run in CPython 3.13 and in the app's Skulpt, and the two compared: every example's
+output now matches. Corrections to the lessons (3): an `if` block's lines are indented "usually" by four spaces, not "by four spaces"
+(the language reference allows any consistent indent; four is the tutorial's and PEP 8's advice); `in` on a set or dictionary is
+"usually" O(1) (the FAQ: constant time when the keys' hashes differ); and `*args` collects the arguments given in order, so a decorator
+that only takes `*args` can't wrap a call with named arguments, which need `**kwargs` (u19l3). Engine (src/core/02-python.js, tested by
+t_py.js against outputs taken from CPython 3.13): the console now shows Python 3.13's words for the errors where Skulpt used Python 2's
+or an older Python 3's (`can only concatenate str (not "int") to str`, `missing 1 required positional argument: 'n'`, `KeyError: 'x'`
+with its quotes, `cannot access local variable 'score' …`, `'tuple' object does not support item assignment`, `__str__ returned
+non-string`, `max() iterable argument is empty`, `ModuleNotFoundError: No module named 'x'`), for the Python and AI courses only (the
+practice Pico keeps Skulpt's, which are nearer MicroPython's); and `>>` works on numbers past 32 bits (`(2 ** 40) >> 8` was 0, `3 >> 32`
+was 3). Checked against: Python's own docs (Doc/using/windows.rst for the install manager, its Store app and its `python3` alias;
+Doc/faq/design.rst; Doc/reference/lexical_analysis.rst; Doc/tutorial/controlflow.rst). Left as they are: ZeroDivisionError always reads
+"division by zero" (Python says "integer division or modulo by zero" for `//`, and "integer modulo by zero" for `%`); a SyntaxError
+reads "Python couldn't read this line" rather than Python's own detail; an endless recursion stops as running too long, where Python
+stops with a RecursionError (the lesson that says so doesn't run its example).

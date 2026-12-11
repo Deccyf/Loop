@@ -42,7 +42,7 @@
     if (lang === 'ts') return friendlyTs(err, code);
     if (lang === 'lua') return friendlyLua(err, code);
     if (lang === 'mpy') return EL.friendly(err, code);
-    return lang === 'js' || lang === 'jsx' || lang === 'next' ? friendlyJs(err, code) : lang === 'sql' ? friendlySql(err) : friendlyPy(err, code);
+    return lang === 'js' || lang === 'jsx' || lang === 'next' ? friendlyJs(err, code) : lang === 'sql' ? friendlySql(err) : lang === 'py' ? friendlyCpy(err, code) : friendlyPy(err, code);
   }
 
   /* Tidy-up tasks: the answer has to get shorter, as well as still work. Blank lines and comments aren't counted. */

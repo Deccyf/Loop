@@ -55,13 +55,27 @@
     compile.loopPauses = true;
     Skx.compile = compile;
   }
+  /* Skulpt shifted a whole number right with JavaScript's own >>, which only works on 32 bits: (2 ** 40) >> 8 gave 0, and 3 >> 32 gave 3.
+     Python shifts the whole number, so these are worked out by halving instead (whole numbers too big for that already went another way). */
+  function pyShift(Skx) {
+    var I = Skx.builtin && Skx.builtin.int_ && Skx.builtin.int_.prototype;
+    if (!I || I.loopShift) return;
+    var old = I.nb$rshift;
+    I.loopShift = true;
+    I.nb$rshift = function (o) {
+      var a = this.v, k = o && o.v;
+      if (typeof a === 'number' && typeof k === 'number' && o instanceof Skx.builtin.int_ && k >= 0 && (k >= 32 || a > 2147483647 || a < -2147483648))
+        return new Skx.builtin.int_(k >= 54 ? (a < 0 ? -1 : 0) : Math.floor(a / Math.pow(2, k)));
+      return old.call(this, o);
+    };
+  }
   /* opts: onOut(text), input(prompt)->Promise<string>, inputs[] (preset answers), limit ms, trace bool, files { path: source } (modules of a course's own) */
   function runPy(code, opts) {
     opts = opts || {};
     return new Promise(function (resolve) {
       var Skx = (typeof Sk !== 'undefined') ? Sk : null;
       if (!Skx || !Skx.misceval) { resolve({ out: '', screen: '', err: 'ENGINE', line: null, steps: [] }); return; }
-      pyFloats(Skx); pyPauses(Skx);
+      pyFloats(Skx); pyPauses(Skx); pyShift(Skx);
       var out = '', screen = '', steps = [], gbl = null;
       var presets = opts.inputs ? opts.inputs.slice() : null;
       var show = function (t) { screen += t; if (opts.onOut) opts.onOut(t); };
@@ -121,6 +135,26 @@
     });
   }
 
+  /* Some of Skulpt's error messages are worded as Python 2 or an older Python 3 had them. The Python and AI courses show Python 3.13's words,
+     which a learner's own computer prints (the practice Pico keeps Skulpt's, which are nearer MicroPython's). */
+  function friendlyCpy(err, code) {
+    var f = friendlyPy(err, code), d = f.detail || '', m, q = function (s) { return "'" + s + "'"; };
+    var src = f.line ? String(code || '').split('\n')[f.line - 1] || '' : '';
+    if (f.name === 'ExternalError' && (m = d.match(/^(\w+): ([\s\S]*)$/))) { f.name = m[1]; d = m[2]; }
+    if ((m = d.match(/^cannot concatenate '(\w+)' and '(\w+)' objects$/))) d = 'can only concatenate ' + m[1] + ' (not "' + m[2] + '") to ' + m[1];
+    else if ((m = d.match(/^(.*\(\)) missing (\d+) required arguments?: (.+)$/))) {
+      var ns = m[3].split(/,\s*/).map(q);
+      d = m[1] + ' missing ' + m[2] + ' required positional argument' + (ns.length > 1 ? 's' : '') + ': ' + (ns.length > 2 ? ns.slice(0, -1).join(', ') + ', and ' + ns[ns.length - 1] : ns.join(' and '));
+    }
+    else if ((m = d.match(/^local variable '(\w+)' referenced before assignment$/))) d = 'cannot access local variable ' + q(m[1]) + ' where it is not associated with a value';
+    else if ((m = d.match(/^'(\w+)' does not support item assignment$/))) d = q(m[1]) + ' object does not support item assignment';
+    else if ((m = d.match(/^__str__ should return str \(returned (\w+)\)$/))) d = '__str__ returned non-string (type ' + m[1] + ')';
+    else if (/^m(in|ax)\(\) arg is an empty sequence$/.test(d)) d = (/\bmax\s*\(/.test(src) && !/\bmin\s*\(/.test(src) ? 'max' : 'min') + '() iterable argument is empty';
+    else if (f.name === 'ImportError' && (m = d.match(/^No module named (\S+)$/))) { f.name = 'ModuleNotFoundError'; d = 'No module named ' + q(m[1].replace(/^'|'$/g, '')); }
+    else if (f.name === 'KeyError' && !/^(-?[\d.]+|True|False|None|\(.*\)|'.*'|".*")$/.test(d)) d = q(d);
+    f.detail = d.replace(/ were {2}given/, ' were given');
+    return f;
+  }
   function friendlyPy(err, code) {
     var m = String(err);
     var lm = m.match(/ on line (\d+)/);
