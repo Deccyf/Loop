@@ -1209,5 +1209,16 @@ var LOOP_FIGS = (function () {
     A(218, 48, 218, 64) + B(124, 66, 188, 40, 'the folder’s list', 'k', 'Accounts: (OI)(CI)(M)') + A(218, 106, 218, 122) + B(124, 124, 188, 34, 'C:\\Reports', 'r') +
     B(8, 66, 92, 40, 'at the PC', 'dash', 'OFFICE-PC14') + A(100, 86, 122, 86) +
     T(160, 182, 'the stricter list wins over the network', 'm s') + T(160, 198, 'at the PC itself, only the folder’s list counts', 'm s'));
+  /* IT support, Level 4: the order for removing malware, and a domain controller with the PCs it looks after */
+  F['it-mal'] = fig(320, 244, 'Seven steps, one under another. First find out whether it is malware. Second, quarantine the PC: take it off the network. Third, switch System Restore off, so the malware has no restore point to hide in. Fourth, remediate: update the anti-malware and scan. Fifth, schedule scans and updates. Sixth, switch System Restore back on and make a clean restore point. Seventh, teach the user how it got in.',
+    'Cut it off, clean it, put back what was switched off, then talk to the user.',
+    [['Find out', 'is it malware?'], ['Quarantine', 'off the network'], ['Restore off', 'nowhere to hide'], ['Remediate', 'update, then scan'], ['Schedule', 'scans and updates'], ['Restore on', 'a clean point'], ['Teach the user', 'how it got in']].map(function (r, i) {
+      return N(14, 21 + i * 30, String(i + 1)) + B(30, 10 + i * 30, 146, 22, '', i === 1 ? 'k' : 'r') + T(103, 21 + i * 30, r[0], 'b' + (i === 1 ? ' on' : '')) + A(180, 21 + i * 30, 196, 21 + i * 30) + T(202, 21 + i * 30, r[1], 'l');
+    }).join('') + T(160, 234, 'off the network before anything else', 'm s'));
+  F['it-dc'] = fig(320, 190, 'DC01, the domain controller, at the top, with lines down to three computers: OFFICE-PC14, RECEPTION-PC and a laptop. Between them, the three jobs it does for every PC in the domain: it checks sign-ins, hands out Group Policy, and answers DNS for office.example.',
+    'One directory of accounts, and every PC in the domain asks it.',
+    B(60, 8, 200, 48, 'DC01', 'k', 'the domain controller') + T(160, 74, 'sign-ins · Group Policy · DNS', 'm s') +
+    L(160, 84, 54, 120) + L(160, 84, 160, 120) + L(160, 84, 266, 120) +
+    B(4, 120, 100, 40, 'OFFICE-PC14', 'r') + B(110, 120, 100, 40, 'RECEPTION-PC', 'r') + B(216, 120, 100, 40, 'a laptop', 'r') + T(160, 180, 'every PC in office.example', 'm s'));
   return F;
 })();

@@ -151,12 +151,13 @@ var LOOP_WIN = (function () {
        drives (letter -> share, made by `net use` or New-PSDrive -Persist), PowerShell's own drives, and whether the adapter is on. */
     this.shells = [{ sh: 'cmd' }]; this.policy = { CurrentUser: 'Undefined', LocalMachine: 'Undefined' }; this.maps = {}; this.nic = true; this.shares = shares();
     this.l3();          // Level 3: permissions, groups, shares, the registry, tasks, event logs, updates, restore points, backups
+    this.l4();          // Level 4: Defender, System Restore, the firewall, BitLocker, a domain, Remote Desktop's rules, Wi-Fi
   }
   PC.prototype.key = function (k) { if (this.keys.indexOf(k) < 0) this.keys.push(k); };
   PC.prototype.fail = function (msg) { if (!this.err) this.err = this.prompt() + this.line + '\n' + msg; return msg; };
   PC.prototype.who = function () { return this.admin ? 'ITAdmin' : 'Sam'; };
   PC.prototype.home = function () { return this.admin ? ['C:', 'WINDOWS', 'system32'] : ['C:', 'Users', 'Sam']; };
-  PC.prototype.prompt = function () { return this.ps() ? 'PS ' + (/^\\\\/.test(this.cwd[0]) ? 'Microsoft.PowerShell.Core\\FileSystem::' + this.here(this.cwd).replace(/\\$/, '') : this.here(this.cwd)) + '> ' : this.here(this.cwd) + '>'; };
+  PC.prototype.prompt = function () { if (this.shells[this.shells.length - 1].remote) return this.rprompt(); return this.ps() ? 'PS ' + (/^\\\\/.test(this.cwd[0]) ? 'Microsoft.PowerShell.Core\\FileSystem::' + this.here(this.cwd).replace(/\\$/, '') : this.here(this.cwd)) + '> ' : this.here(this.cwd) + '>'; };
   PC.prototype.ps = function () { return this.shells[this.shells.length - 1].sh === 'ps'; };
   PC.prototype.here = function (parts) { return parts.length === 1 ? parts[0] + '\\' : parts.join('\\'); };
 
@@ -243,7 +244,7 @@ var LOOP_WIN = (function () {
     return { segs: segs.map(function (x) { return x.trim(); }), out: out };
   }
   PC.prototype.expand = function (s) {
-    var me = this, v = { userprofile: 'C:\\Users\\' + this.who(), username: this.who(), computername: HOST, temp: 'C:\\Users\\' + this.who() + '\\AppData\\Local\\Temp', tmp: 'C:\\Users\\' + this.who() + '\\AppData\\Local\\Temp',
+    var me = this, v = { userprofile: 'C:\\Users\\' + this.who(), username: this.who(), computername: HOST, logonserver: '\\\\' + (this.dom ? 'DC01' : HOST), userdomain: this.dom ? NETBIOS : HOST, temp: 'C:\\Users\\' + this.who() + '\\AppData\\Local\\Temp', tmp: 'C:\\Users\\' + this.who() + '\\AppData\\Local\\Temp',
       systemroot: 'C:\\WINDOWS', windir: 'C:\\WINDOWS', homedrive: 'C:', homepath: '\\Users\\' + this.who(), systemdrive: 'C:', date: TODAY, appdata: 'C:\\Users\\' + this.who() + '\\AppData\\Roaming', localappdata: 'C:\\Users\\' + this.who() + '\\AppData\\Local' };
     return s.replace(/%([A-Za-z_]+)%/g, function (m, k) { return k.toLowerCase() === 'cd' ? me.here(me.cwd) : v[k.toLowerCase()] !== undefined ? v[k.toLowerCase()] : m; });
   };
@@ -305,7 +306,7 @@ var LOOP_WIN = (function () {
     if (/^[A-Za-z]:$/.test(first) && w.length === 1) { var L = first.charAt(0).toUpperCase(); if (L !== 'C' && !this.maps[L]) return this.fail('The system cannot find the drive specified.'); if (L !== this.cwd[0].charAt(0)) this.cwd = [L + ':']; return ''; }
     if ((m = /^(cd|chdir|dir|md|mkdir|del|erase|type|copy|move|rd|rmdir|ver|cls)([\\\/.].*)$/i.exec(first))) { w.splice(0, 1, m[1], m[2]); first = m[1]; }
     var c = low(first), args = w.slice(1), sw = args.filter(function (x) { return /^\/./.test(x); }).map(low), rest = args.filter(function (x) { return !/^\/./.test(x); });
-    if (sw.indexOf('/?') >= 0 && c !== 'echo' && !/^(icacls|reg|gpresult|gpupdate|schtasks|robocopy)$/.test(c)) return this.usage(c, first);
+    if (sw.indexOf('/?') >= 0 && c !== 'echo' && !/^(icacls|reg|gpresult|gpupdate|schtasks|robocopy|manage-bde|dsregcmd|netsh)$/.test(c)) return this.usage(c, first);
     switch (c) {
       case 'cd': case 'chdir': this.key('cd'); return this.cd(seg.replace(/^\s*\S+?(?=[\s\\\/.]|$)/, '').trim());
       case 'dir': this.key('dir'); return this.dir(rest, sw);
@@ -319,7 +320,7 @@ var LOOP_WIN = (function () {
       case 'cls': this.key('cls'); this.cleared = true; return '';
       case 'ver': this.key('ver'); return '\nMicrosoft Windows [Version ' + VER + ']';
       case 'hostname': this.key('hostname'); return HOST;
-      case 'whoami': this.key('whoami'); return low(HOST) + '\\' + low(this.who());
+      case 'whoami': this.key('whoami'); return this.whoAmI();
       case 'help': this.key('help'); return !rest.length ? this.helpList() : USAGE[low(rest[0])] || KNOWN.test(rest[0]) ? this.usage(low(rest[0]), rest[0]) : 'This command is not supported by the help utility.  Try "' + rest[0] + ' /?".';
       case 'exit': if (this.shells.length > 1) { this.psExit(); return ''; } this.closed = true; return '(The window closes. Open Command Prompt again to carry on.)';
       case 'rem': return '';
@@ -344,6 +345,7 @@ var LOOP_WIN = (function () {
       case 'schtasks': return this.schtasks(args);
       case 'robocopy': return this.robocopy(args);
     }
+    var l4 = l4cmd(c); if (l4) return this[l4](args);       // Level 4: manage-bde, dsregcmd, netsh
     if (GUI[c] || GUI[c + '.exe']) {
       var what = GUI[c] || GUI[c + '.exe'];
       if (what === 'notepad.exe') { this.procs.push({ n: 'notepad.exe', pid: this.nextPid += 36, s: 'Console', mem: 18240, win: true, hung: false, user: true, boot: false }); return '(Notepad opens in a window of its own.)'; }
@@ -558,17 +560,18 @@ var LOOP_WIN = (function () {
     if (!me) return 'fail';
     if (ip === me) return 'ok';
     if (n.mode === 'apipa') return /^169\.254\./.test(ip) ? 'unreach' : 'fail';
-    if (ip.indexOf(LAN) === 0) return MACHINES[ip] && !n.down[ip] ? 'ok' : 'unreach';
+    if (ip.indexOf(LAN) === 0) return this.mach(ip) && !n.down[ip] ? 'ok' : 'unreach';
     if (n.down['192.168.1.1']) return 'unreach';
     if (!n.inet || !MACHINES[ip] || n.down[ip]) return 'timeout';
     return 'ok';
   };
-  PC.prototype.dnsServer = function () { return '192.168.1.1'; };
+  PC.prototype.dnsServer = function () { return this.dom ? DCIP : '192.168.1.1'; };
   /* Asks a DNS server: { ip } or { nx } or { timeout } or { fail } */
   PC.prototype.ask = function (name, server) {
     var n = this.net;
     if (this.reach(server) !== 'ok') return { timeout: true };
-    if (server === '192.168.1.1') {
+    if (this.dom && server === DCIP && DOMNAMES[name]) return { ip: DOMNAMES[name], local: true };     // Level 4: the domain's own names
+    if (server === '192.168.1.1' || (this.dom && server === DCIP)) {
       if (!n.dnsUp) return { timeout: true };
       if (NAMES[name] && !isLocalName(name) && !n.inet) return { fail: true };
       return NAMES[name] ? { ip: NAMES[name], local: isLocalName(name) } : isLocalName(name) || !n.inet ? (isLocalName(name) ? { nx: true } : { fail: true }) : { nx: true };
@@ -611,7 +614,7 @@ var LOOP_WIN = (function () {
     if (all) {
       if (dhcp) L.push(dotted('DHCP Server', '192.168.1.1'));
       L.push(dotted('DHCPv6 IAID', '112217875'), dotted('DHCPv6 Client DUID', '00-01-00-01-2E-91-4C-17-' + MAC));
-      L.push(dhcp ? dotted('DNS Servers', '192.168.1.1') : dotted('DNS Servers', 'fec0:0:0:ffff::1%1') + '\n' + pad('', 39) + 'fec0:0:0:ffff::2%1\n' + pad('', 39) + 'fec0:0:0:ffff::3%1');
+      L.push(dhcp ? dotted('DNS Servers', this.dnsServer()) : dotted('DNS Servers', 'fec0:0:0:ffff::1%1') + '\n' + pad('', 39) + 'fec0:0:0:ffff::2%1\n' + pad('', 39) + 'fec0:0:0:ffff::3%1');
       L.push(dotted('NetBIOS over Tcpip', 'Enabled'));
     }
     return L.join('\n');
@@ -621,7 +624,7 @@ var LOOP_WIN = (function () {
     if (all) head += [dotted('Host Name', HOST), dotted('Primary Dns Suffix'), dotted('Node Type', 'Hybrid'), dotted('IP Routing Enabled', 'No'), dotted('WINS Proxy Enabled', 'No'), dotted('DNS Suffix Search List', this.net.mode === 'dhcp' && this.net.cable ? SUFFIX : '')].join('\n') + '\n\n';
     else head += '\n';
     if (!this.nic) return head.replace(/\n+$/, '');      // a disabled adapter isn't listed at all
-    return head + this.adapter(all);
+    return head + this.adapter(all) + this.wifiBlock(all);
   };
   PC.prototype.ipconfig = function (sw, args) {
     var n = this.net, o = sw[0] || '';
@@ -660,7 +663,7 @@ var LOOP_WIN = (function () {
     if (!target) return this.fail(this.usage('ping', 'ping').replace(/^\n/, ''));
     var look = this.lookup(target);
     if (look.none) return 'Ping request could not find host ' + target + '. Please check the name and try again.';
-    var ip = look.ip, res = this.reach(ip), m = MACHINES[ip] || MACHINES['127.0.0.1'], me = this.myIp(), out = ['', 'Pinging ' + (look.name ? look.name + ' [' + ip + ']' : ip) + ' with ' + size + ' bytes of data:'], got = 0, times = [];
+    var ip = look.ip, res = this.reach(ip), m = this.mach(ip) || MACHINES['127.0.0.1'], me = this.myIp(), out = ['', 'Pinging ' + (look.name ? look.name + ' [' + ip + ']' : ip) + ' with ' + size + ' bytes of data:'], got = 0, times = [];
     if (forever) count = 4;
     for (i = 0; i < count; i++) {
       if (res === 'ok') { var t = (ip === me || /^127\./.test(ip)) ? 0 : m.ms[i % 4]; times.push(t); got++; out.push('Reply from ' + ip + ': bytes=' + size + ' time' + (t ? '=' + t : '<1') + 'ms TTL=' + (ip === me || /^127\./.test(ip) ? 128 : m.ttl)); }
@@ -719,13 +722,13 @@ var LOOP_WIN = (function () {
   PC.prototype.systeminfo = function () {
     var f = this.memFree(), row = function (k, v) { return pad(k, 27) + v; };
     return ['', row('Host Name:', HOST), row('OS Name:', 'Microsoft Windows 11 Pro'), row('OS Version:', '10.0.26200 N/A Build 26200'), row('OS Manufacturer:', 'Microsoft Corporation'),
-      row('OS Configuration:', 'Standalone Workstation'), row('OS Build Type:', 'Multiprocessor Free'), row('Registered Owner:', 'Sam'), row('Registered Organization:', 'N/A'),
+      row('OS Configuration:', this.dom ? 'Member Workstation' : 'Standalone Workstation'), row('OS Build Type:', 'Multiprocessor Free'), row('Registered Owner:', 'Sam'), row('Registered Organization:', 'N/A'),
       row('Product ID:', '00330-80000-00000-AA412'), row('Original Install Date:', '14/03/2025, 10:22:41'), row('System Boot Time:', this.sys.boot), row('System Manufacturer:', 'Dell Inc.'),
       row('System Model:', 'OptiPlex 7010'), row('System Type:', 'x64-based PC'), row('Processor(s):', '1 Processor(s) Installed.'), pad('', 27) + '[01]: Intel64 Family 6 Model 183 Stepping 1 GenuineIntel ~2100 Mhz',
       row('BIOS Version:', 'Dell Inc. 1.14.0, 12/06/2025'), row('Windows Directory:', 'C:\\WINDOWS'), row('System Directory:', 'C:\\WINDOWS\\system32'), row('Boot Device:', '\\Device\\HarddiskVolume1'),
       row('System Locale:', 'en-gb;English (United Kingdom)'), row('Input Locale:', 'en-gb;English (United Kingdom)'), row('Time Zone:', '(UTC+00:00) Dublin, Edinburgh, Lisbon, London'),
       row('Total Physical Memory:', '16,084 MB'), row('Available Physical Memory:', comma(f) + ' MB'), row('Virtual Memory: Max Size:', '18,516 MB'), row('Virtual Memory: Available:', comma(f + 692) + ' MB'),
-      row('Virtual Memory: In Use:', comma(18516 - f - 692) + ' MB'), row('Page File Location(s):', 'C:\\pagefile.sys'), row('Domain:', 'WORKGROUP'), row('Logon Server:', '\\\\' + HOST),
+      row('Virtual Memory: In Use:', comma(18516 - f - 692) + ' MB'), row('Page File Location(s):', 'C:\\pagefile.sys'), row('Domain:', this.dom ? DOMAIN : 'WORKGROUP'), row('Logon Server:', '\\\\' + (this.dom ? 'DC01' : HOST)),
       '(The practice PC stops here. A real PC goes on to list its updates, network cards and more.)'].join('\n');
   };
   var trunc = function (n) { return n.length > 25 ? n.slice(0, 25) : n; };
@@ -808,6 +811,7 @@ var LOOP_WIN = (function () {
     var sub = low(args[0] || ''), rest = args.slice(1);
     if (!sub) return 'The syntax of this command is:\n\nNET\n    [ ACCOUNTS | COMPUTER | CONFIG | CONTINUE | FILE | GROUP | HELP |\n      HELPMSG | LOCALGROUP | PAUSE | SESSION | SHARE | START |\n      STATISTICS | STOP | TIME | USE | USER | VIEW ]';
     if (sub === 'start' || sub === 'stop') return this.netSvc(sub, rest.join(' ').replace(/"/g, ''));
+    if ((sub === 'user' || sub === 'users') && rest.some(function (x) { return /^\/domain$/i.test(x); })) return this.netUserDom(rest);     // Level 4
     if (sub === 'user' || sub === 'users') return this.netUser(rest);
     if (sub === 'localgroup') return this.netGroup(rest);
     if (sub === 'accounts') { this.key('net accounts'); var r = function (k, v) { return pad(k, 54) + v; };
@@ -1002,7 +1006,7 @@ var LOOP_WIN = (function () {
     this.procs.sort(function (a, b) { return a.pid - b.pid; });
     this.cache = {}; if (this.net.cable && this.net.dhcp && !this.net.down['192.168.1.1']) { this.net.mode = 'dhcp'; this.net.leased = '09 December 2026 09:16:02'; } else if (this.net.cable) this.net.mode = 'apipa';
     if (checked) { this.sys.dirty = false; this.sys.chk = false; }
-    this.sys.boots++; this.sys.boot = TODAY + ', 09:16:02'; this.sys.pend = false; this.cwd = this.home();
+    this.sys.boots++; this.sys.boot = TODAY + ', 09:16:02'; this.sys.pend = false; this.cwd = this.home(); this.l4boot();
     var ps = this.reopen();
     return '(The PC restarts' + (checked ? ', and checks the disk as it starts' : '') + '. Once it’s back, ' + (ps ? 'PowerShell' : 'Command Prompt') + ' is opened again.)';
   };
@@ -1531,7 +1535,7 @@ var LOOP_WIN = (function () {
     var k = low(name), pc = ctx.pc, v;
     if (k === 'true') return true; if (k === 'false') return false; if (k === 'null') return null;
     if (k === '_' || k === 'psitem') return ctx.cur === undefined ? null : ctx.cur;
-    if (/^env:/.test(k)) { var ev_ = { computername: HOST, username: pc.who(), userprofile: 'C:\\Users\\' + pc.who(), windir: 'C:\\WINDOWS', systemroot: 'C:\\WINDOWS', os: 'Windows_NT', userdomain: HOST, homedrive: 'C:', homepath: '\\Users\\' + pc.who(), temp: 'C:\\Users\\' + pc.who() + '\\AppData\\Local\\Temp' }[k.slice(4)]; return ev_ === undefined ? null : ev_; }
+    if (/^env:/.test(k)) { var ev_ = { computername: HOST, username: pc.who(), userprofile: 'C:\\Users\\' + pc.who(), windir: 'C:\\WINDOWS', systemroot: 'C:\\WINDOWS', os: 'Windows_NT', userdomain: pc.dom ? NETBIOS : HOST, logonserver: '\\\\' + (pc.dom ? 'DC01' : HOST), homedrive: 'C:', homepath: '\\Users\\' + pc.who(), temp: 'C:\\Users\\' + pc.who() + '\\AppData\\Local\\Temp' }[k.slice(4)]; return ev_ === undefined ? null : ev_; }
     v = ctx.scope.get(k); if (v !== undefined) return v;
     if (k === 'home') return 'C:\\Users\\' + pc.who();
     if (k === 'pid') return pc.psPid();
@@ -1650,6 +1654,7 @@ var LOOP_WIN = (function () {
   /* One command of a pipeline: a cmdlet, an alias, a script (.\name.ps1), or a program such as ipconfig. */
   function runCmd(el, ctx, input, piped) {
     var pc = ctx.pc, raw = el.name, l = low(raw), name = ALIAS[l] || raw, c = CMDLETS[low(name)];
+    if (pc.remoteNow()) { var rr = remoteCmd(el, ctx, input, piped); if (rr) return rr; }     // Level 4: a session on DC01
     el.who = c ? c.name : raw;
     if (/\.ps1$/i.test(raw)) return pc.script(el, ctx, raw);
     if (c) { pc.key(c.name); if (c.run === 'missing') return [MISSING]; return c.run(el, ctx, input || [], piped) || []; }
@@ -1740,7 +1745,7 @@ var LOOP_WIN = (function () {
     if (!n.cable) { L.push(['NetAdapter.Status', 'Status']); p.Status = 'Disconnected'; }
     else {
       var dhcp = n.mode === 'dhcp';
-      p.Profile = dhcp ? SUFFIX : 'Unidentified network'; p.IPv4Address = me || ''; p.IPv6DefaultGateway = ''; p.IPv4DefaultGateway = dhcp ? '192.168.1.1' : ''; p.DNSServer = dhcp ? '192.168.1.1' : 'fec0:0:0:ffff::1\nfec0:0:0:ffff::2\nfec0:0:0:ffff::3';
+      p.Profile = dhcp ? SUFFIX : 'Unidentified network'; p.IPv4Address = me || ''; p.IPv6DefaultGateway = ''; p.IPv4DefaultGateway = dhcp ? '192.168.1.1' : ''; p.DNSServer = dhcp ? this.dnsServer() : 'fec0:0:0:ffff::1\nfec0:0:0:ffff::2\nfec0:0:0:ffff::3';
       L.push(['NetProfile.Name', 'Profile'], ['IPv4Address', 'IPv4Address'], ['IPv6DefaultGateway', 'IPv6DefaultGateway'], ['IPv4DefaultGateway', 'IPv4DefaultGateway'], ['DNSServer', 'DNSServer']);
     }
     p.lines = L; var o = obj('NetIPConfiguration', p); o.str = 'NetIPConfiguration'; return o;
@@ -2078,7 +2083,7 @@ var LOOP_WIN = (function () {
   def('Get-ComputerInfo', 'm', { pos: ['Property'], named: [], sw: [] }, function (el, ctx) {
     var b = bind(el, this.spec, ctx), pc = ctx.pc, f = pc.memFree();
     var all = { WindowsCurrentVersion: '6.3', WindowsEditionId: 'Professional', WindowsInstallationType: 'Client', WindowsRegisteredOrganization: '', WindowsRegisteredOwner: 'Sam', WindowsSystemRoot: 'C:\\WINDOWS', WindowsVersion: '2009',
-      BiosManufacturer: 'Dell Inc.', BiosSMBIOSBIOSVersion: '1.14.0', CsDNSHostName: HOST, CsDomain: 'WORKGROUP', CsManufacturer: 'Dell Inc.', CsModel: 'OptiPlex 7010', CsName: HOST, CsTotalPhysicalMemory: 16865296384,
+      BiosManufacturer: 'Dell Inc.', BiosSMBIOSBIOSVersion: '1.14.0', CsDNSHostName: HOST, CsDomain: pc.dom ? DOMAIN : 'WORKGROUP', CsManufacturer: 'Dell Inc.', CsModel: 'OptiPlex 7010', CsName: HOST, CsTotalPhysicalMemory: 16865296384,
       OsName: 'Microsoft Windows 11 Pro', OsType: 'WINNT', OsVersion: '10.0.26200', OsBuildNumber: '26200', OsInstallDate: dt('14/03/2025 10:22:41'), OsLastBootUpTime: pc.boot(), OsLocale: 'en-GB', OsFreePhysicalMemory: f * 1024, OsArchitecture: '64-bit', OsRegisteredUser: 'Sam',
       TimeZone: '(UTC+00:00) Dublin, Edinburgh, Lisbon, London', LogonServer: '\\\\' + HOST };
     if (b.Property === undefined) { var o = obj(CI_T, all); o.str = CI_T; return [o, '(The practice PC lists some of them. A real PC lists far more, from the BIOS to the time zone.)']; }
@@ -2093,7 +2098,7 @@ var LOOP_WIN = (function () {
     var b = bind(el, this.spec, ctx), pc = ctx.pc, c = low(cell(b.ClassName !== undefined ? b.ClassName : b.Class || ''));
     if (c === 'win32_operatingsystem') return [obj(CIM + 'Win32_OperatingSystem', { SystemDirectory: 'C:\\WINDOWS\\system32', Organization: '', BuildNumber: '26200', RegisteredUser: 'Sam', SerialNumber: '00330-80000-00000-AA412', Version: '10.0.26200',
       Caption: 'Microsoft Windows 11 Pro', CSName: HOST, InstallDate: dt('14/03/2025 10:22:41'), LastBootUpTime: pc.boot(), LocalDateTime: dt(TODAY + ' ' + NOW + ':00'), FreePhysicalMemory: pc.memFree() * 1024, TotalVisibleMemorySize: 16470016, OSArchitecture: '64-bit', WindowsDirectory: 'C:\\WINDOWS' })];
-    if (c === 'win32_computersystem') return [obj(CIM + 'Win32_ComputerSystem', { Name: HOST, PrimaryOwnerName: 'Sam', Domain: 'WORKGROUP', TotalPhysicalMemory: 16865296384, Model: 'OptiPlex 7010', Manufacturer: 'Dell Inc.', UserName: HOST + '\\' + pc.who(), NumberOfProcessors: 1 })];
+    if (c === 'win32_computersystem') return [obj(CIM + 'Win32_ComputerSystem', { Name: HOST, PrimaryOwnerName: 'Sam', Domain: pc.dom ? DOMAIN : 'WORKGROUP', TotalPhysicalMemory: 16865296384, Model: 'OptiPlex 7010', Manufacturer: 'Dell Inc.', UserName: HOST + '\\' + pc.who(), NumberOfProcessors: 1 })];
     if (c === 'win32_logicaldisk') return [obj(CIM + 'Win32_LogicalDisk', { DeviceID: 'C:', DriveType: 3, ProviderName: null, VolumeName: 'Windows', Size: TOTAL, FreeSpace: pc.freeBytes(), FileSystem: 'NTFS' })].concat(keys(pc.maps).sort().map(function (L) { return obj(CIM + 'Win32_LogicalDisk', { DeviceID: L + ':', DriveType: 4, ProviderName: pc.maps[L].root, VolumeName: SHARE_VOL.label, Size: SHARE_VOL.total, FreeSpace: SHARE_VOL.free, FileSystem: 'NTFS' }); }));
     var cn = cell(b.ClassName !== undefined ? b.ClassName : b.Class || '');
     ctx.error(el, 'Invalid class ', 'MetadataError: (root\\cimv2:' + cn + ':String) [Get-CimInstance], CimException', 'HRESULT 0x80041010,Microsoft.Management.Infrastructure.CimCmdlets.GetCimInstanceCommand'); return [];
@@ -2111,12 +2116,12 @@ var LOOP_WIN = (function () {
     var b = bind(el, this.spec, ctx), pc = ctx.pc;
     if (!pc.nic && !b.All) return [];
     if (b.InterfaceAlias !== undefined && low(cell(b.InterfaceAlias)) !== 'ethernet') { ctx.error(el, 'No matching MSFT_NetIPInterface objects found by CIM query for instances of the ROOT/StandardCimv2/MSFT_NetIPInterface class on the  CIM server: SELECT * FROM MSFT_NetIPInterface  WHERE ((InterfaceAlias LIKE \'' + cell(b.InterfaceAlias) + '\')). Verify query parameters and retry.', 'ObjectNotFound: (MSFT_NetIPInterface:String) [Get-NetIPInterface], CimJobException', 'CmdletizationQuery_NotFound,Get-NetIPInterface'); return []; }
-    return [pc.ipCfg()];
+    return [pc.ipCfg()].concat(pc.wifiCfg());
   });
   def('Get-NetAdapter', 'ad', { pos: ['Name'], named: ['InterfaceDescription', 'InterfaceIndex'], sw: ['Physical', 'IncludeHidden'] }, function (el, ctx) {
     var b = bind(el, this.spec, ctx), pc = ctx.pc;
     if (b.Name !== undefined && !names(b.Name).some(function (n) { return wildRe(n).test(NICNAME); })) { ctx.error(el, 'No MSFT_NetAdapter objects found with property \'Name\' equal to \'' + names(b.Name)[0] + '\'.  Verify the value of the property and retry.', 'ObjectNotFound: (' + names(b.Name)[0] + ':String) [Get-NetAdapter], CimJobException', 'CmdletizationQuery_NotFound_Name,Get-NetAdapter'); return []; }
-    return [pc.adapterObj()];
+    return [pc.adapterObj()].concat(b.Name === undefined ? pc.wifiNic() : []);
   });
   var adapterSet = function (on) {
     return function (el, ctx) {
@@ -2147,7 +2152,7 @@ var LOOP_WIN = (function () {
   var TNC_T = 'TestNetConnectionResult', PORTS = { 'http': 80, 'rdp': 3389, 'smb': 445, 'winrm': 5985 };
   def('Test-NetConnection', 'tcp', { pos: ['ComputerName'], named: ['Port', 'CommonTCPPort', 'InformationLevel'], sw: ['TraceRoute', 'DiagnoseRouting'], type: { Port: 'System.Int32' } }, function (el, ctx) {
     var b = bind(el, this.spec, ctx), pc = ctx.pc, t = b.ComputerName === undefined ? 'internetbeacon.msedge.net' : cell(b.ComputerName), port = b.Port !== undefined ? num(b.Port) : b.CommonTCPPort !== undefined ? PORTS[low(cell(b.CommonTCPPort))] : null;
-    var look = pc.lookup(t), ip = look.none ? '' : look.ip, res = look.none ? 'none' : pc.reach(ip), m = MACHINES[ip], me = pc.myIp(), warn = [];
+    var look = pc.lookup(t), ip = look.none ? '' : look.ip, res = look.none ? 'none' : pc.reach(ip), m = pc.mach(ip), me = pc.myIp(), warn = [];
     var pingOk = res === 'ok', rtt = pingOk ? (ip === me || /^127\./.test(ip) ? 0 : m.ms[0]) : 0, tcp = pingOk && !!m && (m.ports || []).indexOf(port) >= 0;
     if (look.none) warn.push('WARNING: Name resolution of ' + t + ' failed');
     if (port !== null && !tcp && !look.none) warn.push('WARNING: TCP connect to (' + ip + ' : ' + port + ') failed');
@@ -2695,6 +2700,7 @@ var LOOP_WIN = (function () {
     this.key('gpresult');
     if (!a.length || a.indexOf('/?') >= 0) return 'GPRESULT [/S system [/U username [/P [password]]]] [/SCOPE scope]\n           [/USER targetusername] [/R | /V | /Z] [(/X | /H) <filename> [/F]]\n\nDescription:\n    This command line tool displays the Resultant Set of Policy (RSoP)\n    information for a target user and computer.\n\n(The practice PC shows the start of the help.)';
     if (a.indexOf('/r') < 0) return MISSING;
+    if (this.dom) return this.gpresult4(a);       // Level 4: the domain's policies
     var t = this.gpTime || '09/12/2026 at 08:58:10';
     var part = function (title, gpo) {
       return '\n\n\n' + title + '\n' + new Array(title.length + 2).join('-') + '\n\n    Last time Group Policy was applied: ' + t + '\n    Group Policy was applied from:      N/A\n    Group Policy slow link threshold:   500 kbps\n    Domain Name:                        ' + HOST + '\n    Domain Type:                        <Local Computer>\n\n    Applied Group Policy Objects\n    -----------------------------\n        ' + (gpo ? 'Local Group Policy' : 'N/A') +
@@ -3197,6 +3203,524 @@ var LOOP_WIN = (function () {
     return '';
   };
 
+  /* ════════════ Security, sign-in and support at a distance (Level 4) ════════════
+     Microsoft Defender (Get-MpComputerStatus, Update-MpSignature, Start-MpScan, Get-MpThreatDetection, Get-MpThreat, Remove-MpThreat)
+     with its own event log, and System Restore switched off and on (Disable- and Enable-ComputerRestore); the firewall's profiles and
+     rules and the network's category (Get-NetFirewallProfile, Get-NetConnectionProfile, Get-NetFirewallRule, and their Set-, Enable- and
+     Disable-); BitLocker (manage-bde -status and -protectors -get, Get-BitLockerVolume, Suspend- and Resume-BitLocker); a domain
+     (office.example, with DC01 at 192.168.1.5): dsregcmd /status, net user /domain, gpresult /r, and a PowerShell session on DC01
+     (Enter-PSSession) where the Active Directory cmdlets run; Remote Desktop's firewall rules; and Wi-Fi profiles (netsh wlan).
+     Everything starts as the PC already was, so Levels 1 to 3 see nothing new unless they use these commands. */
+  var MPLOG = 'Microsoft-Windows-Windows Defender/Operational', MPPROV = 'Microsoft-Windows-Windows Defender';
+  var DCIP = '192.168.1.5', DOMAIN = 'office.example', NETBIOS = 'OFFICE', DCMACH = { ttl: 128, ms: [0, 0, 0, 0], ports: [53, 88, 135, 389, 445, 3389, 5985] };
+  var DOMNAMES = { 'dc01.office.example': DCIP, 'office.example': DCIP };
+  var THREAT = { id: 2147812345, name: 'Trojan:Win32/Invoicer.A', exe: 'Invoice-0412.pdf.exe', path: 'C:\\Users\\Sam\\Downloads\\Invoice-0412.pdf.exe', pid: 7720 };
+  var MPVER = '4.18.26110.3', MPENG = '1.1.26110.2', SIG0 = '1.441.212.0', SIG1 = '1.441.236.0';
+  LOGS.push(MPLOG);
+  var day = function (s) { var m = /^(\d\d)\/(\d\d)\/(\d{4})/.exec(s); return Date.UTC(+m[3], +m[2] - 1, +m[1]) / 86400000; };
+  var daysAgo = function (s) { return day(TODAY) - day(s); };
+  PC.prototype.l4 = function () {
+    this.mp = { sig: SIG0, sigAt: '08/12/2026 14:22:07', quick: ['09/12/2026 03:10:12', '09/12/2026 03:12:41'], qsrc: 2, full: null, ups: 0, qn: 0, fn: 0, threats: [] };
+    this.logs[MPLOG] = [['08/12/2026 14:22:09', 2000, 4, MPPROV, 'Antivirus signature version was updated.\n\tCurrent Signature Version: ' + SIG0 + '\n\tPrevious Signature Version: 1.441.188.0']];
+    this.rp = true; this.fw = { Domain: true, Private: true, Public: true }; this.cat = 'Private'; this.rdp = { rules: [false, false, false], on: false };
+    this.bl = null; this.dom = null; this.entra = false; this.wifi = null;
+  };
+  /* The set-up directions Level 4 adds. */
+  PC.prototype.dir4 = function (line) {
+    var m;
+    if (line === '@malware') {
+      var dl = this.node(['C:', 'Users', 'Sam', 'Downloads']); dl.k[low(THREAT.exe)] = F(THREAT.exe, 1183744, { t: '09/12/2026  08:46' });
+      this.procs.push({ n: THREAT.exe, pid: THREAT.pid, s: 'Console', mem: 48220, win: false, hung: false, user: true, boot: false }); this.procs.sort(function (a, b) { return a.pid - b.pid; });
+      this.mp.threats.push({ id: THREAT.id, name: THREAT.name, path: THREAT.path, active: true, ok: false, at: '09/12/2026 08:47:12', changed: '09/12/2026 08:47:13' });
+      var f = function (t, id, lv, text) { return [t, id, lv, MPPROV, text]; }, d = mpDetail('Real-time');
+      this.logs[MPLOG].push(f('09/12/2026 08:47:12', 1116, 3, 'Microsoft Defender Antivirus detected malware or other potentially unwanted software. For more information, see the following details:' + d),
+        f('09/12/2026 08:47:13', 1118, 3, 'Microsoft Defender Antivirus encountered a noncritical error when taking action on malware or other potentially unwanted software. For more information, see the following details:' + d + '\n\tAction: Quarantine\n\tError Code: 0x80070020\n\tError description: The process cannot access the file because it is being used by another process.'));
+      return true;
+    }
+    if ((m = /^@fw\s+off\s+(Domain|Private|Public)$/.exec(line))) { this.fw[m[1]] = false; return true; }
+    if (line === '@public') { this.cat = 'Public'; return true; }
+    if (line === '@bitlocker') { this.bl = { susp: 0 }; return true; }
+    if ((m = /^@domain(\s+(\S+)\s+locked)?$/.exec(line))) { this.dom = { users: adUsers(), logs: dcLogs() }; if (m[2]) this.dom.users[low(m[2])].locked = true; this.cat = 'DomainAuthenticated'; return true; }
+    if (line === '@entra') { this.entra = true; return true; }
+    if ((m = /^@rdp(\s+rules\s+off)?$/.exec(line))) { this.rdp = { rules: [!m[1], !m[1], !m[1]], on: true }; this.svc.termservice.on = true; return true; }
+    if (line === '@wifi') { this.wifi = { on: 'Office-Staff', profiles: ['Office-Staff', 'Office-Guest'] }; return true; }
+    return false;
+  };
+  /* After a restart: BitLocker counts down a suspension, and Remote Desktop's service starts again if Remote Desktop is on. */
+  PC.prototype.l4boot = function () { if (this.bl && this.bl.susp > 0) this.bl.susp--; if (this.rdp.on) this.svc.termservice.on = true; };
+  PC.prototype.mach = function (ip) { return MACHINES[ip] || (this.dom && ip === DCIP ? DCMACH : undefined); };
+  PC.prototype.whoAmI = function () { return (this.dom ? low(NETBIOS) : low(HOST)) + '\\' + low(this.who()); };
+
+  /* ── Microsoft Defender ── */
+  var mpDetail = function (src) { return '\n\tName: ' + THREAT.name + '\n\tID: ' + THREAT.id + '\n\tSeverity: Severe\n\tCategory: Trojan\n\tPath: file:_' + THREAT.path + '\n\tDetection Origin: Local computer\n\tDetection Type: Concrete\n\tDetection Source: ' + src + '\n\tUser: OFFICE-PC14\\Sam\n\tProcess Name: C:\\Windows\\explorer.exe\n\tSignature Version: ' + SIG0 + '\n\tEngine Version: ' + MPENG; };
+  var MP_NS = 'Microsoft.Management.Infrastructure.CimInstance#ROOT/Microsoft/Windows/Defender/';
+  PC.prototype.mpStatus = function () {
+    var m = this.mp, age = function (s) { return s ? daysAgo(s) : 4294967295; }, sig = dt(m.sigAt);
+    var o = obj(MP_NS + 'MSFT_MpComputerStatus', { AMEngineVersion: MPENG, AMProductVersion: MPVER, AMRunningMode: 'Normal', AMServiceEnabled: true, AMServiceVersion: MPVER, AntispywareEnabled: true, AntispywareSignatureAge: age(m.sigAt),
+      AntispywareSignatureLastUpdated: sig, AntispywareSignatureVersion: m.sig, AntivirusEnabled: true, AntivirusSignatureAge: age(m.sigAt), AntivirusSignatureLastUpdated: sig, AntivirusSignatureVersion: m.sig, BehaviorMonitorEnabled: true,
+      ComputerID: '4C3F8B21-9D6E-4A57-B0C2-7E15A9D3F604', ComputerState: 0, FullScanAge: m.full ? age(m.full[1]) : 4294967295, FullScanEndTime: m.full ? dt(m.full[1]) : null, FullScanStartTime: m.full ? dt(m.full[0]) : null,
+      IoavProtectionEnabled: true, LastFullScanSource: m.full ? 1 : 0, LastQuickScanSource: m.qsrc, NISEnabled: true, NISEngineVersion: MPENG, NISSignatureAge: age(m.sigAt), NISSignatureLastUpdated: sig, NISSignatureVersion: m.sig,
+      OnAccessProtectionEnabled: true, QuickScanAge: age(m.quick[1]), QuickScanEndTime: dt(m.quick[1]), QuickScanStartTime: dt(m.quick[0]), RealTimeProtectionEnabled: true, RealTimeScanDirection: 0 });
+    o.str = 'MSFT_MpComputerStatus'; return o;
+  };
+  PC.prototype.mpDetect = function (t) {
+    var o = obj(MP_NS + 'MSFT_MpThreatDetection', { ActionSuccess: t.ok, AdditionalActionsBitMask: t.ok ? 0 : 4, AMProductVersion: MPVER, CleaningActionID: 2, CurrentThreatExecutionStatusID: t.active ? 3 : 4, DetectionID: '{9F2C4E71-3A8B-4D06-B5E2-1C7D8A40F963}',
+      DetectionSourceTypeID: 3, DomainUser: 'OFFICE-PC14\\Sam', InitialDetectionTime: dt(t.at), LastThreatStatusChangeTime: dt(t.changed), ProcessName: 'C:\\Windows\\explorer.exe', RemediationTime: dt(t.changed), Resources: ['file:_' + t.path],
+      ThreatID: t.id, ThreatStatusErrorCode: t.ok ? 0 : -2147024864, ThreatStatusID: t.ok ? 3 : 102, PSComputerName: '' });
+    o.str = 'MSFT_MpThreatDetection (DetectionID = "{9F2C4E71-3A8B-4D06-B5E2-1C7D8A40F963}", ThreatID = ' + t.id + ')'; return o;
+  };
+  PC.prototype.mpThreat = function (t) {
+    var o = obj(MP_NS + 'MSFT_MpThreat', { CategoryID: 8, DidThreatExecute: true, IsActive: t.active, Resources: ['file:_' + t.path], RollupStatus: 1, SchemaVersion: '1.0.0.0', SeverityID: 4, ThreatID: t.id, ThreatName: t.name, TypeID: 0, PSComputerName: '' });
+    o.str = 'MSFT_MpThreat (ThreatID = ' + t.id + ')'; return o;
+  };
+  /* Defender's remedy for a threat it couldn't deal with at first: the program ended, the file taken away into quarantine. */
+  PC.prototype.mpClean = function (src) {
+    var me = this, n = 0;
+    this.mp.threats.forEach(function (t) {
+      if (!t.active) return;
+      t.active = false; t.ok = true; t.changed = TODAY + ' ' + NOW + ':48'; n++;
+      me.procs.filter(function (p) { return low(p.n) === low(THREAT.exe); }).forEach(function (p) { me.kill(p); });
+      var dl = me.node(['C:', 'Users', 'Sam', 'Downloads']); if (dl) delete dl.k[low(THREAT.exe)];
+      me.logs[MPLOG].push([t.changed, 1117, 4, MPPROV, 'Microsoft Defender Antivirus took action to protect this machine from malware or other potentially unwanted software. For more information, see the following details:' + mpDetail(src) + '\n\tAction: Quarantine']);
+    });
+    return n;
+  };
+  var online = function (pc) { return pc.reach('1.1.1.1') === 'ok'; };
+  var MPNOTE = '(The practice PC lists the properties in Microsoft’s own example of this command. A real PC lists more.)';
+  def('Get-MpComputerStatus', 'mp', { named: ['CimSession', 'ThrottleLimit'], sw: ['AsJob'] }, function (el, ctx, input, piped) { bind(el, this.spec, ctx); return [ctx.pc.mpStatus()].concat(piped ? [] : [MPNOTE]); });
+  def('Update-MpSignature', 'mp', { named: ['UpdateSource', 'CimSession', 'ThrottleLimit'], sw: ['AsJob'] }, function (el, ctx) {
+    var b = bind(el, this.spec, ctx), pc = ctx.pc, m = pc.mp;
+    if (!online(pc)) return ['(The PC can’t reach the internet just now, so Defender can’t fetch its updates, and its signatures stay as they were. On a quarantined PC the update has to come another way.)'];
+    if (m.sig !== SIG1) pc.logs[MPLOG].push([TODAY + ' ' + NOW + ':07', 2000, 4, MPPROV, 'Antivirus signature version was updated.\n\tCurrent Signature Version: ' + SIG1 + '\n\tPrevious Signature Version: ' + m.sig]);
+    m.sig = SIG1; m.sigAt = TODAY + ' ' + NOW + ':07'; m.ups++; return [];
+  });
+  def('Start-MpScan', 'mp', { pos: ['ScanPath'], named: ['ScanType', 'CimSession', 'ThrottleLimit'], sw: ['AsJob'] }, function (el, ctx) {
+    var b = bind(el, this.spec, ctx), pc = ctx.pc, m = pc.mp, type = b.ScanType === undefined ? 'QuickScan' : cell(b.ScanType), T = ['QuickScan', 'FullScan', 'CustomScan'].filter(function (x) { return low(x) === low(type); })[0];
+    if (!T) ctx.stop(el, 'Cannot validate argument on parameter \'ScanType\'. The argument "' + type + '" does not belong to the set "QuickScan,FullScan,CustomScan" specified by the ValidateSet attribute. Supply an argument that is in the set and then try the command again.', 'InvalidData: (:) [Start-MpScan], ParameterBindingValidationException', 'ParameterArgumentValidationError,Start-MpScan');
+    var at = [TODAY + ' ' + NOW + ':10', TODAY + ' ' + NOW + ':45'];
+    if (T === 'FullScan') { m.full = at; m.fn++; pc.mpClean('User'); }
+    else if (T === 'QuickScan') { m.quick = at; m.qsrc = 1; m.qn++; }
+    else { m.qn++; if (b.ScanPath !== undefined && /^c:\\(users(\\sam(\\downloads)?)?)?\\?$/i.test(cell(b.ScanPath))) pc.mpClean('User'); }
+    return [];
+  });
+  var threatsOf = function (pc, b) { return pc.mp.threats.filter(function (t) { return b.ThreatID === undefined || flat(b.ThreatID).map(num).indexOf(t.id) >= 0; }); };
+  def('Get-MpThreatDetection', 'mp', { named: ['ThreatID', 'CimSession', 'ThrottleLimit'], sw: ['AsJob'] }, function (el, ctx) { var b = bind(el, this.spec, ctx); return threatsOf(ctx.pc, b).map(function (t) { return ctx.pc.mpDetect(t); }); });
+  def('Get-MpThreat', 'mp', { named: ['ThreatID', 'CimSession', 'ThrottleLimit'], sw: ['AsJob'] }, function (el, ctx) { var b = bind(el, this.spec, ctx); return threatsOf(ctx.pc, b).map(function (t) { return ctx.pc.mpThreat(t); }); });
+  def('Remove-MpThreat', 'mp', { named: ['CimSession', 'ThrottleLimit'], sw: ['AsJob'] }, function (el, ctx) { bind(el, this.spec, ctx); ctx.pc.mpClean('User'); return []; });
+  def('Start-MpWDOScan', 'mp', {}, function () { return ['(Microsoft Defender Offline restarts the PC and scans it before Windows starts, for malware that hides from a scan inside Windows. The practice PC can’t restart into it.)']; });
+  ['Get-MpPreference', 'Set-MpPreference', 'Add-MpPreference', 'Remove-MpPreference'].forEach(function (n) { def(n, 'mp', {}, 'missing'); });
+  /* System Restore switched off (which deletes the drive's restore points) and on again; no restore point is made while it's off. */
+  var driveSpec = { pos: ['Drive'], named: [], sw: [] };
+  def('Disable-ComputerRestore', 'm', driveSpec, function (el, ctx) { var b = bind(el, this.spec, ctx), pc = ctx.pc; if (b.Drive === undefined) ctx.stop(el, 'Cannot process command because of one or more missing mandatory parameters: Drive.', 'InvalidArgument: (:) [Disable-ComputerRestore], ParameterBindingException', 'MissingMandatoryParameter,' + CLASS('Disable-ComputerRestore')); if (adminOnly(ctx, el)) return []; if (pc.rps.length) pc.rpSeq = pc.rps[pc.rps.length - 1][2]; pc.rp = false; pc.rps = []; return []; });
+  def('Enable-ComputerRestore', 'm', driveSpec, function (el, ctx) { var b = bind(el, this.spec, ctx), pc = ctx.pc; if (b.Drive === undefined) ctx.stop(el, 'Cannot process command because of one or more missing mandatory parameters: Drive.', 'InvalidArgument: (:) [Enable-ComputerRestore], ParameterBindingException', 'MissingMandatoryParameter,' + CLASS('Enable-ComputerRestore')); if (adminOnly(ctx, el)) return []; pc.rp = true; return []; });
+  var cp0 = CMDLETS['checkpoint-computer'];
+  def('Checkpoint-Computer', 'm', cp0.spec, function (el, ctx, input) { if (!ctx.pc.rp && ctx.pc.admin) { bind(el, this.spec, ctx); return ['(System Protection is off for drive C, so Windows makes no restore point. `Enable-ComputerRestore -Drive "C:\\"` turns it back on.)']; } var out = cp0.run.call(this, el, ctx, input), r = ctx.pc.rps; if (ctx.pc.rpSeq && r.length === 1 && r[0][2] === 1) r[0][2] = ctx.pc.rpSeq + 1; return out; });
+
+  /* ── the firewall, and the network's category ── */
+  var FWP_T = 'Microsoft.Management.Infrastructure.CimInstance#root/standardcimv2/MSFT_NetFirewallProfile', FWR_T = 'Microsoft.Management.Infrastructure.CimInstance#root/standardcimv2/MSFT_NetFirewallRule', NCP_T = 'Microsoft.Management.Infrastructure.CimInstance#ROOT/StandardCimv2/MSFT_NetConnectionProfile';
+  var PROFILES = ['Domain', 'Private', 'Public'], CATS = { Public: 0, Private: 1, DomainAuthenticated: 2 };
+  var gpb = function (v) { return en(v ? 'True' : 'False', v ? 1 : 0); };
+  PC.prototype.fwObj = function (name) {
+    var NC = 'NotConfigured', o = obj(FWP_T, { Name: name, Enabled: gpb(this.fw[name]), DefaultInboundAction: NC, DefaultOutboundAction: NC, AllowInboundRules: NC, AllowLocalFirewallRules: NC, AllowLocalIPsecRules: NC, AllowUserApps: NC, AllowUserPorts: NC,
+      AllowUnicastResponseToMulticast: NC, NotifyOnListen: gpb(true), EnableStealthModeForIPsec: NC, LogFileName: '%systemroot%\\system32\\LogFiles\\Firewall\\pfirewall.log', LogMaxSizeKilobytes: 4096, LogAllowed: gpb(false), LogBlocked: gpb(false), LogIgnored: NC, DisabledInterfaceAliases: [NC] });
+    o.str = 'MSFT_NetFirewallProfile (Name = "' + name + '")'; return o;
+  };
+  var fwNames = function (el, ctx, b) {
+    var want = b.Name !== undefined ? names(b.Name) : b.Profile !== undefined ? names(b.Profile).join(',').split(/\s*,\s*/) : PROFILES, out = [];
+    want.forEach(function (n) { var h = PROFILES.filter(function (p) { return wildRe(n).test(p); }); if (!h.length && !/[*?]/.test(n)) ctx.error(el, 'No MSFT_NetFirewallProfile objects found with property \'Name\' equal to \'' + n + '\'.  Verify the value of the property and retry.', 'ObjectNotFound: (' + n + ':String) [' + el.who + '], CimJobException', 'CmdletizationQuery_NotFound_Name,' + el.who); h.forEach(function (p) { if (out.indexOf(p) < 0) out.push(p); }); });
+    return PROFILES.filter(function (p) { return out.indexOf(p) >= 0; });
+  };
+  var cimDenied = function (ctx, el, cls) { if (ctx.pc.admin) return false; ctx.error(el, 'Access denied ', 'PermissionDenied: (' + cls + ':root/standardcimv2/' + cls + ') [' + el.who + '], CimException', 'Windows System Error 5,' + el.who); return true; };
+  def('Get-NetFirewallProfile', 'fw', { pos: ['Name'], named: ['Profile', 'PolicyStore', 'All'], sw: [] }, function (el, ctx) { var b = bind(el, this.spec, ctx); return fwNames(el, ctx, b).map(function (p) { return ctx.pc.fwObj(p); }); });
+  def('Set-NetFirewallProfile', 'fw', { pos: ['Name'], named: ['Profile', 'Enabled', 'DefaultInboundAction', 'DefaultOutboundAction', 'PolicyStore'], sw: ['PassThru'] }, function (el, ctx, input) {
+    var b = bind(el, this.spec, ctx), pc = ctx.pc, list = input.filter(function (x) { return isObj(x) && x._t === FWP_T; }).map(function (x) { return x.p.Name; });
+    if (!list.length) list = fwNames(el, ctx, b);
+    if (b.Enabled === undefined) return [];
+    var v = low(cell(b.Enabled)); if (!/^(true|false|notconfigured)$/.test(v)) ctx.stop(el, 'Cannot bind parameter \'Enabled\'. Cannot convert value "' + cell(b.Enabled) + '" to type "Microsoft.PowerShell.Cmdletization.GeneratedTypes.NetSecurity.GpoBoolean". Error: "Unable to match the identifier name ' + cell(b.Enabled) + ' to a valid enumerator name. Specify one of the following enumerator names and try again:\nFalse, True, NotConfigured"', 'InvalidArgument: (:) [Set-NetFirewallProfile], ParameterBindingException', 'CannotConvertArgumentNoMessage,Set-NetFirewallProfile');
+    if (cimDenied(ctx, el, 'MSFT_NetFirewallProfile')) return [];
+    list.forEach(function (p) { pc.fw[p] = v !== 'false'; });
+    return b.PassThru ? list.map(function (p) { return pc.fwObj(p); }) : [];
+  });
+  PC.prototype.connProfiles = function () {
+    var out = [], up = this.nic && this.net.cable && this.myIp(), dhcp = this.net.mode === 'dhcp', four = online(this) ? 'Internet' : 'LocalNetwork', cat = dhcp ? (this.dom ? 'DomainAuthenticated' : this.cat) : 'Public';
+    var mk = function (name, alias, idx, c) { var o = obj(NCP_T, { Name: name, InterfaceAlias: alias, InterfaceIndex: idx, NetworkCategory: en(c, CATS[c]), IPv4Connectivity: en(four, four === 'Internet' ? 4 : 3), IPv6Connectivity: en('NoTraffic', 1) }); o.str = 'MSFT_NetConnectionProfile (InstanceID = "{' + idx + '}")'; return o; };
+    if (up) out.push(mk(dhcp ? DOMAIN : 'Unidentified network', NICNAME, IFIDX, cat));
+    if (this.wifi && this.wifi.on) out.push(mk(this.wifi.on, 'Wi-Fi', 15, 'Private'));
+    return out;
+  };
+  def('Get-NetConnectionProfile', 'nc', { pos: ['Name'], named: ['InterfaceAlias', 'InterfaceIndex', 'NetworkCategory'], sw: [] }, function (el, ctx) {
+    var b = bind(el, this.spec, ctx), list = ctx.pc.connProfiles();
+    if (b.InterfaceAlias !== undefined) list = list.filter(function (o) { return names(b.InterfaceAlias).some(function (n) { return wildRe(n).test(o.p.InterfaceAlias); }); });
+    if (b.NetworkCategory !== undefined) list = list.filter(function (o) { return low(o.p.NetworkCategory._e) === low(cell(b.NetworkCategory)); });
+    if (!list.length && (b.InterfaceAlias !== undefined || b.Name !== undefined)) ctx.error(el, 'No MSFT_NetConnectionProfile objects found with property \'InterfaceAlias\' equal to \'' + cell(b.InterfaceAlias === undefined ? b.Name : b.InterfaceAlias) + '\'.  Verify the value of the property and retry.', 'ObjectNotFound: (' + cell(b.InterfaceAlias === undefined ? b.Name : b.InterfaceAlias) + ':String) [Get-NetConnectionProfile], CimJobException', 'CmdletizationQuery_NotFound_InterfaceAlias,Get-NetConnectionProfile');
+    return list;
+  });
+  def('Set-NetConnectionProfile', 'nc', { pos: ['Name'], named: ['InterfaceAlias', 'InterfaceIndex', 'NetworkCategory', 'InputObject'], sw: ['PassThru'] }, function (el, ctx, input) {
+    var b = bind(el, this.spec, ctx), pc = ctx.pc, alias = input.length && isObj(input[0]) && input[0].p.InterfaceAlias ? input[0].p.InterfaceAlias : b.InterfaceAlias === undefined ? NICNAME : cell(b.InterfaceAlias);
+    if (b.NetworkCategory === undefined) return [];
+    var c = ['Public', 'Private', 'DomainAuthenticated'].filter(function (x) { return low(x) === low(cell(b.NetworkCategory)); })[0];
+    if (!c) ctx.stop(el, 'Cannot bind parameter \'NetworkCategory\'. Cannot convert value "' + cell(b.NetworkCategory) + '" to type "Microsoft.PowerShell.Cmdletization.GeneratedTypes.NetConnectionProfile.NetworkCategory". Error: "Unable to match the identifier name ' + cell(b.NetworkCategory) + ' to a valid enumerator name. Specify one of the following enumerator names and try again:\nPublic, Private, DomainAuthenticated"', 'InvalidArgument: (:) [Set-NetConnectionProfile], ParameterBindingException', 'CannotConvertArgumentNoMessage,Set-NetConnectionProfile');
+    if (c === 'DomainAuthenticated' || pc.dom && !/^wi-fi$/i.test(alias)) return ['(Windows sets a domain network’s category itself, once the PC has found its domain controller. The practice PC leaves it alone.)'];
+    if (cimDenied(ctx, el, 'MSFT_NetConnectionProfile')) return [];
+    if (low(alias) === low(NICNAME)) pc.cat = c;
+    return [];
+  });
+  var RDGROUP = 'Remote Desktop', RDRULES = [['RemoteDesktop-UserMode-In-TCP', 'Remote Desktop - User Mode (TCP-In)', 'Inbound rule for the Remote Desktop service to allow RDP traffic. [TCP 3389]'],
+    ['RemoteDesktop-UserMode-In-UDP', 'Remote Desktop - User Mode (UDP-In)', 'Inbound rule for the Remote Desktop service to allow RDP traffic. [UDP 3389]'], ['RemoteDesktop-Shadow-In-TCP', 'Remote Desktop - Shadow (TCP-In)', 'Inbound rule for the Remote Desktop service to allow shadowing of an existing Remote Desktop session. (TCP-In)']];
+  PC.prototype.ruleObj = function (r) {
+    var o = obj(FWR_T, { Name: r[0], DisplayName: r[1], Description: r[2], DisplayGroup: RDGROUP, Group: '@FirewallAPI.dll,-28752', Enabled: gpb(this.rdp.rules[RDRULES.indexOf(r)]), Profile: en('Any', 0), Platform: [], Direction: en('Inbound', 1), Action: en('Allow', 2), EdgeTraversalPolicy: en('Block', 0),
+      LooseSourceMapping: false, LocalOnlyMapping: false, Owner: '', PrimaryStatus: en('OK', 1), Status: 'The rule was parsed successfully from the store. (65536)', EnforcementStatus: en('NotApplicable', 1), PolicyStoreSource: 'PersistentStore', PolicyStoreSourceType: en('Local', 1) });
+    o.str = 'MSFT_NetFirewallRule (InstanceID = "' + r[0] + '")'; o.rule = r; return o;
+  };
+  var FWNOTE = '(The practice PC keeps only the Remote Desktop rules. A real PC has hundreds, in groups such as File and Printer Sharing.)';
+  var ruleTargets = function (el, ctx, b, input) {
+    var hits = input.filter(function (x) { return isObj(x) && x.rule; }).map(function (x) { return x.rule; }), asked = false, miss = null;
+    [['DisplayGroup', function (r) { return RDGROUP; }], ['DisplayName', function (r) { return r[1]; }], ['Name', function (r) { return r[0]; }]].forEach(function (k) {
+      if (b[k[0]] === undefined) return; asked = true;
+      names(b[k[0]]).forEach(function (n) { var h = RDRULES.filter(function (r) { return wildRe(n).test(k[1](r)); }); if (!h.length) miss = miss || [k[0], n]; h.forEach(function (r) { if (hits.indexOf(r) < 0) hits.push(r); }); });
+    });
+    return { hits: asked || hits.length ? hits : RDRULES.slice(), miss: miss, all: !asked && !input.length };
+  };
+  def('Get-NetFirewallRule', 'fw', { pos: ['Name'], named: ['DisplayName', 'DisplayGroup', 'Enabled', 'Direction', 'PolicyStore'], sw: ['All'] }, function (el, ctx, input, piped) {
+    var b = bind(el, this.spec, ctx), pc = ctx.pc, t = ruleTargets(el, ctx, b, []);
+    if (t.miss && !t.hits.length) return [FWNOTE];
+    var out = t.hits.map(function (r) { return pc.ruleObj(r); });
+    if (b.Enabled !== undefined) out = out.filter(function (o) { return low(o.p.Enabled._e) === low(cell(b.Enabled)); });
+    return out.concat(t.all && !piped ? [FWNOTE] : []);
+  });
+  var ruleSet = function (on) {
+    return function (el, ctx, input) {
+      var b = bind(el, this.spec, ctx), pc = ctx.pc, t = ruleTargets(el, ctx, b, input);
+      if (t.miss && !t.hits.length) return [FWNOTE];
+      if (t.all) ctx.stop(el, 'Cannot process command because of one or more missing mandatory parameters: Name.', 'InvalidArgument: (:) [' + el.who + '], ParameterBindingException', 'MissingMandatoryParameter,' + el.who);
+      if (cimDenied(ctx, el, 'MSFT_NetFirewallRule')) return [];
+      t.hits.forEach(function (r) { pc.rdp.rules[RDRULES.indexOf(r)] = on; }); return b.PassThru ? t.hits.map(function (r) { return pc.ruleObj(r); }) : [];
+    };
+  };
+  def('Enable-NetFirewallRule', 'fw', { pos: ['Name'], named: ['DisplayName', 'DisplayGroup', 'InputObject', 'PolicyStore'], sw: ['PassThru'] }, ruleSet(true));
+  def('Disable-NetFirewallRule', 'fw', { pos: ['Name'], named: ['DisplayName', 'DisplayGroup', 'InputObject', 'PolicyStore'], sw: ['PassThru'] }, ruleSet(false));
+  ['New-NetFirewallRule', 'Set-NetFirewallRule', 'Remove-NetFirewallRule'].forEach(function (n) { def(n, 'fw', {}, 'missing'); });
+
+  /* ── BitLocker ── */
+  var BLPW = '412357-090035-318769-664422-105633-562463-031020-701580', BLPWID = '{6E3C9A12-7B4D-4E8F-A2C1-0D9B8E7F6A54}', BLTPMID = '{8D1F2A6B-4C3E-4F7A-9B21-5E6D7C8A9B0F}';
+  var BLV_T = 'Microsoft.BitLocker.Structures.BitLockerVolume', BDEHEAD = 'BitLocker Drive Encryption: Configuration Tool version 10.0.26100\nCopyright (C) 2013 Microsoft Corporation. All rights reserved.\n';
+  var BLADMIN = '(BitLocker’s tools need an administrator’s Command Prompt or PowerShell, opened with Run as administrator. Without one, Windows refuses.)';
+  PC.prototype.blObj = function () {
+    var b = this.bl, on = !!b, o = obj(BLV_T, { ComputerName: HOST, MountPoint: 'C:', EncryptionMethod: on ? 'XtsAes128' : 'None', AutoUnlockEnabled: null, AutoUnlockKeyStored: false, MetadataVersion: on ? 2 : 0, VolumeStatus: on ? 'FullyEncrypted' : 'FullyDecrypted',
+      ProtectionStatus: on && b.susp === 0 ? 'On' : 'Off', LockStatus: 'Unlocked', EncryptionPercentage: on ? 100 : 0, WipePercentage: 0, VolumeType: 'OperatingSystem', CapacityGB: 475.9999, KeyProtector: on ? ['Tpm', 'RecoveryPassword'] : [] });
+    o.str = 'C:'; return o;
+  };
+  /* Get-BitLockerVolume's own table, two lines of headings and all, as Microsoft's example shows it. */
+  TYPES[BLV_T] = { custom: function (objs) {
+    var W = [15, 5, 10, 22, 10, 25, 10], row = function (v) { return v.map(function (x, j) { return j === 2 ? lpad(x, W[j]) : j < W.length ? pad(x, W[j]) : x; }).join(' ').replace(/\s+$/, ''); };
+    return '\n' + [row(['VolumeType', 'Mount', 'CapacityGB', 'VolumeStatus', 'Encryption', 'KeyProtector', 'AutoUnlock', 'Protection']), row(['', 'Point', '', '', 'Percentage', '', 'Enabled', 'Status']),
+      row(['----------', '-----', '----------', '------------', '----------', '------------', '----------', '----------'])].concat(objs.map(function (o) {
+      var kp = cell(o.p.KeyProtector); if (kp.length > 25) kp = kp.slice(0, 22) + '...';
+      return row([o.p.VolumeType, o.p.MountPoint, o.p.CapacityGB.toFixed(2), o.p.VolumeStatus, String(o.p.EncryptionPercentage), kp, cell(o.p.AutoUnlockEnabled), o.p.ProtectionStatus]);
+    })).join('\n') + '\n\n';
+  }, list: ['ComputerName', 'MountPoint', 'EncryptionMethod', 'AutoUnlockEnabled', 'AutoUnlockKeyStored', 'MetadataVersion', 'VolumeStatus', 'ProtectionStatus', 'LockStatus', 'EncryptionPercentage', 'WipePercentage', 'VolumeType', 'CapacityGB', 'KeyProtector'] };
+  var mountOk = function (ctx, el, b) {
+    var mp = b.MountPoint === undefined ? 'C:' : names(b.MountPoint)[0];
+    if (/^c:?\\?$/i.test(mp)) return true;
+    ctx.error(el, 'BitLocker volume ' + mp + ' was not found.', 'ObjectNotFound: (' + mp + ':String) [' + el.who + '], CimJobException', 'VolumeNotFound,' + el.who); return false;
+  };
+  var blSpec = { pos: ['MountPoint'], named: ['RebootCount'], sw: [] };
+  def('Get-BitLockerVolume', 'bl', blSpec, function (el, ctx) { var b = bind(el, this.spec, ctx), pc = ctx.pc; if (!pc.admin) return [BLADMIN]; return mountOk(ctx, el, b) ? [pc.blObj()] : []; });
+  def('Suspend-BitLocker', 'bl', blSpec, function (el, ctx) {
+    var b = bind(el, this.spec, ctx), pc = ctx.pc; if (!pc.admin) return [BLADMIN]; if (!mountOk(ctx, el, b)) return [];
+    if (!pc.bl) return ['(BitLocker is off on drive C, so there is nothing to suspend.)'];
+    var n = b.RebootCount === undefined ? 1 : num(b.RebootCount); pc.bl.susp = n === 0 ? -1 : n; return [pc.blObj()];
+  });
+  def('Resume-BitLocker', 'bl', blSpec, function (el, ctx) { var b = bind(el, this.spec, ctx), pc = ctx.pc; if (!pc.admin) return [BLADMIN]; if (!mountOk(ctx, el, b)) return []; if (pc.bl) pc.bl.susp = 0; return [pc.blObj()]; });
+  ['Enable-BitLocker', 'Disable-BitLocker', 'Add-BitLockerKeyProtector', 'Remove-BitLockerKeyProtector', 'Backup-BitLockerKeyProtector', 'BackupToAAD-BitLockerKeyProtector', 'Unlock-BitLocker', 'Lock-BitLocker'].forEach(function (n) { def(n, 'bl', {}, 'missing'); });
+  /* manage-bde: -status, and -protectors -get. */
+  PC.prototype.bdeStatus = function () {
+    var on = !!this.bl, r = function (k, v) { return '    ' + pad(k + ':', 22) + v; };
+    return BDEHEAD + '\nDisk volumes that can be protected with\nBitLocker Drive Encryption:\nVolume C: [Windows]\n[OS Volume]\n\n' + [r('Size', '476.00 GB'), r('BitLocker Version', on ? '2.0' : 'None'), r('Conversion Status', on ? 'Used Space Only Encrypted' : 'Fully Decrypted'),
+      r('Percentage Encrypted', on ? '100.0%' : '0.0%'), r('Encryption Method', on ? 'XTS-AES 128' : 'None'), r('Protection Status', on && this.bl.susp === 0 ? 'Protection On' : 'Protection Off'), r('Lock Status', 'Unlocked'), r('Identification Field', on ? 'Unknown' : 'None'),
+      on ? r('Key Protectors', '').replace(/\s+$/, '') + '\n        TPM\n        Numerical Password' : r('Key Protectors', 'None Found')].join('\n') + '\n';
+  };
+  PC.prototype.manageBde = function (args) {
+    var a = args.map(function (x) { return low(x).replace(/^\//, '-'); }), op = a[0] || '';
+    this.key('manage-bde');
+    if (!op || op === '-?' || op === '-h' || op === '-help') return BDEHEAD + '\nmanage-bde[.exe] -parameter [arguments]\n\nDescription:\n    Configures BitLocker Drive Encryption on disk volumes.\n\n(The practice PC knows -status and -protectors -get. On a real PC, `manage-bde -?` lists every parameter.)';
+    if (!this.admin) return BLADMIN;
+    var drive = a.filter(function (x) { return /^[a-z]:$/.test(x); })[0];
+    if (drive && drive !== 'c:') return this.fail(BDEHEAD + '\nERROR: An error occurred (code 0x80070057):\nThe parameter is incorrect.');
+    if (op === '-status') return this.bdeStatus();
+    if (op === '-protectors' && a[1] === '-get') {
+      this.key('manage-bde -protectors');
+      if (!this.bl) return '(BitLocker is off on drive C, so it has no key protectors to list.)';
+      return BDEHEAD + '\nVolume C: [Windows]\nAll Key Protectors\n\n    TPM:\n      ID: ' + BLTPMID + '\n      PCR Validation Profile:\n        7, 11\n        (Uses Secure Boot for integrity validation)\n\n    Numerical Password:\n      ID: ' + BLPWID + '\n      Password:\n        ' + BLPW + '\n';
+    }
+    if (op === '-protectors' && (a[1] === '-disable' || a[1] === '-enable')) return '(The practice PC suspends and resumes BitLocker with PowerShell’s `Suspend-BitLocker` and `Resume-BitLocker`. On a real PC, `manage-bde -protectors ' + a[1] + ' C:` does the same.)';
+    return '(The practice PC’s manage-bde knows -status and -protectors -get. On a real PC, `-on` turns BitLocker on, after asking where the recovery key should go.)';
+  };
+
+  /* ── a domain: office.example, run by DC01 ── */
+  var DOMSID = 'S-1-5-21-2384710423-3906155823-1652339017', DOMDN = 'DC=office,DC=example';
+  function adUsers() {
+    var U = {}, mk = function (sam, name, given, sur, ou, rid, o) { U[low(sam)] = { sam: sam, name: name, given: given, sur: sur, dn: 'CN=' + name + ',' + ou + ',' + DOMDN, rid: rid, enabled: !(o && o.off), upn: given ? low(sam) + '@' + DOMAIN : null,
+      guid: ['3f6a1c2e-8b4d-4e71-9a05-c2d81e6b7f34', 'b17e9d40-2c6a-4f83-8e1b-5a9d3c70e216', '6d2c8a19-f40e-4b5d-a7c3-918e2b6f0d45', 'e48b2f71-6a3d-4c09-b5e8-0f7a1d93c62b', '0a9f3e6c-1d27-48b4-9c6e-7b25f8d1a3e0', '9c51d7a8-3e0f-4a62-b8d4-e16c2a7f5b93'][rid % 6],
+      locked: false, pw: o && o.pw || '', must: false, last: o && o.last ? dt(o.last) : null }; };
+    mk('Administrator', 'Administrator', null, null, 'CN=Users', 500); mk('Guest', 'Guest', null, null, 'CN=Users', 501, { off: true }); mk('krbtgt', 'krbtgt', null, null, 'CN=Users', 502, { off: true });
+    mk('itadmin', 'IT Admin', 'IT', 'Admin', 'OU=IT', 1103, { pw: 'Sp4rrow!Tide', last: TODAY + ' 09:12:44' }); mk('sam', 'Sam Taylor', 'Sam', 'Taylor', 'OU=Staff', 1104, { pw: 'Fern3Lantern', last: TODAY + ' 08:58:03' });
+    mk('jo', 'Jo Patel', 'Jo', 'Patel', 'OU=Staff', 1105, { pw: 'Plum8Harbour', last: '05/12/2026 17:02:19' });
+    return U;
+  }
+  var lock4740 = function (t) { return [t, 4740, 0, 'Microsoft-Windows-Security-Auditing', 'A user account was locked out.\n\nSubject:\n\tSecurity ID:\t\tS-1-5-18\n\tAccount Name:\t\tDC01$\n\tAccount Domain:\t\tOFFICE\n\tLogon ID:\t\t0x3E7\n\nAccount That Was Locked Out:\n\tSecurity ID:\t\t' + DOMSID + '-1105\n\tAccount Name:\t\tjo\n\nAdditional Information:\n\tCaller Computer Name:\tRECEPTION-PC']; };
+  function dcLogs() { var L = {}; LOGS.forEach(function (n) { L[n] = []; }); L.Security = [lock4740(TODAY + ' 08:58:12'), lock4740('08/12/2026 08:57:40')]; return L; }
+  var DOMWHERE = 'The request will be processed at a domain controller for domain ' + DOMAIN + '.\n\n';
+  PC.prototype.netUserDom = function (rest) {
+    var me = this, args = rest.filter(function (x) { return !/^\//.test(x); }), sw = rest.filter(function (x) { return /^\//.test(x) && !/^\/domain$/i.test(x); });
+    this.key('net user /domain');
+    if (!this.dom) return this.fail('The request will be processed at a domain controller for domain WORKGROUP.\n\nSystem error 1355 has occurred.\n\nThe specified domain either does not exist or could not be contacted.');
+    var U = this.dom.users;
+    if (!args.length) { var ns = keys(U).map(function (k) { return U[k].sam; }).sort(function (x, y) { return low(x) < low(y) ? -1 : 1; }), rows = [], i; for (i = 0; i < ns.length; i += 3) rows.push(ns.slice(i, i + 3).map(function (n, j) { return j < 2 && i + j < ns.length - 1 ? pad(n, 25) : n; }).join('').replace(/\s+$/, ''));
+      return DOMWHERE + '\nUser accounts for \\\\DC01.' + DOMAIN + '\n\n' + new Array(80).join('-') + '\n' + rows.join('\n') + '\n' + DONE; }
+    var u = U[low(args[0])];
+    if (!u) return this.fail(DOMWHERE + 'The user name could not be found.\n\nMore help is available by typing NET HELPMSG 2221.');
+    if (sw.length || args.length > 1) return '(The practice PC changes domain accounts with Active Directory’s own tools, on DC01. On a real network, `net user /domain` can change some things too, for someone allowed to.)';
+    var r = function (k, v) { return (pad(k, 29) + (v === undefined || v === null ? '' : v)).replace(/\s+$/, ''); };
+    return DOMWHERE + [r('User name', u.sam), r('Full Name', u.name), r('Comment'), r('User\'s comment'), r('Country/region code', '000 (System Default)'), r('Account active', u.locked ? 'Locked' : u.enabled ? 'Yes' : 'No'), r('Account expires', 'Never'), '',
+      r('Password last set', '23/11/2026 09:02:37'), r('Password expires', '04/01/2027 09:02:37'), r('Password changeable', '24/11/2026 09:02:37'), r('Password required', 'Yes'), r('User may change password', 'Yes'), '',
+      r('Workstations allowed', 'All'), r('Logon script'), r('User profile'), r('Home directory'), r('Last logon', u.last ? u.last._d : 'Never'), '', r('Logon hours allowed', 'All'), '', r('Local Group Memberships'), r('Global Group memberships', '*Domain Users'), DONE].join('\n');
+  };
+  /* dsregcmd /status: how the PC is joined, as Microsoft's own samples lay it out. */
+  PC.prototype.dsregcmd = function (args) {
+    var a = args.map(low), me = this, bar = '+' + new Array(71).join('-') + '+', head = function (t) { return bar + '\n| ' + pad(t, 69) + '|\n' + bar; }, r = function (k, v) { return lpad(k, 26) + ' : ' + v; };
+    this.key('dsregcmd');
+    if (a.indexOf('/status') < 0) return '(The practice PC knows `dsregcmd /status`, which shows how the PC is joined. A real PC’s `dsregcmd /?` lists the rest.)';
+    var aad = this.entra, out = [head('Device State'), r('AzureAdJoined', aad ? 'YES' : 'NO'), r('EnterpriseJoined', 'NO'), r('DomainJoined', this.dom ? 'YES' : 'NO')];
+    if (this.dom) out.push(r('DomainName', NETBIOS));
+    out.push(bar);
+    if (aad) out.push('', head('Device Details'), '', r('DeviceId', '7c2e9b14-5a3f-4d8e-b061-2f9d4c8a1e57'), r('TpmProtected', 'YES'), r('DeviceAuthStatus', 'SUCCESS'), bar, '', head('Tenant Details'), '', r('TenantName', 'Office Example Ltd'), r('TenantId', 'a4d1c6e2-3b8f-4f70-9e25-6c0b7d1f3a98'),
+      r('MdmUrl', 'https://enrollment.manage.microsoft.com/enrollmentserver/discovery.svc'), bar);
+    out.push('', head('User State'), '', r('NgcSet', 'NO'), r('WorkplaceJoined', 'NO'), r('WamDefaultSet', aad ? 'YES' : 'NO'), '', bar, '', head('SSO State'), '', r('AzureAdPrt', aad ? 'YES' : 'NO'), '', bar, '', '(The practice PC leaves out the diagnostic sections that come after these.)');
+    return '\n' + out.join('\n');
+  };
+  /* gpresult /r in the domain: the policies come from DC01. */
+  PC.prototype.gpresult4 = function (a) {
+    var sc = a.indexOf('/scope') >= 0 ? a[a.indexOf('/scope') + 1] : null, who = low(this.who()), u = this.dom.users[who] || this.dom.users.sam, t = this.gpTime || '09/12/2026 at 08:58:10';
+    var part = function (title, dn, applied, skipped) {
+      return '\n\n\n' + title + '\n' + new Array(title.length + 2).join('-') + '\n    ' + dn + '\n    Last time Group Policy was applied: ' + t + '\n    Group Policy was applied from:      DC01.' + DOMAIN + '\n    Group Policy slow link threshold:   500 kbps\n    Domain Name:                        ' + NETBIOS + '\n    Domain Type:                        Windows 2008 or later\n\n    Applied Group Policy Objects\n    -----------------------------\n' + applied.map(function (g) { return '        ' + g; }).join('\n') +
+        '\n\n    The following GPOs were not applied because they were filtered out\n    -------------------------------------------------------------------\n' + skipped.map(function (g) { return '        ' + g + '\n            Filtering:  Not Applied (Empty)'; }).join('\n\n');
+    };
+    var line = 'RSOP data for ' + NETBIOS + '\\' + who + ' on ' + HOST + ' : Logging Mode', out = '\nMicrosoft (R) Windows (R) Operating System Group Policy Result tool v2.0\n© Microsoft Corporation. All rights reserved.\n\nCreated on ' + TODAY + ' at ' + NOW + ':22\n\n\n' + line + '\n' + new Array(line.length + 1).join('-') +
+      '\n\nOS Configuration:            Member Workstation\nOS Version:                  10.0.26200\nSite Name:                   Default-First-Site-Name\nRoaming Profile:             N/A\nLocal Profile:               C:\\Users\\' + this.who() + '\nConnected over a slow link?: No';
+    if (sc !== 'user') { if (!this.admin) { if (sc === 'computer') return this.fail('ERROR: Access denied'); } else out += part('COMPUTER SETTINGS', 'CN=' + HOST + ',OU=PCs,' + DOMDN, ['Office PCs', 'Default Domain Policy'], ['Local Group Policy']); }
+    if (sc !== 'computer') out += part('USER SETTINGS', u.dn, ['Office staff'], ['Default Domain Policy', 'Local Group Policy']);
+    return out + '\n\n(The practice PC leaves out the list of security groups that each part ends with.' + (this.admin || sc === 'user' ? ')' : ' The computer’s part needs an administrator’s Command Prompt.)');
+  };
+
+  /* ── a PowerShell session on DC01: Enter-PSSession, the Active Directory cmdlets there, and exit ── */
+  var RPROMPT = 'C:\\Users\\ITAdmin\\Documents';
+  PC.prototype.remoteNow = function () { return this.shells[this.shells.length - 1].remote || ''; };
+  PC.prototype.rprompt = function () { return '[' + this.remoteNow() + ']: PS ' + RPROMPT + '> '; };
+  var RNOTE = '(The practice PC’s session on DC01 runs the Active Directory cmdlets, Get-WinEvent, hostname and whoami. In a real session, any command runs on the server.)';
+  def('Enter-PSSession', 'c', { pos: ['ComputerName'], named: ['Credential', 'Port', 'Authentication', 'Session', 'Name', 'Id'], sw: ['UseSSL'] }, function (el, ctx) {
+    var b = bind(el, this.spec, ctx), pc = ctx.pc, n = b.ComputerName === undefined ? '' : cell(b.ComputerName);
+    if (pc.remoteNow()) return ['(You’re already in a session on ' + pc.remoteNow() + '. `exit` comes back first.)'];
+    if (!/^(dc01|dc01\.office\.example|192\.168\.1\.5)$/i.test(n) || !pc.dom) return ['(The practice PC can open a session only to DC01, the domain controller, in the lessons where the office has a domain.)'];
+    if (!pc.admin) ctx.stop(el, 'Connecting to remote server ' + n + ' failed with the following error message : Access is denied. For more information, see the about_Remote_Troubleshooting Help topic.', 'InvalidArgument: (' + n + ':String) [Enter-PSSession], PSRemotingTransportException', 'CreateRemoteRunspaceFailed');
+    pc.key('Enter-PSSession'); pc.shells.push({ sh: 'ps', remote: 'DC01', cwd: pc.cwd.slice(), scope: new Scope() }); return [];
+  });
+  def('Exit-PSSession', 'c', {}, function (el, ctx) { if (ctx.pc.remoteNow()) ctx.pc.psExit(); return []; });
+  var ADU_T = 'Microsoft.ActiveDirectory.Management.ADUser', ADA_T = 'Microsoft.ActiveDirectory.Management.ADAccount', ADPROPS = ['LockedOut', 'LastLogonDate', 'PasswordLastSet', 'BadLogonCount'];
+  var sorted = function (p) { var o = {}; keys(p).sort(function (x, y) { return low(x) < low(y) ? -1 : low(x) > low(y) ? 1 : 0; }).forEach(function (k) { o[k] = p[k]; }); return o; };
+  var adExtra = function (u, k) { return { lockedout: u.locked, lastlogondate: u.last, passwordlastset: dt('23/11/2026 09:02:37'), badlogoncount: u.locked ? 10 : 0 }[low(k)]; };
+  var adUserObj = function (u, props) {
+    var p = { DistinguishedName: u.dn, Enabled: u.enabled, GivenName: u.given, Name: u.name, ObjectClass: 'user', ObjectGUID: u.guid, SamAccountName: u.sam, SID: DOMSID + '-' + u.rid, Surname: u.sur, UserPrincipalName: u.upn };
+    (props || []).forEach(function (k) { var nm = ADPROPS.filter(function (x) { return low(x) === low(k); })[0]; if (nm) p[nm] = adExtra(u, nm); });
+    var o = obj(ADU_T, sorted(p)); o.str = u.dn; o.ad = u; return o;
+  };
+  var adAcctObj = function (u) { var o = obj(ADA_T, sorted({ AccountExpirationDate: null, DistinguishedName: u.dn, Enabled: u.enabled, LastLogonDate: u.last, LockedOut: u.locked, Name: u.name, ObjectClass: 'user', ObjectGUID: u.guid, PasswordExpired: false, PasswordNeverExpires: false, SamAccountName: u.sam, SID: DOMSID + '-' + u.rid, UserPrincipalName: u.upn })); o.str = u.dn; o.ad = u; return o; };
+  /* The account an -Identity names (SamAccountName or distinguished name), or the ones handed down the pipeline. */
+  var adWho = function (el, ctx, b, input) {
+    var U = ctx.pc.dom.users, out = input.filter(function (x) { return isObj(x) && x.ad; }).map(function (x) { return x.ad; });
+    if (b.Identity !== undefined) flat(b.Identity).forEach(function (v) {
+      if (isObj(v) && v.ad) { out.push(v.ad); return; }
+      var n = cell(v), u = U[low(n)] || keys(U).map(function (k) { return U[k]; }).filter(function (x) { return low(x.dn) === low(n); })[0];
+      if (!u) ctx.stop(el, 'Cannot find an object with identity: \'' + n + '\' under: \'' + DOMDN + '\'.', 'ObjectNotFound: (' + n + ':ADUser) [' + el.who + '], ADIdentityNotFoundException', 'ActiveDirectoryCmdlet:Microsoft.ActiveDirectory.Management.ADIdentityNotFoundException,Microsoft.ActiveDirectory.Management.Commands.' + el.who.replace(/-/g, ''));
+      out.push(u);
+    });
+    return out;
+  };
+  var RCMD = {}, rdef = function (name, spec, run) { RCMD[low(name)] = { name: name, spec: spec, run: run }; };
+  rdef('Get-ADUser', { pos: ['Identity'], named: ['Filter', 'Properties', 'SearchBase', 'Server', 'LDAPFilter'], sw: [] }, function (el, ctx, input) {
+    var b = bind(el, this.spec, ctx), U = ctx.pc.dom.users, props = b.Properties === undefined ? [] : names(b.Properties), star = props.indexOf('*') >= 0, list;
+    if (star) props = ADPROPS;
+    if (b.Identity !== undefined || input.length) list = adWho(el, ctx, b, input);
+    else if (b.Filter !== undefined && cell(b.Filter).trim() === '*') list = keys(U).map(function (k) { return U[k]; });
+    else return ['(The practice PC’s Get-ADUser takes an account’s name, such as `Get-ADUser Jo`, or `-Filter *` for every account.)'];
+    return list.map(function (u) { return adUserObj(u, props); }).concat(star ? ['(A real `-Properties *` lists well over a hundred properties. The practice PC adds a few.)'] : []);
+  });
+  rdef('Search-ADAccount', { named: ['SearchBase', 'Server'], sw: ['LockedOut', 'AccountDisabled', 'UsersOnly', 'PasswordExpired', 'AccountExpired', 'AccountInactive', 'ComputersOnly'] }, function (el, ctx) {
+    var b = bind(el, this.spec, ctx), U = ctx.pc.dom.users, list = keys(U).map(function (k) { return U[k]; });
+    if (b.LockedOut) return list.filter(function (u) { return u.locked; }).map(adAcctObj);
+    if (b.AccountDisabled) return list.filter(function (u) { return !u.enabled; }).map(adAcctObj);
+    if (b.PasswordExpired || b.AccountExpired || b.AccountInactive) return [];
+    return ['(The practice PC’s Search-ADAccount takes -LockedOut or -AccountDisabled.)'];
+  });
+  rdef('Unlock-ADAccount', { pos: ['Identity'], named: ['Server'], sw: ['PassThru'] }, function (el, ctx, input) { var b = bind(el, this.spec, ctx); adWho(el, ctx, b, input).forEach(function (u) { u.locked = false; }); return []; });
+  rdef('Set-ADUser', { pos: ['Identity'], named: ['ChangePasswordAtLogon', 'Description', 'Server'], sw: ['PassThru'] }, function (el, ctx, input) {
+    var b = bind(el, this.spec, ctx), who = adWho(el, ctx, b, input);
+    if (b.ChangePasswordAtLogon === undefined) return ['(The practice PC’s Set-ADUser changes only -ChangePasswordAtLogon.)'];
+    who.forEach(function (u) { u.must = truthy(b.ChangePasswordAtLogon); }); return [];
+  });
+  rdef('ConvertTo-SecureString', { pos: ['String'], named: ['Key'], sw: ['AsPlainText', 'Force'] }, function (el, ctx) { var b = bind(el, this.spec, ctx), o = obj('System.Security.SecureString', { Length: cell(b.String).length }); o.str = 'System.Security.SecureString'; o.secret = cell(b.String); return [o]; });
+  /* Set-ADAccountPassword asks for the password twice, and shows a star for each letter typed. Without -Reset it asks for the old one first. */
+  rdef('Set-ADAccountPassword', { pos: ['Identity'], named: ['NewPassword', 'OldPassword', 'Server'], sw: ['Reset', 'PassThru'] }, function (el, ctx, input) {
+    var b = bind(el, this.spec, ctx), pc = ctx.pc, who = adWho(el, ctx, b, input)[0];
+    if (!who) ctx.stop(el, 'Cannot process command because of one or more missing mandatory parameters: Identity.', 'InvalidArgument: (:) [Set-ADAccountPassword], ParameterBindingException', 'MissingMandatoryParameter,Microsoft.ActiveDirectory.Management.Commands.SetADAccountPassword');
+    if (b.NewPassword !== undefined) { if (!isObj(b.NewPassword) || b.NewPassword.secret === undefined) ctx.stop(el, 'Cannot bind parameter \'NewPassword\'. Cannot convert the "' + cell(b.NewPassword) + '" value of type "' + typeName(b.NewPassword) + '" to type "System.Security.SecureString".', 'InvalidArgument: (:) [Set-ADAccountPassword], ParameterBindingException', 'CannotConvertArgumentNoMessage,Microsoft.ActiveDirectory.Management.Commands.SetADAccountPassword'); who.pw = b.NewPassword.secret; return []; }
+    var old = null, first = null, at = el.at, end = el.end;
+    var fail = function (msg) { var t = psErrText(ctx, at, end, 'Set-ADAccountPassword', msg, 'NotSpecified: (' + who.sam + ':ADAccount) [Set-ADAccountPassword], ADPasswordException', 'ActiveDirectoryServer:86,Microsoft.ActiveDirectory.Management.Commands.SetADAccountPassword'); pc.err = t; return '\n' + t; };
+    var hidden = function (f) { f.hide = true; f.stars = true; return f; };
+    var ask = function () { pc.pending = hidden(function (p) { first = p; pc.pending = hidden(function (p2) { if (p2 !== first) return '\n' + ask(); if (old !== null && old !== who.pw) return fail('The specified network password is not correct.'); who.pw = p2; return ''; }); return '\nRepeat Password:'; }); return 'Please enter the desired password for \'' + who.dn + '\'\nPassword:'; };
+    ctx.ask = true;
+    if (b.Reset) return [ask()];
+    pc.pending = hidden(function (p) { old = p; return '\n' + ask(); });
+    return ['Please enter the current password for \'' + who.dn + '\'\nPassword:'];
+  });
+  /* A command typed in the session on DC01: its own cmdlets, the ones that only shape what comes back, Get-WinEvent (DC01's logs), hostname and whoami. */
+  function remoteCmd(el, ctx, input, piped) {
+    var pc = ctx.pc, raw = el.name, l = low(raw), name = low(ALIAS[l] || raw), r = RCMD[name]; input = input || [];
+    if (r) { el.who = r.name; pc.key(r.name); return r.run(el, ctx, input, piped) || []; }
+    if (name === 'get-winevent') { var c = CMDLETS[name], keep = pc.logs; el.who = c.name; pc.key(c.name); pc.logs = pc.dom.logs; try { return c.run(el, ctx, input, piped) || []; } finally { pc.logs = keep; } }
+    if (l === 'exit' || /^(select-object|where-object|sort-object|format-table|format-list|foreach-object|measure-object|write-host|write-output|exit-pssession|clear-host|get-help|enter-pssession)$/.test(name)) return null;
+    if (/^hostname(\.exe)?$/.test(l)) return ['DC01'];
+    if (/^whoami(\.exe)?$/.test(l)) return [low(NETBIOS) + '\\itadmin'];
+    return [RNOTE];
+  }
+
+  /* ── Wi-Fi: a second adapter, and its saved profiles (netsh wlan) ── */
+  var WIFIDESC = 'Intel(R) Wi-Fi 6E AX211 160MHz', WIFIMAC = '8C-17-59-3D-A2-6E', WIFIIP = '192.168.1.37';
+  PC.prototype.wifiBlock = function (all) {
+    var w = this.wifi; if (!w) return '';
+    var L = ['', '', 'Wireless LAN adapter Wi-Fi:', ''];
+    if (!w.on) { L.push(dotted('Media State', 'Media disconnected'), dotted('Connection-specific DNS Suffix')); if (all) L.push(dotted('Description', WIFIDESC), dotted('Physical Address', WIFIMAC), dotted('DHCP Enabled', 'Yes'), dotted('Autoconfiguration Enabled', 'Yes')); return L.join('\n'); }
+    L.push(dotted('Connection-specific DNS Suffix', SUFFIX));
+    if (all) L.push(dotted('Description', WIFIDESC), dotted('Physical Address', WIFIMAC), dotted('DHCP Enabled', 'Yes'), dotted('Autoconfiguration Enabled', 'Yes'));
+    L.push(dotted('Link-local IPv6 Address', 'fe80::3c2a:91d4:7b0e:5f12%15' + (all ? '(Preferred) ' : '')).replace(/ $/, ''), dotted('IPv4 Address', WIFIIP + (all ? '(Preferred) ' : '')).replace(/ $/, ''), dotted('Subnet Mask', '255.255.255.0'));
+    if (all) L.push(dotted('Lease Obtained', this.net.leased), dotted('Lease Expires', this.net.leased.replace(/^(\d\d)/, function (d) { return ('0' + (+d + 1)).slice(-2); })));
+    L.push(dotted('Default Gateway', '192.168.1.1'));
+    if (all) L.push(dotted('DHCP Server', '192.168.1.1'), dotted('DNS Servers', this.dnsServer()), dotted('NetBIOS over Tcpip', 'Enabled'));
+    return L.join('\n');
+  };
+  PC.prototype.wifiNic = function () {
+    if (!this.wifi) return [];
+    return [obj('Microsoft.Management.Infrastructure.CimInstance#ROOT/StandardCimv2/MSFT_NetAdapter', { Name: 'Wi-Fi', InterfaceDescription: WIFIDESC, ifIndex: 15, Status: this.wifi.on ? 'Up' : 'Disconnected', MacAddress: WIFIMAC, LinkSpeed: this.wifi.on ? '1.2 Gbps' : '0 bps', MediaConnectionState: this.wifi.on ? 'Connected' : 'Disconnected', AdminStatus: 'Up' })];
+  };
+  PC.prototype.wifiCfg = function () {
+    if (!this.wifi || !this.wifi.on) return [];
+    var p = { InterfaceAlias: 'Wi-Fi', InterfaceIndex: 15, InterfaceDescription: WIFIDESC, Profile: this.wifi.on, IPv4Address: WIFIIP, IPv6DefaultGateway: '', IPv4DefaultGateway: '192.168.1.1', DNSServer: this.dnsServer() };
+    p.lines = [['InterfaceAlias', 'InterfaceAlias'], ['InterfaceIndex', 'InterfaceIndex'], ['InterfaceDescription', 'InterfaceDescription'], ['NetProfile.Name', 'Profile'], ['IPv4Address', 'IPv4Address'], ['IPv6DefaultGateway', 'IPv6DefaultGateway'], ['IPv4DefaultGateway', 'IPv4DefaultGateway'], ['DNSServer', 'DNSServer']];
+    var o = obj('NetIPConfiguration', p); o.str = 'NetIPConfiguration'; return [o];
+  };
+  PC.prototype.netsh = function (args) {
+    var a = args.map(low), kv = {}, plain = [];
+    args.forEach(function (x) { var m = /^([a-z]+)=(.*)$/i.exec(x); if (m) kv[low(m[1])] = m[2]; else plain.push(low(x)); });
+    if (a[0] !== 'wlan') return MISSING;
+    this.key('netsh wlan');
+    var w = this.wifi, NONE = 'There is no wireless interface on the system.';
+    var name = kv.name !== undefined ? kv.name : args.filter(function (x) { return !/=/.test(x); })[3];
+    if (plain[1] === 'show' && /^interfaces?$/.test(plain[2] || '')) {
+      if (!w) return NONE;
+      var r = function (k, v) { return '    ' + pad(k, 23) + ': ' + v; };
+      var L = [r('Name', 'Wi-Fi'), r('Description', WIFIDESC), r('GUID', '5b3e8f2a-9c41-4d7e-a610-2f8c0e7d4b19'), r('Physical address', low(WIFIMAC).replace(/-/g, ':')), r('State', w.on ? 'connected' : 'disconnected')];
+      if (w.on) L.push(r('SSID', w.on), r('Band', '5 GHz'), r('Channel', '36'), r('Network type', 'Infrastructure'), r('Radio type', '802.11ax'), r('Authentication', 'WPA2-Personal'), r('Cipher', 'CCMP'), r('Connection mode', 'Auto Connect'), r('Receive rate (Mbps)', '1201'), r('Transmit rate (Mbps)', '1201'), r('Signal', '88%'), r('Profile', w.on));
+      return '\nThere is 1 interface on the system:\n\n' + L.join('\n') + '\n\n' + r('Hosted network status', 'Not available') + '\n\n(The practice PC leaves out a few lines that a real PC shows, such as the access point’s BSSID.)';
+    }
+    if (plain[1] === 'show' && plain[2] === 'profiles' && !name) {
+      if (!w) return NONE;
+      return '\nProfiles on interface Wi-Fi:\n\nGroup policy profiles (read only)\n---------------------------------\n    <None>\n\nUser profiles\n-------------\n' + w.profiles.map(function (p) { return '    All User Profile     : ' + p; }).join('\n') + '\n';
+    }
+    if (plain[1] === 'show' && /^profiles?$/.test(plain[2] || '')) { if (!w) return NONE; if (w.profiles.map(low).indexOf(low(name)) < 0) return this.fail('Profile "' + name + '" is not found on the system.'); return '(The practice PC doesn’t show a profile’s settings. On a real PC this lists them: the network’s name, how it connects, and its security.)'; }
+    if (plain[1] === 'delete' && plain[2] === 'profile') {
+      if (!w) return NONE;
+      if (!name) return this.fail('One or more parameters for the command are not correct or missing.');
+      var hit = w.profiles.filter(function (p) { return low(p) === low(name); })[0];
+      if (!hit) return this.fail('Profile "' + name + '" is not found on any interface.');
+      w.profiles = w.profiles.filter(function (p) { return p !== hit; }); if (w.on === hit) w.on = null;
+      return 'Profile "' + hit + '" is deleted from interface "Wi-Fi".';
+    }
+    if (plain[1] === 'connect') {
+      if (!w) return NONE;
+      var c = w.profiles.filter(function (p) { return low(p) === low(name || ''); })[0];
+      if (!c) return this.fail('There is no profile "' + (name || '') + '" assigned to the specified interface.');
+      w.on = c; return 'Connection request was completed successfully.';
+    }
+    return '(The practice PC’s netsh wlan knows show interfaces, show profiles, connect and delete profile. A real PC’s `netsh wlan ?` lists the rest.)';
+  };
+
+  /* Command Prompt's Level 4 programs. */
+  var L4CMD = { 'manage-bde': 'manageBde', dsregcmd: 'dsregcmd', netsh: 'netsh' }, l4cmd = function (c) { c = c.replace(/\.exe$/, ''); return Object.prototype.hasOwnProperty.call(L4CMD, c) ? L4CMD[c] : null; };
+  GUI.quickassist = 'Quick Assist'; GUI['wf.msc'] = 'Windows Defender Firewall with Advanced Security'; GUI['firewall.cpl'] = 'Windows Defender Firewall'; GUI['windowsdefender:'] = 'Windows Security';
+  NATIVE = new RegExp(NATIVE.source.replace('|fsmgmt\\.msc)', '|fsmgmt\\.msc|manage-bde|dsregcmd|quickassist|wf\\.msc|firewall\\.cpl)'), 'i');
+  MODS.mp = ['Function', 'Defender', '1.0']; MODS.fw = ['Function', 'NetSecurity', '2.0.0.0']; MODS.nc = ['Function', 'NetConnection', '1.0.0.0']; MODS.bl = ['Function', 'BitLocker', '1.0.0.0'];
+  SYN['Get-MpComputerStatus'] = 'Gets the status of antimalware software on the computer.'; SYN['Update-MpSignature'] = 'Updates the antimalware definitions on a computer.'; SYN['Start-MpScan'] = 'Starts a scan on a computer.';
+  SYN['Get-MpThreatDetection'] = 'Gets active and past malware threats that Windows Defender detected.'; SYN['Get-MpThreat'] = 'Gets the history of threats detected on the computer.'; SYN['Remove-MpThreat'] = 'Removes active threats from a computer.';
+  SYN['Get-NetFirewallProfile'] = 'Displays settings that apply to the per-profile configurations of the Windows Firewall with Advanced Security.'; SYN['Get-BitLockerVolume'] = 'Gets information about volumes that BitLocker can protect.';
+  SYN['Suspend-BitLocker'] = 'Suspends Bitlocker encryption for the specified volume.'; SYN['Resume-BitLocker'] = 'Restores encryption on a volume.'; SYN['Enter-PSSession'] = 'Starts an interactive session with a remote computer.';
+  var PSMAN4 = {
+    'Get-MpComputerStatus': 'Get-MpComputerStatus: Microsoft Defender’s state: whether it’s on, and how old its signatures are', 'Update-MpSignature': 'Update-MpSignature: fetch Defender’s latest signatures',
+    'Start-MpScan': 'Start-MpScan -ScanType QuickScan: a scan of the places malware usually hides\n-ScanType FullScan  every file on the PC', 'Get-MpThreatDetection': 'Get-MpThreatDetection: what Defender has found, and whether it dealt with it',
+    'Get-MpThreat': 'Get-MpThreat: each threat Defender knows of, its name, and whether it’s still active', 'Remove-MpThreat': 'Remove-MpThreat: deal with the active threats now',
+    'Disable-ComputerRestore': 'Disable-ComputerRestore -Drive "C:\\": switch System Restore off, deleting the restore points. Needs an administrator', 'Enable-ComputerRestore': 'Enable-ComputerRestore -Drive "C:\\": switch System Restore back on. Needs an administrator',
+    'Disable-NetAdapter': 'Disable-NetAdapter -Name Ethernet: take the PC off the network. Needs an administrator', 'Get-NetFirewallProfile': 'Get-NetFirewallProfile: the firewall’s three profiles, Domain, Private and Public\n| Format-Table Name, Enabled  whether each is on',
+    'Set-NetFirewallProfile': 'Set-NetFirewallProfile -Profile Private -Enabled True: turn the firewall on for a profile. Needs an administrator', 'Get-NetConnectionProfile': 'Get-NetConnectionProfile: each network, and whether Windows treats it as Public, Private or a domain’s',
+    'Set-NetConnectionProfile': 'Set-NetConnectionProfile -InterfaceAlias Ethernet -NetworkCategory Private: change a network’s category. Needs an administrator', 'Get-NetFirewallRule': 'Get-NetFirewallRule -DisplayGroup "Remote Desktop": the firewall’s rules in a group',
+    'Enable-NetFirewallRule': 'Enable-NetFirewallRule -DisplayGroup "Remote Desktop": switch a group of rules on. Needs an administrator', 'Disable-NetFirewallRule': 'Disable-NetFirewallRule: switch rules off',
+    'Get-BitLockerVolume': 'Get-BitLockerVolume: whether BitLocker protects each drive. Needs an administrator', 'Suspend-BitLocker': 'Suspend-BitLocker -MountPoint "C:" -RebootCount 1: pause BitLocker until the next restart, for a firmware update',
+    'Resume-BitLocker': 'Resume-BitLocker -MountPoint "C:": turn BitLocker’s protection back on', 'manage-bde': 'manage-bde -status C:: BitLocker’s state for drive C. Needs an administrator', 'manage-bde -protectors': 'manage-bde -protectors -get C:: the key protectors, with the recovery key’s ID and password',
+    dsregcmd: 'dsregcmd /status: whether the PC is joined to a domain or to Microsoft Entra ID', 'net user /domain': 'net user Jo /domain: a domain account, as the domain controller sees it',
+    'Enter-PSSession': 'Enter-PSSession DC01: run commands on another PC, here the domain controller. `exit` comes back', 'Get-ADUser': 'Get-ADUser Jo -Properties LockedOut: a domain account, and whether it’s locked out',
+    'Search-ADAccount': 'Search-ADAccount -LockedOut: every account that’s locked out', 'Unlock-ADAccount': 'Unlock-ADAccount -Identity Jo: unlock a domain account', 'Set-ADAccountPassword': 'Set-ADAccountPassword -Identity Jo -Reset: set a new password, typed twice',
+    'Set-ADUser': 'Set-ADUser -Identity Jo -ChangePasswordAtLogon $true: make them choose a new password when they sign in', 'netsh wlan': 'netsh wlan show profiles: the Wi-Fi networks this PC remembers\nnetsh wlan show interfaces  the Wi-Fi adapter, and what it’s joined\nnetsh wlan delete profile name="X"  forget one'
+  };
+  keys(PSMAN4).forEach(function (k) { PSMAN[k] = PSMAN4[k]; });
+  /* What Level 4 adds to where the PC ends up, and what's said when it isn't where it should be. */
+  var shape4 = function (sim) {
+    var m = sim.mp, ad = null;
+    if (sim.dom) { ad = {}; keys(sim.dom.users).forEach(function (k) { var u = sim.dom.users[k]; ad[k] = { n: u.given || u.sam, locked: u.locked, pw: u.pw, must: u.must }; }); }
+    return { mp: { ups: m.ups, qn: m.qn, fn: m.fn, act: m.threats.filter(function (t) { return t.active; }).map(function (t) { return t.name; }) }, rp: sim.rp, fw: { Domain: sim.fw.Domain, Private: sim.fw.Private, Public: sim.fw.Public }, cat: sim.cat,
+      procs: sim.procs.filter(function (p) { return p.n !== THREAT.exe; }).map(function (p) { return { n: p.n, pid: p.pid, hung: p.hung }; }),     // the trojan's program is judged as Defender's threat, below
+      rdp: sim.rdp.rules.slice(), bl: sim.bl ? sim.bl.susp : null, ad: ad, wifi: sim.wifi ? sim.wifi.profiles.slice() : null, remote: sim.remoteNow() };
+  };
+  var differ4 = function (got, want, start) {
+    var k, i;
+    /* Defender */
+    var gone = function (x, y) { return x.filter(function (t) { return y.indexOf(t) < 0; }); };
+    if (gone(got.mp.act, want.mp.act).length) return 'Defender’s threat ' + gone(got.mp.act, want.mp.act)[0] + ' is still active. A full scan, `Start-MpScan -ScanType FullScan`, deals with it.';
+    if (gone(want.mp.act, got.mp.act).length) return 'Defender has already dealt with the threat, and this stage is only for finding out: what it is, where it is, and whether it ran.';
+    if (want.rp !== got.rp) return want.rp ? 'System Restore is still off. `Enable-ComputerRestore -Drive "C:\\"` turns it back on, so that the next restore point is a clean one.' : 'System Restore is still on for drive C. `Disable-ComputerRestore -Drive "C:\\"` turns it off, and deletes the restore points the malware could be hiding in.';
+    if (want.mp.ups > start.mp.ups && got.mp.ups <= start.mp.ups) return 'Defender’s signatures haven’t been updated. `Update-MpSignature` fetches the latest' + (got.nic === false ? ', once the PC is back on the network.' : '.');
+    if (want.mp.qn > start.mp.qn && got.mp.qn <= start.mp.qn && got.mp.fn <= start.mp.fn) return 'Defender hasn’t scanned yet. `Start-MpScan -ScanType QuickScan` runs a quick scan.';
+    if (want.mp.fn > start.mp.fn && got.mp.fn <= start.mp.fn) return 'There’s been no full scan yet. `Start-MpScan -ScanType FullScan` checks every file.';
+    /* the firewall, the network's category and Remote Desktop's rules */
+    for (i = 0; i < PROFILES.length; i++) { k = PROFILES[i]; if (got.fw[k] !== want.fw[k]) return want.fw[k] ? 'The firewall is still off for the ' + k + ' profile. `Set-NetFirewallProfile -Profile ' + k + ' -Enabled True` turns it back on.' : 'The firewall was turned off for the ' + k + ' profile, and it should stay on.'; }
+    if (got.cat !== want.cat) return want.cat === 'Private' ? 'Windows still treats the office network as ' + got.cat + '. `Set-NetConnectionProfile -InterfaceAlias Ethernet -NetworkCategory Private` makes it Private.' : 'The office network’s category should be ' + want.cat + ', and it’s ' + got.cat + '.';
+    for (i = 0; i < RDRULES.length; i++) if (got.rdp[i] !== want.rdp[i]) return want.rdp[i] ? 'The firewall rule ' + RDRULES[i][1] + ' is still off. `Enable-NetFirewallRule -DisplayGroup "Remote Desktop"` switches the whole group on.' : 'The firewall rule ' + RDRULES[i][1] + ' was switched on, and this step didn’t ask for that.';
+    /* BitLocker */
+    if (got.bl !== want.bl) return want.bl > 0 && got.bl === 0 ? 'BitLocker isn’t suspended, so a firmware update would bring up the recovery screen. `Suspend-BitLocker -MountPoint "C:" -RebootCount 1` suspends it until the next restart.' : want.bl > 0 && got.bl === -1 ? 'BitLocker is suspended until someone resumes it. `-RebootCount 1` lets it resume by itself after one restart.' : want.bl === 0 && got.bl !== 0 ? 'BitLocker is still suspended, so drive C isn’t protected. `Resume-BitLocker -MountPoint "C:"` turns protection back on.' : 'BitLocker isn’t in the state asked for.';
+    /* the domain's accounts */
+    if (want.ad && got.ad) for (k in want.ad) {
+      var w = want.ad[k], g = got.ad[k], s = start.ad ? start.ad[k] : w;
+      if (g.locked && !w.locked) return w.n + '’s domain account is still locked out. On DC01, `Unlock-ADAccount -Identity ' + w.n + '` unlocks it.';
+      if (g.pw !== w.pw) return w.pw !== s.pw && g.pw === s.pw ? w.n + '’s password hasn’t been reset yet. On DC01, `Set-ADAccountPassword -Identity ' + w.n + ' -Reset` asks for the new one.' : w.pw === s.pw ? w.n + '’s password was reset, and ' + w.n + ' still knows the old one: unlocking was all that was needed.' : w.n + '’s new password isn’t the one asked for.';
+      if (g.must !== w.must) return w.must ? w.n + ' should have to choose a new password at the next sign-in: `Set-ADUser -Identity ' + w.n + ' -ChangePasswordAtLogon $true`.' : w.n + ' shouldn’t be made to change their password.';
+    }
+    /* Wi-Fi profiles */
+    if (want.wifi && got.wifi) {
+      for (i = 0; i < got.wifi.length; i++) if (want.wifi.indexOf(got.wifi[i]) < 0) return 'The PC still remembers the Wi-Fi network ' + got.wifi[i] + '. `netsh wlan delete profile name="' + got.wifi[i] + '"` makes it forget.';
+      for (i = 0; i < want.wifi.length; i++) if (got.wifi.indexOf(want.wifi[i]) < 0) return 'The profile for ' + want.wifi[i] + ' has been deleted, and the PC should still remember it.';
+    }
+    /* where the window ends: on OFFICE-PC14, or in the session on DC01 */
+    if (got.remote !== want.remote) return got.remote ? 'You’re still in the session on DC01 at the end. `exit` comes back to OFFICE-PC14.' : 'The rest is done on DC01: `Enter-PSSession DC01` opens a session there.';
+    return '';
+  };
+
   /* ── setting up a step's PC ── */
   PC.prototype.prepare = function (setup) {
     var s = this, lines = String(setup || '').split('\n'), i, line, m, admin = false, cd = null, ps = false;
@@ -3226,6 +3750,7 @@ var LOOP_WIN = (function () {
       if ((m = /^@file\s+(.+?)\s+(\d+)$/.exec(line))) { var pp = this.parts(m[1]), dir = this.node(pp.slice(0, -1)); if (!dir) throw new Error('setup: no folder for ' + m[1]); dir.k[low(pp[pp.length - 1])] = F(pp[pp.length - 1], +m[2], { t: '27/11/2026  12:10' }); continue; }
       if ((m = /^@boot\s+(\S+)\s+(\S+)$/.exec(line))) { this.sys.boot = m[1] + ', ' + m[2]; continue; }
       if ((m = /^@user\s+(\S+)(.*)$/.exec(line))) { var u = this.users[low(m[1])] || (this.users[low(m[1])] = account(m[1], '', ['Users'], true, { set: '02/09/2026 10:31:07' })); if (/admin/.test(m[2]) && u.groups.indexOf('Administrators') < 0) u.groups.unshift('Administrators'); if (/locked/.test(m[2])) u.locked = true; if (/disabled/.test(m[2])) u.active = false; continue; }
+      if (line.charAt(0) === '@' && this.dir4(line)) continue;
       if (line.charAt(0) === '@') throw new Error('setup: unknown direction ' + line);
       this.err = null; this.exec(line); this.pending = null;
       if (this.err && !this.setupErr) this.setupErr = this.err + ' (setup line: ' + line + ')';
@@ -3268,9 +3793,9 @@ var LOOP_WIN = (function () {
       if (live && line) sim.err = null;
       if (sim.pending && screen.length) {
         if (!line && !sim.pending.blank) continue;
-        hidden = !!sim.pending.hide;
+        hidden = !!sim.pending.hide; var stars = !!sim.pending.stars;      // stars: a password shown as * (Level 4's Set-ADAccountPassword)
         out = sim.exec(line);
-        screen[screen.length - 1].t += (hidden ? '' : line) + (out ? (/^\n/.test(out) || hidden ? '' : '\n') + out : '');
+        screen[screen.length - 1].t += (hidden ? (stars ? new Array(line.length + 1).join('*') : '') : line) + (out ? (/^\n/.test(out) || hidden ? '' : '\n') + out : '');
         outs.push(out || ''); said.push(true); continue;
       }
       if (!line) continue;
@@ -3297,7 +3822,7 @@ var LOOP_WIN = (function () {
       net: { mode: sim.net.cable ? sim.net.mode : 'unplugged' }, stale: stale, sys: { corrupt: sim.sys.corrupt, store: sim.sys.store, dirty: sim.sys.dirty, chk: sim.sys.chk, boots: sim.sys.boots, offs: sim.sys.offs },
       cwd: low(sim.here(sim.canon(sim.cwd))), admin: sim.admin, closed: sim.closed,
       shell: sim.shells[sim.shells.length - 1].sh, nic: sim.nic, policy: sim.policy.CurrentUser + ' ' + sim.policy.LocalMachine, maps: (function () { var o = {}; keys(sim.maps).sort().forEach(function (L) { o[L] = low(sim.maps[L].root); }); return o; })() };
-    var s3 = shape3(sim); keys(s3).forEach(function (x) { out[x] = s3[x]; }); return out;
+    var s3 = shape3(sim), s4 = shape4(sim); keys(s3).forEach(function (x) { out[x] = s3[x]; }); keys(s4).forEach(function (x) { out[x] = s4[x]; }); return out;
   }
   var same = function (a, b) { return JSON.stringify(a) === JSON.stringify(b); };
   var pidKey = function (p) { return p.n + '#' + p.pid; };
@@ -3324,9 +3849,9 @@ var LOOP_WIN = (function () {
       if (!g) return start.users[k] ? 'The account ' + w.n + ' has been deleted, and it should still be there.' : 'There should be an account called ' + w.n + '. Add it with `net user ' + w.n + ' ... /add`.';
       if (g.locked && !w.locked) return w.n + '’s account is still locked out. `net user ' + w.n + ' /active:yes` unlocks it.';
       if (g.active !== w.active) return w.active ? w.n + '’s account is switched off. `/active:yes` switches it back on.' : w.n + '’s account should be switched off, with `net user ' + w.n + ' /active:no`, so nobody can sign in with it.';
-      if (!same(g.groups, w.groups)) return w.groups.indexOf('Administrators') >= 0 && g.groups.indexOf('Administrators') < 0 ? w.n + ' should be in the Administrators group.' : g.groups.indexOf('Administrators') >= 0 && w.groups.indexOf('Administrators') < 0 ? w.n + ' shouldn’t be an administrator. An everyday account belongs in Users only.' : (function () { var own = (want.lgroups || []).concat(got.lgroups || []).map(low), miss = w.groups.filter(function (x) { return g.groups.indexOf(x) < 0 && own.indexOf(low(x)) >= 0; })[0], more = g.groups.filter(function (x) { return w.groups.indexOf(x) < 0 && own.indexOf(low(x)) >= 0; })[0];
+      if (!same(g.groups, w.groups)) return w.groups.indexOf('Administrators') >= 0 && g.groups.indexOf('Administrators') < 0 ? w.n + ' should be in the Administrators group.' : g.groups.indexOf('Administrators') >= 0 && w.groups.indexOf('Administrators') < 0 ? w.n + ' shouldn’t be an administrator. An everyday account belongs in Users only.' : (function () { var own = (want.lgroups || []).concat(got.lgroups || []).map(low).concat(['remote desktop users']), miss = w.groups.filter(function (x) { return g.groups.indexOf(x) < 0 && own.indexOf(low(x)) >= 0; })[0], more = g.groups.filter(function (x) { return w.groups.indexOf(x) < 0 && own.indexOf(low(x)) >= 0; })[0];
         miss = miss && ((want.lgroups || []).filter(function (x) { return low(x) === miss; })[0] || miss); more = more && ((got.lgroups || []).filter(function (x) { return low(x) === more; })[0] || more);
-        return miss ? w.n + ' should be in the ' + miss + ' group: `net localgroup ' + miss + ' ' + w.n + ' /add`.' : more ? w.n + ' shouldn’t be in the ' + more + ' group.' : w.n + '’s groups aren’t the ones asked for.'; })();
+        return miss ? w.n + ' should be in the ' + miss + ' group: `net localgroup ' + (/\s/.test(miss) ? '"' + miss + '"' : miss) + ' ' + w.n + ' /add`.' : more ? w.n + ' shouldn’t be in the ' + more + ' group.' : w.n + '’s groups aren’t the ones asked for.'; })();
       if (g.pw !== w.pw) return w.n + '’s password isn’t the one asked for.';
       if (g.must !== w.must) return w.must ? w.n + ' should have to choose a new password at the next sign-in: add `/logonpasswordchg:yes`.' : w.n + ' shouldn’t be made to change their password.';
     }
@@ -3334,7 +3859,7 @@ var LOOP_WIN = (function () {
     /* the network */
     if (got.net.mode !== want.net.mode) return want.net.mode === 'apipa' && got.net.mode === 'dhcp' ? 'The PC already has a new address, and this stage is only for looking: change nothing yet.' : got.net.mode === 'apipa' ? 'The PC still has a 169.254 address, so it hasn’t got one from the router yet. `ipconfig /renew` asks again.' : got.net.mode === 'released' ? 'The PC has no IPv4 address now: `/release` gave it back. `ipconfig /renew` asks for a new one.' : 'The PC’s network address isn’t where it should be.';
     for (i = 0; i < got.stale.length; i++) if (want.stale.indexOf(got.stale[i]) < 0) return 'The DNS cache still holds an old address for ' + got.stale[i] + '. Clear it with `ipconfig /flushdns`.';
-    if (got.nic !== want.nic) return want.nic ? 'The network adapter is still disabled. `Enable-NetAdapter -Name Ethernet`, as an administrator, switches it back on.' : 'The network adapter has been disabled, and it should be on.';
+    if (got.nic !== want.nic) return want.nic ? 'The network adapter is still disabled. `Enable-NetAdapter -Name Ethernet`, as an administrator, switches it back on.' : start.nic ? 'The PC is still on the network. `Disable-NetAdapter -Name Ethernet`, as an administrator, takes it off, so that nothing can spread from it.' : 'The network adapter was switched back on, and this step leaves it off.';
     for (k in want.maps) if (got.maps[k] !== want.maps[k]) return got.maps[k] ? k + ': is mapped to ' + got.maps[k] + ', and should be ' + want.maps[k] + '.' : 'There should be a drive ' + k + ': mapped to ' + want.maps[k] + '. `net use ' + k + ': ' + want.maps[k] + '` maps it.';
     for (k in got.maps) if (!want.maps[k]) return 'Drive ' + k + ': is mapped, and it shouldn’t be. `net use ' + k + ': /delete` removes it.';
     if (got.policy !== want.policy) { var wp = want.policy.split(' '), gp = got.policy.split(' '); return wp[0] !== gp[0] ? (wp[0] === 'Undefined' ? 'The execution policy was changed, and it should have been left alone.' : 'Your own execution policy should be ' + wp[0] + ': `Set-ExecutionPolicy ' + wp[0] + ' -Scope CurrentUser`, then answer `Y`.') : 'The policy for the whole PC was changed. Change the one for you alone, with `-Scope CurrentUser`.'; }
@@ -3343,6 +3868,7 @@ var LOOP_WIN = (function () {
     if (got.sys.corrupt !== want.sys.corrupt) return got.sys.corrupt ? 'Windows’ own files haven’t been repaired yet. `sfc /scannow` finds and repairs them.' : 'Something was repaired that wasn’t asked for.';
     if (got.sys.chk !== want.sys.chk) return want.sys.chk ? 'The disk check isn’t booked yet: `chkdsk C: /f`, then answer `Y`.' : 'A disk check was booked that wasn’t asked for.';
     if (got.sys.dirty !== want.sys.dirty) return got.sys.dirty ? 'The disk still has errors. Book a check with `chkdsk C: /f`, and restart.' : 'The disk was checked when it shouldn’t have been.';
+    var m4 = differ4(got, want, start); if (m4) return m4;      // Level 4's first: what it checks never changes in Levels 1 to 3
     var m3 = differ3(got, want, start, ps); if (m3) return m3;
     /* files */
     var touched = !same(want.files, start.files), name = function (p, f) { return p.replace(/\\$/, '').split('\\').slice(0, -1).join('\\') + '\\' + f.n; }, show = function (p) { return 'C:' + p.slice(2).replace(/\\$/, ''); };
@@ -3455,6 +3981,13 @@ var LOOP_WIN = (function () {
     [/There is not an event log/, 'No log has that name. The ones in Event Viewer’s Windows Logs are Application, Security, Setup and System.'],
     [/MSFT_ScheduledTask objects found/, 'No task has that name. `Get-ScheduledTask` lists them, and a name with a space in it needs quotes.'],
     [/overridden by a policy defined/, 'Group Policy sets this, and it wins. `Get-ExecutionPolicy -List` shows it as MachinePolicy: that’s for whoever looks after the policy to change.']);
+  /* Level 4's errors */
+  TIPS.unshift([/System error 1355/, 'This PC isn’t joined to a domain, so there’s no domain controller to ask. `dsregcmd /status` shows how it’s joined.'], [/There is no wireless interface/, 'This PC has no Wi-Fi adapter, so there are no Wi-Fi profiles to show.'],
+    [/is not found on any interface|is not found on the system|There is no profile/, '`netsh wlan show profiles` lists the Wi-Fi networks this PC remembers, by name.']);
+  PSTIPS.unshift([/Cannot find an object with identity/, 'No account in the domain has that name. `Get-ADUser -Filter *` lists them, by SamAccountName.'], [/Connecting to remote server .* Access is denied/, 'A session on the domain controller needs an administrator: PowerShell opened with Run as administrator, as ITAdmin.'],
+    [/MSFT_NetFirewallProfile objects found/, 'The firewall’s profiles are called Domain, Private and Public.'], [/specified network password is not correct/, 'Without -Reset, Set-ADAccountPassword wants the old password first. An administrator resetting someone’s password adds -Reset.'],
+    [/BitLocker volume .* was not found/, 'The practice PC has one drive, C:.']);
+
   function friendly(err) {
     var m = String(err), i, lines = m.split('\n').filter(function (l) { return l.trim(); }), detail = lines[lines.length - 1] || m;
     if (/\+ FullyQualifiedErrorId|Suggestion \[3,General\]/.test(m)) {

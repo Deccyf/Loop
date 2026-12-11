@@ -93,7 +93,7 @@
   /* IT support: Windows' Command Prompt. A line starting with `rem` or `::` is a comment, as in a batch file. From Level 2, PowerShell
      too: a line starting with `#` is its comment, single quotes make a string, a cmdlet (Verb-Noun) is a keyword, and `$name` a variable. */
   LANG.win = { name: 'IT support', ext: 'cmd', indent: '', CONST: set('$true $false $null'), cmt: function (t) { return 'rem ' + t; },
-    KW: set('dir cd chdir type copy move del erase mkdir md rd rmdir ren rename echo cls ver help hostname whoami ipconfig ping tracert nslookup systeminfo tasklist taskkill sc net sfc dism chkdsk shutdown find findstr exit powershell foreach if else elseif icacls reg gpresult gpupdate schtasks robocopy'),
+    KW: set('dir cd chdir type copy move del erase mkdir md rd rmdir ren rename echo cls ver help hostname whoami ipconfig ping tracert nslookup systeminfo tasklist taskkill sc net sfc dism chkdsk shutdown find findstr exit powershell foreach if else elseif icacls reg gpresult gpupdate schtasks robocopy manage-bde dsregcmd netsh'),
     BI: set('user users localgroup accounts start stop query all release renew flushdns displaydns scannow online cleanup-image restorehealth checkhealth add delete active logonpasswordchg im pid fi'),
     re: /("(?:[^"\n])*"?|'(?:[^'\n])*'?)|(\b\d+(?:\.\d+)*\b)|([A-Za-z_][\w.-]*|\$[A-Za-z_]\w*(?::\w+)?)|(\s+)|([^\sA-Za-z_0-9"'$]+|\$)/g };
   LANG.win.tok = function (code) {
