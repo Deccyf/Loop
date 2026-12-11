@@ -2,10 +2,10 @@
      A running project (one stage for each unit) and a "Try it for real" card (one for each unit from Level 2 upwards), both ticked off by the learner;
      a search across every lesson and teaching card; a challenge for the week; outfits for Blink; text size and contrast; and a certificate for each level.
      The words for the projects and cards are in ext-zzyours.js and ext-zzyours2.js. */
-  ICON.find = '<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><circle cx="8.7" cy="8.7" r="5.2" fill="none" stroke="currentColor" stroke-width="2.3"/><path d="m12.8 12.8 4.2 4.2" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>';
-  ICON.proj = '<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M3 5.8 10 2.3l7 3.5v8.4l-7 3.5-7-3.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M3 5.8 10 9.3l7-3.5M10 9.3v8.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
-  ICON.real = '<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="10" rx="1.8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M7 17h6M10 13.5V17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
-  ICON.cert = '<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><circle cx="10" cy="7.5" r="5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M7.2 11.8 6 18l4-2.2 4 2.2-1.2-6.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
+  ICON.find = ico('<circle cx="10.5" cy="10.5" r="6.2"/><path d="m15.2 15.2 4.8 4.8"/>', 18);
+  ICON.proj = ico('<path d="M12 3.2 19.8 7.4v9.2L12 20.8l-7.8-4.2V7.4z"/><path d="M4.2 7.4 12 11.6l7.8-4.2M12 11.6v9.2"/>', 18);
+  ICON.real = ico('<rect x="3" y="4.5" width="18" height="12" rx="2.4"/><path d="M8.5 20.3h7M12 16.5v3.8"/>', 18);
+  ICON.cert = ico('<circle cx="12" cy="9.2" r="5.6"/><path d="M8.8 13.8 7.6 21l4.4-2.4 4.4 2.4-1.2-7.2"/>', 18);
 
   const PJ = typeof LOOP_PROJECT === 'object' && LOOP_PROJECT ? LOOP_PROJECT : {}, REAL = typeof LOOP_REAL === 'object' && LOOP_REAL ? LOOP_REAL : {};
   const REAL_FIG = { excel: 'xl-window', tsql: 'ssms-window', g8: 'gh-pr' };          // the drawn map of the real tool, where there is one

@@ -52,7 +52,7 @@
   }
   function footFb(ok, title, html, buttons) {
     foot.className = 'fb ' + (ok ? 'ok' : 'bad');
-    foot.innerHTML = '<div class="fb-h">' + (ok ? ICON.check : '') + esc(title) + fbBlink(ok) + '</div>' + (html ? '<div class="fb-t">' + html + '</div>' : '') + '<div class="fb-acts"></div>';
+    foot.innerHTML = '<div class="fb-h">' + (ok ? ICON.check : ICON.x) + esc(title) + fbBlink(ok) + '</div>' + (html ? '<div class="fb-t">' + html + '</div>' : '') + '<div class="fb-acts"></div>';
     const acts = $('.fb-acts', foot);
     buttons.forEach(b => {
       const e = document.createElement('button'); e.type = 'button'; e.className = 'key ' + (b.cls || ''); e.innerHTML = '<span>' + b.label + '</span>';

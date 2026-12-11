@@ -3,27 +3,31 @@
   const $$ = (s, r) => Array.prototype.slice.call((r || document).querySelectorAll(s));
   const app = $('#app'), topEl = $('#top'), main = $('#main'), foot = $('#foot'), nav = $('#nav');
 
+  /* Loop's own icons: one set, drawn on a 24-unit grid with a 2-unit stroke, round ends and round corners, outlines only (Run's
+     triangle is the one solid). The four in 23-yours.js (search, project, real tool, certificate) are drawn the same way. */
+  const ico = (body, size, cls) => '<svg' + (cls ? ' class="' + cls + '"' : '') + ' viewBox="0 0 24 24" width="' + size + '" height="' + size + '" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + body + '</svg>';
   const ICON = {
-    home: '<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M2.8 9.4 10 3l7.2 6.4V17h-4.7v-4.8h-5V17H2.8z" fill="currentColor"/></svg>',
-    tune: '<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M3 6h6.5m5 0H17M3 14h2.5m5 0H17" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"/><circle cx="12" cy="6" r="2.4" fill="currentColor"/><circle cx="8" cy="14" r="2.4" fill="currentColor"/></svg>',
-    chev: '<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="m7.5 4.5 5.5 5.5-5.5 5.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-    brain: '<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M10 4.2a3 3 0 0 0-5.4 1.3A3 3 0 0 0 3.5 11 3.2 3.2 0 0 0 7 15.6c1.3.6 2.4.1 3-1m0-10.4a3 3 0 0 1 5.4 1.3 3 3 0 0 1 1.1 5.5 3.2 3.2 0 0 1-3.5 4.6c-1.3.6-2.4.1-3-1m0-10.4v10.4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-    puzzle: '<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M4 7h3.2a1.8 1.8 0 1 1 3.6 0H14v3.2a1.8 1.8 0 1 1 0 3.6V17H4z" fill="currentColor"/></svg>',
-    play: '<svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true"><path d="M6 3.5v13l11-6.5z" fill="currentColor"/></svg>',
-    check: '<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M4 10.5l4.2 4.2L16.5 5.5" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-    lock: '<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><rect x="4" y="9" width="12" height="8.5" rx="2.2" fill="currentColor"/><path d="M7 9V6.6a3 3 0 0 1 6 0V9" fill="none" stroke="currentColor" stroke-width="2"/></svg>',
-    arrow: '<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M2.5 7.5h8V3.6L18 10l-7.5 6.4v-3.9h-8z" fill="currentColor"/></svg>',
-    flame: '<svg class="fl" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M10.6 1.8c.5 3 3.9 4.6 3.9 8.9a4.5 4.5 0 0 1-9 0c0-1.7.7-3 1.6-4 .3 1.3.9 2 1.7 2.3-.3-2.7.3-5.3 1.8-7.2z" fill="currentColor"/></svg>',
-    bolt: '<svg viewBox="0 0 20 20" width="17" height="17" aria-hidden="true"><path d="M11.5 1.5 4 11.2h4.3l-.8 7.3L16 8.3h-4.6z" fill="currentColor"/></svg>',
-    x: '<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>',
-    back: '<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M12.5 4.5 7 10l5.5 5.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-    fwd: '<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M7.5 4.5 13 10l-5.5 5.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-    steps: '<svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true"><path d="M4 4.5v11l7.5-5.5z" fill="currentColor"/><path d="M14.5 4.5v11" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>',
-    flag: '<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M5 17.5v-14M5 4h9.5l-2.2 3.2 2.2 3.3H5" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-    learn: '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M9 6.5h11M9 12h11M9 17.5h7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><circle cx="4.5" cy="6.5" r="1.6" fill="currentColor"/><circle cx="4.5" cy="12" r="1.6" fill="currentColor"/><circle cx="4.5" cy="17.5" r="1.6" fill="currentColor"/></svg>',
-    review: '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M19 12a7 7 0 1 1-2.2-5.1" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M19.5 3.5v4.2h-4.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-    code: '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M5 7l5.5 5L5 17M13 17.5h6.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-    stats: '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M6 19v-6M12 19V5M18 19v-9" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/></svg>'
+    home: ico('<path d="M3.5 10.8 12 4l8.5 6.8"/><path d="M5.8 9.2v10a1.3 1.3 0 0 0 1.3 1.3H10v-5.3h4v5.3h2.9a1.3 1.3 0 0 0 1.3-1.3v-10"/>', 20),
+    tune: ico('<path d="M4 7.5h8.5M18.5 7.5H20M4 16.5h1.5M11.5 16.5H20"/><circle cx="15.5" cy="7.5" r="2.7"/><circle cx="8.5" cy="16.5" r="2.7"/>', 20),
+    chev: ico('<path d="m9.5 6 6 6-6 6"/>', 16),
+    brain: ico('<path d="M12 5.6a3.1 3.1 0 0 0-5.9 1 3.1 3.1 0 0 0-1.9 5.4 3.3 3.3 0 0 0 3.5 5.6A2.7 2.7 0 0 0 12 18.8"/><path d="M12 5.6a3.1 3.1 0 0 1 5.9 1 3.1 3.1 0 0 1 1.9 5.4 3.3 3.3 0 0 1-3.5 5.6 2.7 2.7 0 0 1-4.3 1.2"/><path d="M12 5.6v13.2M9 10.5c1 0 1.8.5 2.2 1.3M15 10.5c-1 0-1.8.5-2.2 1.3"/>', 20),
+    puzzle: ico('<path d="M5 9h3.3a2.3 2.3 0 1 1 4.4 0H16v3.3a2.3 2.3 0 1 1 0 4.4V20H5z"/>', 20),
+    play: ico('<path d="M8 5.6v12.8a.9.9 0 0 0 1.4.8l10-6.4a.9.9 0 0 0 0-1.6l-10-6.4A.9.9 0 0 0 8 5.6z" fill="currentColor"/>', 16),
+    check: ico('<path d="M5 12.5l4.5 4.5L19 7.5"/>', 20),
+    lock: ico('<rect x="5" y="10.5" width="14" height="10" rx="2.6"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/><path d="M12 14.5v2"/>', 18),
+    arrow: ico('<path d="M5 12h14M13 6l6 6-6 6"/>', 20),
+    flame: ico('<path d="M12 21c3.8 0 6.6-2.6 6.6-6.4 0-4.4-3.2-6.3-4.9-10.6-1.8 1.5-2.9 3.6-2.9 6.1-1.2-.5-2-1.6-2.2-2.9-1.7 1.6-3.2 3.8-3.2 7.4C5.4 18.4 8.2 21 12 21z"/><path d="M12 21c-1.7 0-2.9-1.2-2.9-2.9 0-1.8 1.4-2.7 2.9-4.6 1.5 1.9 2.9 2.8 2.9 4.6 0 1.7-1.2 2.9-2.9 2.9z"/>', 18, 'fl'),
+    bolt: ico('<path d="M13.2 2.8 5 13.3h6.3L10.8 21.2 19 10.7h-6.3z"/>', 18),
+    x: ico('<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>', 20),
+    back: ico('<path d="M14.5 6l-6 6 6 6"/>', 16),
+    fwd: ico('<path d="m9.5 6 6 6-6 6"/>', 16),
+    steps: ico('<path d="M5.5 6.3v11.4a.8.8 0 0 0 1.2.7l8.3-5.7a.8.8 0 0 0 0-1.4L6.7 5.6a.8.8 0 0 0-1.2.7z"/><path d="M19 6v12"/>', 16),
+    flag: ico('<path d="M5.5 21V4"/><path d="M5.5 4.5h11.8l-2.8 4.2 2.8 4.3H5.5"/>', 18),
+    learn: ico('<path d="M12 6.6C10.2 5.2 7.6 4.6 4 4.9v13.7c3.6-.3 6.2.3 8 1.7 1.8-1.4 4.4-2 8-1.7V4.9c-3.6-.3-6.2.3-8 1.7z"/><path d="M12 6.6v13.7"/>', 24),
+    review: ico('<path d="M19.6 10.6A7.8 7.8 0 0 0 5.4 7.4"/><path d="M4.4 13.4a7.8 7.8 0 0 0 14.2 3.2"/><path d="M5 3.6v4.2h4.2M19 20.4v-4.2h-4.2"/>', 24),
+    code: ico('<rect x="3" y="4.5" width="18" height="15" rx="3"/><path d="m7.5 9.5 3 2.5-3 2.5M12.5 15h4"/>', 24),
+    stats: ico('<path d="M6 20v-6.5M12 20V5M18 20v-9.5"/>', 24),
+    tab: ico('<path d="M4 12h11.5M11.5 8l4 4-4 4M20 6.5v11"/>', 18)
   };
 
   /* ───────── helpers ───────── */

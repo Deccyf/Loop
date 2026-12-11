@@ -98,7 +98,7 @@
       '<textarea class="ed-ta" wrap="' + (WRAP ? 'soft' : 'off') + '" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" aria-label="Code editor"></textarea>' +
       (WRAP ? '<textarea class="ed-probe" wrap="soft" aria-hidden="true" tabindex="-1" readonly></textarea>' : '') + '</div></div>' +
       '<div class="keys" role="toolbar" aria-label="Code symbols">' + KEYS[o.lang].map(k =>
-        '<button type="button" tabindex="-1" data-k="' + esc(k) + '"' + (k === '⇥' ? ' class="tabk" aria-label="Indent"' : '') + '>' + esc(k) + '</button>').join('') + '</div></div>';
+        '<button type="button" tabindex="-1" data-k="' + esc(k) + '"' + (k === '⇥' ? ' class="tabk" aria-label="Indent"' : '') + '>' + (k === '⇥' ? ICON.tab : esc(k)) + '</button>').join('') + '</div></div>';
     const ta = $('.ed-ta', host), probe = $('.ed-probe', host), pre = $('.ed-hl', host), gut = $('.ed-gut div', host), runBtn = $('[data-run]', host), stepBtn = $('[data-step]', host), mark = $('.ed-mark', host);
     const kb = $('.keys', host); kb.addEventListener('scroll', () => keysEdge(kb), { passive: true }); requestAnimationFrame(() => keysEdge(kb));
     let prevLen = 0, markLine = 0, tops = [0], hts = [LH], lastW = 0;
