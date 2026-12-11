@@ -153,6 +153,8 @@ svg { display: block; flex: none; }
 .chip { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 13px 0 10px; border-radius: var(--r-full); background: var(--surface); box-shadow: var(--card-edge), var(--sh-1); font-weight: 760; font-size: 15px; font-variant-numeric: tabular-nums;
   transition: transform var(--t-fast) var(--ease); }
 .chip:active { transform: scale(.95); }
+button.chip { position: relative; }
+button.chip::after { content: ""; position: absolute; inset: -4px -3px; }      /* a 44 px target round a 36 px chip */
 .chip svg { color: var(--faint); }
 .chip.lit svg { color: var(--key-ink); }
 .chip.lit svg path { fill: color-mix(in srgb, currentColor 22%, transparent); }
