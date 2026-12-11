@@ -470,7 +470,7 @@
     n17: ['See what’s sent', 'Open a page of a real Next.js project in your browser, view its source, and search it for a value that a Client Component is given but never shows. Then pass only what’s shown, and search again.'],
     n18: ['Call your API from the terminal', 'Run your project with `npm run dev`, and call a Route Handler with `curl -i`: a good request, one with bad JSON, and a DELETE. Check each status and header, and what `curl -i -X OPTIONS` brings back.'],
     n19: ['Check a shared card', 'Deploy a project with Open Graph metadata, paste a page’s link into a chat app, and look at the card it makes. Then open `/robots.txt` and `/sitemap.xml` on the live site.'],
-    n20: ['Measure the jump', 'Run Lighthouse in your browser’s developer tools on a page with pictures, and note its Cumulative Layout Shift. Give every picture its size with `next/image`, and run it again.'],
+    n20: ['Measure the jump', 'Run Lighthouse in the developer tools of Chrome or Edge on a page with pictures, and note its Cumulative Layout Shift. Give every picture its size with `next/image`, and run it again.'],
     /* Cloudflare, Level 3 */
     c9: ['Break your own API', 'With your Worker running under Wrangler, send it the worst requests you can think of with `curl`: no body, the wrong type, a huge value. Make every one get a clear 400.'],
     c10: ['See a 304', 'Add an ETag to one route. Call it twice with `curl -i`, the second time sending `If-None-Match`, and watch the second answer come back empty.'],

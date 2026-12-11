@@ -7739,7 +7739,7 @@ var COURSE_NEXT = {
               code: `// app/page.js\nexport default function Home() {\n  return <h1>Welcome to the shop</h1>;\n}` },
             { t: 'choice', q: 'Which file is the home page of a Next.js site?',
               opts: ['app/page.js', 'app/home.js', 'index.html', 'app/main.js'], a: 0,
-              why: 'The file is always called page.js. Where it sits decides its address.' },
+              why: 'The file is always called page.js, or page.jsx or page.tsx. Where it sits decides its address.' },
             { t: 'learn', h: 'A page is a component',
               md: 'A page is an ordinary React component, exported as the default. Everything you know from React works inside it.',
               code: `// app/page.js\nfunction Price({ amount }) {\n  return <strong>{amount} pounds</strong>;\n}\n\nexport default function Home() {\n  const items = ["Tea", "Jam"];\n  return (\n    <main>\n      <h1>Shop</h1>\n      <ul>\n        {items.map((i) => <li key={i}>{i}</li>)}\n      </ul>\n      <p>From <Price amount={2} /></p>\n    </main>\n  );\n}` },

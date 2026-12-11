@@ -1,6 +1,7 @@
 # Tries changed versions of a React or Next.js model answer against the task's own checker, in the browser.
 #   python3 rxcases.py cases.json [--inject ext-file.js]
-# cases.json is a list of { lesson, step (1-based), name, sub: [[find, replace], …] or code: "…", want: "ok" | "no", has: "part of the message" }.
+# cases.json is a list of { lesson, step (1-based), name, sub: [[find, replace], …] or code: "…", want: "ok" | "no", has: "part of the message" },
+# with flow: […] in place of the task's own flow when a case tries the engine rather than the task.
 # `sub` is applied to the model answer (or to the starter with "from": "starter"). A `find` that isn't there is reported, not skipped.
 import sys, json
 from playwright.sync_api import sync_playwright
@@ -19,6 +20,7 @@ with sync_playwright() as p:
             if (!s || !s.sol) return { err: 'no such task' };
             let code = c.code !== undefined ? c.code : (c.from === 'starter' ? s.starter : s.sol);
             for (const pair of (c.sub || [])) { if (code.indexOf(pair[0]) < 0) return { err: 'nothing to replace: ' + pair[0].slice(0, 60) }; code = code.split(pair[0]).join(pair[1]); }
+            if (c.flow) s = Object.assign({}, s, { flow: c.flow });          // a case can bring a flow of its own, to try the engine itself
             const r = await (lang === 'next' ? window.__loop.checkNext : window.__loop.checkJsx)(s, code);
             return { ok: !!r.ok, msg: r.msg || (r.res ? JSON.stringify(r.res) : '') };
         }""", c)

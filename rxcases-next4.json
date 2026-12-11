@@ -422,5 +422,78 @@
    ]
   ],
   "has": "defaultValue"
+ },
+ {
+  "lesson": "n6l2",
+  "step": 7,
+  "name": "retry, as in Next.js 16.3, fetches the page again",
+  "want": "ok",
+  "code": "// app/stock/error.js\n\"use client\";\n\nexport default function StockError({ error, retry }) {\n  return (\n    <div>\n      <p className=\"oops\">Stock is unavailable right now</p>\n      <button onClick={retry}>Try again</button>\n    </div>\n  );\n}\n\n// app/stock/page.js\nlet tries = 0;\n\nexport default async function Stock() {\n  tries++;\n  if (tries === 1) throw new Error(\"Stock server is down\");\n  return <p className=\"ok\">12 items</p>;\n}",
+  "flow": [
+   {
+    "go": "/stock"
+   },
+   {
+    "dom": [
+     {
+      "sel": "p.oops",
+      "text": "Stock is unavailable right now",
+      "msg": "error.js should show at first"
+     }
+    ]
+   },
+   {
+    "click": "button"
+   },
+   {
+    "wait": 150
+   },
+   {
+    "dom": [
+     {
+      "sel": "p.ok",
+      "text": "12 items",
+      "msg": "Try again should fetch the page again, and draw it"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "lesson": "n6l2",
+  "step": 7,
+  "name": "reset only redraws what the server sent, so the error stays (renamed, to pass the task's own check)",
+  "want": "no",
+  "has": "Try again should fetch",
+  "code": "// app/stock/error.js\n\"use client\";\n\nexport default function StockError({ error, reset: retry }) {\n  return (\n    <div>\n      <p className=\"oops\">Stock is unavailable right now</p>\n      <button onClick={retry}>Try again</button>\n    </div>\n  );\n}\n\n// app/stock/page.js\nlet tries = 0;\n\nexport default async function Stock() {\n  tries++;\n  if (tries === 1) throw new Error(\"Stock server is down\");\n  return <p className=\"ok\">12 items</p>;\n}",
+  "flow": [
+   {
+    "go": "/stock"
+   },
+   {
+    "dom": [
+     {
+      "sel": "p.oops",
+      "text": "Stock is unavailable right now",
+      "msg": "error.js should show at first"
+     }
+    ]
+   },
+   {
+    "click": "button"
+   },
+   {
+    "wait": 150
+   },
+   {
+    "dom": [
+     {
+      "sel": "p.ok",
+      "text": "12 items",
+      "msg": "Try again should fetch the page again, and draw it"
+     }
+    ]
+   }
+  ]
  }
 ]

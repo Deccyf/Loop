@@ -1738,7 +1738,7 @@ COURSE_NEXT.units.push(
             opts: ['`new URL("https://cdn.example/shop/**")`', '`new URL("https://cdn.example/**")`', '`{ hostname: "**" }`, which allows any site', '`{ protocol: "https" }`, with nothing else'], a: 0,
             why: 'Allow exactly what you use. Each wider pattern lets someone else’s pictures through your server.' },
           { t: 'learn', h: 'Alt text, and the picture to load first', css: N5_ICSS,
-            md: '`alt` describes the picture for anyone who can’t see it; leaving it out logs a warning, as the console shows when you try. A picture that only decorates gets `alt=""`, so that screen readers skip it.\n\nThe big picture at the top of a page is often the largest thing on it, and loading it late makes the page feel slow. `preload` starts it at once. Next.js 16 added `preload`; the older `priority` still works, but is deprecated.',
+            md: '`alt` describes the picture for anyone who can’t see it; leaving it out logs an error, as the console shows when you try. A picture that only decorates gets `alt=""`, so that screen readers skip it.\n\nThe big picture at the top of a page is often the largest thing on it, and loading it late makes the page feel slow. `preload` starts it at once. Next.js 16 added `preload`; the older `priority` still works, but is deprecated.',
             code: N5_GARDEN(N5_IMG_FIRST) },
           { t: 'blank', q: 'Start loading the main picture straight away', code: `<Image src="/hero.jpg" ___\n  alt="The shop on a summer morning"\n  width={1200} height={600} />`, gaps: ['preload'],
             opts: ['preload', 'priority', 'eager', 'fill'],
@@ -1758,7 +1758,7 @@ COURSE_NEXT.units.push(
         id: 'n20l2', title: 'Missing on purpose', blurb: 'A not-found page for each section, and only the pages you made',
         steps: [
           { t: 'learn', h: 'The nearest `not-found.js`',
-            md: '`notFound()` from `next/navigation` stops the page and shows the nearest `not-found.js` above it, here the one in `app/teas/`, which can say something useful about teas. An address that matches no page at all gets the root’s `app/not-found.js`.\n\nTry all three links. Both missing pages answer with status 404, as a missing page should.',
+            md: '`notFound()` from `next/navigation` stops the page and shows the nearest `not-found.js` above it, here the one in `app/teas/`, which can say something useful about teas. An address that matches no page at all gets the root’s `app/not-found.js`.\n\nTry all three links. Both missing pages answer with status 404, as a missing page should. (A page that has already started streaming keeps its 200, and Next.js adds a `noindex` tag instead.)',
             code: N5_NF_EX },
           { t: 'choice', q: 'There are `app/not-found.js` and `app/teas/not-found.js`. `/teas/[slug]/page.js` calls `notFound()`. Which shows?',
             opts: ['`app/teas/not-found.js`, the nearest one above the page', '`app/not-found.js`, since it’s the root one', 'Both, one inside the other', 'Neither: `notFound()` shows a plain 404'], a: 0,
