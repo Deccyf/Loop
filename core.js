@@ -24,7 +24,7 @@ var CORE = (function () {
   LANG.py.cmt = function (t) { return '# ' + t; };
   LANG.js.cmt = function (t) { return '// ' + t; };
   // MicroPython (the Electronics course): Python, with the Pico's machine and time names coloured as built-ins
-  LANG.mpy = Object.assign({}, LANG.py, { name: 'MicroPython', BI: Object.assign(set('Pin ADC PWM I2C Timer bytearray'), LANG.py.BI) });
+  LANG.mpy = Object.assign({}, LANG.py, { name: 'MicroPython', BI: Object.assign(set('Pin ADC PWM I2C Timer UART NeoPixel bytearray'), LANG.py.BI) });
   // TypeScript is JavaScript with types, so it shares JavaScript's colouring, with the words for types added
   LANG.ts = { name: 'TypeScript', ext: 'ts', indent: '  ', cmt: LANG.js.cmt, re: LANG.js.re, CONST: LANG.js.CONST,
     KW: set('let const var if else for while do function return new class typeof in of break continue switch case default try catch finally throw this import export from async await extends type interface implements readonly keyof as satisfies declare abstract private public protected infer is asserts'),
@@ -5687,6 +5687,15 @@ var CORE = (function () {
        - readings are steady (a real ADC jitters), and a pin with no pull resistor reads noise;
        - timers and pin interrupts run their functions while time passes (in a sleep, or a read), never in the middle of a line, and an
          error inside one stops the program (a real Pico prints it and carries on).
+     Level 3's parts: a 12 V lamp switched by a MOSFET on GP21; a capacitor (100 µF unless the step says, `cap`) charged through
+     10 kΩ from GP20, with GP28 reading the voltage across it; a strip of eight WS2812-type LEDs on GP22, driven by MicroPython's own
+     `neopixel` module through `machine.bitstream`; a GPS module on UART0 (its TX to GP1, its RX from GP0) sending two NMEA sentences
+     a second at 9600 baud; a wire from GP8 to GP9, so that UART1 hears what it sends; and the supply on VSYS, which ADC(29) reads
+     through the Pico's own divider of three (USB unless the step scripts a battery, `vsys`). More simplifications, each said in a lesson:
+       - the capacitor sees PWM as its average, and a pin's pull resistor as 50 kΩ;
+       - the GPS sends only RMC and GGA sentences, and ignores anything sent to it; at the wrong speed, every character arrives as one
+         wrong byte, except that the ends of lines come through;
+       - asking a UART how much is waiting takes 1 ms, as reading a pin does; writing to the strip takes no time.
      Tasks without `expect` are judged against the model answer: what it printed, and which part was on when (EL.check). */
   var EL = (function () {
     var US = 1000000;
@@ -5708,10 +5717,22 @@ var CORE = (function () {
       { pin: 'TEMP', k: 'temp', addr: 0x18, name: 'the temperature sensor', short: 'temp' },
       { pin: 'OLED', k: 'oled', addr: 0x3C, name: 'the display', short: 'display' }
     ];
-    var PART = {}; PARTS.concat(MORE).forEach(function (p) { PART[p.pin] = p; });
+    /* Level 3's parts, drawn in rows of their own once a program uses one. The strip, the capacitor, the GPS and the battery are
+       named by what they are; the lamp and the capacitor's pin are pins like any other. */
+    var MORE3 = [
+      { pin: 'GP21', k: 'lamp', c: 'lamp', name: 'the lamp', short: 'lamp' },
+      { pin: 'GP20', k: 'rc', name: 'the capacitor’s pin', short: 'charge' },
+      { pin: 'STRIP', k: 'strip', pins: ['GP22'], name: 'the strip', short: 'strip' },
+      { pin: 'CAP', k: 'cap', addr: 1, name: 'the capacitor', short: 'capacitor' },
+      { pin: 'GPS', k: 'gps', addr: 1, name: 'the GPS', short: 'GPS' },
+      { pin: 'VSYS', k: 'bat', addr: 1, name: 'the battery', short: 'battery' }
+    ];
+    var PART = {}; PARTS.concat(MORE, MORE3).forEach(function (p) { PART[p.pin] = p; });
     PART.GP11 = PART.GP10;
-    var DEF = { secs: 10, press: [[2, 3]], light: [[0, 52000], [10, 6000]], knob: [[0, 0], [10, 65535]], temp: [[0, 21], [10, 29]] };
+    var DEF = { secs: 10, press: [[2, 3]], light: [[0, 52000], [10, 6000]], knob: [[0, 0], [10, 65535]], temp: [[0, 21], [10, 29]],
+      vsys: [[0, 4.8]], cap: 100, gps: { fix: 3, speed: [[0, 0], [3, 2.6], [6, 8.1], [10, 13.5]] } };
     var SDA = 4, SCL = 5;               // where the practice board's I2C bus is wired
+    var RC_OHMS = 10000, PULL_OHMS = 50000, STRIP_N = 8;
 
     /* ── the board itself, in JavaScript: a pretend clock, the inputs' script, and a record of every change to a pin.
        Python reaches it through `_pico`, a module of two lines that hands over to Sk.loopPico (so it is as quick under the stricter
@@ -5722,7 +5743,9 @@ var CORE = (function () {
       return { cfg: cfg, now: 0, end: Math.round(cfg.secs * US), cut: 0, log: [], lv: {}, used: {}, mode: {}, pull: {}, out: {}, fn: {}, duty: {}, inv: {}, fq: {}, dead: {},
         last: -1, burst: 0, seed: 12345, touched: false, press: cfg.press.map(function (x) { return [Math.round(x[0] * US), Math.round(x[1] * US)]; }), adcs: [u(cfg.light), u(cfg.knob)],
         temp: u(cfg.temp), bus: {}, fbs: [], frames: [{ px: new Uint8Array(1024), lit: 0, con: 0x7F, texts: [] }], fkey: {}, shown: 0, drew: false, sens: null, oled: null, timers: [], irq: {}, edges: null, ei: 0, busy: 0, fired: 0, later: [],
-        buses: [], pend: false, sent: false, flast: -1, fburst: 0 };
+        buses: [], pend: false, sent: false, flast: -1, fburst: 0,
+        vsys: u(cfg.vsys), rc: { v: 0, t: 0, u: 0, r: null }, rclog: [], uarts: {}, wire: [], gpsText: {},
+        px: new Uint8Array(3 * STRIP_N), sframes: [new Uint8Array(3 * STRIP_N)], skey: {}, sshown: 0, slast: -1, sburst: 0 };
     }
     var py = function (v) { return typeof v === 'string' ? new Sk.builtin.str(v) : v === null || v === undefined ? Sk.builtin.none.none$ : new Sk.builtin.int_(v); };
     var js = function (v) { return v === undefined || v === Sk.builtin.none.none$ ? null : Sk.ffi.remapToJs(v); };
@@ -5797,6 +5820,7 @@ var CORE = (function () {
       return false;
     }
     function refresh(p) {
+      if (p === 'GP20') rcDrive();
       var f = P.fn[p], v = 0, hz = 0;
       if (f === 'sio' && P.mode[p] === 1) v = P.out[p] ? 65535 : 0;
       else if (f === 'pwm') { var s = slice(p); v = P.dead[s] ? 0 : P.duty[p] || 0; if (P.inv[p]) v = 65535 - v; hz = P.fq[s] || 0; }
@@ -5820,10 +5844,34 @@ var CORE = (function () {
       return pts[pts.length - 1][1];
     }
     var reading = function (ch) {
-      var v = ch < 2 ? at(P.adcs[ch]) : ch === 2 ? 300 + 40 * noise() + 20 * noise() : ch === 3 ? 33000 : 14226;
+      // GP28 reads the capacitor; channel 3 (GP29) reads VSYS through the Pico's own divider of three
+      var v = ch < 2 ? at(P.adcs[ch]) : ch === 2 ? rcNow() * 65535 / 3.3 : ch === 3 ? atf(P.vsys) / 3 * 65535 / 3.3 : 14226;
       var r = Math.min(4095, Math.max(0, Math.round(v * 4095 / 65535)));
       return (r << 4) | (r >> 8);         // twelve bits, spread over sixteen the way MicroPython does it
     };
+    /* ── the capacitor: 10 kΩ from GP20, C (100 µF unless the step says) to ground, GP28 at the junction. What GP20 does decides
+       where the voltage is heading and how fast: an output pushes it to 3.3 V or 0 through 10 kΩ, PWM to its average, a pull
+       resistor through another 50 kΩ, and an input with no pull leaves it where it is. ── */
+    function drive() {
+      var f = P.fn.GP20, m = P.mode.GP20, s = slice('GP20');
+      if (f === 'pwm') { var d = P.dead[s] || !P.fq[s] ? 0 : P.duty.GP20 || 0; if (P.inv.GP20) d = 65535 - d; return { u: 3.3 * d / 65535, r: RC_OHMS }; }
+      if (f === 'sio' && m === 1) return { u: P.out.GP20 ? 3.3 : 0, r: RC_OHMS };
+      if (f === 'sio' && m === 2) return P.out.GP20 ? { u: 0, r: null } : { u: 0, r: RC_OHMS };      // open drain: low pulls, high lets go
+      if (f === 'sio' && P.pull.GP20 === 1) return { u: 3.3, r: RC_OHMS + PULL_OHMS };
+      if (f === 'sio' && P.pull.GP20 === 2) return { u: 0, r: RC_OHMS + PULL_OHMS };
+      return { u: 0, r: null };
+    }
+    function rcStep(c, to, farads) {      // the voltage moves towards u by e^(-t/RC)
+      if (c.r !== null && to > c.t) c.v = c.u + (c.v - c.u) * Math.exp(-(to - c.t) / US / (c.r * farads));
+      c.t = to;
+    }
+    var rcNow = function () { rcStep(P.rc, P.now, P.cfg.cap * 1e-6); return P.rc.v; };
+    function rcDrive() {
+      rcNow();
+      var d = drive();
+      if (d.u === P.rc.u && d.r === P.rc.r) return;
+      P.rc.u = d.u; P.rc.r = d.r; P.rclog.push([P.now / US, d.u, d.r]);
+    }
     /* ── the I2C bus. Two chips hang off GP4 (SDA) and GP5 (SCL); a bus made on other pins is a real bus with nothing on it. ── */
     var oserr = function (n) { return Sk.misceval.callsimArray(Sk.builtins.OSError, [new Sk.builtin.int_(n)]); };
     var intOf = function (x) {
@@ -5972,6 +6020,109 @@ var CORE = (function () {
       P.shown = idx; P.log.push([P.now, 'OLED', idx, 0]);
       if (P.now === P.flast) { if (++P.fburst > 300) throw new Sk.builtin.RuntimeError('the display changed over 300 times with no time passing'); }
       else { P.flast = P.now; P.fburst = 0; }
+    }
+
+    /* ── Level 3: the UARTs, as the rp2 port has them (ports/rp2/machine_uart.c): two of them, 256 bytes of buffer each way unless
+       told otherwise (and the chip's own 32-byte FIFO behind it), `timeout` for the first character of a read and `timeout_char`
+       between characters, and bytes that arrive when there's no room are lost. Characters take 10 bits each (start, 8 data, stop). ── */
+    var charUs = function (baud) { return 10 * US / baud; };
+    var GPS_BAUD = 9600, GPS_AT = 0.5 * US;      // the GPS starts a burst of sentences half a second into every second
+    /* The GPS's two sentences for second k, as a u-blox receiver writes them: RMC (time, fix, position, speed in knots, course,
+       date) and GGA (time, position, quality, satellites, accuracy, height). Before its fix, the fields are empty. It sets off from
+       the Royal Observatory at Greenwich, on longitude 0, and heads north-east at the speed the step's script gives. */
+    function nmea(body) { var x = 0; for (var i = 0; i < body.length; i++) x ^= body.charCodeAt(i); return '$' + body + '*' + (x < 16 ? '0' : '') + x.toString(16).toUpperCase() + '\r\n'; }
+    function gpsText(k) {
+      if (P.gpsText[k] !== undefined) return P.gpsText[k];
+      var g = P.cfg.gps, t = (GPS_AT + k * US) / US, sp = g.speed;
+      if (t < g.fix) return (P.gpsText[k] = nmea('GPRMC,,V,,,,,,,,,,N') + nmea('GPGGA,,,,,,0,00,99.99,,,,,,'));
+      var metres = 0, steps = Math.ceil(t * 20);      // how far it has come: the speed added up over the run, in knots (1852 m an hour)
+      for (var i = 0; i < steps; i++) metres += interp(sp, (i + 0.5) * t / steps) * 1852 / 3600 * t / steps;
+      var head = 52 * Math.PI / 180, lat = 51.47767 + metres * Math.cos(head) / 111320, lon = -0.00148 + metres * Math.sin(head) / (111320 * Math.cos(lat * Math.PI / 180));
+      var dm = function (deg, w) { var a = Math.abs(deg), d = Math.floor(a), m = (a - d) * 60, s = m.toFixed(5); if (s.length < 8) s = '0' + s; var ds = String(d); while (ds.length < w) ds = '0' + ds; return ds + s; };
+      var clock = 10 * 3600 + 15 * 60 + Math.floor(t), two = function (n) { return (n < 10 ? '0' : '') + n; };
+      var hms = two(Math.floor(clock / 3600) % 24) + two(Math.floor(clock / 60) % 60) + two(clock % 60) + '.00';
+      var where = dm(lat, 2) + ',N,' + dm(lon, 3) + ',' + (lon < 0 ? 'W' : 'E');
+      return (P.gpsText[k] = nmea('GPRMC,' + hms + ',A,' + where + ',' + interp(sp, t).toFixed(3) + ',52.00,101226,,,A') +
+        nmea('GPGGA,' + hms + ',' + where + ',1,07,1.21,46.3,M,45.9,M,,'));
+    }
+    /* What arrives at a UART's RX pin: the GPS on GP1, and on GP9 whatever went out of GP8 (the wire between them). Each source is
+       a list of [time it has fully arrived, byte, baud]; `pump` moves whatever has arrived by now into the buffer, if there's room. */
+    function gpsNext(u) {
+      var k = u.gk, j = u.gj, s = gpsText(k);
+      if (j >= s.length) { k++; j = 0; s = gpsText(k); }
+      return { k: k, j: j, t: Math.ceil(GPS_AT + k * US + (j + 1) * charUs(GPS_BAUD)), b: s.charCodeAt(j) };
+    }
+    var heard = function (u, b, baud) { return baud === u.baud || b === 10 ? b : ((b * 73 + 41) & 0x7F) | 0x80; };      // at the wrong speed, nonsense (the practice board keeps the ends of lines)
+    function nextIn(u) {
+      var best = null;
+      if (u.rx === 1) best = gpsNext(u).t;
+      if (u.rx === 9 && u.li < P.wire.length && (best === null || P.wire[u.li][0] < best)) best = P.wire[u.li][0];
+      return best;
+    }
+    function pump(u) {
+      if (!u.on) return;
+      var room = function () { return u.q.length < u.rxbuf + 32; };
+      for (;;) {
+        var g = u.rx === 1 ? gpsNext(u) : null, w = u.rx === 9 && u.li < P.wire.length ? P.wire[u.li] : null;
+        if (g && g.t <= P.now && (!w || g.t <= w[0])) { u.gk = g.k; u.gj = g.j + 1; if (room()) u.q.push(heard(u, g.b, GPS_BAUD)); }
+        else if (w && w[0] <= P.now) { u.li++; if (room()) u.q.push(heard(u, w[1], w[2])); }
+        else return;
+      }
+    }
+    /* One read, as mp_machine_uart_read does it: wait up to `timeout` ms for the first byte and `timeout_char` for each after it,
+       where a wait ends when the millisecond count has gone past it. Returns the bytes read, or null if none came. */
+    function uread(u, n) {
+      var out = [], start = Math.floor(P.now / 1000), wait = u.timeout;
+      while (out.length < n) {
+        pump(u);
+        if (!u.q.length) {
+          var due = nextIn(u), end = (start + wait + 1) * 1000;
+          if (due === null || due >= end) { tick(end - P.now); return out.length ? out : null; }
+          tick(due - P.now); continue;
+        }
+        out.push(u.q.shift());
+        start = Math.floor(P.now / 1000); wait = u.toc;
+      }
+      return out;
+    }
+    function uartInit(u, a) {
+      var none = Sk.builtin.none.none$, given = function (x) { return x !== undefined && x !== none && !(Sk.builtin.checkInt(x) && js(x) === -1); };
+      var any = a.some(given);
+      if (given(a[0])) { var bd = intOf(a[0]); if (bd > 0) u.baud = bd; }
+      if (given(a[1])) { var bt = intOf(a[1]); if (bt > 0) u.bits = bt; }
+      if (a[2] !== undefined && !(Sk.builtin.checkInt(a[2]) && js(a[2]) === -1)) u.parity = a[2] === none ? 0 : (intOf(a[2]) & 1 ? 2 : 1);
+      if (given(a[3])) { var sp = intOf(a[3]); if (sp > 0) u.stop = sp; }
+      var pin = function (x) { return num(find(x)); }, periph = function (p) { return ((p + 4) & 8) >> 3; };
+      if (given(a[4])) { var tx = pin(a[4]); if ((tx & 3) !== 0 || periph(tx) !== u.id) throw new Sk.builtin.ValueError('bad TX pin'); u.tx = tx; }
+      if (given(a[5])) { var rx = pin(a[5]); if ((rx & 3) !== 1 || periph(rx) !== u.id) throw new Sk.builtin.ValueError('bad RX pin'); u.rx = rx; }
+      if (given(a[6])) u.timeout = intOf(a[6]);
+      if (given(a[7])) u.toc = intOf(a[7]);
+      if (given(a[8])) u.invert = intOf(a[8]);
+      var buf = function (x, k) { var v = intOf(x); if (v > 0) { if (v > 32766) throw new Sk.builtin.ValueError(k + ' too large'); u[k] = Math.max(32, v); } };
+      if (given(a[9])) buf(a[9], 'txbuf');
+      if (given(a[10])) buf(a[10], 'rxbuf');
+      if (any || !u.baud) {
+        if (!u.baud) { u.baud = 115200; u.toc = 0; }
+        u.toc = Math.max(u.toc, Math.floor(13000 / u.baud) + 1);      // at least one whole character, as the rp2 port makes it
+        u.on = true; u.q = []; u.since = P.now; u.free = P.now;
+        // only what arrives from now on is heard
+        u.li = P.wire.length; while (u.li > 0 && P.wire[u.li - 1][0] > P.now) u.li--;
+        u.gk = Math.max(0, Math.floor((P.now - GPS_AT) / US)); u.gj = 0; while (gpsNext(u).t <= P.now) { var g = gpsNext(u); u.gk = g.k; u.gj = g.j + 1; }
+      }
+      if (u.rx === 1 || u.tx === 0) P.used.GPS = 'uart';
+      if (u.rx === 9 || u.tx === 8) P.used.LOOP = 'uart';
+    }
+    /* ── the strip: eight WS2812-type LEDs on GP22. Each takes the first three bytes it is sent (green, red, blue, in that order) and
+       passes the rest along. Each different picture is kept once (P.sframes), like the display's. ── */
+    function stripSent(bytes) {
+      var px = P.px, n = Math.min(STRIP_N, Math.floor(bytes.length / 3)), i;
+      for (i = 0; i < n * 3; i++) px[i] = bytes[i];
+      var key = String.fromCharCode.apply(null, px), idx = P.skey[key];
+      if (idx === undefined) idx = /^\0*$/.test(key) ? 0 : (P.skey[key] = P.sframes.length, P.sframes.push(new Uint8Array(px)), P.sframes.length - 1);
+      if (idx === P.sshown) return;
+      P.sshown = idx; P.log.push([P.now, 'STRIP', idx, 0]);
+      if (P.now === P.slast) { if (++P.sburst > 300) throw new Sk.builtin.RuntimeError('the strip changed over 300 times with no time passing'); }
+      else { P.slast = P.now; P.sburst = 0; }
     }
 
     /* ── framebuf: MicroPython's drawing module, line for line (extmod/modframebuf.c), working on the bytes of a bytearray. ── */
@@ -6294,6 +6445,60 @@ var CORE = (function () {
         fbScroll(f, xs, ys); f.o.$t.forEach(function (t) { t[0] += xs; t[1] += ys; }); P.drew = P.pend = true; return none;
       });
       F('fb_blit', function (h, src, x, y, key, pal) { fbBlit(fb(h), fb(src), W(x), W(y), W(key), pal === undefined || pal === none ? null : fb(pal)); P.drew = P.pend = true; return none; });
+      /* UART */
+      var U = function (h) { return P.uarts[js(h)]; }, bytesOut = function (a) { return a === null ? none : B(new Uint8Array(a)); };
+      F('uart', function (id) {
+        id = intOf(id);
+        if (id < 0 || id > 1) throw new Sk.builtin.ValueError('UART(' + id + ') doesn\'t exist');
+        var u = P.uarts[id] || (P.uarts[id] = { id: id, baud: 0, bits: 8, parity: 0, stop: 1, tx: id ? 4 : 0, rx: id ? 5 : 1, timeout: 0, toc: 0, invert: 0, on: false, q: [], li: 0, gk: 0, gj: 0, free: 0 });
+        u.txbuf = u.rxbuf = 256;
+        return py(id);
+      });
+      F('uart_init', function (h, baud, bits, parity, stop, tx, rx, timeout, toc, invert, txbuf, rxbuf) { uartInit(U(h), [baud, bits, parity, stop, tx, rx, timeout, toc, invert, txbuf, rxbuf]); return none; });
+      F('uart_show', function (h) {
+        var u = U(h);
+        return py('UART(' + u.id + ', baudrate=' + u.baud + ', bits=' + u.bits + ', parity=' + ['None', '0', '1'][u.parity] + ', stop=' + u.stop + ', tx=' + u.tx + ', rx=' + u.rx +
+          ', txbuf=' + u.txbuf + ', rxbuf=' + u.rxbuf + ', timeout=' + u.timeout + ', timeout_char=' + u.toc + ', invert=' + ['None', 'INV_TX', 'INV_RX', 'INV_TX|INV_RX'][u.invert & 3] + ', irq=0)');
+      });
+      F('uart_any', function (h) { var u = U(h); pump(u); var n = Math.min(u.q.length, u.rxbuf); tick(1000); return py(n); });
+      F('uart_read', function (h, n) {
+        var u = U(h);
+        if (n !== none) return bytesOut(uread(u, Math.max(0, intOf(n))));
+        var all = [], cur = 256, got;      // read(): as much as keeps coming, in chunks, as MicroPython's readall does
+        while ((got = uread(u, cur))) { all = all.concat(got); cur = got.length < cur ? cur - got.length : 256; }
+        return bytesOut(all.length ? all : null);
+      });
+      F('uart_readinto', function (h, buf, n) {
+        var u = U(h), v = into(buf), k = n === none ? v.length : Math.min(v.length, intOf(n)), got = uread(u, k);
+        if (!got) return none;
+        v.set(got, 0); return py(got.length);
+      });
+      F('uart_readline', function (h, max) {
+        var u = U(h), out = [], lim = max === none ? -1 : intOf(max), got;
+        while (lim === -1 || out.length < lim) {      // one byte at a time, each read waiting `timeout` for it, as MicroPython's readline does
+          got = uread(u, 1);
+          if (!got) { if (!out.length) return none; break; }
+          out.push(got[0]);
+          if (got[0] === 10) break;
+        }
+        return B(new Uint8Array(out));
+      });
+      F('uart_write', function (h, buf) {
+        var u = U(h), a = bytesOf(buf), c = charUs(u.baud), go = Math.max(P.now, u.free);
+        for (var i = 0; i < a.length; i++) if (u.tx === 8) P.wire.push([Math.ceil(go + (i + 1) * c), a[i], u.baud]);
+        u.free = go + a.length * c;
+        return py(a.length);
+      });
+      F('uart_flush', function (h) { var u = U(h); if (u.free > P.now) tick(Math.ceil(u.free - P.now)); return none; });
+      F('uart_txdone', function (h) { return U(h).free <= P.now ? Sk.builtin.bool.true$ : Sk.builtin.bool.false$; });
+      F('uart_off', function (h) { var u = U(h); u.on = false; u.q = []; u.baud = 0; return none; });
+      /* the strip: bitstream on GP22 reaches it while the pin is an output */
+      F('bitstream', function (p, enc, timing, buf) {
+        p = js(p); var a = bytesOf(buf);
+        if (intOf(enc) !== 0) throw new Sk.builtin.ValueError('');
+        if (p === 'GP22' && P.fn[p] === 'sio' && P.mode[p] === 1) { P.used.STRIP = 'np'; stripSent(a); }
+        return none;
+      });
       return m;
     }
 
@@ -6487,6 +6692,59 @@ var CORE = (function () {
       '',
       '    def __repr__(self):',
       '        return "Timer(mode=%s, tick_hz=1000000, period=%d)" % ("PERIODIC" if self._m else "ONE_SHOT", self._us)',
+      '',
+      'class UART:',
+      '    INV_TX = 1',
+      '    INV_RX = 2',
+      '    CTS = 1',
+      '    RTS = 2',
+      '',
+      '    def __init__(self, id, *args, **kw):',
+      '        self._u = _pico.uart(id)',
+      '        self.init(*args, **kw)',
+      '',
+      '    def init(self, baudrate=-1, bits=-1, parity=-1, stop=-1, *, tx=None, rx=None, cts=None, rts=None, timeout=-1, timeout_char=-1, invert=-1, flow=-1, txbuf=-1, rxbuf=-1):',
+      '        _pico.uart_init(self._u, baudrate, bits, parity, stop, _pin(tx), _pin(rx), timeout, timeout_char, invert, txbuf, rxbuf)',
+      '',
+      '    def deinit(self):',
+      '        _pico.uart_off(self._u)',
+      '',
+      '    def any(self):',
+      '        return _pico.uart_any(self._u)',
+      '',
+      '    def read(self, nbytes=None):',
+      '        return _pico.uart_read(self._u, None if nbytes is None or nbytes == -1 else nbytes)',
+      '',
+      '    def readinto(self, buf, nbytes=None):',
+      '        return _pico.uart_readinto(self._u, buf, nbytes)',
+      '',
+      '    def readline(self, size=None):',
+      '        return _pico.uart_readline(self._u, size)',
+      '',
+      '    def write(self, buf):',
+      '        return _pico.uart_write(self._u, buf)',
+      '',
+      '    def flush(self):',
+      '        _pico.uart_flush(self._u)',
+      '',
+      '    def txdone(self):',
+      '        return _pico.uart_txdone(self._u)',
+      '',
+      '    def readchar(self):',
+      '        b = _pico.uart_read(self._u, 1)',
+      '        return -1 if b is None else b[0]',
+      '',
+      '    def writechar(self, c):',
+      '        _pico.uart_write(self._u, bytes([c]))',
+      '',
+      '    def sendbreak(self):',
+      '        pass',
+      '',
+      '    def __repr__(self):',
+      '        return _pico.uart_show(self._u)',
+      '',
+      'def bitstream(pin, encoding, timing, data):',
+      '    _pico.bitstream(pin._p if isinstance(pin, Pin) else _pico.find(pin), encoding, timing, data)',
       '',
       'def freq(hz=None):',
       '    return 125000000',
@@ -6745,6 +7003,60 @@ class SSD1306_SPI(SSD1306):
         self.spi.write(buf)
         self.cs(1)
 `;
+    /* MicroPython's own driver for WS2812 ("NeoPixel") LEDs, from micropython-lib (micropython/drivers/led/neopixel/neopixel.py), as
+       it is. On a Pico it is built into MicroPython's firmware. MIT licence, Copyright (c) 2016 Damien P. George, 2021 Jim Mussared:
+       the same terms as the font's, above. */
+    var NEOPIXEL_PY = String.raw`# NeoPixel driver for MicroPython
+# MIT license; Copyright (c) 2016 Damien P. George, 2021 Jim Mussared
+
+from machine import bitstream
+
+
+class NeoPixel:
+    # G R B W
+    ORDER = (1, 0, 2, 3)
+
+    def __init__(self, pin, n, bpp=3, timing=1):
+        self.pin = pin
+        self.n = n
+        self.bpp = bpp
+        self.buf = bytearray(n * bpp)
+        self.pin.init(pin.OUT)
+        # Timing arg can either be 1 for 800kHz or 0 for 400kHz,
+        # or a user-specified timing ns tuple (high_0, low_0, high_1, low_1).
+        self.timing = (
+            ((400, 850, 800, 450) if timing else (800, 1700, 1600, 900))
+            if isinstance(timing, int)
+            else timing
+        )
+
+    def __len__(self):
+        return self.n
+
+    def __setitem__(self, i, v):
+        offset = i * self.bpp
+        for i in range(self.bpp):
+            self.buf[offset + self.ORDER[i]] = v[i]
+
+    def __getitem__(self, i):
+        offset = i * self.bpp
+        return tuple(self.buf[offset + self.ORDER[i]] for i in range(self.bpp))
+
+    def fill(self, v):
+        b = self.buf
+        l = len(self.buf)
+        bpp = self.bpp
+        for i in range(bpp):
+            c = v[i]
+            j = self.ORDER[i]
+            while j < l:
+                b[j] = c
+                j += bpp
+
+    def write(self):
+        # BITSTREAM_TYPE_HIGH_LOW = 0
+        bitstream(self.pin, 0, self.timing, self.buf)
+`;
 
     /* MicroPython's random has these functions. Seeded the same on every run, so that a task with a random wait can be checked. */
     var RANDOM_PY = [
@@ -6795,13 +7107,14 @@ class SSD1306_SPI(SSD1306):
       return Array.isArray(v) && v.length ? v : d;
     }
     function config(setup) {
-      var s = setup && typeof setup === 'object' ? setup : {};
-      return { secs: s.secs || DEF.secs, press: s.press || DEF.press, bounce: !!s.bounce, light: pts(s.light, DEF.light), knob: pts(s.knob, DEF.knob), temp: pts(s.temp, DEF.temp) };
+      var s = setup && typeof setup === 'object' ? setup : {}, g = s.gps || {};
+      return { secs: s.secs || DEF.secs, press: s.press || DEF.press, bounce: !!s.bounce, light: pts(s.light, DEF.light), knob: pts(s.knob, DEF.knob), temp: pts(s.temp, DEF.temp),
+        vsys: pts(s.vsys, DEF.vsys), bat: s.vsys !== undefined, cap: s.cap || DEF.cap, gps: { fix: g.fix !== undefined ? g.fix : DEF.gps.fix, speed: pts(g.speed, DEF.gps.speed) } };
     }
     var stub = function (name) { return 'var $builtinmodule = function () { return Sk.loopPico(' + JSON.stringify(name) + '); };'; };
     var FILES = { 'src/lib/_pico.js': stub('_pico'), 'src/lib/time.js': stub('time'), 'src/lib/utime.js': stub('time'),
       'src/lib/machine.py': MACHINE_PY, 'src/lib/random.py': RANDOM_PY, 'src/lib/urandom.py': 'from random import *\n',
-      'src/lib/framebuf.py': FRAMEBUF_PY, 'src/lib/micropython.py': MICROPYTHON_PY, 'src/lib/ssd1306.py': SSD1306_PY };
+      'src/lib/framebuf.py': FRAMEBUF_PY, 'src/lib/micropython.py': MICROPYTHON_PY, 'src/lib/ssd1306.py': SSD1306_PY, 'src/lib/neopixel.py': NEOPIXEL_PY };
 
     /* ── running: one at a time, since Skulpt keeps its state in one place ── */
     var queue = Promise.resolve();
@@ -6883,6 +7196,8 @@ class SSD1306_SPI(SSD1306):
           }
           // MicroPython's name and words for a variable changed in a function that never said `global`
           if (r.err) r.err = r.err.replace(/^UnboundLocalError: local variable '[^']*' referenced before assignment/, 'NameError: local variable referenced before assignment');
+          // and for bytes that aren't text: MicroPython's UnicodeError says no more than its name
+          if (r.err) r.err = r.err.replace(/^UnicodeDecodeError: .*?( on line \d+)?$/, 'UnicodeError$1');
           if (r.err && /^KeyboardInterrupt/.test(r.err) && me.cut) { r.err = null; r.line = null; }
           if (me.touched) r.board = shape(me);
           return r;
@@ -6902,6 +7217,8 @@ class SSD1306_SPI(SSD1306):
       log = log.filter(function (e) { var p = was[e[1]] || [0, 0]; was[e[1]] = [e[2], e[3]]; return p[0] !== e[2] || p[1] !== e[3]; });
       var b = { end: g.now / US, cut: !!g.cut, secs: g.cfg.secs, used: g.used, cfg: g.cfg, log: log };
       if (g.frames.length > 1 || g.drew || g.sent) { b.frames = g.frames; b.drew = !!g.pend; b.sent = !!g.sent; }      // drew: something drawn that was never sent to the display
+      if (g.rclog.length) b.rc = g.rclog;                       // how GP20 drove the capacitor: [[seconds, volts it heads for, ohms, or null to hold]]
+      if (g.sframes.length > 1 || g.used.STRIP) b.sframes = g.sframes;
       return b;
     }
 
@@ -6981,6 +7298,36 @@ class SSD1306_SPI(SSD1306):
       for (i = 0; i < segs.length && segs[i][0] < t; i++) turn += segs[i][2].sp * (Math.min(t, segs[i][1]) - segs[i][0]) * 1.5;
       return turn;
     }
+    /* Level 3's parts, read back: the capacitor's voltage at any moment (from how GP20 drove it), the strip's colours, the GPS and the battery. */
+    function capAt(b, t) {
+      var c = { v: 0, t: 0, u: 0, r: null }, l = b.rc || [], f = b.cfg.cap * 1e-6, i;
+      for (i = 0; i < l.length && l[i][0] <= t; i++) { rcStep(c, l[i][0] * US, f); c.u = l[i][1]; c.r = l[i][2]; }
+      rcStep(c, t * US, f);
+      return c.v;
+    }
+    var DARK8 = new Uint8Array(3 * STRIP_N);
+    var stripOf = function (b, i) { return (b.sframes && b.sframes[i]) || DARK8; };
+    var pixel = function (f, i) { return [f[3 * i + 1], f[3 * i], f[3 * i + 2]]; };      // the strip is sent green, red, blue
+    var fixAt = function (cfg, t) { return t >= cfg.gps.fix; };
+    function colour(c) {
+      var m = Math.max(c[0], c[1], c[2]), key = c.map(function (x) { return x === m ? 1 : x === 0 ? 0 : 2; }).join('');
+      if (!m) return 'off';
+      var nm = { '100': 'red', '010': 'green', '001': 'blue', '110': 'yellow', '011': 'cyan', '101': 'magenta', '111': 'white' }[key] || 'lit';
+      return nm + ' (' + c.join(', ') + ')';
+    }
+    function stripWords(f) {      // "pixels 0 to 2 red (40, 0, 0), the rest off"
+      var runs = [], i, w;
+      for (i = 0; i < STRIP_N; i++) { w = colour(pixel(f, i)); if (runs.length && runs[runs.length - 1][2] === w) runs[runs.length - 1][1] = i; else runs.push([i, i, w]); }
+      if (runs.length === 1) return runs[0][2] === 'off' ? 'all off' : 'all ' + runs[0][2];
+      return runs.map(function (r, n) { return (n === runs.length - 1 && n > 0 && r[2] === 'off' && r[0] > 0 ? 'the rest' : r[0] === r[1] ? 'pixel ' + r[0] : 'pixels ' + r[0] + (r[1] === r[0] + 1 ? ' and ' : ' to ') + r[1]) + ' ' + r[2]; }).join(', ');
+    }
+    function stripDiff(A, B, tol) {
+      for (var i = 0; i < STRIP_N; i++) {
+        var a = pixel(A, i), c = pixel(B, i);
+        if (a.some(function (x, k) { return Math.abs(x - c[k]) > tol; })) return 'pixel ' + i + ' of the strip should be ' + colour(a) + ', but yours is ' + colour(c) + '.';
+      }
+      return null;
+    }
     /* What an open project's checks see: board.on('GP15', 2.5), board.changes('GP15'), and so on. */
     function view(b) {
       b = b || { log: [], end: 0, used: {}, cfg: config() };
@@ -6998,7 +7345,11 @@ class SSD1306_SPI(SSD1306):
         speed: function (t) { return segAt(trackOf(b, 'GP10'), t).sp; },
         words: function (t) { return (frameOf(b, stateAt(b, 'OLED', t).v).texts || []).map(function (x) { return x[2]; }); },
         lit: function (t) { return frameOf(b, stateAt(b, 'OLED', t).v).lit; },
-        dot: function (x, y, t) { var f = frameOf(b, stateAt(b, 'OLED', t).v); return f.px ? (f.px[(y >> 3) * 128 + x] >> (y & 7)) & 1 : 0; }
+        dot: function (x, y, t) { var f = frameOf(b, stateAt(b, 'OLED', t).v); return f.px ? (f.px[(y >> 3) * 128 + x] >> (y & 7)) & 1 : 0; },
+        pixel: function (i, t) { return pixel(stripOf(b, stateAt(b, 'STRIP', t).v), i); },
+        cap: function (t) { return capAt(b, t); },
+        vsys: function (t) { return interp(b.cfg.vsys, t); },
+        fix: function (t) { return fixAt(b.cfg, t); }
       };
     }
 
@@ -7011,7 +7362,7 @@ class SSD1306_SPI(SSD1306):
       if (k === 'buzz') return sounding(st) ? 'sounding at ' + st.hz + ' Hz' : 'silent';
       if (k === 'servo') return 'at ' + Math.round(st.deg) + '°';
       if (k === 'motor') return Math.abs(st.sp) < 0.005 ? 'stopped' : 'turning ' + (st.sp > 0 ? 'forwards' : 'backwards') + ' at ' + Math.round(Math.abs(st.sp) * 100) + '%';
-      if (pwm && st.v > 0 && st.v < 65535) return 'at ' + pct(st.v) + ' brightness';
+      if (pwm && st.v > 0 && st.v < 65535) return 'at ' + pct(st.v) + (k === 'rc' ? ' duty' : ' brightness');
       return st.v > 0 ? 'on' : 'off';
     }
     /* What a picture on the display says, in words: its text where that is known, and otherwise that something is drawn. */
@@ -7067,7 +7418,7 @@ class SSD1306_SPI(SSD1306):
       var atol = step.deg !== undefined ? step.deg : 2, stol = step.speed !== undefined ? step.speed : 0.05;
       var T = Math.max(want.end, got.end, 0.001), one = function (b) { var o = pinsOf(b); if (o.GP11) { delete o.GP11; o.GP10 = 1; } return o; }, mine = one(want), theirs = one(got);
       // the pins the model answer uses come first, so that the message is about the part the task is about
-      var by = function (set) { return PARTS.concat(MORE).map(function (p) { return p.pin; }).filter(function (p) { return set[p]; }).concat(Object.keys(set).filter(function (p) { return !PART[p]; }).sort()); };
+      var by = function (set) { return PARTS.concat(MORE, MORE3).map(function (p) { return p.pin; }).filter(function (p) { return set[p]; }).concat(Object.keys(set).filter(function (p) { return !PART[p]; }).sort()); };
       var order = by(mine).concat(by(theirs).filter(function (p) { return !mine[p]; })), nm = by(mine).length;
       var first = null, best = null;
       order.forEach(function (pin, n) {
@@ -7088,6 +7439,7 @@ class SSD1306_SPI(SSD1306):
           else if (k === 'servo') same = Math.abs(a.deg - b.deg) <= atol;
           else if (k === 'motor') same = Math.abs(a.sp - b.sp) <= stol;
           else if (k === 'oled') { why = oledDiff(frameOf(want, a.v), frameOf(got, b.v), step); same = !why; }
+          else if (k === 'strip') { why = stripDiff(stripOf(want, a.v), stripOf(got, b.v), step.rgb !== undefined ? step.rgb : 4); same = !why; }
           else same = pwm ? Math.abs(a.v - b.v) <= dtol : (a.v > 0) === (b.v > 0);
           if (!same) first = { t: t, pin: pin, a: a, b: b, pwm: pwm, why: why };
         });
@@ -7127,6 +7479,7 @@ class SSD1306_SPI(SSD1306):
           if (step.pins !== false && m.board && m.board.log.length) {
             var has = function (b, pin) { return !!b && b.log.some(function (e) { return e[1] === pin; }); };
             if (has(m.board, 'OLED') && !has(r.board, 'OLED') && !(r.board && r.board.sent && !r.board.drew)) return { ok: false, kind: 'dom', msg: r.board && r.board.drew ? 'Nothing reached the display. Your drawing is still in the Pico’s memory: call `show()` to send it to the screen.' : 'Nothing appeared on the display. Make it with `SSD1306_I2C(128, 64, i2c)`, draw on it, then call its `show()`.' };
+            if (has(m.board, 'STRIP') && !has(r.board, 'STRIP') && !(r.board && r.board.used.STRIP)) return { ok: false, kind: 'dom', msg: r.board && r.board.used.GP22 ? 'Nothing reached the strip. Setting a pixel only changes the colours in the Pico’s memory: call `np.write()` to send them.' : 'Nothing appeared on the strip. Make it with `NeoPixel(Pin(22), 8)`, set its colours, then call its `write()`.' };
             if (!r.board || (!r.board.log.length && !r.board.sent)) return { ok: false, kind: 'dom', msg: 'Nothing changed on the board. Set the pin up with `Pin(…, Pin.OUT)`, then switch it on.' };
             var miss = compare(m.board, r.board, step);
             if (miss) return { ok: false, kind: 'dom', msg: miss };
@@ -7163,7 +7516,14 @@ class SSD1306_SPI(SSD1306):
       else if (/display changed over 300 times/.test(m)) { f.detail = 'the display was redrawn over and over with no time passing'; f.tip = 'Your loop sends a new picture again and again without a pause. Put a `time.sleep()` inside the loop.'; }
       else if (/ran over 20,000 times/.test(m)) { f.detail = 'timers and interrupts ran over 20,000 times'; f.tip = 'A timer is firing far too often to follow. Give it a longer `period`, in milliseconds.'; }
       else if (/local variable (.* )?referenced before assignment/.test(m)) f.tip = 'A function that changes a variable made outside it has to say so first. Put `global` and the variable’s name on the first line inside the function.';
-      else if (/ImportError/.test(m) && /machine/.test(m + code)) f.tip = 'The practice board’s `machine` module has `Pin`, `ADC`, `PWM`, `I2C` and `Timer`. Import the ones you use, as in `from machine import Pin, PWM`.';
+      else if (/bad (TX|RX) pin/.test(m)) f.tip = 'Each UART only reaches certain pins. UART0 sends on GP0, GP12, GP16 or GP28 and listens on the pin after; UART1 sends on GP4, GP8 or GP20. On the practice board the GPS is `UART(0, baudrate=9600, tx=Pin(0), rx=Pin(1))`.';
+      else if (/UART\(-?\d+\) doesn't exist/.test(m)) f.tip = 'The Pico has two UARTs, numbered 0 and 1. The practice board’s GPS is on UART0, and the wire that loops back is on UART1.';
+      else if (/^UnicodeError/.test(m)) f.tip = 'Those bytes aren’t text. When a UART reads nonsense, the usual cause is the wrong speed: the GPS talks at `baudrate=9600`.';
+      else if (/strip changed over 300 times/.test(m)) { f.detail = 'the strip was rewritten over and over with no time passing'; f.tip = 'Your loop sends new colours again and again without a pause. Put a `time.sleep()` inside the loop.'; }
+      else if (/NoneType/.test(m) && /readline|read\(/.test(code || '')) f.tip = '`readline()` and `read()` give `None` when nothing arrived in time. Check `if line:` before using what came back.';
+      else if (/NameError/.test(m) && /'UART'/.test(m)) f.tip = 'It has to be imported first: `from machine import Pin, UART`.';
+      else if (/NameError/.test(m) && /'NeoPixel'/.test(m)) f.tip = 'The strip’s driver has to be imported first: `from neopixel import NeoPixel`.';
+      else if (/ImportError/.test(m) && /machine/.test(m + code)) f.tip = 'The practice board’s `machine` module has `Pin`, `ADC`, `PWM`, `I2C`, `Timer` and `UART`. Import the ones you use, as in `from machine import Pin, PWM`.';
       else if (/NameError/.test(m) && /'(I2C|Timer|SoftI2C)'/.test(m)) f.tip = 'It has to be imported first. Add it to the line at the top: `from machine import Pin, I2C` or `from machine import Pin, Timer`.';
       else if (/NameError/.test(m) && /'SSD1306_I2C'/.test(m)) f.tip = 'The display’s driver has to be imported first: `from ssd1306 import SSD1306_I2C`.';
       else if (/NameError/.test(m) && /'(Pin|ADC|PWM)'/.test(m)) f.tip = 'It has to be imported first. Put `from machine import Pin` at the top (with `ADC` or `PWM` too, if you use them).';
@@ -7230,7 +7590,40 @@ class SSD1306_SPI(SSD1306):
           '<text class="lab" x="160" y="' + (y1 + 120) + '">display</text><text class="lab pin" x="160" y="' + (y1 + 133) + '">I2C 0x3C</text></g>';
         H += 142;
       }
+      var u3 = { lamp: !!(used.GP21 || pins.GP21), cap: !!(used.GP20 || used.GP28 || pins.GP20), gps: !!used.GPS, bat: !!(cfg.bat && used.GP29) };
+      if (u3.lamp || u3.cap || u3.gps || u3.bat) {      // Level 3's row: the lamp, the capacitor, the GPS and the battery
+        var y2 = H + 4, lab3 = function (x, one, two) { return '<text class="lab" x="' + x + '" y="' + (y2 + 60) + '">' + e(one) + '</text><text class="lab pin" x="' + x + '" y="' + (y2 + 73) + '">' + two + '</text></g>'; };
+        var open3 = function (on) { return '<g class="part' + (on ? '' : ' idle') + '">'; };
+        var lv = lit(stateAt(b, 'GP21', t)), by = y2 + 24;
+        out += open3(u3.lamp) + (lv ? '<circle class="glow c-lamp" cx="40" cy="' + by + '" r="21" style="opacity:' + (0.55 * lv).toFixed(2) + '"/>' : '') +
+          '<circle class="bulb" cx="40" cy="' + by + '" r="12"/><circle class="c-lamp" cx="40" cy="' + by + '" r="12" style="opacity:' + (0.08 + 0.92 * lv).toFixed(2) + '"/>' +
+          '<rect class="lbase" x="33" y="' + (y2 + 36) + '" width="14" height="8" rx="1.5"/>' + lab3(40, !u3.lamp ? 'lamp' : lv >= 1 ? '12 V lamp' : lv > 0 ? 'lamp ' + Math.round(lv * 100) + '%' : 'lamp off', 'GP21');
+        var cv = u3.cap ? capAt(b, t) : 0, ch = 28 * Math.min(1, cv / 3.3);
+        out += open3(u3.cap) + '<rect class="can" x="108" y="' + (y2 + 8) + '" width="24" height="34" rx="4"/><rect class="canfill" x="111" y="' + (y2 + 11 + 28 - ch).toFixed(1) + '" width="18" height="' + ch.toFixed(1) + '" rx="2"/>' +
+          '<path class="legs" d="M114 ' + (y2 + 42) + 'v4m12 -4v4"/>' + lab3(120, u3.cap ? cv.toFixed(2) + ' V' : 'capacitor', 'GP20 GP28');
+        var fixed = u3.gps && fixAt(cfg, t);
+        out += open3(u3.gps) + '<rect class="gpsb" x="182" y="' + (y2 + 8) + '" width="36" height="34" rx="3"/><rect class="patch" x="189" y="' + (y2 + 14) + '" width="22" height="22" rx="2"/>' +
+          '<circle class="gled' + (fixed && (t % 1) < 0.5 ? ' on' : '') + '" cx="213" cy="' + (y2 + 38) + '" r="2.4"/>' + lab3(200, !u3.gps ? 'GPS' : fixed ? 'GPS fix' : 'no fix', 'UART0');
+        var bv = interp(cfg.vsys, t), bw = 22 * Math.max(0, Math.min(1, (bv - 3) / 1.5));
+        out += open3(u3.bat) + '<rect class="bat" x="266" y="' + (y2 + 12) + '" width="28" height="26" rx="3"/><rect class="batt" x="294" y="' + (y2 + 20) + '" width="3" height="10" rx="1"/>' +
+          (u3.bat ? '<rect class="batfill" x="269" y="' + (y2 + 15) + '" width="' + bw.toFixed(1) + '" height="20" rx="1.5"/>' : '') + lab3(280, u3.bat ? bv.toFixed(2) + ' V' : 'battery', 'VSYS');
+        H += 82;
+      }
+      if (used.STRIP || used.GP22) {      // and the strip of eight
+        var y3 = H + 4, sf = stripOf(b, stateAt(b, 'STRIP', t).v);
+        out += '<g class="part"><rect class="spcb" x="36" y="' + (y3 + 4) + '" width="248" height="28" rx="4"/>';
+        for (var i = 0; i < STRIP_N; i++) out += pxl(pixel(sf, i), 51 + i * 31, y3 + 18);
+        out += '<text class="lab" x="160" y="' + (y3 + 46) + '">strip</text><text class="lab pin" x="160" y="' + (y3 + 59) + '">GP22</text></g>';
+        H += 66;
+      }
       return '<svg viewBox="0 0 320 ' + H + '" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">' + out + '</svg>';
+    }
+    /* One of the strip's LEDs: its colour at full strength, as bright as its largest part (a real one at 40 is already bright). */
+    function pxl(c, x, y) {
+      var m = Math.max(c[0], c[1], c[2]), s = '<rect class="pxb" x="' + (x - 10) + '" y="' + (y - 10) + '" width="20" height="20" rx="3"/>';
+      if (!m) return s + '<circle class="pxo" cx="' + x + '" cy="' + y + '" r="6"/>';
+      var fill = 'rgb(' + c.map(function (v) { return Math.round(v / m * 255); }).join(',') + ')', o = 0.4 + 0.6 * Math.min(1, m / 60);
+      return s + '<circle cx="' + x + '" cy="' + y + '" r="11" style="fill:' + fill + ';opacity:' + (0.35 * o).toFixed(2) + '"/><circle cx="' + x + '" cy="' + y + '" r="6" style="fill:' + fill + ';opacity:' + o.toFixed(2) + '"/>';
     }
     /* One picture's lit dots as a single path of runs along each row. A picture is drawn many times as a run plays, so it is kept. */
     function dots(f, x, y, k) {
@@ -7256,6 +7649,12 @@ class SSD1306_SPI(SSD1306):
       if (have.GP17 || used.GP17) list.push({ pin: 'GP17', k: 'servo', label: 'GP17 servo' });
       if (have.GP10 || have.GP11 || used.GP10 || used.GP11) list.push({ pin: 'GP10', k: 'motor', label: 'motor' });
       if (used.OLED) list.push({ pin: 'OLED', k: 'oled', label: 'display' });
+      if (have.GP21 || used.GP21) list.push({ pin: 'GP21', k: 'lamp', c: 'lamp', label: 'GP21 lamp' });
+      if (have.GP20 || used.GP20) list.push({ pin: 'GP20', k: 'pin', label: 'GP20 charge' });
+      if (have.GP20 || used.GP20 || used.GP28) list.push({ pin: 'CAP', k: 'cap', label: 'capacitor' });
+      if (used.GPS) list.push({ pin: 'GPS', k: 'gps', label: 'GPS' });
+      if (b.cfg.bat && used.GP29) list.push({ pin: 'VSYS', k: 'bat', label: 'battery' });
+      if (used.STRIP) list.push({ pin: 'STRIP', k: 'strip', label: 'GP22 strip' });
       Object.keys(have).filter(function (p) { return !PART[p]; }).sort().forEach(function (p) { list.push({ pin: p, k: 'pin', label: p }); });
       return list;
     }
@@ -7292,6 +7691,23 @@ class SSD1306_SPI(SSD1306):
           out += '<rect class="st c-oled" x="' + x(s[0]) + '" y="' + (base - 8) + '" width="' + Math.max(0.8, x(Math.min(s[1], T)) - x(s[0])).toFixed(1) + '" height="8"/>' +
             '<rect class="st c-new" x="' + x(s[0]) + '" y="' + (base - 12) + '" width="1.2" height="12"/>';
         });
+        else if (r.k === 'cap' || r.k === 'bat') {      // the capacitor from 0 to 3.3 V; the battery between the lowest and highest it reaches
+          var cp = [], vlo = 0, vhi = 3.3, f = r.k === 'cap' ? function (tt) { return capAt(b, tt); } : function (tt) { return interp(b.cfg.vsys, tt); };
+          if (r.k === 'bat') { vlo = Math.min.apply(null, b.cfg.vsys.map(function (q) { return q[1]; })); vhi = Math.max.apply(null, b.cfg.vsys.map(function (q) { return q[1]; })); }
+          for (var jc = 0; jc <= 80; jc++) cp.push(x(T * jc / 80) + ',' + (base - 1 - (vhi > vlo ? 12 * (f(T * jc / 80) - vlo) / (vhi - vlo) : 6)).toFixed(1));
+          out += '<polyline class="curve" points="' + cp.join(' ') + '"/>';
+        } else if (r.k === 'gps') {      // a band once it has a fix, and a mark for each second's sentences
+          var fx = b.cfg.gps.fix;
+          if (fx < T) out += '<rect class="st c-gps" x="' + x(Math.max(0, fx)) + '" y="' + (base - 6) + '" width="' + Math.max(0.8, x(T) - x(Math.max(0, fx))).toFixed(1) + '" height="6"/>';
+          for (var tg = GPS_AT / US; tg < T; tg += 1) out += '<rect class="st c-new" x="' + x(tg) + '" y="' + (base - 12) + '" width="1.2" height="12"/>';
+        } else if (r.k === 'strip') track(b, 'STRIP').forEach(function (s) {      // eight thin lanes, one for each pixel, in its colour
+          if (s[0] >= T || !s[2]) return;
+          var sf = stripOf(b, s[2]), w = Math.max(0.8, x(Math.min(s[1], T)) - x(s[0]));
+          for (var i = 0; i < STRIP_N; i++) {
+            var c = pixel(sf, i), m = Math.max(c[0], c[1], c[2]);
+            if (m) out += '<rect x="' + x(s[0]) + '" y="' + (y + 4 + i * 1.65).toFixed(2) + '" width="' + w.toFixed(1) + '" height="1.4" style="fill:rgb(' + c.map(function (v) { return Math.round(v / m * 255); }).join(',') + ')"/>';
+          }
+        });
         else track(b, r.pin).forEach(function (s) {
           if (s[0] >= T) return;
           var on = r.k === 'buzz' ? sounding({ v: s[2], hz: s[3] }) : s[2] > 0, w = Math.max(0.8, x(Math.min(s[1], T)) - x(s[0]));
@@ -7319,14 +7735,23 @@ class SSD1306_SPI(SSD1306):
         else if (r.k === 'temp') bits.push('the temperature sensor is at ' + (Math.round(interp(b.cfg.temp, t) * 10) / 10).toFixed(1) + ' °C');
         else if (r.k === 'servo' || r.k === 'motor') bits.push(PART[r.pin].name + ' is ' + say(r.pin, segAt(trackOf(b, r.pin), t)));
         else if (r.k === 'oled') bits.push('the display ' + shows(frameOf(b, stateAt(b, 'OLED', t).v), ['reads', 'shows', 'is']));
+        else if (r.k === 'cap') bits.push('the capacitor is at ' + capAt(b, t).toFixed(2) + ' V');
+        else if (r.k === 'gps') bits.push(fixAt(b.cfg, t) ? 'the GPS has a fix, moving at ' + interp(b.cfg.gps.speed, t).toFixed(1) + ' knots' : 'the GPS is still looking for satellites');
+        else if (r.k === 'bat') bits.push('the battery is at ' + interp(b.cfg.vsys, t).toFixed(2) + ' V');
+        else if (r.k === 'strip') bits.push('the strip shows ' + stripWords(stripOf(b, stateAt(b, 'STRIP', t).v)));
         else { var st = stateAt(b, r.pin, t); bits.push((PART[r.pin] ? PART[r.pin].name : 'pin ' + r.pin) + ' is ' + say(r.pin, st, st.v > 0 && st.v < 65535)); }
       });
       return 'The practice board at ' + secs(t) + (bits.length ? ': ' + bits.join(', ') + '.' : '. Nothing on it has been used.');
     }
     function tell(b) {
       var times = function (n) { return n === 1 ? 'once' : n === 2 ? 'twice' : n + ' times'; };
-      var bits = rows(b).filter(function (r) { return r.k === 'led' || r.k === 'buzz' || r.k === 'pin' || r.k === 'servo' || r.k === 'motor' || r.k === 'oled'; }).map(function (r) {
+      var bits = rows(b).filter(function (r) { return r.k === 'led' || r.k === 'buzz' || r.k === 'pin' || r.k === 'servo' || r.k === 'motor' || r.k === 'oled' || r.k === 'lamp' || r.k === 'strip'; }).map(function (r) {
         var was = 0, nm = PART[r.pin] ? PART[r.pin].name : 'pin ' + r.pin;
+        if (r.k === 'strip') {
+          var ss = track(b, 'STRIP').filter(function (g, n) { return n > 0 || g[2]; });
+          if (!ss.length) return nm + ' stayed off';
+          return nm + ' changed ' + times(ss.length) + ': ' + ss.slice(0, 4).map(function (g) { return stripWords(stripOf(b, g[2])) + ' at ' + secs(g[0]); }).join('; ') + (ss.length > 4 ? ', and so on' : '');
+        }
         if (r.k === 'servo' || r.k === 'motor' || r.k === 'oled') {
           var sg = r.k === 'oled' ? track(b, 'OLED').map(function (g) { return [g[0], g[1], frameOf(b, g[2])]; }) : trackOf(b, r.pin);
           sg = sg.filter(function (g, n) { return n > 0 || (r.k === 'oled' ? g[2].lit : r.k === 'servo' ? g[2].sig : Math.abs(g[2].sp) >= 0.005); });
