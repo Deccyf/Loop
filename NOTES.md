@@ -2279,3 +2279,44 @@ www.raspberrypi.com answers with a challenge page, so the RP2040's 50 mA for all
 1.8 to 5.5 V still rest on search, as do the RP2350's 5 V tolerance (with IOVDD powered, the ADC pins excepted) and the other prices.
 Easy 6502's screen and key addresses and its colour 1 being white (its repository's pages couldn't be found here); Compiler Explorer's
 llvm-mca tool; the Nand to Tetris ALU's zr and ng outputs (its site's text couldn't be read through its scripts); the M1's cache line.
+
+## Fact-check of PC hardware (all five levels), Routers and switches (Levels 1 and 2) and IT support (Levels 1 and 2) (11 December 2026)
+Read: every step of the three courses (PC hardware 388, Routers and switches 185, IT support 199: 772 steps, with their hints, nudges,
+goals and the open projects and Now for real lessons), their project stages and Try it for real cards, Blink's lines, the diagrams'
+words and the PC photographs' captions, and the parts list of sim-pc.js. Every example and model answer of IT support and the main
+show commands of Routers and switches were run in their engines and read against the real tools' output.
+Corrections: 57, in 53 steps and lines. PC hardware 39 (16 facts wrong or out of date, 23 claims softened), Routers and switches 11
+(1 wrong, 10 softened), IT support 7 (3 wrong, 4 softened), and one engine fix.
+The most important: Windows 11 asks for firmware that is Secure Boot capable, not switched on (pc7l1, learn.microsoft.com's Windows
+11 requirements); RAID 10 survives a second failure only in the other mirrored pair (pc10l1, as pc17l1 already said); AM4 arrived
+in 2016 (pc1l2, Wikipedia); a laptop's graphics chip is nearly always soldered (pc8l1: Framework Laptop 16's graphics module,
+Wikipedia); DDR5 speeds are MT/s (pc5l2, Wikipedia); the UK price of a kWh is about 26p at the end of 2026, not 30p (pc14l1 and
+pc14l3, with the quiz's sums; Ofgem's cap of 26.32p, by search); ATX 3.0 and 3.1 supplies both have the 16-pin plug, and adapters,
+not only cheap ones, have melted (pc15l2, pc11l2, Wikipedia's 12VHPWR); Reset this PC with Remove everything and Clean data makes
+recovery harder, and isn't documented as wiping a BitLocker key (pc16l1, Microsoft's Reset your PC and push-button reset pages);
+registered ECC memory won't fit a desktop board (pc19l2, Wikipedia's DDR5); a mistyped word's look-up waits several seconds, not
+half a minute (rs1l2, Cisco's note on ip domain-lookup, by search); `Format-List` shows a type's list view and `Format-List *` every
+property (it5l2, it5l3 and the it5 stage, PowerShell-Docs); the 10-tries lock-out is for fresh installs of Windows 11 (it4l1, press
+reports of Microsoft's change, by search). Softened: "most common" mistakes and culprits, "most boards", memory "sold in pairs", the
+shop's "forty" parts (now sixty), 4800 "usually", virtualisation off "on some boards", temperatures where some chips run at 90 to 95
+by design, "every network", "best-known" certificates, five vty lines "on a router like this one", Blink's lines.
+Engine: sim-win.js's `dir` said drive C had no label while chkdsk, Get-Volume and Win32_LogicalDisk call it Windows; dir now says
+"Volume in drive C is Windows" (t_it.js: the header test changed, and a test that all three agree).
+Confirmed as they stand (learn.microsoft.com, support.microsoft.com, PowerShell-Docs, Wikipedia): shutdown's 30-second default, ping's
+4, tracert's 30 hops, tasklist's MEMUSAGE in KB, taskkill /f, net user's `*`, sfc's four results and DISM before sfc, the execution
+policy's Restricted default on Windows clients, Get-PSDrive's columns, Get-SmbMapping's, Windows 10's consumer ESU to 12 October
+2027 (so pc16l2's "will soon stop" holds), LGA 1954 not out until 2027 (so LGA1851 is still Intel's newest), the Consumer Rights Act's
+30 days, TLER and desktop disks, and msinfo32's BaseBoard Product.
+Not confirmed (left, or softened): every IOS message and layout still rests on search results, since cisco.com refuses automated
+readers (the list in the Level 2 entry stands); Cisco's clock starting in 1993 (now "a router with no battery-backed clock", from
+forum posts and the IOS Cookbook); net user's `Account active  Locked` and `/active:yes` clearing a lock-out (guides disagree; left);
+nslookup's timeout lines (forum posts match the engine); DISM's build revision; Get-NetIPConfiguration listing a disconnected adapter
+(Microsoft's page says it lists connected interfaces unless -All, while forum outputs show NetAdapter.Status : Disconnected; left as
+it is, in it7l1 and the engine); Get-Volume's Windows 10 view (the page shows the older one); chkdsk's read-only stage lines; 5.1's
+blank lines; WDAGUtilityAccount on 24H2 and later (a forum says it stays); whether Windows leaves a new monitor at 60 Hz (softened);
+SVM's factory default (sources disagree; softened); Ryzen's 95 °C by design (reviewers quoting AMD, by search); the photographed
+card's 33 cm.
+Checks: check-all, check-spell, check-choice, check-blink and check-new clean; pccases-pc4 103 and pccases-pc5 80 as expected, t_pc4 33,
+t_pc5 93; t_rs 88, t_rs2 124, check-rs 185 steps, 40 tasks, 95 other answers; t_it 191 (one new), t_it2 179, check-it 199 steps, 39
+tasks, 106 other answers; t_term.py 120. Walked right and wrong, console clean: the 26 changed PC lessons (152 wrong answers), the 8
+changed Routers and switches lessons (43), and all 26 IT support lessons (141).
