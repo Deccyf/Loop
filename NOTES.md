@@ -2136,3 +2136,92 @@ sign-ins and a lock-out (4625, 4740) for Jo, so Defender's own log and Get-MpCom
 a profile per network (the office's is Private, from NetProfile); manage-bde -status and BitLocker's recovery key want a new part of the
 PC; dsregcmd /status, and a domain, would change systeminfo's WORKGROUP, so a step direction (@domain) is the safe way in, with
 gpresult /r then naming the domain's policies; Quick Assist and Remote Desktop are windows, and TermService is already a stopped service.
+## After Version 59: Routers and switches, Level 3 (11 December 2026, on a branch, not yet published)
+Level 3, Intermediate: keeping the network safe and standing. The learner arrives from Level 2 with trunks, a router on a stick, routes,
+DHCP and SSH from one console, and leaves able to say who may go where, take an office out to the internet, lock a switch's ports, and
+give two switches a spare link without a loop.
+What went in: ext-rs3.js (units rs9 to rs12, 12 lessons, 95 steps, 20 tasks): who may go where (a server room behind R1's `g0/1` with the
+file server SRV, a guest reaching it, standard lists 1 to 99 checked from the top with the first match deciding, wildcard bits, `host` and
+`any`, `ip access-group 10 out`, Windows' "Destination host unreachable" counted as a reply, the deny at the end, why a standard list goes
+near the destination; extended lists 100 to 199 with a protocol, ports by number and by name (`eq 80` shown as `www`) and ICMP types, near
+the source and on the way in, named lists in `(config-ext-nacl)#`, a line with its own number, in and out as the router sees them,
+`access-class` on the vty lines; build: GUESTS kept off the staff network and S2, and only staff may log in); out to the internet (private
+ranges and why the provider drops the answer, `ip nat inside` and `outside` with the `ip virtual-reassembly in` IOS adds, static NAT both
+ways, inside local and inside global, R1 answering for its NAT address on the link, a flow's line with the ICMP identifier; PAT with a list
+that picks rather than filters, `overload`, two PCs with the same identifier told apart, a list that leaves the guests out, a pool; build:
+the sides, the sharing, and a public address for PC2's page); guarding the switch (port security on an access port only, one card by
+default, sticky into the settings, a laptop on PC2's port err-disabling it, restrict and protect, `shutdown` and `no shutdown` once the
+stranger has gone; spare ports in VLAN 999 and shut, DTP's switch spoofing closed with `switchport mode access` and `nonegotiate`, a home
+router handing out addresses, DHCP snooping with a trusted uplink, option 82 that a router acting as the server drops and `no ip dhcp
+snooping information option`, the binding table that dynamic ARP inspection uses; build: a switch with every port accounted for); loops
+and links that share (a second cable, a storm with spanning tree off and MACFLAP, the root bridge and its ID, root, designated and
+alternate ports, costs 4 and 19, `root primary`, priorities in steps of 4096; PortFast and its warning, BPDU guard err-disabling a link
+by mistake, Rapid PVST+, two cables with one idle, `channel-group 1 mode active`, two passives that never bundle; build: the root, the
+channel and the edge ports). Oops cards: a dynamic port refusing port security, the deny you can't see, a list on the wrong side, a
+rogue DHCP server, snooping with option 82 left on, a storm, a priority not a multiple of 4096, BPDU guard on a link to a switch, two
+passive ends, NAT that leaves the guests out. Diagrams rs-acl, rs-nat, rs-secure, rs-loop and rs-channel. Four stages of A router of
+your own (a list on your own router, PAT on it, and two on paper: ports you'd lock, and two ways round), and four Try it for real cards
+(an extended list, NAT at home and in Packet Tracer, port security tripped and recovered, a loop made and then bundled).
+Engine (sim-rs.js, the parts headed Level 3). Packets now travel as packets: travel() takes one (protocol, kind, source and destination,
+ports or ICMP identifier, how many), and each router it passes checks the list on the interface it comes in by, swaps a public address
+back, and, for traffic it didn't make itself, swaps a private source for a public one and checks the list on the interface it leaves by,
+in IOS's order. A refused ping brings an unreachable back (`U.U.U` at a router, "Destination host unreachable." at a PC, counted as
+received); pings, SSH (and access-class), DHCP requests and the relay's traffic are all checked. Access lists: numbered and named,
+standard and extended (ip, icmp with its types, tcp and udp with `eq` and port names, `established`, `log`), sequence numbers, `no N`,
+remarks, the same line twice kept once, `no access-list N` taking the whole list, a list that doesn't exist letting everything through,
+matches counted, `show access-lists` and `show ip access-lists`, `clear access-list counters`, and the running configuration as IOS writes
+it (named blocks, then numbered lines, a deny lined up with a permit). NAT: inside and outside, static, a list with an interface or a
+pool, overload, pools, translations with ICMP identifiers as ports (on a clash IOS's documented search: the first free number in the same
+group, from 0 for ICMP), the router answering ARP for its static and pool addresses on the outside network, `show ip nat translations`,
+`clear ip nat translation *`. Port security: maximum, violation (shutdown, restrict, protect), sticky and typed-in addresses, learning
+and violations at each moment time passes (after every command, and between set-up lines), err-disabled ports with their log lines,
+dynamic addresses forgotten when the port goes down, secure addresses STATIC in the MAC table, `show port-security interface`. DHCP
+snooping: on, per VLAN, trusted ports, option 82 and an IOS server or relay dropping it (`ip dhcp relay information trust-all` and
+`trusted`), the binding table. Spanning tree: a tree for each VLAN, bridge IDs from priority, VLAN and address, path costs 19 and 4 (12
+for two bundled 100-megabit links), root, designated, alternate and backup ports, switches with it off passing BPDUs on, blocked ports
+neither sending nor taking frames, a loop with it off making a storm (traffic stops, MACFLAP at the console), `show spanning-tree [vlan
+N]`, `root primary` and `secondary`, priorities, `mode rapid-pvst`, PortFast (P2p Edge, and its warning), BPDU guard and the global
+defaults. EtherChannel: `channel-group N mode` active, passive, desirable, auto or on, Port-channels made and listed first, members
+bundled (P), stand-alone (I), suspended (s) or down (D), a Port-channel's switchport settings passed to its members, spanning tree, trunks,
+show vlan brief and the MAC table seeing the Port-channel, CDP still seeing each cable, `show etherchannel summary`. `show interfaces`
+says err-disabled; a set-up's `@ping` from a PC sends Windows' four. The judge compares every new setting, lists in order unless every
+line permits (or every line denies), names the line that differs, and says when a port is still err-disabled. Help: `?` in the new
+modes, help-sheet lines for every new command, tips for the new errors; the console's suggestions gained the new commands (10-editor.js).
+Levels 1 and 2 are untouched, checked rather than assumed: every Level 1 and 2 example, model answer, starter, case and open project's
+probe, and every prefix of each, live and not, through the base commit's engine and this one (3,605 comparisons), give the same screen,
+error, outputs, questions, settings, judgement, goal and help sheet. 360 single commands in four set-ups differ only where a command is
+new, and in `show ?` on a switch, which now offers `etherchannel` and `port-security` (`?` descriptions for words in old lists were left
+as they were, so that rs1l1's `show ip ?` is unchanged).
+Checked by search on 11 December 2026 (cisco.com, Wikipedia and Microsoft's documentation couldn't be opened from this workspace, so these
+rest on search results, most of them from Cisco's own pages): the priority error and its list of allowed values; PortFast's warning;
+"Command rejected: ... is a dynamic port"; %PM-4-ERR_DISABLE followed by %PORT_SECURITY-2-PSECURE_VIOLATION; the BPDU guard pair; the
+MACFLAP message as the sign of a loop; port security's defaults (one address, shutdown), restrict counting and protect silent, dynamic
+addresses dropped at link down and sticky ones kept, and the order of the port-security lines in the configuration; Windows counting
+"Destination host unreachable" as received, and using identifier 1 from Windows 7 on; ICMP unreachables (administratively prohibited)
+for denied packets and the 500 ms limit behind `U.U.U`; outbound lists not checking traffic the router makes itself; NAT turning on
+virtual reassembly; NAT's ARP alias for an inside global address on the outside subnet; PAT's port groups and the search on a clash
+(Cisco's NAT FAQ); the ICMP identifier in the port's place; option 82 with a zero relay address dropped by an IOS DHCP server, and `no ip
+dhcp snooping information option` or trust-all as the fixes; the binding table and dynamic ARP inspection using it; `switchport mode
+access` and `nonegotiate` against DTP; LACP and PAgP mode pairs (passive and passive, auto and auto, never); `Creating a port-channel
+interface`, and `Po1(SU)` with `(P)` members; costs 19 and 4 and the default priority 32768; RSTP as 802.1w; RFC 1918's private ranges,
+RFC 5737's example ranges (the course says it uses addresses set aside for examples), and IANA running out in February 2011.
+Not confirmed (memory, or search too thin): what Windows prints for an administratively prohibited unreachable (the practice PC says
+"Destination host unreachable.", as Packet Tracer does); the exact layout of show access-lists and the running configuration's lists
+(the padding of deny, "wildcard bits", "(1 match)", where named and numbered lists sit), a standard list's host lines being shown first
+on real IOS (not modelled), "% Duplicate sequence number"; the column widths of show ip nat translations, and its printing nothing when
+empty; the field layout of show port-security interface beyond its field names; show ip dhcp snooping binding's column widths and
+upper-case MACs; show spanning-tree's layout, the port numbers 9 and 10 for the uplinks of an eight-port switch, Po1's 128.65 and cost
+12, and when PortFast's second paragraph appears (here only on a port not set as access); show etherchannel summary's column widths;
+whether a stand-alone member shows `I` for every mode clash; `root primary`'s exact rule below a low root. Left out rather than guessed:
+`show port-security` and `show port-security address` (their footer is platform-specific), `show ip dhcp snooping`, `show ip nat
+statistics`, errdisable recovery, port ACLs on switch ports, `curl` or `ssh` on the PCs.
+Checks: t_rs3.js (164 tests) beside t_rs.js (88) and t_rs2.js (124), unchanged; check-rs.js (280 steps, 60 tasks, and 138 other
+answers in rscases.json, 43 of them new: 9 right and 34 wrong, each wrong one naming its message); check-all, check-spell, check-choice
+and check-blink clean; t_term.py 124 (six new: a named list's prompt and the task waiting until the list is used, a standard named list
+with a numbered line, channel-group's Port-channel coming up and the task completing at the summary). Walked: the 12 new lessons in the
+terminal, right and wrong (64 wrong answers), and the same in the script view; Levels 1 and 2's 27 lessons right and wrong (144 wrong
+answers) in the terminal and right in the script view, as before; console clean each time.
+Next: Level 4 (rs13 to rs16), routing that looks after itself. OSPF wants a link-state database on each router and an SPF over the
+routers' interfaces (route() already takes a list of routes; O routes would sit beside S and C, with [110/cost], and travel() needs
+nothing new); IPv6 wants a second address family on interfaces and a separate route(); a first-hop redundancy protocol can ride on two
+routers in the same VLAN (the router on a stick twice); syslog can collect the log lines the engine already writes.

@@ -535,5 +535,254 @@
   "code": "enable\nshow cdp neighbors detail\nssh -l admin 192.168.1.2\nBlue7Kite\nenable\nTeal4Door\nconfigure terminal\nlldp run\ninterface fa0/5\ndescription Printer\nend\ncopy running-config startup-config\nexit\nssh -l admin 192.168.2.2\nBlue7Kite\nenable\nTeal4Door\nconfigure terminal\nlldp run\nend\ncopy running-config startup-config\nconfigure terminal\nlldp run\nend\nshow lldp neighbors",
   "ok": false,
   "msg": "LLDP isn’t on yet"
+ },
+ {
+  "step": "rs9l1#10",
+  "code": "en\nconf t\naccess-list 10 deny 192.168.20.0 0.0.0.255\naccess-list 10 permit any\nint g0/1\nip access-group 10 out",
+  "ok": true
+ },
+ {
+  "step": "rs9l1#10",
+  "code": "enable\nconfigure terminal\nip access-list standard 10\ndeny 192.168.20.0 0.0.0.255\npermit any\nexit\ninterface g0/1\nip access-group 10 out\nend\nshow access-lists",
+  "ok": true
+ },
+ {
+  "step": "rs9l1#10",
+  "code": "enable\nconfigure terminal\naccess-list 10 permit any\naccess-list 10 deny 192.168.20.0 0.0.0.255\ninterface g0/1\nip access-group 10 out",
+  "ok": false,
+  "msg": "line 1 should be `deny"
+ },
+ {
+  "step": "rs9l1#10",
+  "code": "enable\nconfigure terminal\naccess-list 10 deny 192.168.20.0 0.0.0.255\ninterface g0/1\nip access-group 10 out",
+  "ok": false,
+  "msg": "missing a line"
+ },
+ {
+  "step": "rs9l1#10",
+  "code": "enable\nconfigure terminal\naccess-list 10 deny 192.168.20.0 0.0.0.255\naccess-list 10 permit any\ninterface g0/1\nip access-group 10 in",
+  "ok": false,
+  "msg": "on the way out"
+ },
+ {
+  "step": "rs9l1#10",
+  "code": "enable\nconfigure terminal\naccess-list 10 deny 192.168.20.0 0.0.0.255\naccess-list 10 permit any\ninterface g0/0.20\nip access-group 10 out",
+  "ok": false,
+  "msg": "shouldn’t check an access list"
+ },
+ {
+  "step": "rs9l2#10",
+  "code": "enable\nconfigure terminal\nip access-list extended GUESTS\n10 deny ip 192.168.20.0 0.0.0.255 192.168.10.0 0.0.0.255\n20 permit ip any any\ninterface g0/0.20\nip access-group GUESTS in",
+  "ok": true
+ },
+ {
+  "step": "rs9l2#10",
+  "code": "enable\nconfigure terminal\nip access-list extended GUESTS\ndeny ip 192.168.20.0 0.0.0.255 192.168.10.0 0.0.0.255\npermit ip any any\ninterface g0/0.20\nip access-group GUESTS out",
+  "ok": false,
+  "msg": "on the way in"
+ },
+ {
+  "step": "rs9l2#10",
+  "code": "enable\nconfigure terminal\nip access-list extended GUESTS\npermit ip any any\ndeny ip 192.168.20.0 0.0.0.255 192.168.10.0 0.0.0.255\ninterface g0/0.20\nip access-group GUESTS in",
+  "ok": false,
+  "msg": "The order matters"
+ },
+ {
+  "step": "rs9l2#10",
+  "code": "enable\nconfigure terminal\naccess-list 110 deny ip 192.168.20.0 0.0.0.255 192.168.10.0 0.0.0.255\naccess-list 110 permit ip any any\ninterface g0/0.20\nip access-group 110 in",
+  "ok": false,
+  "msg": "extended access list GUESTS"
+ },
+ {
+  "step": "rs9l3#2",
+  "code": "enable\nconfigure terminal\nip access-list standard GUESTS\ndeny 192.168.20.0 0.0.0.255\npermit any",
+  "ok": false,
+  "msg": "should be an extended one"
+ },
+ {
+  "step": "rs9l3#3",
+  "code": "enable\nconfigure terminal\nip access-list extended GUESTS\ndeny ip 192.168.20.0 0.0.0.255 192.168.10.0 0.0.0.255\npermit ip any any\ndeny ip 192.168.20.0 0.0.0.255 host 192.168.2.2\nexit\ninterface g0/0.20\nip access-group GUESTS in\nend\nshow access-lists",
+  "ok": false,
+  "msg": "line 2 should be"
+ },
+ {
+  "step": "rs9l3#4",
+  "code": "enable\nconfigure terminal\nip access-list extended GUESTS\ndeny ip 192.168.20.0 0.0.0.255 192.168.10.0 0.0.0.255\npermit ip any any\n15 deny ip 192.168.20.0 0.0.0.255 host 192.168.2.2\nexit\ninterface g0/0.20\nip access-group GUESTS in\nend\nshow access-lists\nconfigure terminal\naccess-list 11 permit 192.168.10.0 0.0.0.255\nline vty 0 4\naccess-class 11 in\nend",
+  "ok": false,
+  "msg": "nothing is saved"
+ },
+ {
+  "step": "rs9l3#4",
+  "code": "enable\nconfigure terminal\nip access-list extended GUESTS\ndeny ip 192.168.20.0 0.0.0.255 192.168.10.0 0.0.0.255\npermit ip any any\n15 deny ip 192.168.20.0 0.0.0.255 host 192.168.2.2\nexit\ninterface g0/0.20\nip access-group GUESTS in\nend\nshow access-lists\nconfigure terminal\naccess-list 11 permit 192.168.10.0 0.0.0.255\ninterface g0/1\nip access-group 11 in\nend\ncopy run start",
+  "ok": false,
+  "msg": "shouldn’t check an access list|access-class"
+ },
+ {
+  "step": "rs10l1#9",
+  "code": "enable\nconfigure terminal\nip nat inside source static 192.168.10.11 203.0.113.3\ninterface g0/0.10\nip nat inside\ninterface g0/2\nip nat outside",
+  "ok": true
+ },
+ {
+  "step": "rs10l1#9",
+  "code": "enable\nconfigure terminal\ninterface g0/0.10\nip nat inside\nexit\nip nat inside source static 192.168.10.11 203.0.113.3",
+  "ok": false,
+  "msg": "outside interface for NAT"
+ },
+ {
+  "step": "rs10l1#9",
+  "code": "enable\nconfigure terminal\ninterface g0/0.10\nip nat inside\ninterface g0/2\nip nat outside\nexit\nip nat inside source static 192.168.10.11 203.0.113.4",
+  "ok": false,
+  "msg": "swap 192.168.10.11 for 203.0.113.3"
+ },
+ {
+  "step": "rs10l2#10",
+  "code": "enable\nconfigure terminal\naccess-list 1 permit 192.168.20.0 0.0.0.255\naccess-list 1 permit 192.168.10.0 0.0.0.255\ninterface g0/2\nip nat outside\ninterface g0/0.20\nip nat inside\ninterface g0/0.10\nip nat inside\nexit\nip nat inside source list 1 interface g0/2 overload",
+  "ok": true
+ },
+ {
+  "step": "rs10l2#10",
+  "code": "enable\nconfigure terminal\naccess-list 1 permit 192.168.10.0 0.0.0.255\naccess-list 1 permit 192.168.20.0 0.0.0.255\ninterface g0/0.10\nip nat inside\ninterface g0/0.20\nip nat inside\ninterface g0/2\nip nat outside\nexit\nip nat inside source list 1 interface g0/2",
+  "ok": false,
+  "msg": "overload"
+ },
+ {
+  "step": "rs10l2#10",
+  "code": "enable\nconfigure terminal\naccess-list 1 permit 192.168.10.0 0.0.0.255\ninterface g0/0.10\nip nat inside\ninterface g0/0.20\nip nat inside\ninterface g0/2\nip nat outside\nexit\nip nat inside source list 1 interface g0/2 overload",
+  "ok": false,
+  "msg": "missing a line"
+ },
+ {
+  "step": "rs10l3#2",
+  "code": "enable\nconfigure terminal\ninterface g0/0.10\nip nat inside\ninterface g0/2\nip nat outside\nexit\naccess-list 1 permit 192.168.10.0 0.0.0.255\naccess-list 1 permit 192.168.20.0 0.0.0.255",
+  "ok": false,
+  "msg": "GigabitEthernet0/0.20 should be an inside interface"
+ },
+ {
+  "step": "rs10l3#3",
+  "code": "enable\nconfigure terminal\ninterface g0/0.10\nip nat inside\ninterface g0/0.20\nip nat inside\ninterface g0/2\nip nat outside\nexit\naccess-list 1 permit 192.168.10.0 0.0.0.255\naccess-list 1 permit 192.168.20.0 0.0.0.255\nip nat inside source list 1 interface g0/2 overload\nend",
+  "ok": false,
+  "msg": "nothing is saved"
+ },
+ {
+  "step": "rs10l3#4",
+  "code": "enable\nconfigure terminal\ninterface g0/0.10\nip nat inside\ninterface g0/0.20\nip nat inside\ninterface g0/2\nip nat outside\nexit\naccess-list 1 permit 192.168.10.0 0.0.0.255\naccess-list 1 permit 192.168.20.0 0.0.0.255\nip nat inside source list 1 interface g0/2 overload\nend\ncopy running-config startup-config\nconfigure terminal\nip nat inside source static 192.168.10.10 203.0.113.3\nend\ncopy running-config startup-config\nshow ip nat translations",
+  "ok": false,
+  "msg": "swap 192.168.10.11"
+ },
+ {
+  "step": "rs11l1#10",
+  "code": "enable\nconfigure terminal\ninterface fa0/1\nswitchport mode access\nswitchport port-security\nswitchport port-security mac-address sticky\ninterface fa0/2\nswitchport mode access\nswitchport port-security\nswitchport port-security mac-address sticky\ninterface fa0/3\nswitchport mode access\nswitchport port-security\nswitchport port-security mac-address sticky\ninterface fa0/4\nswitchport mode access\nswitchport port-security\nswitchport port-security mac-address sticky\nend\nwr",
+  "ok": true
+ },
+ {
+  "step": "rs11l1#10",
+  "code": "enable\nconfigure terminal\ninterface range fa0/1 - 4\nswitchport port-security\nswitchport port-security mac-address sticky\nend\ncopy running-config startup-config",
+  "ok": false,
+  "msg": "access port"
+ },
+ {
+  "step": "rs11l1#10",
+  "code": "enable\nconfigure terminal\ninterface range fa0/1 - 4\nswitchport mode access\nswitchport port-security\nend\ncopy running-config startup-config",
+  "ok": false,
+  "msg": "remember the cards"
+ },
+ {
+  "step": "rs11l1#10",
+  "code": "enable\nconfigure terminal\ninterface range fa0/1 - 4\nswitchport mode access\nswitchport port-security\nswitchport port-security mac-address sticky\nend",
+  "ok": false,
+  "msg": "nothing is saved"
+ },
+ {
+  "step": "rs11l2#10",
+  "code": "enable\nconfigure terminal\ninterface g0/1\nip dhcp snooping trust\nexit\nno ip dhcp snooping information option\nip dhcp snooping vlan 1\nip dhcp snooping",
+  "ok": true
+ },
+ {
+  "step": "rs11l2#10",
+  "code": "enable\nconfigure terminal\nip dhcp snooping\nip dhcp snooping vlan 1\nno ip dhcp snooping information option\ninterface fa0/5\nip dhcp snooping trust",
+  "ok": false,
+  "msg": "shouldn’t trust FastEthernet0/5"
+ },
+ {
+  "step": "rs11l2#10",
+  "code": "enable\nconfigure terminal\nip dhcp snooping vlan 1\nno ip dhcp snooping information option\ninterface g0/1\nip dhcp snooping trust",
+  "ok": false,
+  "msg": "isn’t on yet"
+ },
+ {
+  "step": "rs11l2#10",
+  "code": "enable\nconfigure terminal\nip dhcp snooping\nip dhcp snooping vlan 1\ninterface g0/1\nip dhcp snooping trust",
+  "ok": false,
+  "msg": "information option"
+ },
+ {
+  "step": "rs11l3#3",
+  "code": "enable\nconfigure terminal\ninterface range fa0/1 - 4\nswitchport mode access\nswitchport port-security\nswitchport port-security mac-address sticky\nvlan 999\nname UNUSED\ninterface range fa0/5 - 8\nswitchport mode access\nswitchport access vlan 999",
+  "ok": false,
+  "msg": "should be shut down"
+ },
+ {
+  "step": "rs11l3#4",
+  "code": "enable\nconfigure terminal\ninterface range fa0/1 - 4\nswitchport mode access\nswitchport port-security\nswitchport port-security mac-address sticky\nvlan 999\nname UNUSED\ninterface range fa0/5 - 8\nswitchport mode access\nswitchport access vlan 999\nshutdown\nexit\nip dhcp snooping\nip dhcp snooping vlan 10\nno ip dhcp snooping information option\ninterface g0/1\nip dhcp snooping trust\nend\ncopy running-config startup-config",
+  "ok": false,
+  "msg": "watch VLAN 1"
+ },
+ {
+  "step": "rs12l1#10",
+  "code": "enable\nconfigure terminal\nspanning-tree vlan 1 priority 4096\ndo show spanning-tree",
+  "ok": true
+ },
+ {
+  "step": "rs12l1#10",
+  "code": "enable\nconfigure terminal\nspanning-tree vlan 1 root primary\nend\nshow spanning-tree",
+  "ok": false,
+  "msg": "priority should be 4096"
+ },
+ {
+  "step": "rs12l1#10",
+  "code": "enable\nconfigure terminal\nspanning-tree vlan 1 priority 4096\nend",
+  "ok": false,
+  "msg": "showed"
+ },
+ {
+  "step": "rs12l2#10",
+  "code": "enable\nconfigure terminal\ninterface fa0/7\nchannel-group 1 mode active\ninterface fa0/8\nchannel-group 1 mode active\nend\nshow etherchannel summary",
+  "ok": true
+ },
+ {
+  "step": "rs12l2#10",
+  "code": "enable\nconfigure terminal\ninterface range fa0/7 - 8\nchannel-group 1 mode passive\nend\nshow etherchannel summary",
+  "ok": false,
+  "msg": "mode active"
+ },
+ {
+  "step": "rs12l2#10",
+  "code": "enable\nconfigure terminal\ninterface range fa0/7 - 8\nchannel-group 2 mode active\nend\nshow etherchannel summary",
+  "ok": false,
+  "msg": "channel group 1"
+ },
+ {
+  "step": "rs12l3#2",
+  "code": "enable\nconfigure terminal\nspanning-tree vlan 1 root primary",
+  "ok": false,
+  "msg": "Rapid PVST\\+"
+ },
+ {
+  "step": "rs12l3#3",
+  "code": "enable\nconfigure terminal\nspanning-tree mode rapid-pvst\nspanning-tree vlan 1 root primary\ninterface range fa0/7 - 8\nchannel-group 1 mode on\nend\nshow etherchannel summary",
+  "ok": false,
+  "msg": "mode active"
+ },
+ {
+  "step": "rs12l3#4",
+  "code": "enable\nconfigure terminal\nspanning-tree mode rapid-pvst\nspanning-tree vlan 1 root primary\ninterface range fa0/7 - 8\nchannel-group 1 mode active\nend\nshow etherchannel summary\nconfigure terminal\ninterface range fa0/1 - 4\nswitchport mode access\nspanning-tree portfast\nend\ncopy running-config startup-config",
+  "ok": false,
+  "msg": "BPDU guard"
+ },
+ {
+  "step": "rs12l3#4",
+  "code": "enable\nconfigure terminal\nspanning-tree mode rapid-pvst\nspanning-tree vlan 1 root primary\ninterface range fa0/7 - 8\nchannel-group 1 mode active\nend\nshow etherchannel summary\nconfigure terminal\ninterface range fa0/1 - 4\nspanning-tree portfast\nspanning-tree bpduguard enable\nend\ncopy running-config startup-config",
+  "ok": false,
+  "msg": "access port"
  }
 ]

@@ -174,6 +174,22 @@ with sync_playwright() as p:
     enter('exit'); pg.wait_for_timeout(400)
     ok(prompt() == 'R1#' or 'fb ok' in foot(), 'exit closes the connection')
     ok('[Connection to 192.168.1.2 closed by foreign host]' in screen() and 'fb ok' in foot(), 'exit says the connection closed, the router’s prompt is back, and the task completes: ' + foot()[:40])
+    # Level 3: a named access list has its own prompt, and the task waits until the list is used
+    task('rs9l2', 10); enter('enable'); enter('configure terminal'); enter('ip access-list extended GUESTS'); p1 = prompt()
+    enter('deny ip 192.168.20.0 0.0.0.255 192.168.10.0 0.0.0.255'); enter('permit ip any any'); enter('exit'); enter('interface g0/0.20'); p2 = prompt(); pg.wait_for_timeout(300)
+    ok([p1, p2] == ['R1(config-ext-nacl)#', 'R1(config-subif)#'] and 'fb' not in foot(), 'an extended named list has its own prompt, and the task waits until the list is used: ' + str([p1, p2]))
+    enter('ip access-group GUESTS in'); pg.wait_for_timeout(400)
+    ok('fb ok' in foot(), 'and completes once GUESTS is on the subinterface: ' + foot()[:40])
+    # a standard named list, a line with its own number, in the Playground
+    ev("window.__loop.state().pgLang = 'rs'; window.__loop.go('play')"); pg.wait_for_timeout(400)
+    pg.locator('.term [data-again]').click(); pg.wait_for_timeout(150)
+    enter('enable'); enter('configure terminal'); enter('ip access-list standard STAFF'); p1 = prompt(); enter('permit any'); enter('5 deny host 192.168.1.10'); enter('do show access-lists')
+    ok(p1 == 'Router(config-std-nacl)#' and prompt() == 'Router(config-std-nacl)#' and '5 deny   192.168.1.10\n    10 permit any' in screen(), 'a standard named list: its prompt, and a numbered line in its place: ' + repr(screen()[-60:]))
+    # EtherChannel on S2: the range's prompt, the Port-channel coming up, and the task completing at the summary
+    task('rs12l2', 10); enter('enable'); enter('configure terminal'); enter('interface range fa0/7 - 8'); p1 = prompt(); enter('channel-group 1 mode active')
+    ok(p1 == 'S2(config-if-range)#' and 'Creating a port-channel interface Port-channel 1' in screen() and 'Port-channel1, changed state to up' in screen(), 'channel-group makes Port-channel1, which comes up: ' + repr(p1))
+    enter('end'); enter('show etherchannel summary'); pg.wait_for_timeout(400)
+    ok('fb ok' in foot() and 'Po1(SU)' in screen(), 'the summary shows the bundle, and the task completes: ' + foot()[:40])
     # 10. Windows
     task('it1l2', 9)
     ok(prompt() == 'C:\\Users\\Sam>', 'Command Prompt shows its folder: ' + repr(prompt()))

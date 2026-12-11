@@ -647,7 +647,7 @@ var LOOP_RS = (function () {
     out.push('', 'Port        Vlans allowed and active in management domain');
     ts.forEach(function (n) { out.push(pad(shortName(n), 12) + list(have.filter(function (v) { return allows(d.cfg.ifs[n], v); }))); });
     out.push('', 'Port        Vlans in spanning tree forwarding state and not pruned');
-    ts.forEach(function (n) { out.push(pad(shortName(n), 12) + list(have.filter(function (v) { return s.carries(d, n, v); }))); });
+    ts.forEach(function (n) { out.push(pad(shortName(n), 12) + list(have.filter(function (v) { return s.carries(d, n, v) && !s.stpBlocks(d, n, v); }))); });
     return out.join('\n');
   };
   /* What a native VLAN mismatch does to a trunk, said as the switch says it: spanning tree blocks both VLANs at once, and CDP
@@ -916,10 +916,13 @@ var LOOP_RS = (function () {
      d.xl, the translations: { pro: 'icmp' | 'tcp' | 'udp', ig, igp, il, ilp, ol, olp }, or { pro: '---', ig, il } for an address lent
      from a pool. An ICMP echo's identifier stands in for a port, as on real kit. */
   var portOf = function (pk) { return pk.p === 'icmp' ? pk.id : pk.sp; };
+  /* PAT keeps a conversation's own port (or ICMP identifier) if it can. If another inside address has it, IOS looks for the first free
+     one in the same group (0 to 511, 512 to 1023, 1024 and up), from 0 for ICMP and from 1 otherwise. */
   Sim.prototype.natFree = function (r, pro, ig, want, il, ilp) {
     var used = function (p) { return r.xl.some(function (x) { return x.pro === pro && x.ig === ig && x.igp === p && !(x.il === il && x.ilp === ilp); }); };
     if (!used(want)) return want;
-    for (var p = 1024; p < 65536; p++) if (!used(p)) return p;
+    var lo = want < 512 ? 0 : want < 1024 ? 512 : 1024, hi = want < 512 ? 511 : want < 1024 ? 1023 : 65535;
+    for (var p = Math.max(lo, pro === 'icmp' ? 0 : 1); p <= hi; p++) if (!used(p)) return p;
     return null;
   };
   /* On the way out, by an outside interface, of a packet that came in by an inside one. False if a pool has run out. */
@@ -1125,7 +1128,7 @@ var LOOP_RS = (function () {
       var dsg = null;
       seg[key(p)].forEach(function (q) { var vec = [info.br[q.d.id].cost].concat(info.br[q.d.id].bid, [pid(q)]); if (!dsg || better(vec, dsg.vec)) dsg = { vec: vec, q: q }; });
       var b = info.br[p.d.id], role = b.rootPort === p.n ? 'Root' : dsg.q.d === p.d && dsg.q.n === p.n ? 'Desg' : dsg.q.d === p.d ? 'Back' : 'Altn';
-      info.port[key(p)] = { role: role, sts: role === 'Root' || role === 'Desg' ? 'FWD' : 'BLK', cost: s.pathCost(p.d, p.n), pid: '128.' + portNum(p.n), shared: seg[key(p)].length > 2 };
+      info.port[key(p)] = { role: role, sts: role === 'Root' || role === 'Desg' ? 'FWD' : 'BLK', cost: s.pathCost(p.d, p.n), pid: '128.' + portNum(p.n) };
     });
     return info;
   };
@@ -1150,7 +1153,7 @@ var LOOP_RS = (function () {
         'Interface           Role Sts Cost      Prio.Nbr Type', '------------------- ---- --- --------- -------- --------------------------------');
       ps.slice().sort(function (a, b2) { return (isPo(a) ? 1 : 0) - (isPo(b2) ? 1 : 0); }).forEach(function (n) {
         var p = t.port[d.id + ' ' + n], i = d.cfg.ifs[n];
-        out.push(pad(shortName(n), 20) + pad(p.role, 5) + pad(p.sts, 4) + pad(p.cost, 10) + pad(p.pid, 9) + (p.shared ? 'Shr' : 'P2p') + (s.edge(d, n) ? ' Edge' : ''));
+        out.push(pad(shortName(n), 20) + pad(p.role, 5) + pad(p.sts, 4) + pad(p.cost, 10) + pad(p.pid, 9) + 'P2p' + (s.edge(d, n) ? ' Edge' : ''));            // every link here is full duplex
       });
     });
     if (only === undefined && !out.length) return 'No spanning tree instance exists.';
@@ -2124,7 +2127,8 @@ var LOOP_RS = (function () {
         if (pv && pv !== 'disable') return MISSING;
         this.key('spanning-tree portfast');
         if (neg || pv) return each(function (n, i) { i.pf = false; });
-        return each(function (n, i) { i.pf = true; return '%Warning: portfast should only be enabled on ports connected to a single\n host. Connecting hubs, concentrators, switches, bridges, etc... to this\n interface  when portfast is enabled, can cause temporary bridging loops.\n Use with CAUTION\n\n%Portfast has been configured on ' + n + ' but will only\n have effect when the interface is in a non-trunking mode.'; });
+        /* the second paragraph only for a port that could still be a trunk */
+        return each(function (n, i) { i.pf = true; return '%Warning: portfast should only be enabled on ports connected to a single\n host. Connecting hubs, concentrators, switches, bridges, etc... to this\n interface  when portfast is enabled, can cause temporary bridging loops.\n Use with CAUTION' + (i.mode === 'access' ? '' : '\n\n%Portfast has been configured on ' + n + ' but will only\n have effect when the interface is in a non-trunking mode.'); });
       }
       if (sp === 'bpduguard') { var bv = neg && !c.more() ? 'disable' : c.kw(['disable', 'enable']); c.end(); this.key('spanning-tree bpduguard enable'); return each(function (n, i) { i.bg = !neg && bv === 'enable'; }); }
       if (c.more()) c.rest(); return MISSING;
@@ -2381,6 +2385,8 @@ var LOOP_RS = (function () {
         if (g.vlans[k] !== w.vlans[k]) return 'VLAN ' + k + ' should be called ' + w.vlans[k] + ', and it’s called ' + g.vlans[k] + '. Go into it with `vlan ' + k + '`, then use `name ' + w.vlans[k] + '`.';
       }
       for (k in g.vlans || {}) if (!w.vlans[k]) return 'There’s a VLAN ' + k + ' that shouldn’t be there. Remove it with `no vlan ' + k + '`.';
+      var lv3a = differAcl(wc, gc);
+      if (lv3a) return lv3a;
       for (n = 0; n < wc.order.length; n++) {
         var name = wc.order[n], wi = wc.ifs[name], gi = gc.ifs[name];
         if (!gi && isPo(name)) { var mem = wc.order.filter(function (o) { return wc.ifs[o].chan && 'Port-channel' + wc.ifs[o].chan.g === name; })[0]; if (mem) return 'There should be a channel group ' + name.slice(12) + ': put ' + mem + ' and its partner in it with `channel-group ' + name.slice(12) + ' mode ' + wc.ifs[mem].chan.mode + '`.'; }
@@ -2460,10 +2466,14 @@ var LOOP_RS = (function () {
   }
   /* What differs in the settings Level 3 added: on an interface, then on the device */
   function differIf(name, wi, gi) {
-    var dir;
-    for (dir in { In: 1, Out: 1 }) {
-      var wa = wi['ac' + dir], ga = gi['ac' + dir], io = dir.toLowerCase();
-      if (wa !== ga) return wa ? name + ' should check access list ' + wa + ' on the way ' + io + (ga ? ', and it checks ' + ga + '.' : '.') + ' Inside it, use `ip access-group ' + wa + ' ' + io + '`.' : name + ' shouldn’t check an access list on the way ' + io + '. Inside it, use `no ip access-group ' + ga + ' ' + io + '`.';
+    var dir, wa, ga, io;
+    for (dir in { Out: 1, In: 1 }) {
+      wa = wi['ac' + dir]; ga = gi['ac' + dir]; io = dir.toLowerCase();
+      if (wa && wa !== ga) return name + ' should check access list ' + wa + ' on the way ' + io + (ga ? ', and it checks ' + ga + '.' : '.') + ' Inside it, use `ip access-group ' + wa + ' ' + io + '`.';
+    }
+    for (dir in { Out: 1, In: 1 }) {
+      wa = wi['ac' + dir]; ga = gi['ac' + dir]; io = dir.toLowerCase();
+      if (!wa && ga) return name + ' shouldn’t check an access list on the way ' + io + '. Inside it, use `no ip access-group ' + ga + ' ' + io + '`.';
     }
     if (gi.nin !== wi.nin) return wi.nin ? name + ' should be an inside interface for NAT: inside it, use `ip nat inside`.' : name + ' shouldn’t be an inside interface for NAT.';
     if (gi.nout !== wi.nout) return wi.nout ? name + ' should be the outside interface for NAT: inside it, use `ip nat outside`.' : name + ' shouldn’t be an outside interface for NAT.';
@@ -2481,13 +2491,16 @@ var LOOP_RS = (function () {
     if (!same(gi.chan, wi.chan)) return wi.chan ? name + ' should be in channel group ' + wi.chan.g + ' in mode ' + wi.chan.mode + ': inside it, use `channel-group ' + wi.chan.g + ' mode ' + wi.chan.mode + '`.' : name + ' shouldn’t be in a channel group.';
     return '';
   }
-  function differDev(w, g) {
-    var wc = w.cfg, gc = g.cfg, k, n, wl, gl, std;
+  function differAcl(wc, gc) {
+    var k, n, wl, gl, std;
     for (k in wc.acls) {
       wl = wc.acls[k]; gl = gc.acls[k]; std = wl.type === 'standard';
       if (!gl) return 'There should be ' + (std ? 'a standard' : 'an extended') + ' access list ' + k + '. ' + (wl.named ? 'Make it with `ip access-list ' + wl.type + ' ' + k + '`.' : 'Its lines start `access-list ' + k + '`.');
       if (gl.type !== wl.type) return 'Access list ' + k + ' should be ' + (std ? 'a standard' : 'an extended') + ' one.';
       var we = wl.list.filter(function (e) { return e.act !== 'remark'; }), ge = gl.list.filter(function (e) { return e.act !== 'remark'; });
+      /* when every line permits (or every line denies), their order makes no difference */
+      var one = function (l) { return l.every(function (e) { return e.act === l[0].act; }); }, byText = function (a, b) { var x = entryText(a, std, true), y = entryText(b, std, true); return x < y ? -1 : x > y ? 1 : 0; };
+      if (we.length && one(we) && one(ge)) { we = we.slice().sort(byText); ge = ge.slice().sort(byText); }
       for (n = 0; n < we.length; n++) {
         var wt = entryText(we[n], std, true).replace(/ +/g, ' ');
         if (!ge[n]) return 'Access list ' + k + ' is missing a line' + (n ? ' after its first ' + n : '') + ': `' + wt + '`.';
@@ -2496,6 +2509,10 @@ var LOOP_RS = (function () {
       if (ge.length > we.length) return 'Access list ' + k + ' has a line too many: `' + entryText(ge[we.length], std, true).replace(/ +/g, ' ') + '`.';
     }
     for (k in gc.acls) if (!wc.acls[k]) return 'There’s an access list ' + k + ' that shouldn’t be there.';
+    return '';
+  }
+  function differDev(w, g) {
+    var wc = w.cfg, gc = g.cfg, k, n;
     var lines = [['con', 'console line'], ['vty', 'remote lines (vty 0 to 4)'], ['vty2', 'remote lines (vty 5 to 15)']];
     for (n = 0; n < lines.length; n++) { var wv = wc[lines[n][0]], gv = gc[lines[n][0]]; if (wv && (wv.acl || '') !== (gv.acl || '')) return 'On the ' + lines[n][1] + ', ' + (wv.acl ? 'log-ins should be checked against access list ' + wv.acl + ', with `access-class ' + wv.acl + ' in`.' : 'there shouldn’t be an `access-class`.'); }
     var wn = wc.nat, gn = gc.nat, sk = function (x) { return x.l + ' ' + x.g; }, rk = function (r) { return r.acl + ' ' + (r.iface ? 'interface ' + r.iface : 'pool ' + r.pool) + (r.overload ? ' overload' : ''); };
