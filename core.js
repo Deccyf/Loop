@@ -24,7 +24,7 @@ var CORE = (function () {
   LANG.py.cmt = function (t) { return '# ' + t; };
   LANG.js.cmt = function (t) { return '// ' + t; };
   // MicroPython (the Electronics course): Python, with the Pico's machine and time names coloured as built-ins
-  LANG.mpy = Object.assign({}, LANG.py, { name: 'MicroPython', BI: Object.assign(set('Pin ADC PWM I2C Timer UART NeoPixel bytearray RTC'), LANG.py.BI) });
+  LANG.mpy = Object.assign({}, LANG.py, { name: 'MicroPython', BI: Object.assign(set('Pin ADC PWM I2C Timer UART NeoPixel bytearray RTC WDT'), LANG.py.BI), KW: Object.assign(set('async await'), LANG.py.KW) });
   // TypeScript is JavaScript with types, so it shares JavaScript's colouring, with the words for types added
   LANG.ts = { name: 'TypeScript', ext: 'ts', indent: '  ', cmt: LANG.js.cmt, re: LANG.js.re, CONST: LANG.js.CONST,
     KW: set('let const var if else for while do function return new class typeof in of break continue switch case default try catch finally throw this import export from async await extends type interface implements readonly keyof as satisfies declare abstract private public protected infer is asserts'),
@@ -5709,6 +5709,15 @@ var CORE = (function () {
        - a wrong password or a missing network leaves the status at STAT_CONNECTING for ever, as MicroPython's rp2 quickref says;
        - the board's currents are round figures of its own: 20 mA awake, 25 mA more while the Wi-Fi is on, 2 mA asleep;
        - what every wake prints is shown, where a real Pico on its own would print to nobody.
+     Level 5 makes gadgets that keep going. `asyncio` runs several jobs at once on the board's clock: a program with `async` and `await`
+     is rewritten line for line for this Skulpt, which reads neither (asyncify), and each task is a thread of Skulpt's suspensions that
+     the board's event loop resumes in MicroPython's order. `machine.WDT` resets the Pico when nothing feeds it in time (a reset is the
+     same as Level 4's); `gc` reports a heap of the board's own; `sys.print_exception` prints a traceback, to the screen or a file; the
+     router can go off and come back (`wifi: [[from, to]]`), and the temperature sensor's wires can come loose (`loose: [[from, to]]`).
+     `rp2` and `_thread` can be imported, but the practice board has no PIO and no second core to run them on. More simplifications:
+       - the heap is 160 KB, and what is in it is the board's estimate: MicroPython's own share, what the program's variables hold,
+         and the garbage that printing and reading and writing leave until it is collected;
+       - a traceback shows the lines of the program only, not those inside MicroPython's own modules.
      Tasks without `expect` are judged against the model answer: what it printed, and which part was on when (EL.check), then the files
      it left, the pages the phone got and the messages the broker got. */
   var EL = (function () {
@@ -5750,9 +5759,12 @@ var CORE = (function () {
       { pin: 'PHONE', k: 'phone', addr: 1, name: 'the phone', short: 'phone' },
       { pin: 'MQTT', k: 'mqtt', addr: 1, name: 'the broker', short: 'MQTT' }
     ];
-    var PART = {}; PARTS.concat(MORE, MORE3, MORE4).forEach(function (p) { PART[p.pin] = p; });
+    /* Level 5's: the watchdog, which is judged and drawn as running or not, with a mark at each reset it causes. */
+    var MORE5 = [{ pin: 'WDT', k: 'wdt', addr: 1, name: 'the watchdog', short: 'watchdog' }];
+    var PART = {}; PARTS.concat(MORE, MORE3, MORE4, MORE5).forEach(function (p) { PART[p.pin] = p; });
     PART.GP11 = PART.GP10;
-    var L4 = { WIFI: 1, SLEEP: 1, FS: 1, PHONE: 1, MQTT: 1 };
+    var L4 = { WIFI: 1, SLEEP: 1, FS: 1, PHONE: 1, MQTT: 1, WDT: 1 };
+    var WDT_MAX = 8388, HEAP = 163840, MEM0 = 9216;      // the RP2040's longest watchdog, in ms; the practice board's heap, and MicroPython's own share of it
     /* The home network: its name and password (in secrets.py on the practice Pico W), the address its router gives the Pico, the
        networks in range, and the pretend servers on the internet. Addresses outside the home are from the ranges kept for examples. */
     var HOME = { ssid: 'HomeWiFi', key: 'kettle-on-42', ip: '192.168.1.42', mask: '255.255.255.0', gw: '192.168.1.1' };
@@ -5783,7 +5795,9 @@ var CORE = (function () {
         fs: fsFrom(cfg.files), fs0: fsFrom(cfg.files), fh: [], fsnaps: [], fslog: [], wl: { active: false, join: null, v: 0 }, rtc: cfg.rtc, rtclog: [[0, cfg.rtc]],
         socks: [], visits: cfg.visits.map(function (v, i) { return { t: Math.round(v[0] * US), path: v[1], port: 50312 + 7 * i, st: '' }; }), listenAt: null,
         mq: { msgs: [], subs: [], inbox: cfg.mqtt.map(function (m) { return [Math.round(m[0] * US), m[1], m[2]]; }), ii: 0, on: false, last: -1, burst: 0 },
-        ntpFail: cfg.ntp, boots: 1, cause: 1, t0: 0, bburst: 0, resetting: false, mods: null };
+        ntpFail: cfg.ntp, boots: 1, cause: 1, t0: 0, bburst: 0, resetting: false, mods: null,
+        aio: { q: [], seq: 0, cur: null, main: null, names: {}, running: 0, lists: [], handler: null, loop: null, n: 0, stop: false },
+        wdt: null, feeds: [], bites: [], mem: { junk: 0, thr: -1, on: true, since: 0, log: [] }, src: '', srcName: 'main.py' };
     }
     /* A step's files, as the drive keeps them: strings of bytes, by name. */
     function fsFrom(o) { var fs = {}; Object.keys(o || {}).forEach(function (k) { fs[k] = unescape(encodeURIComponent(String(o[k]))); }); return fs; }
@@ -5793,11 +5807,13 @@ var CORE = (function () {
     function tick(n) {
       if (P.resetting) throw resetExc();      // a program that caught the reset of a deep sleep still starts again
       if (!(n > 0)) return;
-      var to = P.now + n;
+      var to = P.now + n, bite = false;
+      if (P.wdt && P.wdt.at <= to && P.wdt.at < P.end) { to = Math.max(P.now, P.wdt.at); bite = true; }      // the watchdog runs out on the way
       if (P.wl.join) wlCatch(Math.min(to, P.end));
       // timers and pin interrupts that fall due on the way run in turn, each at its own moment (not while one of them is still running)
       if (!P.busy && (P.timers.length || P.edges)) for (var e; (e = due(Math.min(to, P.end - 1)));) { if (e.t > P.now) P.now = e.t; fire(e); }      // what falls due at the very end is never reached, as a line after a last sleep isn't
       if (to > P.now) P.now = to;
+      if (bite && P.wdt) { P.bites.push(P.now); reboot(); }
       if (P.now >= P.end) { P.now = P.end; P.cut++; if (P.cut === 1) P.end += US; stop(); }
     }
     /* The next thing due at or before `to`: a timer, or an edge on the button's pin that an interrupt is waiting for. */
@@ -5959,8 +5975,10 @@ var CORE = (function () {
       return P.buses.length - 1;
     }
     var onBus = function (b) { return b.scl === SCL && b.sda === SDA; };
+    var loose = function () { return P.cfg.loose.some(function (o) { return o[0] <= P.now && P.now < o[1]; }); };
     function chip(b, addr) {
       if (!onBus(b)) return null;
+      if (addr === 0x18 && loose()) { P.used.TEMP = 'i2c'; return null; }      // a wire has come loose: nothing answers
       return addr === 0x18 ? sensor() : addr === 0x3C ? oled() : null;
     }
     /* The MCP9808 temperature sensor, as its data sheet describes it: a pointer, and nine registers. Two bytes each, high byte first,
@@ -6170,9 +6188,29 @@ var CORE = (function () {
     /* ── Level 4: the Pico W's Wi-Fi, as the cyw43 driver reports it: STAT_IDLE (0) until it is asked to join, STAT_CONNECTING (1)
        while it joins, 2 once it has joined and waits for an address, and STAT_GOT_IP (3) once the router has given it one. With a
        wrong password, or no such network, it keeps trying, and stays at 1. In the log, WIFI is 0 off, 1 on, 2 joining, 3 connected. ── */
-    function wlStatus() { var w = P.wl; if (!w.active || !w.join) return 0; if (!w.join.ok) return 1; var d = P.now - w.join.t0; return d >= JOIN ? 3 : d >= NOIP ? 2 : 1; }
+    /* From Level 5 the router can be off for a while (`wifi: [[from, to]]`). The link drops when it goes, the status falls back to
+       STAT_CONNECTING (the cyw43 driver restarts its join), and the Pico joins again by itself once the router is back, as the rp2
+       quickref says it keeps trying. `since(t)`: when the router last came on, at or before t (the join can't start before then). */
+    var routerUp = function (t) { return P.cfg.wifi && !P.cfg.outages.some(function (o) { return o[0] <= t && t < o[1]; }); };
+    var since = function (t) { var s = 0; P.cfg.outages.forEach(function (o) { if (o[1] <= t && o[1] > s) s = o[1]; }); return s; };
+    function wlStatus(t) {
+      var w = P.wl; t = t === undefined ? P.now : t;
+      if (!w.active || !w.join) return 0;
+      if (!w.join.ok || !routerUp(t)) return 1;
+      var d = t - Math.max(w.join.t0, since(t));
+      return d >= JOIN ? 3 : d >= NOIP ? 2 : 1;
+    }
     function wlLog(t, v) { if (v === P.wl.v) return; P.wl.v = v; P.used.WIFI = 'wifi'; P.log.push([t, 'WIFI', v, 0]); }
-    function wlCatch(to) { var j = P.wl.join; if (P.wl.active && j && j.ok && P.wl.v !== 3 && j.t0 + JOIN <= to) wlLog(j.t0 + JOIN, 3); }
+    function wlCatch(to) {
+      var j = P.wl.join;
+      if (!P.wl.active || !j || !j.ok) return;
+      if (!P.cfg.outages.length) { if (P.wl.v !== 3 && j.t0 + JOIN <= to) wlLog(j.t0 + JOIN, 3); return; }
+      // every change between the last one logged and `to`: drops at each outage, and joins JOIN after the router comes back
+      var ts = [j.t0 + JOIN];
+      P.cfg.outages.forEach(function (o) { ts.push(o[0], o[1] + JOIN); });
+      ts.filter(function (x) { return x > Math.max(j.t0, j.upto || 0) && x <= to; }).sort(function (a, b) { return a - b; }).forEach(function (x) { var v = wlStatus(x) === 3 ? 3 : 2; if (v !== P.wl.v && !(v === 2 && P.wl.v !== 3)) wlLog(x, v); });
+      j.upto = Math.max(j.upto || 0, to);
+    }
     var online = function () { if (P.wl.join) wlCatch(P.now); return wlStatus() === 3; };
     var oserrN = function (n) { return Sk.misceval.callsimArray(Sk.builtins.OSError, [new Sk.builtin.int_(n)]); };
     /* A name to an address, as the router's DNS gives it: lwIP's OSError -2 for a name it can't find, or with no network to ask. */
@@ -6306,6 +6344,8 @@ var CORE = (function () {
       P.wl.active = false; P.wl.join = null; if (P.wl.v) wlLog(P.now, 0);
       P.socks.forEach(function (s) { s.closed = true; }); P.listenAt = null; P.visits.forEach(function (v) { if (v.st === 'open') v.st = 'lost'; });
       P.mq.on = false; P.mq.subs = [];
+      if (P.wdt) { P.wdt = null; P.log.push([P.now, 'WDT', 0, 0]); }
+      P.aio.q = []; P.aio.lists = []; P.aio.cur = null; P.mem.junk = 0;
       fsEnd(false);
       if (P.now === P.t0 && ++P.bburst > 20) throw new Sk.builtin.RuntimeError('the Pico reset over and over with no time passing');
       // the RTC is reset with the rest of the chip, and MicroPython starts it again at 1 January 2021, as at power-up
@@ -6471,7 +6511,365 @@ var CORE = (function () {
       for (var i = t.length - 1; i >= 0; i--) if (t[i][0] >= x && t[i][1] >= y && t[i][0] + 8 * t[i][2].length <= x + w && t[i][1] + 8 <= y + h) t.splice(i, 1);
     }
 
+    /* ── Level 5: `async` and `await`. This Skulpt reads neither, so a program that uses them is rewritten before it runs, keeping every
+       line where it was (so that errors name the learner's own lines): `async def f(` loses its `async`, and f is noted as a coroutine
+       function, as is any function with `await` in it (MicroPython lets a plain `def` await); `await x` becomes `_lp_aw(x)`, and a
+       call to a coroutine function, `f(…)` or `obj.f(…)`, becomes `_lp_co(f)(…)`, which makes a coroutine object without running its
+       body. Returns { code, names }, or { err, line } for what MicroPython would refuse to compile. ── */
+    function asyncify(code) {
+      if (!/\b(async|await)\b/.test(code)) return { code: code, names: {} };
+      var T = [], re = /([rRbBfFuU]{0,2}(?:'''[\s\S]*?(?:'''|$)|"""[\s\S]*?(?:"""|$)|'(?:\\[\s\S]|[^'\\\n])*'?|"(?:\\[\s\S]|[^"\\\n])*"?))|(#[^\n]*)|([A-Za-z_]\w*)|(\d[\w.]*)|(\n)|([ \t\f\r]+|\\\r?\n)|([\s\S])/g, m, line = 1;
+      while ((m = re.exec(code))) {
+        var v = m[0], k = m[1] !== undefined ? 'str' : m[2] !== undefined ? 'com' : m[3] !== undefined ? 'name' : m[4] !== undefined ? 'num' : m[5] !== undefined ? 'nl' : m[6] !== undefined ? 'ws' : 'op';
+        T.push({ k: k, v: v, o: v, line: line });
+        line += (v.match(/\n/g) || []).length;
+      }
+      var sig = function (i, d) { for (i += d; i >= 0 && i < T.length; i += d) if (T[i].k !== 'ws' && T[i].k !== 'com' && !(T[i].k === 'nl' && T[i].depth > 0)) return i; return -1; };
+      // brackets: which closes which, and how deep each token sits (a line break inside brackets doesn't end a line)
+      var stack = [], i, j;
+      for (i = 0; i < T.length; i++) {
+        T[i].depth = stack.length;
+        if (T[i].k !== 'op') continue;
+        if ('([{'.indexOf(T[i].v) >= 0) stack.push(i);
+        else if (')]}'.indexOf(T[i].v) >= 0 && stack.length) { j = stack.pop(); T[j].match = i; T[i].match = j; T[i].depth = stack.length; }
+      }
+      // the logical lines, with their indents, and which function each token is inside
+      var defs = [], names = {}, err = null, at = 0;
+      for (i = 0; i < T.length; i++) {
+        var first = i === 0 || (T[i - 1].k === 'nl' && T[i - 1].depth === 0);
+        if (first) {
+          var ind = 0, s = i;
+          if (T[s] && T[s].k === 'ws') { ind = T[s].v.replace(/\t/g, '        ').length; s++; }
+          if (T[s] && T[s].k !== 'nl' && T[s].k !== 'com') {
+            while (defs.length && defs[defs.length - 1].ind >= ind) defs.pop();
+            var a = T[s], b = T[sig(s, 1)] || {};
+            if (a.k === 'name' && a.v === 'async' && b.v === 'def') { var n1 = T[sig(sig(s, 1), 1)]; defs.push({ ind: ind, name: n1 && n1.v, line: a.line }); if (n1) names[n1.v] = 1; }
+            else if (a.k === 'name' && a.v === 'def') { var n2 = T[sig(s, 1)]; defs.push({ ind: ind, name: n2 && n2.v, line: a.line }); }
+            else if (a.k === 'name' && a.v === 'async' && (b.v === 'for' || b.v === 'with') && !err) err = { err: 'SyntaxError: the practice board can\'t run \'async ' + b.v + '\'', line: a.line };
+          }
+        }
+        T[i].fn = defs.length ? defs[defs.length - 1] : null;
+        if (T[i].k === 'name' && T[i].v === 'await') {
+          if (!T[i].fn) { if (!err) err = { err: 'SyntaxError: \'await\' outside function', line: T[i].line }; }
+          else names[T[i].fn.name] = 1;
+        }
+      }
+      if (err) return err;
+      var PYKW = { 'return': 1, 'if': 1, elif: 1, 'while': 1, and: 1, or: 1, not: 1, 'in': 1, is: 1, await: 1, 'else': 1, lambda: 1, yield: 1, assert: 1, del: 1, 'for': 1 };
+      var pre = T.map(function () { return ''; }), post = T.map(function () { return ''; });
+      // the end of the primary that starts at token i: a name, number, string or bracket, and then any `.name`, `(…)` or `[…]`
+      var primaryEnd = function (i) {
+        var e = i;
+        if (T[i].k === 'op' && T[i].match !== undefined && '([{'.indexOf(T[i].v) >= 0) e = T[i].match;
+        else if (T[i].k === 'str') { while (sig(e, 1) >= 0 && T[sig(e, 1)].k === 'str') e = sig(e, 1); }
+        for (;;) {
+          var n = sig(e, 1);
+          if (n < 0 || T[n].k !== 'op') return e;
+          if (T[n].v === '.' && sig(n, 1) >= 0 && T[sig(n, 1)].k === 'name') { e = sig(n, 1); continue; }
+          if ((T[n].v === '(' || T[n].v === '[') && T[n].match !== undefined) { e = T[n].match; continue; }
+          return e;
+        }
+      };
+      // the start of the primary that ends with the name at token i, reading back over `.name`, `(…)` and `[…]`
+      var primaryStart = function (i) {
+        var s = i;
+        for (;;) {
+          var p = sig(s, -1);
+          if (p < 0 || T[p].k !== 'op' || T[p].v !== '.') return s;
+          var q = sig(p, -1);
+          if (q < 0) return s;
+          while (T[q].k === 'op' && T[q].match !== undefined && (T[q].v === ')' || T[q].v === ']' || T[q].v === '}')) {
+            var o = T[q].match, r = sig(o, -1);
+            if (r >= 0 && T[o].v !== '{' && ((T[r].k === 'name' && !PYKW[T[r].o]) || T[r].k === 'str' || (T[r].k === 'op' && (T[r].v === ')' || T[r].v === ']')))) { q = r; continue; }
+            q = o; break;
+          }
+          s = q;
+        }
+      };
+      var KW = { def: 1, 'class': 1, 'import': 1, from: 1 };
+      for (i = 0; i < T.length; i++) {
+        var t = T[i];
+        if (t.k !== 'name') continue;
+        if (t.v === 'async' && T[sig(i, 1)] && T[sig(i, 1)].v === 'def') { t.v = ''; if (T[i + 1] && T[i + 1].k === 'ws') T[i + 1].v = ''; continue; }
+        if (t.v === 'await') {
+          var o = sig(i, 1);
+          t.v = '_lp_aw(';
+          if (T[i + 1] && T[i + 1].k === 'ws') T[i + 1].v = '';
+          if (o < 0 || T[o].k === 'nl' || (T[o].k === 'op' && '([{'.indexOf(T[o].v) < 0)) { t.v = '_lp_aw()'; continue; }
+          post[primaryEnd(o)] += ')';
+          continue;
+        }
+        if (names[t.v] !== 1) continue;
+        var nx = sig(i, 1), pv = sig(i, -1);
+        if (nx < 0 || T[nx].v !== '(' || (pv >= 0 && T[pv].k === 'name' && KW[T[pv].v])) continue;
+        pre[primaryStart(i)] += '_lp_co(';
+        post[i] += ')';
+      }
+      return { code: T.map(function (x, n) { return pre[n] + x.v + post[n]; }).join(''), names: names };
+    }
+    /* ── Level 5: asyncio, as MicroPython's event loop runs it (extmod/asyncio/core.py, funcs.py, event.py, task.py), on the board's
+       clock. A task is the learner's coroutine run as a thread of Skulpt's suspensions: an `await` on something that has to wait
+       parks the task (`_lp_aw` gives back a suspension, which the loop keeps), and the loop resumes whichever task is due next,
+       earliest first and, at the same moment, in the order they were queued, as MicroPython's stable pairing heap of ticks_ms keys
+       does, moving the clock on when none is due yet. Waking a task is fenced by its `gen`, so that of two things that could wake it
+       (its time limit and the task it waits for, say), only the first does. ── */
+    var CORO = null, TASK = null, AWAIT = null, CANCELLED = null, TIMEOUT = null;
+    var ticksNow = function () { return Math.floor((P.now - P.t0) / 1000); };
+    var addr = function () { return (0x20012a40 + 48 * P.aio.n++).toString(16); };      // where MicroPython would print it was
+    function aioPush(t, key) { var A = P.aio; t.key = key === undefined ? ticksNow() : key; t.seq = A.seq++; A.q.push(t); }
+    function aioPull(t) { var k = P.aio.q.indexOf(t); if (k >= 0) P.aio.q.splice(k, 1); }
+    function aioPeek() { var best = null; P.aio.q.forEach(function (t) { if (!best || t.key < best.key || (t.key === best.key && t.seq < best.seq)) best = t; }); return best; }
+    function aioTask(coro) {
+      if (!(coro instanceof CORO)) throw new Sk.builtin.TypeError('coroutine expected');
+      var t = { coro: coro, susp: null, started: false, done: false, val: Sk.builtin.none.none$, exc: null, waiters: [], cbs: [], wake: null, on: null, list: null, gen: 0, limit: null };
+      t.py = Sk.misceval.callsimArray(TASK, []); t.py.$t = t;
+      aioPush(t);
+      return t;
+    }
+    function aioWake(t, g, val, exc) {
+      if (t.done || t.gen !== g) return false;
+      t.gen++; aioPull(t);
+      if (t.list) { for (var i = t.list.length - 1; i >= 0; i--) if (t.list[i][0] === t) t.list.splice(i, 1); t.list = null; }
+      t.on = null; t.limit = null;
+      t.wake = { val: val === undefined ? Sk.builtin.none.none$ : val, exc: exc || null };
+      aioPush(t);
+      return true;
+    }
+    function aioPark(t) {
+      var s = new Sk.misceval.Suspension();
+      s.data = { type: 'loop.aio' };
+      s.resume = function () { var w = t.wake || { val: Sk.builtin.none.none$ }; t.wake = null; if (w.exc) throw w.exc; return w.val; };
+      return s;
+    }
+    function aioCancel(s) {
+      if (s.done) return false;
+      if (s === P.aio.cur) throw new Sk.builtin.RuntimeError('can\'t cancel self');
+      while (s.on && !s.on.done) s = s.on;      // a task that waits on another passes the cancel on to that one
+      var exc = Sk.misceval.callsimArray(CANCELLED, []);
+      if (!s.started) { aioPull(s); s.wake = { exc: exc }; aioPush(s); return true; }
+      aioWake(s, s.gen, undefined, exc);
+      return true;
+    }
+    /* A task has ended: whatever waits on it hears, and an exception that nobody hears is reported when the loop comes back to it. */
+    function aioFinish(t, val, exc) {
+      t.done = true; t.val = val; t.exc = exc; t.susp = null;
+      var told = false;
+      t.waiters.splice(0).forEach(function (w) { if (aioWake(w[0], w[1], exc ? undefined : val, exc)) told = true; });
+      t.cbs.splice(0).forEach(function (cb) { cb(t); told = true; });
+      if (told) t.seen = true;
+      if (t === P.aio.main || told || !exc || exc instanceof CANCELLED) return;
+      t.report = true; aioPush(t);
+    }
+    /* What stops the whole program, rather than one task: Thonny's Stop, a reset, sys.exit(), Skulpt's time limit and the board's own
+       guards against a loop that never lets time pass. */
+    function aioFatal(e) {
+      if (!(e instanceof Sk.builtin.BaseException)) return true;
+      if (e instanceof CANCELLED) return false;
+      if (!(e instanceof Sk.builtin.Exception)) return true;
+      if (Sk.abstr.typeName(e) === 'TimeLimitError') return true;
+      return /over (500|20,000|300) times|over 300 messages|over and over/.test(String(e));
+    }
+    function aioStep(t) {
+      var r;
+      try {
+        if (t.limit && !t.wake) {      // wait_for's time ran out: cancel what it waited for, and raise TimeoutError once that has ended
+          var sub = t.limit; t.limit = null;
+          aioCancel(sub); t.gen++;
+          var g = t.gen;
+          sub.cbs.push(function () { aioWake(t, g, undefined, Sk.misceval.callsimArray(TIMEOUT, [])); });
+          return;
+        }
+        if (!t.started) {
+          t.started = true; t.coro.$started = true;
+          var w = t.wake; t.wake = null;
+          if (w && w.exc) throw w.exc;      // cancelled before it ever ran
+          r = Sk.misceval.callsimOrSuspendArray(t.coro.$fn, t.coro.$args, t.coro.$kw);
+        } else { var s = t.susp; t.susp = null; r = s.resume(); }
+        while (r instanceof Sk.misceval.Suspension) {
+          if (r.data && r.data.type === 'loop.aio') { t.susp = r; return; }
+          if (r.optional || (r.data && (r.data.type === 'Sk.yield' || r.data.type === 'Sk.delay'))) { r = r.resume(); continue; }
+          throw new Sk.builtin.RuntimeError('the practice board can\'t wait for that inside a task');
+        }
+        aioFinish(t, r, null);
+      } catch (e) {
+        if (aioFatal(e)) throw e;
+        aioFinish(t, null, e);
+      }
+    }
+    /* MicroPython's words for an exception that ended a task nobody was waiting for: its default exception handler, or the program's. */
+    function aioReport(t) {
+      var A = P.aio, exc = t.exc;
+      if (A.handler) {
+        var ctx = new Sk.builtin.dict([new Sk.builtin.str('message'), new Sk.builtin.str('Task exception wasn\'t retrieved'), new Sk.builtin.str('exception'), exc, new Sk.builtin.str('future'), t.py]);
+        Sk.misceval.callsimArray(A.handler, [A.loop || Sk.builtin.none.none$, ctx]);
+        return;
+      }
+      Sk.output('Task exception wasn\'t retrieved\nfuture: <Task> coro= ' + Sk.misceval.objectRepr(t.coro) + '\n' + excText(exc));
+    }
+    function aioRun(main) {
+      var A = P.aio;
+      if (A.running) throw new Sk.builtin.RuntimeError('the event loop is already running');
+      A.running = 1; A.main = main; A.used = true;
+      try {
+        for (;;) {
+          if (!main && A.stop) { A.stop = false; return Sk.builtin.none.none$; }
+          var t = aioPeek();
+          if (!t) {
+            if (!main) return Sk.builtin.none.none$;
+            tick(P.end - P.now + US);      // nothing can wake it: it waits until the board stops it, as MicroPython's loop would
+            continue;
+          }
+          var dt = t.key - ticksNow();
+          if (dt > 0) { tick(dt * 1000); continue; }
+          aioPull(t);
+          if (t.report) { t.report = false; if (!t.seen) aioReport(t); continue; }
+          A.cur = t;
+          try { aioStep(t); } finally { A.cur = null; }
+          if (t === main && t.done) { if (t.exc) throw t.exc; return t.val; }
+        }
+      } finally { A.running = 0; A.main = null; }
+    }
+    /* await: a coroutine runs in the task that awaits it; a task, an event, gather and wait_for park the task until they're done. */
+    function aioAwait(x) {
+      var none = Sk.builtin.none.none$, t = P && P.aio.cur;
+      if (x instanceof CORO) {
+        if (x.$started) return none;      // a coroutine that has already run gives nothing more
+        x.$started = true;
+        return Sk.misceval.callsimOrSuspendArray(x.$fn, x.$args, x.$kw);
+      }
+      if (x instanceof TASK || x instanceof AWAIT) {
+        if (!t) throw new Sk.builtin.RuntimeError('no running event loop');
+        var g;
+        if (x instanceof TASK) {
+          var s = x.$t;
+          if (s.done) { s.seen = true; if (s.exc) throw s.exc; return s.val; }
+          g = ++t.gen; s.waiters.push([t, g]); t.on = s;
+          return aioPark(t);
+        }
+        var k = x.$k;
+        if (k === 'sleep') { g = ++t.gen; aioPush(t, x.$key); return aioPark(t); }
+        if (k === 'wait') {
+          var ev = x.$a;
+          if (Sk.misceval.isTrue(Sk.abstr.gattr(ev, new Sk.builtin.str('state')))) return Sk.builtin.bool.true$;
+          var list = P.aio.lists[js(Sk.abstr.gattr(ev, new Sk.builtin.str('_q')))];
+          g = ++t.gen; list.push([t, g]); t.list = list;
+          return aioPark(t);
+        }
+        if (k === 'gather') {
+          var rex = Sk.misceval.isTrue(x.$b), ts = Sk.misceval.arrayFromIterable(x.$a).map(function (a) { return a instanceof TASK ? a.$t : aioTask(a); });
+          var result = function () {
+            var bad = null, vals = ts.map(function (u) { u.seen = true; if (u.exc && !rex && !bad) bad = u.exc; return u.exc && rex ? u.exc : u.done ? u.val : none; });
+            if (bad) throw bad;
+            return new Sk.builtin.list(vals);
+          };
+          if (ts.every(function (u) { return u.done; }) || (!rex && ts.some(function (u) { return u.done && u.exc; }))) return result();
+          g = ++t.gen;
+          var left = ts.filter(function (u) { return !u.done; }).length;
+          ts.forEach(function (u) {
+            if (!u.done) u.cbs.push(function (v) {
+              if (!rex && v.exc) { v.seen = true; aioWake(t, g, undefined, v.exc); return; }
+              if (--left === 0) { var out; try { out = result(); } catch (e) { aioWake(t, g, undefined, e); return; } aioWake(t, g, out); }
+            });
+          });
+          return aioPark(t);
+        }
+        if (k === 'wait_for') {
+          var sub = x.$a instanceof TASK ? x.$a.$t : aioTask(x.$a);
+          if (sub.done) { sub.seen = true; if (sub.exc) throw sub.exc; return sub.val; }
+          g = ++t.gen; t.on = sub;
+          sub.cbs.push(function (v) { aioWake(t, g, v.exc ? undefined : v.val, v.exc); });
+          if (x.$b !== none) { t.limit = sub; aioPush(t, ticksNow() + Math.max(0, x.$c === 1000 ? Math.trunc(Sk.ffi.remapToJs(Sk.builtin.checkNumber(x.$b) ? x.$b : intOf(x.$b)) * 1000) : intOf(x.$b))); }
+          return aioPark(t);
+        }
+      }
+      throw new Sk.builtin.TypeError('\'' + Sk.abstr.typeName(x) + '\' object isn\'t iterable');
+    }
+    /* The classes asyncio hands out, and the two names the rewritten program calls. */
+    function aioBuiltins() {
+      var G = { __name__: new Sk.builtin.str('asyncio') }, none = Sk.builtin.none.none$, S = function (t) { return new Sk.builtin.str(t); }, F = function (fn) { return new Sk.builtin.func(fn); };
+      var no = function () { throw new Sk.builtin.NotImplementedError('the practice board runs coroutines through asyncio only'); };
+      CORO = Sk.misceval.buildClass(G, function ($gbl, $loc) {
+        $loc.__repr__ = F(function (self) { return S('<generator object \'' + self.$name + '\' at ' + self.$addr + '>'); });
+        $loc.send = F(no); $loc['throw'] = F(no);
+        $loc.close = F(function (self) { self.$started = true; return none; });
+      }, 'generator', []);
+      TASK = Sk.misceval.buildClass(G, function ($gbl, $loc) {
+        $loc.__repr__ = F(function () { return S('<Task>'); });
+        $loc.done = F(function (self) { return self.$t.done ? Sk.builtin.bool.true$ : Sk.builtin.bool.false$; });
+        $loc.cancel = F(function (self) { return aioCancel(self.$t) ? Sk.builtin.bool.true$ : Sk.builtin.bool.false$; });
+        $loc.coro = new Sk.builtin.property(F(function (self) { return self.$t.coro; }));
+      }, 'Task', []);
+      AWAIT = Sk.misceval.buildClass(G, function ($gbl, $loc) {
+        $loc.__repr__ = F(function (self) { return S(self.$k === 'sleep' ? '<SingletonGenerator object at ' + self.$addr + '>' : '<generator object \'' + self.$k + '\' at ' + self.$addr + '>'); });
+      }, 'generator', []);
+      CANCELLED = Sk.misceval.buildClass(G, function () {}, 'CancelledError', [Sk.builtin.BaseException]);
+      TIMEOUT = Sk.misceval.buildClass(G, function () {}, 'TimeoutError', [Sk.builtin.Exception]);
+      Sk.builtins._lp_aw = F(function (x) { return aioAwait(x); });
+      Sk.builtins._lp_co = F(function (fn) {
+        // a function the program defined with `async def` (or with `await` in it) makes a coroutine; anything else is called as it is
+        var f = fn && fn.im_func ? fn.im_func : fn;
+        if (!P || !(f instanceof Sk.builtin.func) || !f.func_code || !f.$module || f.$module.v !== '__main__') return fn;
+        var nm = f.func_code.co_name && f.func_code.co_name.v;
+        if (!nm || P.aio.names[nm] !== 1) return fn;
+        var make = function (args, kw) { var c = Sk.misceval.callsimArray(CORO, []); c.$fn = fn; c.$name = nm; c.$args = args || []; c.$kw = kw || []; c.$addr = addr(); return c; };
+        make.co_fastcall = 1;
+        return new Sk.builtin.func(make);
+      });
+    }
+    /* ── Level 5: a traceback as MicroPython prints one (sys.print_exception), naming each line's function from the program itself.
+       Only the program's own lines are shown, outermost first: the practice board's modules aren't MicroPython's. ── */
+    function fnAt(src, line) {
+      var ls = String(src || '').split('\n'), ind = /^\s*/.exec(ls[line - 1] || '')[0].length;
+      for (var i = line - 2; i >= 0 && ind > 0; i--) {
+        var l = ls[i] || '', n = /^\s*/.exec(l)[0].length, m;
+        if (!l.trim() || /^\s*#/.test(l) || n >= ind) continue;
+        if ((m = /^\s*(?:async\s+)?def\s+(\w+)/.exec(l))) return m[1];
+        ind = n;
+      }
+      return '<module>';
+    }
+    function excText(e) {
+      var tb = (e && e.traceback || []).filter(function (f) { return f.filename === '<stdin>.py'; }).reverse(), out = 'Traceback (most recent call last):\n';
+      tb.forEach(function (f) { out += '  File "' + P.srcName + '", line ' + f.lineno + ', in ' + fnAt(P.src, f.lineno) + '\n'; });
+      var msg = '';
+      try { msg = new Sk.builtin.str(e).v; } catch (x) { msg = ''; }
+      if (Sk.abstr.typeName(e) === 'ZeroDivisionError') msg = 'divide by zero';      // MicroPython's words for it
+      return out + Sk.abstr.typeName(e) + ': ' + msg + '\n';
+    }
+    /* ── Level 5: the heap, in the board's own round figures. MicroPython's share, then what the program's variables hold (walked
+       from its globals, in MicroPython's blocks of 16 bytes: small whole numbers cost nothing, as they fit in the pointer), and the
+       garbage that printing, reading and writing leave until a collection, which happens by itself when the heap is full or the
+       threshold is passed. ── */
+    function memLive() {
+      var mod = Sk.sysmodules && Sk.sysmodules.quick$lookup(new Sk.builtin.str('__main__')), seen = [], blocks = function (n) { return Math.ceil(n / 16) * 16; };
+      var size = function (o, d) {
+        if (!o || typeof o !== 'object' || d > 20 || seen.indexOf(o) >= 0) return 0;
+        if (o === Sk.builtin.none.none$ || o instanceof Sk.builtin.bool) return 0;
+        seen.push(o);
+        if (o instanceof Sk.builtin.int_) return typeof o.v === 'number' && Math.abs(o.v) < 1073741824 ? 0 : 16;
+        if (o instanceof Sk.builtin.float_) return 16;
+        if (o instanceof Sk.builtin.str) return o.v.length < 2 ? 0 : 16 + blocks(o.v.length + 1);
+        if (o instanceof Sk.builtin.bytes) return 16 + blocks(o.v.length);
+        if (o.$v instanceof Uint8Array) return 16 + blocks(o.$v.length);
+        var n = 0;
+        if (o instanceof Sk.builtin.list || o instanceof Sk.builtin.tuple) { n = 16 + blocks(4 * Math.max(4, o.v.length)); o.v.forEach(function (x) { n += size(x, d + 1); }); return n; }
+        if (o instanceof Sk.builtin.dict) { var it = o.$items(); n = 16 + blocks(8 * Math.max(4, it.length)); it.forEach(function (kv) { n += size(kv[0], d + 1) + size(kv[1], d + 1); }); return n; }
+        if (o instanceof Sk.builtin.func || o instanceof Sk.builtin.module || (Sk.builtin.checkClass && Sk.builtin.checkClass(o))) return 0;
+        if (o.$d instanceof Sk.builtin.dict) return 16 + size(o.$d, d + 1);
+        return 0;
+      };
+      var total = 0;
+      if (mod && mod.$d) Object.keys(mod.$d).forEach(function (k) { if (!/^__/.test(k)) total += size(mod.$d[k], 0); });
+      return total;
+    }
+    function memUsed() {
+      var m = P.mem, live = memLive(), used = MEM0 + live + m.junk;
+      if (m.on && (used > HEAP || (m.thr >= 0 && m.junk > m.thr))) { m.junk = 0; used = MEM0 + live; }
+      return Math.min(HEAP, used);
+    }
+    function memJunk(n) { P.mem.junk += 16 + Math.ceil(n / 16) * 16; }
     function module(name) {
+      if (name === 'sys') return sysModule();
       P.touched = true;
       var none = Sk.builtin.none.none$, m = {}, F = function (k, fn) { m[k] = new Sk.builtin.func(fn); };
       if (name === 'time') {
@@ -6582,7 +6980,7 @@ var CORE = (function () {
       });
       F('i2c_scan', function (h) {
         var b = bus(h), found = [];
-        if (onBus(b)) { sensor(); oled(); found = [0x18, 0x3C]; }
+        if (onBus(b)) { sensor(); oled(); found = loose() ? [0x3C] : [0x18, 0x3C]; }
         tick(1000);
         return new Sk.builtin.list(found.map(function (a) { return new Sk.builtin.int_(a); }));
       });
@@ -6839,6 +7237,7 @@ var CORE = (function () {
       F('mq_off', function () { P.mq.on = false; return none; });
       F('mq_pub', function (topic, msg, retain) {
         var t = text(sbytes(bytesOf(topic))), d = text(sbytes(bytesOf(msg)));
+        if (P.cfg.outages.length && !online()) return none;      // the router is off: the connection is dead, and the message is lost
         P.mq.msgs.push([P.now, t, d, Sk.misceval.isTrue(retain)]);
         if (P.now === P.mq.last) { if (++P.mq.burst > 300) throw new Sk.builtin.RuntimeError('the broker was sent over 300 messages with no time passing'); }
         else { P.mq.last = P.now; P.mq.burst = 0; }
@@ -6881,9 +7280,61 @@ var CORE = (function () {
       /* json */
       F('json_loads', function (s) { return jsonLoads(Sk.builtin.checkString(s) ? s.v : text(sbytes(bytesOf(s)))); });
       F('json_dumps', function (o, a, b) { return py(jsonDumps(o, a === none ? ', ' : Sk.ffi.remapToJs(a), b === none ? ': ' : Sk.ffi.remapToJs(b))); });
+      /* Level 5: asyncio's event loop, the watchdog and the heap */
+      m.Task = TASK; m.CancelledError = CANCELLED; m.TimeoutError = TIMEOUT;
+      F('aio_task', function (coro) { return aioTask(coro).py; });
+      F('aio_run', function (t) { return aioRun(t === none ? null : t.$t); });
+      F('aio_sleep', function (ms) { var a = Sk.misceval.callsimArray(AWAIT, []); a.$k = 'sleep'; a.$key = ticksNow() + Math.max(0, intOf(ms)); a.$addr = addr(); return a; });
+      F('aio_mark', function (k, x, b, c) { var a = Sk.misceval.callsimArray(AWAIT, []); a.$k = js(k); a.$a = x; a.$b = b; a.$c = js(c); a.$addr = addr(); return a; });
+      F('aio_current', function () { if (!P.aio.cur) throw new Sk.builtin.RuntimeError('no running event loop'); return P.aio.cur.py; });
+      F('aio_list', function () { P.aio.lists.push([]); return py(P.aio.lists.length - 1); });
+      F('aio_wakeall', function (h) { P.aio.lists[js(h)].splice(0).forEach(function (w) { aioWake(w[0], w[1], Sk.builtin.bool.true$); }); return none; });
+      F('aio_handler', function (fn, loop) { if (loop !== none) { P.aio.handler = fn === none ? null : fn; P.aio.loop = loop; } return P.aio.handler || none; });
+      F('aio_report', function (ctx) {
+        var g = function (k) { return ctx.mp$subscript(new Sk.builtin.str(k)); }, fut = g('future');
+        Sk.output(new Sk.builtin.str(g('message')).v + '\nfuture: ' + Sk.misceval.objectRepr(fut) + ' coro= ' + (fut.$t ? Sk.misceval.objectRepr(fut.$t.coro) : 'None') + '\n' + excText(g('exception')));
+        return none;
+      });
+      F('aio_stop', function () { P.aio.stop = true; return none; });
+      F('aio_reset', function () { P.aio.q = []; return none; });
+      F('wdt', function (id, ms) {
+        var n = intOf(id), t = intOf(ms);
+        if (n !== 0) throw new Sk.builtin.ValueError('WDT(' + n + ') doesn\'t exist');
+        if (t < 0 || t > WDT_MAX) throw new Sk.builtin.ValueError('timeout exceeds ' + WDT_MAX);
+        P.wdt = { ms: t, at: P.now + t * 1000 }; P.used.WDT = 'wdt';
+        P.log.push([P.now, 'WDT', 1, t]);
+        return none;
+      });
+      F('wdt_feed', function () { if (P.wdt) { P.wdt.at = P.now + P.wdt.ms * 1000; if (P.feeds.length < 5000) P.feeds.push(P.now); } return none; });
+      var memNote = function (u) { P.used.GC = 'gc'; var l = P.mem.log; if (!l.length || l[l.length - 1][1] !== HEAP - u) l.push([P.now, HEAP - u]); return u; };
+      F('gc_collect', function () { P.mem.junk = 0; memNote(memUsed()); return none; });
+      F('gc_mem', function (k) { var u = memNote(memUsed()); return py(js(k) ? u : HEAP - u); });
+      F('gc_on', function (v) { if (v === none) return P.mem.on ? Sk.builtin.bool.true$ : Sk.builtin.bool.false$; P.mem.on = Sk.misceval.isTrue(v); return none; });
+      F('gc_thr', function (v) { if (v === none) return py(P.mem.thr); P.mem.thr = intOf(v); return none; });
       return m;
     }
 
+    /* ── sys, as MicroPython's on the rp2 port: platform, print_exception, exit and the streams; what Skulpt's own sys holds is kept,
+       because print() reads its stdout. Importing it doesn't put a board on the screen. ── */
+    function sysModule() {
+      var m = {}, S = function (t) { return new Sk.builtin.str(t); }, none = Sk.builtin.none.none$, F = function (k, fn) { m[k] = new Sk.builtin.func(fn); };
+      m.argv = new Sk.builtin.list([]);
+      m.version = S(Sk.__future__.python3 ? '3.7(ish) [Skulpt]' : '2.7(ish) [Skulpt]');
+      m.version_info = new Sk.builtin.tuple([new Sk.builtin.int_(3), new Sk.builtin.int_(7)]);
+      m.maxsize = new Sk.builtin.int_(2147483647);
+      m.modules = Sk.sysmodules; m.path = Sk.realsyspath || new Sk.builtin.list([]);
+      m.platform = S('rp2'); m.byteorder = S('little');
+      m.__stdout__ = new Sk.builtin.file(S('/dev/stdout'), S('w')); m.__stdin__ = new Sk.builtin.file(S('/dev/stdin'), S('r'));
+      m.stdout = m.__stdout__; m.stderr = m.__stdout__; m.stdin = m.__stdin__;
+      F('print_exception', function (e, file) {
+        var txt = excText(e);
+        if (file === undefined || file === none || file === m.stdout) Sk.output(txt);
+        else Sk.misceval.callsimArray(Sk.abstr.gattr(file, S('write')), [S(txt)]);
+        return none;
+      });
+      F('exit', function (code) { throw Sk.misceval.callsimArray(Sk.builtin.SystemExit, code === undefined ? [] : [code]); });
+      return m;
+    }
     var ADDRSIZE = 'addr' + 'size';      // MicroPython's own name for it, kept in two pieces so that the spelling check doesn't read it as a word of ours
     var MACHINE_PY = [
       '# The practice Pico\'s machine module: Pin, ADC and PWM, as MicroPython has them on the RP2040. The board itself is _pico.',
@@ -7124,6 +7575,13 @@ var CORE = (function () {
       '',
       '    def __repr__(self):',
       '        return _pico.uart_show(self._u)',
+      '',
+      'class WDT:',
+      '    def __init__(self, id=0, timeout=5000):',
+      '        _pico.wdt(id, timeout)',
+      '',
+      '    def feed(self):',
+      '        _pico.wdt_feed()',
       '',
       'class RTC:',
       '    def __init__(self, id=0):',
@@ -7864,6 +8322,171 @@ class NeoPixel:
       ''
     ].join('\n');
 
+    /* ── Level 5's modules: asyncio over the board's event loop, gc over its heap, and rp2 and _thread, which can be imported but have
+       nothing to run on here. ── */
+    var ASYNCIO_PY = [
+      '# asyncio for the practice Pico: MicroPython\'s names and behaviour (extmod/asyncio), with the tasks run by the board, in turn, on its clock.',
+      'import _pico',
+      '',
+      'CancelledError = _pico.CancelledError',
+      'TimeoutError = _pico.TimeoutError',
+      'Task = _pico.Task',
+      '',
+      'def create_task(coro):',
+      '    return _pico.aio_task(coro)',
+      '',
+      'def run(coro):',
+      '    return _pico.aio_run(_pico.aio_task(coro))',
+      '',
+      'def sleep_ms(t):',
+      '    return _pico.aio_sleep(t)',
+      '',
+      'def sleep(t):',
+      '    return _pico.aio_sleep(int(t * 1000))',
+      '',
+      'def current_task():',
+      '    return _pico.aio_current()',
+      '',
+      'def wait_for(aw, timeout):',
+      '    return _pico.aio_mark("wait_for", aw, timeout, 1000)',
+      '',
+      'def wait_for_ms(aw, timeout):',
+      '    return _pico.aio_mark("wait_for", aw, timeout, 1)',
+      '',
+      'def gather(*aws, return_exceptions=False):',
+      '    return _pico.aio_mark("gather", aws, return_exceptions, 0)',
+      '',
+      'class Event:',
+      '    def __init__(self):',
+      '        self.state = False',
+      '        self._q = _pico.aio_list()',
+      '',
+      '    def is_set(self):',
+      '        return self.state',
+      '',
+      '    def set(self):',
+      '        _pico.aio_wakeall(self._q)',
+      '        self.state = True',
+      '',
+      '    def clear(self):',
+      '        self.state = False',
+      '',
+      '    def wait(self):',
+      '        return _pico.aio_mark("wait", self, None, 0)',
+      '',
+      'class Loop:',
+      '    def create_task(coro):',
+      '        return create_task(coro)',
+      '',
+      '    def run_forever():',
+      '        _pico.aio_run(None)',
+      '',
+      '    def run_until_complete(aw):',
+      '        return _pico.aio_run(aw if isinstance(aw, Task) else create_task(aw))',
+      '',
+      '    def stop():',
+      '        _pico.aio_stop()',
+      '',
+      '    def close():',
+      '        pass',
+      '',
+      '    def set_exception_handler(handler):',
+      '        _pico.aio_handler(handler, Loop)',
+      '',
+      '    def get_exception_handler():',
+      '        return _pico.aio_handler(None, None)',
+      '',
+      '    def default_exception_handler(loop, context):',
+      '        _pico.aio_report(context)',
+      '',
+      '    def call_exception_handler(context):',
+      '        handler = _pico.aio_handler(None, None)',
+      '        if handler is None:',
+      '            _pico.aio_report(context)',
+      '        else:',
+      '            handler(Loop, context)',
+      '',
+      'def get_event_loop(runq_len=0, waitq_len=0):',
+      '    return Loop',
+      '',
+      'def new_event_loop():',
+      '    _pico.aio_reset()',
+      '    return Loop',
+      ''
+    ].join('\n');
+    var GC_PY = [
+      '# gc for the practice Pico: its heap, in round figures of the board\'s own.',
+      'import _pico',
+      '',
+      'def collect():',
+      '    _pico.gc_collect()',
+      '',
+      'def mem_free():',
+      '    return _pico.gc_mem(0)',
+      '',
+      'def mem_alloc():',
+      '    return _pico.gc_mem(1)',
+      '',
+      'def enable():',
+      '    _pico.gc_on(True)',
+      '',
+      'def disable():',
+      '    _pico.gc_on(False)',
+      '',
+      'def isenabled():',
+      '    return _pico.gc_on(None)',
+      '',
+      'def threshold(amount=None):',
+      '    return _pico.gc_thr(amount)',
+      ''
+    ].join('\n');
+    var NO_PIO = 'the practice board has no PIO: read this program here, and run it on a real Pico';
+    var RP2_PY = [
+      '# rp2 for the practice Pico: the names are there, but the board has no PIO state machines to run a program on.',
+      'class PIOASMError(Exception):',
+      '    pass',
+      '',
+      'class PIO:',
+      '    IN_LOW = 0',
+      '    IN_HIGH = 1',
+      '    OUT_LOW = 2',
+      '    OUT_HIGH = 3',
+      '    SHIFT_LEFT = 0',
+      '    SHIFT_RIGHT = 1',
+      '    JOIN_NONE = 0',
+      '    JOIN_TX = 1',
+      '    JOIN_RX = 2',
+      '    IRQ_SM0 = 0x100',
+      '    IRQ_SM1 = 0x200',
+      '    IRQ_SM2 = 0x400',
+      '    IRQ_SM3 = 0x800',
+      '',
+      '    def __init__(self, id):',
+      '        raise NotImplementedError("' + NO_PIO + '")',
+      '',
+      'def asm_pio(**kw):',
+      '    def dec(f):',
+      '        raise NotImplementedError("' + NO_PIO + '")',
+      '    return dec',
+      '',
+      'class StateMachine:',
+      '    def __init__(self, id, *args, **kw):',
+      '        raise NotImplementedError("' + NO_PIO + '")',
+      ''
+    ].join('\n');
+    var THREAD_PY = [
+      '# _thread for the practice Pico: it has only one core, so nothing can be started on a second one.',
+      'def start_new_thread(function, args, kwargs=None):',
+      '    raise NotImplementedError("the practice board has one core: run this on a real Pico, which has two")',
+      '',
+      'def allocate_lock():',
+      '    raise NotImplementedError("the practice board has one core: run this on a real Pico, which has two")',
+      '',
+      'def get_ident():',
+      '    return 1',
+      ''
+    ].join('\n');
+
     /* ── a step's script for the inputs, with the defaults filled in ── */
     function pts(v, d) {
       if (typeof v === 'number') return [[0, v]];
@@ -7874,7 +8497,8 @@ class NeoPixel:
       return { secs: s.secs || DEF.secs, press: s.press || DEF.press, bounce: !!s.bounce, light: pts(s.light, DEF.light), knob: pts(s.knob, DEF.knob), temp: pts(s.temp, DEF.temp),
         vsys: pts(s.vsys, DEF.vsys), bat: s.vsys !== undefined, cap: s.cap || DEF.cap, gps: { fix: g.fix !== undefined ? g.fix : DEF.gps.fix, speed: pts(g.speed, DEF.gps.speed) },
         files: s.files || DEF.files, visits: (s.visits || DEF.visits).slice().sort(function (a, b) { return a[0] - b[0]; }), mqtt: s.mqtt || [], ntp: s.ntp || 0,
-        wifi: s.wifi !== false, weather: Object.assign({ place: 'Greenwich', temp: 7.5, sky: 'cloudy', wind: 14, hours: [[11, 8, 10], [12, 8.5, 30], [13, 8, 70], [14, 7, 90]] }, s.weather || {}), rtc: s.rtc === 'reset' ? Date.UTC(2021, 0, 1) / 1000 : Array.isArray(s.rtc) ? Date.UTC(s.rtc[0], s.rtc[1] - 1, s.rtc[2], s.rtc[3] || 0, s.rtc[4] || 0, s.rtc[5] || 0) / 1000 : THONNY };
+        wifi: s.wifi !== false, outages: Array.isArray(s.wifi) ? s.wifi.map(function (o) { return [Math.round(o[0] * US), Math.round(o[1] * US)]; }) : [],
+        loose: (s.loose || []).map(function (o) { return [Math.round(o[0] * US), Math.round(o[1] * US)]; }), weather: Object.assign({ place: 'Greenwich', temp: 7.5, sky: 'cloudy', wind: 14, hours: [[11, 8, 10], [12, 8.5, 30], [13, 8, 70], [14, 7, 90]] }, s.weather || {}), rtc: s.rtc === 'reset' ? Date.UTC(2021, 0, 1) / 1000 : Array.isArray(s.rtc) ? Date.UTC(s.rtc[0], s.rtc[1] - 1, s.rtc[2], s.rtc[3] || 0, s.rtc[4] || 0, s.rtc[5] || 0) / 1000 : THONNY };
     }
     var stub = function (name) { return 'var $builtinmodule = function () { return Sk.loopPico(' + JSON.stringify(name) + '); };'; };
     var FILES = { 'src/lib/_pico.js': stub('_pico'), 'src/lib/time.js': stub('time'), 'src/lib/utime.js': stub('time'),
@@ -7882,7 +8506,9 @@ class NeoPixel:
       'src/lib/framebuf.py': FRAMEBUF_PY, 'src/lib/micropython.py': MICROPYTHON_PY, 'src/lib/ssd1306.py': SSD1306_PY, 'src/lib/neopixel.py': NEOPIXEL_PY,
       'src/lib/os.py': OS_PY, 'src/lib/uos.py': 'from os import *\n', 'src/lib/network.py': NETWORK_PY, 'src/lib/socket.py': SOCKET_PY, 'src/lib/requests.py': REQUESTS_PY,
       'src/lib/urequests.py': 'from requests import *\n', 'src/lib/ntptime.py': NTPTIME_PY, 'src/lib/json.py': JSON_PY, 'src/lib/ujson.py': 'from json import *\n',
-      'src/lib/umqtt/__init__.py': '# umqtt\n', 'src/lib/umqtt/simple.py': UMQTT_PY };
+      'src/lib/umqtt/__init__.py': '# umqtt\n', 'src/lib/umqtt/simple.py': UMQTT_PY,
+      'src/lib/asyncio.py': ASYNCIO_PY, 'src/lib/uasyncio.py': 'from asyncio import *\n', 'src/lib/gc.py': GC_PY, 'src/lib/rp2.py': RP2_PY,
+      'src/lib/_thread.py': THREAD_PY, 'src/builtin/sys.js': stub('sys') };
 
     /* ── running: one at a time, since Skulpt keeps its state in one place ── */
     var queue = Promise.resolve();
@@ -7891,6 +8517,7 @@ class NeoPixel:
       if (!Sk.builtins.KeyboardInterrupt) Sk.builtins.KeyboardInterrupt = Sk.misceval.buildClass({ __name__: new Sk.builtin.str('builtins') }, function () {}, 'KeyboardInterrupt', [Sk.builtin.BaseException]);
       if (!Sk.builtins.OSError) builtins();
       if (!RESET) level4();
+      if (!CORO) aioBuiltins();
       Sk.loopPico = module;
     }
     /* Two names this Skulpt doesn't have, and I2C needs: OSError, printed the way MicroPython prints it ("[Errno 5] EIO"), and
@@ -8020,12 +8647,20 @@ class NeoPixel:
         var me = P, files = Object.assign({}, FILES), all = { out: '', screen: '' }, add = function (r) { all.out += r.out; all.screen += r.screen; };
         Object.keys(me.fs).forEach(function (k) { if (/\.py$/.test(k)) files['./' + k] = text(me.fs[k]); });
         me.mods = files; me.live = true;
-        var o = { onOut: opts.onOut, inputs: opts.inputs, input: opts.input, limit: opts.limit, files: files };
+        var o = { onOut: function (t) { if (P === me) memJunk(t.length); if (opts.onOut) opts.onOut(t); }, inputs: opts.inputs, input: opts.input, limit: opts.limit, files: files };
+        /* Level 5: a program with `async` or `await` is rewritten line for line (asyncify), and kept as it was for tracebacks. */
+        var py5 = function (src, name) {
+          var a = asyncify(src);
+          if (a.err) return Promise.resolve({ out: '', screen: '', err: a.err + ' on line ' + a.line, line: a.line, steps: [] });
+          Object.keys(a.names).forEach(function (k) { me.aio.names[k] = 1; });
+          me.src = src; me.srcName = name;
+          return runPy(a.code, o);
+        };
         /* One start of the Pico: boot.py, if the drive has one (MicroPython prints an error in it, and carries on), then the program, as
            main.py. A deep sleep (or machine.reset()) ends in a reset, and the Pico starts again, while the run has time left. */
         var boot = function () {
           if (me.fs['boot.py'] === undefined) return Promise.resolve(null);
-          return runPy(text(me.fs['boot.py']), o).then(function (b) {
+          return py5(text(me.fs['boot.py']), 'boot.py').then(function (b) {
             add(b);
             if (b.err && !me.resetting && !/^KeyboardInterrupt/.test(b.err)) {
               var tb = 'Traceback (most recent call last):\n  File "boot.py", line ' + (b.line || 1) + ', in <module>\n' + b.err.replace(/ on line \d+$/, '') + '\n';
@@ -8037,7 +8672,7 @@ class NeoPixel:
         var start = function () {
           return boot().then(function (b) {
             if (b && (me.resetting || /^KeyboardInterrupt/.test(b.err || ''))) return b;
-            return runPy(code, o).then(function (r) { add(r); return r; });
+            return py5(code, 'main.py').then(function (r) { add(r); return r; });
           }).then(function (r) {
             // the Pico takes a moment to start again (the practice board's millisecond), and its program counts its time from there
             if (me.resetting) { me.resetting = false; if (me.now + 1000 >= me.end) { me.now = me.end; me.cut++; r.err = null; r.line = null; return r; } me.now += 1000; me.t0 = me.now; return start(); }
@@ -8059,6 +8694,7 @@ class NeoPixel:
           // and for bytes that aren't text: MicroPython's UnicodeError says no more than its name
           if (r.err) r.err = r.err.replace(/^UnicodeDecodeError: .*?( on line \d+)?$/, 'UnicodeError$1');
           if (r.err && /^KeyboardInterrupt/.test(r.err) && me.cut) { r.err = null; r.line = null; }
+          if (r.err && /^SystemExit\b/.test(r.err)) { r.err = null; r.line = null; }      // sys.exit() ends the program quietly
           if (me.touched) r.board = shape(me);
           return r;
         });
@@ -8085,6 +8721,9 @@ class NeoPixel:
       if (g.used.MQTT || g.mq.msgs.length) b.mqtt = { msgs: g.mq.msgs.map(function (m) { return [m[0] / US, m[1], m[2]]; }), inbox: g.cfg.mqtt };
       if (g.used.RTC) b.rtclog = g.rtclog;
       if (g.boots > 1) b.boots = g.boots;
+      if (g.used.WDT) { b.bites = g.bites.map(function (t) { return t / US; }); b.feeds = g.feeds.map(function (t) { return t / US; }); }
+      if (g.used.GC) b.mem = g.mem.log.map(function (x) { return [x[0] / US, x[1]]; });
+      if (g.aio.used) b.aio = true;      // asyncio ran: a task that starts a moment late at 0 s is judged as one late anywhere else
       return b;
     }
 
@@ -8206,6 +8845,17 @@ class NeoPixel:
       if (done) return { path: done.path, text: pageText(done.page) || '(a blank page)' };
       return { path: '/', text: 'Waiting to visit', dim: true };
     }
+    /* Level 5's: how long the watchdog has left at any moment (it runs out at its timeout after the last feed or start), and the
+       free heap as the program last asked for it. */
+    function wdtAt(b, t) {
+      var st = stateAt(b, 'WDT', t);
+      if (!st.v) return { on: false, left: 0, ms: 0 };
+      var from = 0;
+      b.log.forEach(function (x) { if (x[1] === 'WDT' && x[0] <= t && x[2]) from = x[0]; });
+      (b.feeds || []).forEach(function (tm) { if (tm <= t && tm > from) from = tm; });
+      return { on: true, ms: st.hz, left: Math.max(0, st.hz - (t - from) * 1000) };
+    }
+    function memAt(b, t) { var v = null; (b.mem || []).forEach(function (x) { if (x[0] <= t) v = x[1]; }); return v; }
     function wrapText(s, n) {
       var out = [], line = '';
       s.split(' ').forEach(function (w) { while (w.length > n) { if (line) { out.push(line); line = ''; } out.push(w.slice(0, n)); w = w.slice(n); } if ((line + ' ' + w).trim().length > n) { out.push(line); line = w; } else line = (line + ' ' + w).trim(); });
@@ -8242,7 +8892,10 @@ class NeoPixel:
         file: function (name) { return b.fs && b.fs[name] !== undefined ? text(b.fs[name]) : null; },
         pages: function () { return (b.visits || []).filter(function (v) { return v.st === 'done'; }).map(function (v) { return pageText(v.page); }); },
         messages: function () { return b.mqtt ? b.mqtt.msgs.map(function (q) { return [q[1], q[2]]; }) : []; },
-        boots: function () { return b.boots || 1; }
+        boots: function () { return b.boots || 1; },
+        watchdog: function (t) { return stateAt(b, 'WDT', t).v; },
+        bites: function () { return (b.bites || []).slice(); },
+        free: function (t) { return memAt(b, t); }
       };
     }
 
@@ -8257,6 +8910,7 @@ class NeoPixel:
       if (k === 'motor') return Math.abs(st.sp) < 0.005 ? 'stopped' : 'turning ' + (st.sp > 0 ? 'forwards' : 'backwards') + ' at ' + Math.round(Math.abs(st.sp) * 100) + '%';
       if (k === 'wifi') return ['off', 'on, but not connected', 'still joining', 'connected'][st.v] || 'off';
       if (k === 'sleep') return ['awake', 'in a light sleep', 'in a deep sleep'][st.v] || 'awake';
+      if (k === 'wdt') return st.v ? 'running' : 'off';
       if (pwm && st.v > 0 && st.v < 65535) return 'at ' + pct(st.v) + (k === 'rc' ? ' duty' : ' brightness');
       return st.v > 0 ? 'on' : 'off';
     }
@@ -8313,16 +8967,17 @@ class NeoPixel:
       var atol = step.deg !== undefined ? step.deg : 2, stol = step.speed !== undefined ? step.speed : 0.05;
       var T = Math.max(want.end, got.end, 0.001), one = function (b) { var o = pinsOf(b); if (o.GP11) { delete o.GP11; o.GP10 = 1; } return o; }, mine = one(want), theirs = one(got);
       // the pins the model answer uses come first, so that the message is about the part the task is about
-      var by = function (set) { return PARTS.concat(MORE, MORE3, MORE4).map(function (p) { return p.pin; }).filter(function (p) { return set[p]; }).concat(Object.keys(set).filter(function (p) { return !PART[p]; }).sort()); };
+      var by = function (set) { return PARTS.concat(MORE, MORE3, MORE4, MORE5).map(function (p) { return p.pin; }).filter(function (p) { return set[p]; }).concat(Object.keys(set).filter(function (p) { return !PART[p]; }).sort()); };
       var order = by(mine).concat(by(theirs).filter(function (p) { return !mine[p]; })), nm = by(mine).length;
       var first = null, best = null;
       order.forEach(function (pin, n) {
         if (n >= nm && best) return;      // a part the model answer never uses is only reported when all the rest match
         first = null;
         var k = PART[pin] ? PART[pin].k : 'pin', wt = trackOf(want, pin), gt = trackOf(got, pin), edges = [], times = [], i;
-        var pwm = k !== 'wifi' && k !== 'sleep' && want.log.concat(got.log).some(function (e) { return e[1] === pin && e[2] > 0 && e[2] < 65535; });
+        var pwm = k !== 'wifi' && k !== 'sleep' && k !== 'wdt' && want.log.concat(got.log).some(function (e) { return e[1] === pin && e[2] > 0 && e[2] < 65535; });
         // the moment either side of a change that isn't judged: `tol`, or less where the light is only on (or off) for a moment
         wt.forEach(function (s, j) { if (j > 0) edges.push([s[0], Math.min(tol, 0.4 * Math.min(s[1] - s[0], wt[j - 1][1] - wt[j - 1][0]))]); });
+        if ((want.aio || got.aio) && wt.length > 1) edges.push([0, Math.min(tol, 0.4 * (wt[0][1] - wt[0][0]))]);
         for (i = 0; i <= T + 1e-9; i += 0.05) times.push(i);
         wt.concat(gt).forEach(function (s) { var b = Math.min(s[1], T + 0.5); if (b > s[0]) times.push((s[0] + b) / 2); });
         times.push(T + 0.25);
@@ -8335,7 +8990,7 @@ class NeoPixel:
           else if (k === 'motor') same = Math.abs(a.sp - b.sp) <= stol;
           else if (k === 'oled') { why = oledDiff(frameOf(want, a.v), frameOf(got, b.v), step); same = !why; }
           else if (k === 'strip') { why = stripDiff(stripOf(want, a.v), stripOf(got, b.v), step.rgb !== undefined ? step.rgb : 4); same = !why; }
-          else if (k === 'wifi' || k === 'sleep') same = a.v === b.v;
+          else if (k === 'wifi' || k === 'sleep' || k === 'wdt') same = a.v === b.v;
           else same = pwm ? Math.abs(a.v - b.v) <= dtol : (a.v > 0) === (b.v > 0);
           if (!same) first = { t: t, pin: pin, a: a, b: b, pwm: pwm, why: why };
         });
@@ -8424,6 +9079,10 @@ class NeoPixel:
         if (r.err) return { ok: false, kind: 'err', res: r };
         return model(step, runFn).then(function (m) {
           if (m.err) return { ok: false, kind: 'must', msg: 'The model answer for this task didn’t run, so it can’t be checked here.' };
+          // Level 5: a reset by the watchdog changes everything after it, so it's named first
+          var wa = (m.board && m.board.bites) || [], wb = (r.board && r.board.bites) || [];
+          if (!wa.length && wb.length) return { ok: false, kind: 'dom', msg: 'The watchdog reset your Pico at ' + secs(wb[0]) + ': nothing fed it in time. Call `wdt.feed()` more often than its timeout.' };
+          if (wa.length && !wb.length) return { ok: false, kind: 'dom', msg: 'The watchdog should reset the Pico at ' + secs(wa[0]) + ', but yours never runs out.' };
           var want = norm(m.out), got = norm(r.out);
           if ((want !== '' || step.out) && step.out !== false && !sameOut(want, got, step.near)) return { ok: false, kind: got ? 'out' : 'empty', res: r, got: got, want: want, near: loose(got) === loose(want) };
           var rb = r.board || (m.board && { log: [], end: 0, used: {}, cfg: m.board.cfg });
@@ -8487,6 +9146,20 @@ class NeoPixel:
       else if (/'NoneType' object has no attribute '(read|close)'/.test(m) && /requests/.test(code || '')) f.tip = 'Read `r.text` or `r.json()` before `r.close()`: once it’s closed, the answer has gone.';
       else if (/'NoneType' object has no attribute 'write'/.test(m) && /MQTTClient/.test(code || '')) f.tip = 'The client isn’t connected to the broker. Call `connect()` before `publish()`.';
       else if (/ImportError/.test(m) && /'secrets'/.test(m)) f.tip = 'There’s no `secrets.py` on this Pico. Make one with the Wi-Fi’s name and password in it, and save it to the Pico.';
+      else if (/coroutine expected/.test(m)) f.tip = 'This wants a coroutine, made by calling an `async def` function with its brackets: `asyncio.create_task(blink(led, 0.5))`, not `blink`.';
+      else if (/object isn't iterable/.test(m) && /\bawait\b/.test(code || '')) f.tip = '`await` waits for a coroutine, a task, or something from `asyncio` such as `asyncio.sleep()`. `time.sleep()` isn’t one: in a task, write `await asyncio.sleep()`.';
+      else if (/'await' outside function/.test(m)) f.tip = '`await` only works inside a function made with `async def`. Put the waiting inside one, and start it with `asyncio.run()`.';
+      else if (/can't run 'async (with|for)'/.test(m)) f.tip = 'The practice board can’t run `async with` or `async for`. Write the loop with `await` inside it instead.';
+      else if (/^TimeoutError/.test(m)) f.tip = 'Nothing came before `wait_for()`’s time limit. Catch it with `except asyncio.TimeoutError:`, and decide what to do instead.';
+      else if (/^CancelledError/.test(m)) f.tip = 'The task was cancelled while it waited. Catch `asyncio.CancelledError` in it, or use `finally:`, to tidy up as it stops.';
+      else if (/no running event loop/.test(m)) f.tip = 'That only works inside a task. Put it in an `async def` function, and start that with `asyncio.run()`.';
+      else if (/can't cancel self/.test(m)) f.tip = 'A task can’t cancel itself. To stop, it can `return`.';
+      else if (/timeout exceeds \d+/.test(m)) f.tip = 'A Pico’s watchdog can wait at most 8,388 ms (16,777 on a Pico 2). Give it a shorter timeout, and feed it more often.';
+      else if (/WDT\(-?\d+\) doesn't exist/.test(m)) f.tip = 'The Pico has one watchdog. Make it with `WDT(timeout=2000)`.';
+      else if (/no PIO/.test(m)) f.tip = 'The practice board can’t run PIO programs. Read this one here, and run it on a real Pico, where the LED on its pin blinks by itself.';
+      else if (/has one core/.test(m)) f.tip = 'The practice board has one core, so `_thread` can’t start anything on a second. Run this on a real Pico, or use `asyncio` tasks.';
+      else if (/NameError/.test(m) && /'(asyncio|gc|sys)'/.test(m)) f.tip = 'It has to be imported first: put `import ' + /'(\w+)'/.exec(m)[1] + '` at the top.';
+      else if (/NameError/.test(m) && /'WDT'/.test(m)) f.tip = 'It has to be imported first: `from machine import WDT`.';
       else if (/NameError/.test(m) && /'(network|socket|requests|ntptime|json|os)'/.test(m)) f.tip = 'It has to be imported first: put `import ' + /'(\w+)'/.exec(m)[1] + '` at the top.';
       else if (/NameError/.test(m) && /'(RTC|lightsleep|deepsleep)'/.test(m)) f.tip = 'It has to be imported first: `from machine import ' + /'(\w+)'/.exec(m)[1] + '`, or `import machine` and then `machine.' + /'(\w+)'/.exec(m)[1] + '`.';
       else if (/bad (TX|RX) pin/.test(m)) f.tip = 'Each UART only reaches certain pins. UART0 sends on GP0, GP12, GP16 or GP28 and listens on the pin after; UART1 sends on GP4, GP8 or GP20. On the practice board the GPS is `UART(0, baudrate=9600, tx=Pin(0), rx=Pin(1))`.';
@@ -8608,6 +9281,19 @@ class NeoPixel:
           (lm && t - lm[0] < 0.4 ? '<circle class="gled on" cx="292" cy="' + (y4 + 15) + '" r="2.4"/>' : '') + lab4(280, lm ? (lm[2].length > 9 ? lm[2].slice(0, 8) + '…' : lm[2]) : 'MQTT', 'broker');
         H += 82;
       }
+      if (used.WDT || used.GC) {      // Level 5's row: the watchdog, with the time it has left, and the heap
+        var y7 = H + 4, lab5 = function (x, one, two) { return '<text class="lab" x="' + x + '" y="' + (y7 + 60) + '">' + e(one) + '</text><text class="lab pin" x="' + x + '" y="' + (y7 + 73) + '">' + e(two) + '</text></g>'; };
+        var wd = wdtAt(b, t), bit = (b.bites || []).some(function (tm) { return tm <= t && t - tm < 0.4; });
+        out += '<g class="part' + (used.WDT ? '' : ' idle') + '"><circle class="sens" cx="80" cy="' + (y7 + 26) + '" r="17"/>' +
+          (wd.on ? '<path class="wdt" d="M80 ' + (y7 + 26) + ' L80 ' + (y7 + 11) + ' A15 15 0 ' + (wd.left > wd.ms / 2 ? 1 : 0) + ' 1 ' + (80 + 15 * Math.sin(2 * Math.PI * wd.left / wd.ms)).toFixed(1) + ' ' + (y7 + 26 - 15 * Math.cos(2 * Math.PI * wd.left / wd.ms)).toFixed(1) + ' Z"/>' : '') +
+          (bit ? '<circle class="gled bite" cx="98" cy="' + (y7 + 10) + '" r="3"/>' : '') +
+          lab5(80, bit ? 'reset!' : wd.on ? (wd.left / 1000).toFixed(1) + ' s left' : 'watchdog', wd.on ? 'WDT ' + wd.ms + ' ms' : 'WDT off');
+        var mf = memAt(b, t), mh = mf === null ? 0 : 30 * (1 - mf / HEAP);
+        out += '<g class="part' + (used.GC ? '' : ' idle') + '"><rect class="bat" x="226" y="' + (y7 + 10) + '" width="28" height="34" rx="3"/>' +
+          (mf === null ? '' : '<rect class="batfill" x="229" y="' + (y7 + 42 - mh).toFixed(1) + '" width="22" height="' + mh.toFixed(1) + '" rx="1.5"/>') +
+          lab5(240, mf === null ? 'heap' : Math.round(mf / 1024) + ' KB free', 'gc');
+        H += 82;
+      }
       if (used.FS && b.fsnaps) {      // the Pico's drive: each file, with how many lines it holds and the last of them
         var snap = fsAt(b, t), shown = snap.slice(0, 5), y5 = H + 4, fh = 26 + 15 * Math.max(1, shown.length) + (snap.length > 5 ? 13 : 0);
         out += '<g class="part"><rect class="drv" x="8" y="' + y5 + '" width="304" height="' + fh + '" rx="5"/><text class="fsn b" x="16" y="' + (y5 + 15) + '">The Pico’s files</text>';
@@ -8673,6 +9359,7 @@ class NeoPixel:
       if (used.FS && b.fslog) list.push({ pin: 'FS', k: 'fs', label: 'files' });
       if (used.PHONE && b.visits) list.push({ pin: 'PHONE', k: 'phone', label: 'phone' });
       if (b.mqtt && (used.MQTT || b.mqtt.msgs.length)) list.push({ pin: 'MQTT', k: 'mqtt', label: 'MQTT' });
+      if (used.WDT) list.push({ pin: 'WDT', k: 'wdt', label: 'watchdog' });
       Object.keys(have).filter(function (p) { return !PART[p]; }).sort().forEach(function (p) { list.push({ pin: p, k: 'pin', label: p }); });
       return list;
     }
@@ -8737,6 +9424,10 @@ class NeoPixel:
           ts.push(T);
           for (var jj = 0; jj < ts.length - 1; jj++) { var yy = (base - 13 * Math.min(1, currentAt(b, ts[jj]) / 45)).toFixed(1); cs.push(x(ts[jj]) + ',' + yy, x(ts[jj + 1]) + ',' + yy); }
           out += '<polyline class="curve stair" points="' + cs.join(' ') + '"/>';
+        } else if (r.k === 'wdt') {      // a band while it runs, a thin mark at each feed, and a tall one at each reset it causes
+          track(b, 'WDT').forEach(function (s) { if (s[0] < T && s[2]) out += '<rect class="st c-rev" x="' + x(s[0]) + '" y="' + (base - 4) + '" width="' + Math.max(0.8, x(Math.min(s[1], T)) - x(s[0])).toFixed(1) + '" height="4"/>'; });
+          (b.feeds || []).forEach(function (tm) { if (tm < T) out += '<rect class="st c-bz" x="' + x(tm) + '" y="' + (base - 8) + '" width="0.8" height="8"/>'; });
+          (b.bites || []).forEach(function (tm) { if (tm < T) out += '<rect class="st c-red" x="' + x(tm) + '" y="' + (base - 14) + '" width="2" height="14"/>'; });
         } else if (r.k === 'fs' || r.k === 'phone' || r.k === 'mqtt') {      // a mark for each change to the drive, each page the phone got, and each message
           var marks = r.k === 'fs' ? b.fslog.slice(1).map(function (q) { return q[0]; }) : r.k === 'phone' ? b.visits.filter(function (v) { return v.st === 'done'; }).map(function (v) { return v.done; }) : b.mqtt.msgs.map(function (q) { return q[0]; });
           marks.forEach(function (tm) { if (tm < T) out += '<rect class="st c-new" x="' + x(tm) + '" y="' + (base - 12) + '" width="1.6" height="12"/>'; });
@@ -8777,6 +9468,7 @@ class NeoPixel:
         else if (r.k === 'sleep') bits.push('the Pico is ' + say('SLEEP', stateAt(b, 'SLEEP', t)) + ', taking about ' + currentAt(b, t) + ' mA');
         else if (r.k === 'fs') bits.push(fsWords(fsAt(b, t)));
         else if (r.k === 'phone') bits.push('the phone shows ' + quote(phoneAt(b, t).text));
+        else if (r.k === 'wdt') { var wa = wdtAt(b, t); bits.push(wa.on ? 'the watchdog is running, with ' + (wa.left / 1000).toFixed(1) + ' s left before it resets the Pico' : 'the watchdog is off'); }
         else if (r.k === 'mqtt') { var hm = b.mqtt.msgs.filter(function (q) { return q[0] <= t; }).pop(); bits.push(hm ? 'the broker last got ' + quote(hm[2]) + ' on ' + hm[1] : 'the broker has had no messages'); }
         else { var st = stateAt(b, r.pin, t); bits.push((PART[r.pin] ? PART[r.pin].name : 'pin ' + r.pin) + ' is ' + say(r.pin, st, st.v > 0 && st.v < 65535)); }
       });
@@ -8794,6 +9486,10 @@ class NeoPixel:
           return 'the phone visited ' + times(came) + (got.length ? ', and got ' + got.slice(0, 3).map(function (v) { return quote(pageText(v.page)) + ' from ' + v.path + ' at ' + secs(v.done); }).join(', ') + (got.length > 3 ? ', and so on' : '') : ', and got no page');
         }
         if (r.k === 'mqtt') return b.mqtt.msgs.length ? 'the broker got ' + (b.mqtt.msgs.length === 1 ? 'one message' : b.mqtt.msgs.length + ' messages') + ': ' + b.mqtt.msgs.slice(0, 4).map(function (q) { return quote(q[2]) + ' on ' + q[1] + ' at ' + secs(q[0]); }).join(', ') + (b.mqtt.msgs.length > 4 ? ', and so on' : '') : 'the broker got no messages';
+        if (r.k === 'wdt') {
+          var bites = b.bites || [], starts = track(b, 'WDT').filter(function (g) { return g[2]; });
+          return 'the watchdog was started ' + times(starts.length) + (bites.length ? ', and reset the Pico at ' + bites.slice(0, 4).map(secs).join(', ') + (bites.length > 4 ? ', and so on' : '') : ', and was fed in time');
+        }
         if (r.k === 'wifi') {
           var ws = track(b, 'WIFI').filter(function (g, n) { return n > 0 || g[2]; });
           if (!ws.length) return 'the Wi-Fi stayed off';
