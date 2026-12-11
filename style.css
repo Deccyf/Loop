@@ -1402,3 +1402,4 @@ table.xl td.spill { background: color-mix(in srgb, var(--ok) 8%, transparent); b
 .term .keys button, .term .keys button.hk { background: var(--t-key); color: var(--t-fg); box-shadow: 0 3px 0 rgba(0, 0, 0, .6); }
 .term .keys button.hk.ent { background: var(--key); color: var(--on-key); box-shadow: 0 3px 0 var(--key-edge); }
 .term .keys button.sg { background: transparent; color: var(--t-fg); box-shadow: inset 0 0 0 1.5px var(--key); }
+.term .con-tip, .term .con-diff div { color: var(--text); }      /* a tip and a goal-against-yours box keep the app's own colours, on their own backgrounds */
