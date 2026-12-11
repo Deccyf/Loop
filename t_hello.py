@@ -10,7 +10,7 @@ def check(name, cond, extra=None):
     else: bad += 1; print('FAIL ' + name + (' :: ' + str(extra)[:300] if extra is not None else ''))
 DAYS = "const d = n => { const x = new Date(); x.setDate(x.getDate() - n); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };"
 def seed(hour, days, rec=(), name='', extra=''):
-    return ("(() => { " + DAYS + " Date.prototype.getHours = () => %d; if (localStorage.getItem('loop.v1')) return; const S = { ob: 1, days: {}, done: {}, mem: {}, name: %s, rec: %s, course: 'python', sound: false };"
+    return ("(() => { " + DAYS + " Date.prototype.getHours = () => %d; if (sessionStorage.getItem('t.seeded') || localStorage.getItem('loop.v1')) return; sessionStorage.setItem('t.seeded', '1'); const S = { ob: 1, days: {}, done: {}, mem: {}, name: %s, rec: %s, course: 'python', sound: false };"
             " %s.forEach(n => { S.days[d(n)] = 30; }); ['u1l1', 'u1l2', 'u1l3', 'u2l1'].forEach(id => { S.done[id] = { n: 1, best: 100, d: 1 }; }); %s localStorage.setItem('loop.v1', JSON.stringify(S)); })()"
             % (hour, json.dumps(name), json.dumps(list(rec)), json.dumps(list(days)), extra))
 def opened(p, hour, days, rec=(), name='', extra='', scheme='dark', w=390, h=780, hello=True):
@@ -81,8 +81,8 @@ with sync_playwright() as p:
     check('tapping Now and then switches the opening screen back on, and that is saved', pressed() == ['hours'] and pg.evaluate("JSON.parse(localStorage.getItem('loop.v1')).nohello") is False)
     pg.locator('[data-hello="always"]').tap(); pg.wait_for_timeout(250)
     check('tapping Every time is saved', pressed() == ['always'] and pg.evaluate("JSON.parse(localStorage.getItem('loop.v1')).hialways") is True)
-    # the test browser can start a reloaded file:// page before the last page's storage write has landed, so give it time (the app saves at once)
-    pg.evaluate("window.__loop.go('dash')"); pg.wait_for_timeout(2500); pg.evaluate("sessionStorage.setItem('loop.hi', '1')"); pg.reload()
+    # (the seed plants its data once a tab: on a reload the test browser can run it before the page's storage is attached, when it would plant it again)
+    pg.evaluate("window.__loop.go('dash')"); pg.wait_for_timeout(300); pg.evaluate("sessionStorage.setItem('loop.hi', '1')"); pg.reload()
     try: pg.wait_for_selector('.sheet.hello', timeout=8000)      # a busy machine can take more than a second to start the app
     except Exception: pass
     check('set to Every time, it comes up again when Loop is opened again', shown(pg))
