@@ -2555,3 +2555,43 @@ Not confirmed: whether Excel 2024 takes a built-in function by name in BYROW (so
 Excel for the web (their support pages list Microsoft 365 only; left as the lesson had it); SQL Server's exact rule for the letters
 and hex of a system-made constraint name (the engine follows published examples: table to 9 letters, column to 5); whether Excel's
 omitted-cells rule flags the x20l2 example.
+
+## Fact-check of HTML & CSS, React, Next.js and Cloudflare (11 December 2026, on its own branch, not yet merged or published)
+Every step of the four courses read, all five levels: 1,600 steps (HTML & CSS 378, React 415, Next.js 384, Cloudflare 423), with their
+project stages, Try it for real cards, Now for real lessons, bug hunts, tidy-ups, open projects, nudges, Blink's lines and the words of
+their diagrams. 49 corrections, made in 60 places (HTML & CSS 16, React 11, Next.js 11, Cloudflare 11), by kind: wrong about what a tool
+or a browser does 34, overclaimed and softened 7, out of date 3 (a new release), setup steps that a tool now asks about 3, and a page
+said to show no errors where the developer tools do 2. One engine change. Sources, in order of trust: React 19.3.1 run in jsdom,
+Vitest 5.1, Node 22, and the published next@16.5.1, create-next-app@16.5.1 and create-vite@9.4.0 read in full; then the repositories
+mdn/content, reactjs/react.dev, vercel/next.js (docs) and cloudflare/cloudflare-docs (docs and changelog); then web search.
+The most important:
+- Next.js n6l2: error.js is handed `retry` (stable since 16.3), which fetches the page again; `reset` only redraws what the server sent,
+  so a server error comes back. The lesson taught `reset` as "tries the page again". The practice engine (src/app/08-engine-next.js)
+  now hands error.js both, each as Next.js does (its own error-boundary.js), tested by two new cases in rxcases-next4.json, for which
+  rxcases.py now lets a case bring a flow of its own.
+- Cloudflare c8l2: the cf command-line tool reached 1.0 on 8 December 2026 and is now recommended over Wrangler (the lesson had it in
+  beta). c4l2, c10l1: Cloudflare's edge keeps a Worker's own answers only once Workers Cache is switched on, as Level 5 says.
+- React r4l1, r6lh: `setName(e.value)` doesn't wipe the box or make it ignore typing: React lets it go uncontrolled, the text stays,
+  the state is undefined and React warns (run in React 19.3.1; Loop's React 18.3.1 does the same). r7l1: a change made through a ref
+  isn't overwritten on the next draw, only when React next changes that part. r5l2: Strict Mode's second run of each effect in
+  development, which Vite's starter switches on, is now said.
+- Next.js: a Server Function is reachable with a POST, not at "an address" (n7l1); hooks work only in Client Components, which also
+  draw on the server, rather than "only run in the browser" (n5l3, n9l1); a streamed page's 404 keeps 200, with a noindex tag (n20l2).
+- HTML & CSS: a missing colon drops a declaration, not the rule (w3l1); an absolute box measures from any positioned ancestor (w10l1);
+  min(), max() and clamp() take sums as well as calc() (w15l1); transition has a fifth, rarer part (w19l2); developer tools do flag
+  invalid CSS, so the page, not the browser, is silent (w6lh, w12lh); Lighthouse is in Chrome and Edge only.
+- The Now for real lessons: create-vite asks about a linter, DevTools and starting at once, and create-cloudflare offers to deploy at
+  once; both now say to answer No. Safari's Inspect needs its developer features switched on.
+Confirmed as written (a selection): React Compiler 1.0 (7 October 2025), useEffectEvent in 19.2, error boundaries still classes,
+Vitest's "expected +0 to be 1"; cacheLife's profiles and 15-minute default, updateTag and revalidateTag(tag, "max"), after() stable since
+15.1, proxy.js since 16, preload replacing priority, dynamicParams unavailable with Cache Components, the automatic 405, OPTIONS and
+HEAD, create-next-app's Cache Components default; waitUntil's 30 seconds, KV's limits, D1 refusing BEGIN, Queues' defaults, Durable
+Object hibernation after 10 seconds, Workers Cache's rules, the rate limiting binding's 10 or 60 seconds; 1 man in 12 colour blind.
+Not confirmed, and left as it was or softened: how many sites set border-box on everything ("many", from "most"); whether removing
+the focus outline is among the commonest accessibility faults ("a common"); that a missing useActionState argument is the most common
+mistake ("a common"); whether "href" stands for hypertext reference (widely said, never in MDN). The practice Next.js and Cloudflare
+engines were not compared message by message with the real ones, beyond Response.json's refusal of a 204, which matches Node exactly.
+Checks: check-all, check-spell, check-choice, check-blink clean; check-rx.py react and next (Level 3) 0 failures, and every level
+showing only the old structural notes on the bridge and open lessons and n3l3's deliberate error; rxcases react4 56, react5 45, next4
+35, next5 54, all as expected; check-cf.js --all 0 failures; cfcases cf4 29 and cf5 53 as expected; t_cf5.js 63 passed; check-new.js
+0 failures. Walked right and wrong, console clean: the 13 HTML & CSS lessons, 10 React, 9 Next.js and 10 Cloudflare lessons changed.
