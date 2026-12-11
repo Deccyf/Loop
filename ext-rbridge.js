@@ -322,7 +322,7 @@
       opts: ['`print(7 // 2)`', '`print(7 / 2)`', '`print(#"hi")`', '`print(math.floor(3.5))`'], a: 0,
       why: '`//` arrived in Lua 5.3, and LuaJIT follows Lua 5.1. `math.floor(7 / 2)` works in every version.' },
     { t: 'do', h: 'Bring something across',
-      md: 'Open the Playground in Loop, go to Projects, and copy the guessing game from the build in Unit 2. Paste it into a file called guess.lua, and run it. In a real terminal, `io.read()` waits for you to type a guess and press Enter.\n\nThen change the secret number, so that it’s picked at random each time: `local secret = math.random(1, 100)`.',
+      md: 'Open the Playground in Loop, go to Projects, and copy the guessing game from the build in Unit 2. Paste it into a file called guess.lua, and run it. In a real terminal, `io.read()` waits for you to type a guess and press Enter.\n\nThen change the secret number, so that it’s picked at random each time: `local secret = math.random(1, 100)`. Lua 5.4 gives different numbers each time it runs. In 5.3, put `math.randomseed(os.time())` on the line before, or it picks the same number every time.',
       code: 'lua guess.lua',
       items: ['Played the guessing game on my own computer', 'Made the secret number random'] }
   ] });

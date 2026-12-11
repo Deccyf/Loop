@@ -930,7 +930,7 @@ print(greet.hello("Ann"))
 print(greet.hello("Bo"))
 print(greet.shout, greet.count)` },
           { t: 'learn', h: 'require runs it once',
-            md: 'The first `require("stack")` runs `stack.lua` and keeps what it returned. Later calls hand back the same table, so a module is only ever loaded once, however many files ask for it.\n\nLua looks for the file in the folders listed in `package.path`, which starts with the folder you run `lua` from.' },
+            md: 'The first `require("stack")` runs `stack.lua` and keeps what it returned. Later calls hand back the same table, so a module is only ever loaded once, however many files ask for it.\n\nLua looks for the file in the folders listed in `package.path`, which includes the folder you run `lua` from.' },
           { t: 'choice', q: 'What does a module file usually end with?',
             opts: ['`return M`, the table of its functions', '`print(M)`, to show what it holds', '`require(M)`, to load itself', '`end module`, to close it'], a: 0,
             why: 'What the file returns is what `require` hands back to whoever asked for it.' },

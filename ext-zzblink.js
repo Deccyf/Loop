@@ -365,7 +365,7 @@ var LOOP_BLINK = {
   },
   lua: {
     first: 'Lua is small enough to learn in a weekend, and it runs inside games, editors and apps.',
-    early: ['Every if, loop and function finishes with the word “end”. Count them, and most mistakes vanish.',
+    early: ['Every if, for, while and function finishes with the word “end”. Count them, and most mistakes vanish.',
       'Lua counts from 1. If something is off by one, look there first.'],
     go: ['Tables do almost everything in Lua: lists, records, and more.',
       'Write “local” by habit. Your future self will thank you.',
@@ -374,7 +374,7 @@ var LOOP_BLINK = {
       'Short functions that each do one job make Lua easy to read.',
       'Two dots join, and a plus sign adds. Mixing them up is the classic Lua slip.'],
     far: ['You can read most game scripts written in Lua now.',
-      'Tables, functions and loops: that’s the whole of Lua, and you have it.',
+      'Tables, functions and loops: that’s the heart of Lua, and you have it.',
       'From here, a game framework such as LÖVE is a small step.'],
     win: ['Clean run. Not a nil in sight.', 'Every end in its place.', 'Lua is happy.'],
     miss: ['Lua’s messages give the line number. Start there.',

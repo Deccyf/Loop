@@ -490,7 +490,7 @@ local b = copy(a)
 b[1] = 99
 print(a[1], b[1])` },
           { t: 'learn', h: 'Comparing tables',
-            md: '`==` on two tables asks “are these the same table?”, not “do they hold the same things?”. Two tables made separately are never equal, even if they look the same.',
+            md: '`==` on two tables asks “are these the same table?”, not “do they hold the same things?”. Two tables made separately are never equal, even if they look the same, unless they’re given a rule of their own for `==`, as Unit 9 shows.',
             code: `local a = {1}
 local b = {1}
 local c = a
@@ -894,7 +894,7 @@ end
 print(readAge("31"))
 print(readAge("old"))` },
           { t: 'learn', h: 'Blaming the right line',
-            md: 'A `2` after the message blames the line that called the function, not the line with `error` on it. When the mistake is in what was passed in, that’s the line to look at.',
+            md: 'A `2` after the message blames the line that called the function, not the line with `error` on it. When the mistake is in what was passed in, that’s the line to look at.\n\nHere the call is kept in `a` before it’s returned, because a call written straight after `return` leaves no line behind to blame.',
             code: `local function area(w, h)
   if type(w) ~= "number" then
     error("the width must be a number", 2)
@@ -903,7 +903,8 @@ print(readAge("old"))` },
 end
 
 print(pcall(function ()
-  return area("wide", 3)
+  local a = area("wide", 3)
+  return a
 end))` },
           { t: 'choice', q: 'In `error("bad width", 2)`, what does the `2` do?',
             opts: ['It blames the line that called the function', 'It raises the error twice', 'It waits two seconds first', 'It makes the error a warning'], a: 0,

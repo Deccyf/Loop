@@ -589,7 +589,7 @@
     lu5: ['Tidy a real file', 'On your own computer, go through a text file of your own with `for line in io.lines("notes.txt") do`. Print each line with its spaces tidied, and count the words in the whole file.'],
     lu6: ['Save a table', 'Write a table to a file as Lua code, starting `return {`, with `io.open("save.lua", "w")`. Load it back with `dofile("save.lua")`. Many games keep their settings this way.'],
     lu7: ['Read a real game', 'Find an open-source game made with LÖVE, and read its main.lua. Find a table of functions, and a function that uses a variable from outside it.'],
-    lu8: ['Catch a real error', 'Open a file that doesn’t exist with `io.open`, and print the two things it gives back. Then wrap it in `assert`, run it again, and compare the messages.'],
+    lu8: ['Catch a real error', 'Open a file that doesn’t exist with `io.open`, and print what it gives back: `nil`, a message and an error number. Then wrap it in `assert`, run it again, and compare the messages.'],
     /* Lua, Level 3 */
     lu9: ['Read a real class', 'Find an open-source Lua project that uses metatables, such as a LÖVE game or a Neovim plugin. Find its `__index`, and say which table it points to and why.'],
     lu10: ['Your own module', 'Put a class of your own in a file called `pet.lua`, ending with `return Pet`. In `main.lua`, load it with `local Pet = require("pet")`, and run `lua main.lua` in the same folder.'],

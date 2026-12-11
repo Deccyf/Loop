@@ -281,7 +281,7 @@ COURSE_LUA.units.push(
 print(("abc"):byte(1, -1))
 print(string.char(72, 105))` },
           { t: 'learn', h: 'Shifting a letter',
-            md: 'Because letters are numbers in a row, moving a letter along the alphabet is a sum. Taking 97 away makes `a` nought, and `% 26` wraps `z` round to `a`. That’s the oldest code there is: Julius Caesar’s.',
+            md: 'Because letters are numbers in a row, moving a letter along the alphabet is a sum. Taking 97 away makes `a` nought, and `% 26` wraps `z` round to `a`. That’s one of the simplest and best-known codes there is: Julius Caesar’s.',
             code: `local function shift(c, n)
   local b = c:byte() - 97
   return string.char((b + n) % 26 + 97)
@@ -346,7 +346,7 @@ print(s:match("<(.-)>"))` },
             code: `print(("f(a(b)c) d"):match("%b()"))
 print(("x = {1, {2}} y"):match("%b{}"))` },
           { t: 'learn', h: 'Whole words',
-            md: '`%f[%w]` is a frontier: the edge where a non-letter turns into a letter. Around a word, it matches the word only on its own, not inside another.',
+            md: '`%f[%w]` is a frontier: the edge where something that isn’t a letter or digit turns into one. Around a word, it matches the word only on its own, not inside another.',
             code: `local s = "cat concat cats cat"
 print(s:gsub("%f[%w]cat%f[%W]", "dog"))` },
           { t: 'learn', h: 'A table as the replacement',
@@ -619,7 +619,7 @@ print(moves)` }
             nudge: 'Take the next square from the front of the queue. If it’s the end, return its steps. Otherwise add each neighbour not yet seen, with one more step.',
             hint: 'Start with `local queue, head = { { sr, sc, 0 } }, 1` and `seen = { [sr .. "," .. sc] = true }`. Loop `while head <= #queue do`, taking `queue[head]` and moving `head` on.',
             sol: LUA_MAZE3,
-            why: 'Because the queue goes out a step at a time, the first time it reaches `E` is always by a shortest path. Changing it to a stack would find a path, but not the shortest.' }
+            why: 'Because the queue goes out a step at a time, the first time it reaches `E` is always by a shortest path. Changing it to a stack would find a path, but not always the shortest.' }
         ]
       }
     ]

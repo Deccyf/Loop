@@ -158,7 +158,7 @@ var COURSE_LUA = {
           id: 'lu1l1', title: 'Hello, Lua', blurb: 'print, text and numbers, and notes for people',
           steps: [
             { t: 'learn', h: 'Your first line',
-              md: '`print` shows whatever is inside its brackets. Text goes inside quotes, so Lua knows where it starts and stops: double quotes or single ones, as long as both ends match.\n\nLua was made in Brazil in 1993, and its name is Portuguese for “moon”. It’s small and quick, which is why games, apps and tools build it in for scripting: Roblox runs its own version of it, called Luau, and so do the editor Neovim and the game framework LÖVE.',
+              md: '`print` shows whatever is inside its brackets. Text goes inside quotes, so Lua knows where it starts and stops: double quotes or single ones, as long as both ends match.\n\nLua was made in Brazil in 1993, and its name is Portuguese for “moon”. It’s small and quick, which is why games, apps and tools build it in for scripting: Roblox runs its own version of it, called Luau, and the editor Neovim and the game framework LÖVE build it in too.',
               code: `print("Hello, Lua!")` },
             { t: 'learn', h: 'Several at once',
               md: 'Give `print` several things, with commas between them, and it shows them all on one line, with a gap (a tab) between each. Numbers need no quotes.',

@@ -2492,3 +2492,23 @@ say it's Loop that waits. Also: using a `void` result is refused in a sum or a t
 `noUncheckedIndexedAccess`, so a `Record` lookup isn't always assumed present (ts6l2); since 5.5 a check with no return type is a
 type guard by itself (ts11l2, the 5.5 release notes); objects keep insertion order too, except keys that look like numbers (ts14l1,
 MDN); `toSorted` is ES2023, which Loop's ES2022 types refuse (ts14l2); Blink's "most big web apps" became "many".
+Lua (61 lessons, 345 steps): every example and answer gave the same output in the app's Fengari as in real Lua 5.4.6, and 5.3.6 and
+5.5 agree with it, so "any version from 5.3 on runs everything" holds. The one difference: 5.4 adds "(for iterator 'for iterator')"
+when a for loop is handed something it can't call (lu18l1's oops example, and two starters), which no lesson quotes. 11 corrections.
+lu8l2's example of `error(msg, 2)` printed no line at all, because the call was `return area(…)`, a tail call that leaves no line to
+blame (5.3 and 5.4 alike): the call is kept in a local first now, and it blames line 9, in the app and in real Lua. `package.path`
+ends with the current folder, rather than starting with it (lu12l1; Lua 5.4's luaconf.h and Debian's 5.3 and 5.4). In 5.3,
+`math.random` gives the same number every run unless seeded, where 5.4 seeds itself (tried, and lmathlib.c), so Now for real's random
+secret says so. `io.open` on a missing file gives three things, not two (Try it for real, lu8). Two tables can be equal through
+`__eq`, which Unit 9 teaches (lu6l2). Caesar's is one of the simplest codes, not the oldest (lu13l1; Wikipedia's Caesar cipher and
+History of cryptography). `%w` is a letter or a digit (lu13l2). A stack finds a path but not always a shortest one (lu14l3). Neovim
+and LÖVE build in LuaJIT, not a Luau of their own (lu1l1; Neovim's lua.txt, LÖVE's build files). Blink: `repeat` ends with `until`,
+not `end`, and three topics aren't "the whole of Lua".
+Confirmed as they stand: Lua's 1993 and its name (Wikipedia), LuaJIT has no `//` and has `unpack` (LuaJIT 2.1 through lupa), Lua 5.5
+refuses a change to a for loop's variable, `winget install DEVCOM.Lua` (winget-pkgs' manifest: Lua 5.4.6 with `lua` and `luac`),
+`sudo apt install lua5.4` gives `lua`, the VS Code extension by sumneko (its package.json), assert's messages with and without a line.
+No engine was changed. Not confirmed, and left as they were: that Windows 11's terminal app is called Terminal (Microsoft's pages
+here don't say), LÖVE's macOS builds using LuaJIT (its CMake file turns it off on Apple), and how a browser's console lays out an
+array, which the lessons now leave unsaid. In all: 1,096 steps read in the three courses, plus their 48 Try it for real cards, 60
+project stages, Blink's lines and the words of 33 diagrams; 41 corrections (16 JavaScript, 14 TypeScript, 11 Lua), 29 of them in
+lessons and 12 in the extras: Now for real, Try it for real, Blink and a diagram.
