@@ -851,17 +851,16 @@ var LOOP_FIGS = (function () {
     T(160, 136, 'inside local  192.168.10.10', 's mono') + T(160, 154, 'inside global  203.0.113.2', 's mono'));
   F['rs-secure'] = fig(320, 180, 'Switch S1’s port fa0/2 knows one card, PC2’s, kept in its settings as sticky. PC2 has been unplugged, and a laptop with a different card plugged in instead. The port counts a violation and is err-disabled: shut until someone brings it back with shutdown and no shutdown.',
     'A secure port takes only the cards it knows. A stranger shuts it down.',
-    B(100, 8, 120, 36, 'S1', 'r', 'switch') + L(160, 44, 160, 74) + T(160, 66, 'fa0/2 knows PC2’s card', 's m') +
-    L(160, 80, 70, 110, 'dash') + L(160, 80, 250, 110, 'warm') + T(92, 92, 'unplugged', 's m') +
+    B(100, 8, 120, 36, 'S1', 'r', 'switch') + L(160, 44, 160, 80) + T(168, 62, 'fa0/2 knows PC2’s card', 's m l') +
+    L(160, 80, 70, 110, 'dash') + L(160, 80, 250, 110, 'warm') + T(48, 98, 'unplugged', 's m') +
     B(20, 110, 100, 36, 'PC2', 'ok', 'known card') + B(200, 110, 100, 36, 'Laptop', 'bad', 'a stranger') +
     T(160, 168, 'violation: the port is err-disabled', 's m'));
   F['rs-loop'] = fig(320, 180, 'Switches S1 and S2 joined by two cables, g0/2 and fa0/8. S1 is the root bridge. S2’s root port is g0/2, the cheaper way to the root. S2’s end of fa0/8 is blocked, so there is one path between them, and frames can’t go round and round.',
     'Spanning tree blocks one end of the spare link, so there’s one path.',
-    B(30, 40, 90, 40, 'S1', 'k', 'root bridge') + B(200, 40, 90, 40, 'S2', 'r', 'switch') + L(120, 52, 200, 52, 'k') + L(120, 70, 200, 70, 'dash') +
-    B(184, 64, 12, 12, '', 'bad') + T(160, 30, 'g0/2: cost 4', 's mono m') + T(160, 92, 'fa0/8: cost 19', 's mono m') +
-    T(245, 24, 'g0/2: Root FWD', 's mono') + T(245, 100, 'fa0/8: Altn BLK', 's mono') +
-    L(75, 80, 75, 120) + L(245, 80, 245, 120) + B(45, 120, 60, 30, 'PC1', '', 'fa0/1') + B(215, 120, 60, 30, 'PC5', '', 'fa0/1') +
-    T(160, 170, 'one path, so no loop', 's m'));
+    B(10, 40, 90, 40, 'S1', 'k', 'root bridge') + B(220, 40, 90, 40, 'S2', 'r', 'root port g0/2') + L(100, 52, 220, 52, 'k') + L(100, 70, 220, 70, 'dash') +
+    B(204, 64, 12, 12, '', 'bad') + T(160, 44, 'g0/2: cost 4', 's mono m') + T(160, 86, 'fa0/8: cost 19', 's mono m') +
+    L(55, 80, 55, 120) + L(265, 80, 265, 120) + B(25, 120, 60, 30, 'PC1', '', 'fa0/1') + B(235, 120, 60, 30, 'PC5', '', 'fa0/1') +
+    T(160, 128, 'S2’s end of fa0/8:', 's m') + T(160, 142, 'Altn BLK', 's mono') + T(160, 170, 'one path, so no loop', 's m'));
   F['rs-channel'] = fig(320, 152, 'Switches S1 and S2 joined by two cables, fa0/7 and fa0/8. EtherChannel bundles them into one link, Port-channel1, agreed with LACP. Spanning tree sees one link, so neither cable is blocked, and traffic is shared between them.',
     'Two cables, bundled with LACP into one Port-channel. Nothing is blocked.',
     B(126, 46, 68, 48, '', 'dash') + B(20, 50, 90, 40, 'S1', 'r', 'active') + B(210, 50, 90, 40, 'S2', 'r', 'active') + L(110, 62, 210, 62, 'k') + L(110, 78, 210, 78, 'k') +

@@ -32,6 +32,13 @@
    other device's prompt, exit back, enable over a vty ("% No password set"), and no log messages over SSH without terminal monitor;
    CDP and LLDP neighbours. Frames really carry their tags: every switch port says what it puts on the wire and what it accepts.
 
+   Level 3 added: packets that routers check against access lists (standard, extended, numbered and named, in or out, access-class on
+   the vty lines) and translate with NAT (static, a pool, overload) on their way, with an unreachable sent back for a refused one; port
+   security (maximum, violation, sticky) and err-disabled ports; DHCP snooping (trusted ports, option 82, the binding table); a spanning
+   tree for each VLAN (root bridge, costs, port roles, blocked ports that really block, a storm when it's off, PortFast, BPDU guard,
+   Rapid PVST+); and EtherChannel (LACP, PAgP or on, Port-channels that spanning tree and the MAC table treat as one port).
+   Time passes with each command, and between set-up lines: secure ports learn and catch strangers, and BPDU guard catches switches.
+
    LOOP_RS.run(code, { setup }) -> { screen, err, sim, outs }      LOOP_RS.check(step, code) -> { ok } or { ok: false, kind, msg }
    LOOP_RS.goal(step) -> what a `show: true` task should show      LOOP_RS.help(sol, setup) -> what each command in an answer does */
 var LOOP_RS = (function () {
