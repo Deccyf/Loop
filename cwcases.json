@@ -1415,5 +1415,340 @@
   "code": "LOAD start\nnext: PUSH\nCALL block\nPOP\nADDI fat\nSTORE B\nLOAD (B)\nCMPI 255\nJUMPNZ next\nHALT\nblock: SHL 2\nADDI disk\nSTORE B\nLOADI 4\nshow: PUSH\nLOAD size\nJUMPZ stop\nSUBI 1\nSTORE size\nLOAD (B)\nSTORE screen\nINC B\nPOP\nSUBI 1\nJUMPNZ show\nRET\nstop: RET\nstart: DATA 5\nsize: DATA 12\nfat: DATA 0, 0, 7, 0, 0, 2, 0, 255\ndisk: DATA \"........o, d........Hell....isk!\"",
   "ok": false,
   "msg": "It works for these numbers, but not for others\\. With size = 10, it stops: The stack has grown down as far as the program, and the next item would go at address 95, over the program’s own bytes\\."
+ },
+ {
+  "step": "cw17l1#8",
+  "code": "LOAD n\nSTORE B\nloop: LOAD B\nJUMPZ done\nOUT\nDEC B\nJUMP loop\ndone: HALT\nn: DATA 5",
+  "ok": true
+ },
+ {
+  "step": "cw17l1#8",
+  "code": "LOAD n\nSTORE B\nloop: LOAD B\nOUT\nDEC B\nJUMPNZ loop\nHALT\nn: DATA 5",
+  "ok": false,
+  "msg": "It works for these numbers, but not for others\\. With n = 0, it should print nothing, and yours prints 0, 255, "
+ },
+ {
+  "step": "cw17l1#8",
+  "code": "pipeline\nloop: LOAD n\nJUMPZ done\nOUT\nSUBI 1\nSTORE n\nJUMP loop\ndone: HALT\nn: DATA 5",
+  "ok": false,
+  "msg": "Leave the CPU as this task sets it up, and take out the `pipeline` line\\."
+ },
+ {
+  "step": "cw17l1#8",
+  "code": "loop: LOAD n\nJUMPZ done\nOUT\nSUBI 1\nSTORE n\nSTORE B\nJUMP loop\ndone: HALT\nn: DATA 5",
+  "ok": false,
+  "msg": "It works, which is the first half\\. It takes 224 clock ticks, and the aim is 100 or fewer\\."
+ },
+ {
+  "step": "cw17l2#9",
+  "code": "LOAD n\nloop: PUSH\nADDI \"0\"\nSTORE screen\nPOP\nSUBI 1\nJUMPNZ loop\nHALT\nn: DATA 5",
+  "ok": false,
+  "msg": "It works, which is the first half\\. It takes 202 clock ticks, and the aim is 120 or fewer\\."
+ },
+ {
+  "step": "cw17l2#9",
+  "code": "LOAD n\nloop: ADDI \"0\"\nSTORE screen\nSUBI \"0\"\nJUMPNZ loop\nHALT\nn: DATA 5",
+  "ok": false,
+  "msg": "Running: The program was still going after 5,000 instructions, so it was stopped\\."
+ },
+ {
+  "step": "cw17l2#9",
+  "code": "LOAD n\nloop: ADDI 48\nSTORE screen\nSUBI 49\nJUMPNZ loop\nHALT\nn: DATA 5",
+  "ok": true
+ },
+ {
+  "step": "cw17l3#2",
+  "code": "LOADI list\nSTORE B\nLOADI 0\nloop: ADD (B)\nINC B\nSWAP\nCMPI end\nSWAP\nJUMPNZ loop\nOUT\nHALT\nlist: DATA 3, 9, 4, 7\nend:",
+  "ok": true
+ },
+ {
+  "step": "cw17l3#2",
+  "code": "LOADI list\nSTORE B\nLOADI 0\nloop: ADD (B)\nINC B\nCMPI end\nJUMPNZ loop\nOUT\nHALT\nlist: DATA 3, 9, 4, 7\nend:",
+  "ok": false,
+  "msg": "Running: The program was still going after 5,000 instructions, so it was stopped\\."
+ },
+ {
+  "step": "cw17l3#2",
+  "code": "LOADI list\nSTORE B\nLOADI 0\nloop: SWAP\nCMPI end\nSWAP\nJUMPZ done\nADD (B)\nINC B\nJUMP loop\ndone: HALT\nlist: DATA 3, 9, 4, 7\nend:",
+  "ok": false,
+  "msg": "It should print 23, and yours didn’t print anything\\. `OUT` prints what’s in A\\."
+ },
+ {
+  "step": "cw17l3#3",
+  "code": "predict\nLOADI list\nSTORE B\nLOADI 0\nloop: SWAP\nCMPI end\nSWAP\nJUMPZ done\nADD (B)\nINC B\nJUMP loop\ndone: OUT\nHALT\nlist: DATA 3, 9, 4, 7\nend:",
+  "ok": false,
+  "msg": "Leave the CPU as this task sets it up, and take out the `predict` line\\."
+ },
+ {
+  "step": "cw17l3#3",
+  "code": "LOADI list\nSTORE B\nLOADI 0\nloop: SWAP\nCMPI end\nSWAP\nJUMPZ done\nADD (B)\nINC B\nJUMP loop\ndone: OUT\nHALT\nlist: DATA 3, 9, 4, 7\nend:",
+  "ok": false,
+  "msg": "It works, which is the first half\\. It takes 89 clock ticks, and the aim is 80 or fewer\\."
+ },
+ {
+  "step": "cw17l3#4",
+  "code": "LOADI list\nSTORE B\nLOADI 0\nADD (B)\nINC B\nADD (B)\nINC B\nADD (B)\nINC B\nADD (B)\nOUT\nHALT\nlist: DATA 3, 9, 4, 7\nend:",
+  "ok": true
+ },
+ {
+  "step": "cw17l3#4",
+  "code": "LOADI list\nSTORE B\nLOADI 0\nloop: ADD (B)\nINC B\nSWAP\nCMPI end\nSWAP\nJUMPNZ loop\nOUT\nHALT\nlist: DATA 3, 9, 4, 7\nend:",
+  "ok": false,
+  "msg": "It works, which is the first half\\. It takes 77 clock ticks, and the aim is 70 or fewer\\."
+ },
+ {
+  "step": "cw17l3#4",
+  "code": "LOADI list\nSTORE B\nLOADI 0\nloop: ADD (B)\nADD (B)\nINC B\nINC B\nSWAP\nCMPI end\nSWAP\nJUMPNZ loop\nOUT\nHALT\nlist: DATA 3, 9, 4, 7\nend:",
+  "ok": false,
+  "msg": "It should print 23, and yours printed 14\\."
+ },
+ {
+  "step": "cw18l1#9",
+  "code": "LOAD n\nSTORE B\nLOADI 0\nloop: ADD a\nADD b\nADD c\nADD d\nADD e\nDEC B\nJUMPNZ loop\nOUT\nHALT\nn: DATA 3\nw1: DATA \"red\"\nw2: DATA \"tan\"\nw3: DATA \"fig\"\nw4: DATA \"jam\"\na: DATA 1\nb: DATA 2\nc: DATA 3\nd: DATA 4\ne: DATA 5",
+  "ok": true
+ },
+ {
+  "step": "cw18l1#9",
+  "code": "LOAD n\nSTORE B\nLOADI 0\nloop: ADD a\nADD b\nADD c\nADD d\nADD e\nDEC B\nJUMPNZ loop\nOUT\nHALT\nn: DATA 3\na: DATA 1\nb: DATA 2\nc: DATA 3\nd: DATA 4\ne: DATA 5",
+  "ok": true
+ },
+ {
+  "step": "cw18l1#9",
+  "code": "LOAD n\nSTORE B\nLOADI 0\nloop: ADD a\nADD b\nADD c\nADD d\nADD e\nDEC B\nJUMPNZ loop\nOUT\nHALT\nn: DATA 3\na: DATA 1\nb: DATA 2\nw1: DATA \"red\"\nw2: DATA \"tan\"\nc: DATA 3\nw3: DATA \"fig\"\nd: DATA 4\nw4: DATA \"jam\"\ne: DATA 5",
+  "ok": true
+ },
+ {
+  "step": "cw18l1#9",
+  "code": "LOAD n\nSTORE B\nLOADI 0\nloop: ADD a\nADD b\nADD c\nADD d\nADD e\nDEC B\nJUMPNZ loop\nOUT\nHALT\nn: DATA 3\na: DATA 1\nw1: DATA \"red\"\nb: DATA 2\nw2: DATA \"tan\"\nc: DATA 3\nw3: DATA \"fig\"\nd: DATA 4\nw4: DATA \"jam\"\ne: DATA 5",
+  "ok": false,
+  "msg": "It works, which is the first half\\. It takes 229 clock ticks, and the aim is 150 or fewer\\."
+ },
+ {
+  "step": "cw18l1#9",
+  "code": "LOAD n\nSTORE B\nLOADI 0\nloop: ADD a\nADD b\nADD c\nADD d\nDEC B\nJUMPNZ loop\nOUT\nHALT\nn: DATA 3\na: DATA 1\nb: DATA 2\nc: DATA 3\nd: DATA 4\ne: DATA 5",
+  "ok": false,
+  "msg": "It should print 45, and yours printed 30\\."
+ },
+ {
+  "step": "cw18l2#8",
+  "code": "LOADI t\nSTORE B\nLOADI 0\nloop: ADD (B)\nINC B\nSWAP\nCMPI end\nSWAP\nJUMPC loop\nOUT\nHALT\nt: DATA 1, 2, 3, 4\nr1: DATA 2, 3, 4, 1\nDATA 3, 4, 1, 2\nDATA 4, 1, 2, 3\nDATA 1, 3, 2, 4\nDATA 2, 4, 1, 3\nDATA 3, 1, 4, 2\nDATA 4, 2, 3, 1\nend:",
+  "ok": true
+ },
+ {
+  "step": "cw18l2#8",
+  "code": "LOADI t\nSTORE B\nLOADI 0\nloop: ADD (B)\nSWAP\nADDI 4\nCMPI end\nJUMPC next\nSUBI 31\nCMPI r1\nJUMPZ done\nnext: SWAP\nJUMP loop\ndone: SWAP\nOUT\nHALT\nt: DATA 1, 2, 3, 4\nr1: DATA 2, 3, 4, 1\nDATA 3, 4, 1, 2\nDATA 4, 1, 2, 3\nDATA 1, 3, 2, 4\nDATA 2, 4, 1, 3\nDATA 3, 1, 4, 2\nDATA 4, 2, 3, 1\nend:",
+  "ok": false,
+  "msg": "It works, which is the first half\\. It takes 1040 clock ticks, and the aim is 750 or fewer\\."
+ },
+ {
+  "step": "cw18l2#8",
+  "code": "LOADI t\nSTORE B\nLOADI 0\nloop: INC B\nADD (B)\nSWAP\nCMPI end\nSWAP\nJUMPNZ loop\nOUT\nHALT\nt: DATA 1, 2, 3, 4\nr1: DATA 2, 3, 4, 1\nDATA 3, 4, 1, 2\nDATA 4, 1, 2, 3\nDATA 1, 3, 2, 4\nDATA 2, 4, 1, 3\nDATA 3, 1, 4, 2\nDATA 4, 2, 3, 1\nend:",
+  "ok": false,
+  "msg": "It should print 80, and yours printed 79\\."
+ },
+ {
+  "step": "cw18l3#2",
+  "code": "d1 = XOR t1 a1\nd0 = XOR t0 a0\nsame = NOR d1 d0",
+  "ok": true
+ },
+ {
+  "step": "cw18l3#2",
+  "code": "same = XNOR t1 a1",
+  "ok": false,
+  "msg": "When t is 0 and a is 1, same should be 0, and yours gives 1\\."
+ },
+ {
+  "step": "cw18l3#2",
+  "code": "e1 = XNOR t1 a1\ne0 = XNOR t0 a0\nsame = OR e1 e0",
+  "ok": false,
+  "msg": "When t is 0 and a is 1, same should be 0, and yours gives 1\\."
+ },
+ {
+  "step": "cw18l3#3",
+  "code": "e1 = XNOR t1 a1\ne0 = XNOR t0 a0\nhit = AND e1 e0",
+  "ok": false,
+  "msg": "When t is 0, a is 0 and v is 0, hit should be 0, and yours gives 1\\."
+ },
+ {
+  "step": "cw18l3#3",
+  "code": "e1 = XNOR t1 a1\ne0 = XNOR t0 a0\nhit = AND e1 e0 v",
+  "ok": true
+ },
+ {
+  "step": "cw18l3#4",
+  "code": "e1 = XNOR t1 a1\ne0 = XNOR t0 a0\nhit0 = AND e1 e0 v\nf1 = XNOR u1 a1\nf0 = XNOR u0 a0\nway = AND f1 f0 w\nhit = OR hit0 way",
+  "ok": true
+ },
+ {
+  "step": "cw18l3#4",
+  "code": "e1 = XNOR t1 a1\ne0 = XNOR t0 a0\nhit0 = AND e1 e0 v\nf1 = XNOR u1 a1\nf0 = XNOR u0 a0\nhit1 = AND f1 f0 w\nhit = OR hit0 hit1\nway = hit0",
+  "ok": false,
+  "msg": "When t is 0, u is 0, a is 0, v is 0 and w is 1, way should be 1, and yours gives 0\\."
+ },
+ {
+  "step": "cw18l3#4",
+  "code": "e1 = XNOR t1 a1\ne0 = XNOR t0 a0\nhit0 = AND e1 e0\nf1 = XNOR u1 a1\nf0 = XNOR u0 a0\nhit1 = AND f1 f0\nhit = OR hit0 hit1\nway = hit1",
+  "ok": false,
+  "msg": "When t is 0, u is 0, a is 0, v is 0 and w is 0, hit should be 0, and yours gives 1\\."
+ },
+ {
+  "step": "cw19l1#9",
+  "code": "LOADI list\nADD B\nSTORE B\nloop: LOAD (B)\nSHL 1\nSTORE (B)\nINC B\nINC B\nLOAD B\nCMPI end\nJUMPC loop\nHALT\nlist: DATA 3, 9, 4, 7, 1, 5, 2, 6\nend:",
+  "ok": true
+ },
+ {
+  "step": "cw19l1#9",
+  "code": "LOADI list\nSTORE B\nloop: LOAD (B)\nADD (B)\nSTORE (B)\nINC B\nLOAD B\nCMPI end\nJUMPC loop\nHALT\nlist: DATA 3, 9, 4, 7, 1, 5, 2, 6\nend:",
+  "ok": false,
+  "msg": "It works, which is the first half\\. It takes 417 clock ticks, and the aim is 250 or fewer\\."
+ },
+ {
+  "step": "cw19l1#9",
+  "code": "LOAD B\nJUMPNZ stop\nLOADI list\nSTORE B\nloop: LOAD (B)\nADD (B)\nSTORE (B)\nINC B\nLOAD B\nCMPI end\nJUMPC loop\nstop: HALT\nlist: DATA 3, 9, 4, 7, 1, 5, 2, 6\nend:",
+  "ok": false,
+  "msg": "It works, which is the first half\\. It takes 423 clock ticks, and the aim is 250 or fewer\\."
+ },
+ {
+  "step": "cw19l1#9",
+  "code": "cores 4\nLOADI list\nADD B\nSTORE B\nloop: LOAD (B)\nADD (B)\nSTORE (B)\nINC B\nINC B\nLOAD B\nCMPI end\nJUMPC loop\nHALT\nlist: DATA 3, 9, 4, 7, 1, 5, 2, 6\nend:",
+  "ok": false,
+  "msg": "Program, line 1: This task’s CPU already has 2 cores\\."
+ },
+ {
+  "step": "cw19l2#9",
+  "code": "LOADI 3\nXADD count\nHALT\ncount: DATA 0",
+  "ok": true
+ },
+ {
+  "step": "cw19l2#9",
+  "code": "LOADI 1\nXADD count\nXADD count\nXADD count\nHALT\ncount: DATA 0",
+  "ok": false,
+  "msg": "At the end, `count` should hold 6, and yours holds 7\\."
+ },
+ {
+  "step": "cw19l2#9",
+  "code": "LOAD count\nADDI 1\nSTORE count\nLOAD count\nADDI 1\nSTORE count\nLOAD count\nADDI 1\nSTORE count\nHALT\ncount: DATA 0",
+  "ok": false,
+  "msg": "At the end, `count` should hold 6, and yours holds 3\\."
+ },
+ {
+  "step": "cw19l3#2",
+  "code": "LOADI pic\nSTORE B\nloop: LOAD (B)\nCMPI 216\nJUMPC more\nLOADI 255\nJUMP keep\nmore: ADDI 40\nkeep: STORE (B)\nINC B\nLOAD B\nCMPI end\nJUMPC loop\nHALT\npic: DATA 10, 200, 30, 240, 50, 60, 220, 80\nend:",
+  "ok": true
+ },
+ {
+  "step": "cw19l3#2",
+  "code": "LOADI pic\nSTORE B\nloop: LOAD (B)\nADDI 40\nSTORE (B)\nINC B\nLOAD B\nCMPI end\nJUMPC loop\nHALT\npic: DATA 10, 200, 30, 240, 50, 60, 220, 80\nend:",
+  "ok": false,
+  "msg": "At the end, `pic` should hold 50, 240, 70, 255, 90, 100, 255, 120, and yours holds 50, 240, 70, 24, 90, 100, 4"
+ },
+ {
+  "step": "cw19l3#3",
+  "code": "LOADI pic\nSTORE B\nloop: LOAD (B)\nADDI 40\nJUMPNC keep\nLOADI 255\nkeep: STORE (B)\nINC B\nLOAD B\nCMPI end\nJUMPC loop\nHALT\npic: DATA 10, 200, 30, 240, 50, 60, 220, 80\nend:\n",
+  "ok": false,
+  "msg": "It works, which is the first half\\. It takes 367 clock ticks, and the aim is 120 or fewer\\."
+ },
+ {
+  "step": "cw19l3#3",
+  "code": "LOADI pic\nADD B\nSTORE B\nloop: LOAD (B)\nADDI 40\nJUMPNC keep\nLOADI 255\nkeep: STORE (B)\nINC B\nLOAD B\nCMPI end\nJUMPC loop\nHALT\npic: DATA 10, 200, 30, 240, 50, 60, 220, 80\nend:",
+  "ok": false,
+  "msg": "At the end, `pic` should hold 50, 240, 70, 255, 90, 100, 255, 120, and yours holds 50, 255, 150, 255, 210, 220"
+ },
+ {
+  "step": "cw19l3#4",
+  "code": "LOADI pic\nADD B\nSTORE B\nloop: LOAD (B)\nADDI 40\nJUMPNC keep\nLOAD bright\nADDI 1\nSTORE bright\nLOADI 255\nkeep: STORE (B)\nLOAD B\nADDI 4\nSTORE B\nCMPI end\nJUMPC loop\nHALT\nbright: DATA 0\npic: DATA 10, 200, 30, 240, 50, 60, 220, 80\nend:",
+  "ok": false,
+  "msg": "It works for these numbers, but not for others\\. With pic = `0, 215, 216, 255, 1, 2, 3, 4`, `bright` should hol"
+ },
+ {
+  "step": "cw19l3#4",
+  "code": "LOADI pic\nADD B\nSTORE B\nloop: LOAD (B)\nADDI 40\nJUMPNC keep\nLOADI 1\nXADD bright\nLOADI 255\nkeep: STORE (B)\nLOAD B\nADDI 4\nSTORE B\nCMPI end\nJUMPC loop\nHALT\npic: DATA 10, 200, 30, 240, 50, 60, 220, 80\nend:\nbright: DATA 0",
+  "ok": true
+ },
+ {
+  "step": "cw20l1#9",
+  "code": "# lbu  a1, 0(a2)    a1 = n, from memory\n# li   a0, 0        a0 = 0\n# beqz a1, done\n# loop:\n# add  a0, a0, a1\n# addi a1, a1, -1\n# bnez a1, loop\n# done:\nLOADI 0\nSTORE B\nLOAD n\nloop: JUMPZ done\nSWAP\nADD B\nSWAP\nSUBI 1\nJUMP loop\ndone: LOAD B\nOUT\nHALT\nn: DATA 5",
+  "ok": false,
+  "msg": "Count down in B, with `DEC B`, as `addi a1, a1, -1` does\\."
+ },
+ {
+  "step": "cw20l1#9",
+  "code": "# lbu  a1, 0(a2)    a1 = n, from memory\n# li   a0, 0        a0 = 0\n# beqz a1, done\n# loop:\n# add  a0, a0, a1\n# addi a1, a1, -1\n# bnez a1, loop\n# done:\nLOADI 15\nOUT\nHALT\nn: DATA 5",
+  "ok": false,
+  "msg": "It works for these numbers, but not for others\\. With n = 0, it should print 0, and yours prints 15\\. Work from "
+ },
+ {
+  "step": "cw20l1#9",
+  "code": "# lbu  a1, 0(a2)    a1 = n, from memory\n# li   a0, 0        a0 = 0\n# beqz a1, done\n# loop:\n# add  a0, a0, a1\n# addi a1, a1, -1\n# bnez a1, loop\n# done:\nLOAD n\nSTORE B\nLOADI 0\nloop: ADD B\nDEC B\nJUMPNZ loop\nOUT\nHALT\nn: DATA 5",
+  "ok": false,
+  "msg": "It works for these numbers, but not for others\\. With n = 0, it should print 0, and yours prints 128\\. Work from"
+ },
+ {
+  "step": "cw20l2#9",
+  "code": "define DJNZ 140: DEC B, JUMPNZ @\nLOAD n\nSTORE B\nLOADI 0\nloop: ADD B\nDJNZ loop\nOUT\nHALT\nn: DATA 6",
+  "ok": true
+ },
+ {
+  "step": "cw20l2#9",
+  "code": "define DJNZ 74: JUMPNZ @, DEC B\nLOAD n\nSTORE B\nLOADI 0\nloop: ADD B\nDJNZ loop\nOUT\nHALT\nn: DATA 6",
+  "ok": false,
+  "msg": "Program, line 1: In DJNZ: `JUMPNZ` can only be the last step\\."
+ },
+ {
+  "step": "cw20l2#9",
+  "code": "define DJNZ 74: DEC B, JUMPNZ @\nLOAD n\nSTORE B\nLOADI 0\nloop: ADD B\nDEC B\nJUMPNZ loop\nOUT\nHALT\nn: DATA 6",
+  "ok": false,
+  "msg": "It works, which is the first half\\. It takes 79 clock ticks, and the aim is 70 or fewer\\."
+ },
+ {
+  "step": "cw20l2#9",
+  "code": "define DJNZ 46: DEC B, JUMPNZ @\nLOAD n\nSTORE B\nLOADI 0\nloop: ADD B\nDJNZ loop\nOUT\nHALT\nn: DATA 6",
+  "ok": false,
+  "msg": "Program, line 1: 46 is already the opcode of `DEC B`\\."
+ },
+ {
+  "step": "cw20l3#2",
+  "code": "LOADI msg\nSTORE B\nloop: LOAD (B)\nJUMPZ done\nINC B\nJUMP loop\ndone: LOAD B\nSUBI msg\nOUT\nHALT\nmsg: DATA \"Hello, world\", 0",
+  "ok": true
+ },
+ {
+  "step": "cw20l3#2",
+  "code": "LOADI msg\nSUBI 1\nSTORE B\nloop: INC B\nLOAD (B)\nJUMPNZ loop\nLOAD B\nSUBI msg\nADDI 1\nOUT\nHALT\nmsg: DATA \"Hello, world\", 0",
+  "ok": false,
+  "msg": "It should print 12, and yours printed 13\\."
+ },
+ {
+  "step": "cw20l3#3",
+  "code": "define NEXT 13: LOAD (B), INC B\nLOADI msg\nSUBI 1\nSTORE B\nloop: NEXT\nJUMPNZ loop\nLOAD B\nSUBI msg\nOUT\nHALT\nmsg: DATA \"Hello, world\", 0",
+  "ok": false,
+  "msg": "It should print 12, and yours printed 238\\."
+ },
+ {
+  "step": "cw20l3#3",
+  "code": "LOADI msg\nSUBI 1\nSTORE B\nloop: INC B\nLOAD (B)\nJUMPNZ loop\nLOAD B\nSUBI msg\nOUT\nHALT\nmsg: DATA \"Hello, world\", 0\n",
+  "ok": false,
+  "msg": "It works, which is the first half\\. It takes 268 clock ticks, and the aim is 250 or fewer\\."
+ },
+ {
+  "step": "cw20l3#3",
+  "code": "define NEXT 150: INC B, LOAD (B)\nLOADI msg\nSUBI 1\nSTORE B\nloop: NEXT\nJUMPNZ loop\nLOAD B\nSUBI msg\nOUT\nHALT\nmsg: DATA \"Hello, world\", 0",
+  "ok": true
+ },
+ {
+  "step": "cw20l3#4",
+  "code": "define SCAN 74: INC B, LOAD (B), JUMPZ @\nLOADI msg\nSUBI 1\nSTORE B\nloop: SCAN loop\nLOAD B\nSUBI msg\nOUT\nHALT\nmsg: DATA \"Hello, world\", 0",
+  "ok": false,
+  "msg": "It should print 12, and yours printed 0\\."
+ },
+ {
+  "step": "cw20l3#4",
+  "code": "define SCAN 74: INC B, LOAD (B), JUMPNZ @\nLOADI msg\nSUBI 1\nSTORE B\nloop: SCAN loop\nLOAD B\nSUBI msg\nOUT\nHALT\nmsg: DATA \"Hello, world\", 0",
+  "ok": true
+ },
+ {
+  "step": "cw20l3#4",
+  "code": "define NEXT 13: INC B, LOAD (B)\nLOADI msg\nSUBI 1\nSTORE B\nloop: NEXT\nJUMPNZ loop\nLOAD B\nSUBI msg\nOUT\nHALT\nmsg: DATA \"Hello, world\", 0\n",
+  "ok": false,
+  "msg": "It works, which is the first half\\. It takes 242 clock ticks, and the aim is 225 or fewer\\."
  }
 ]

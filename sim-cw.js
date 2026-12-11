@@ -66,6 +66,30 @@
       Circuits: `float` reads a group of eight lights as an 8-bit float in the E5M2 format (1 sign bit, 5 bits of exponent with a
         bias of 15, 2 bits of mantissa), in the lights, the table and the messages.
 
+   6. What Level 5 added: time. Everything above works exactly as it did. Only a program that uses one of these is run the Level 5
+      way, which also makes it a Level 4 program (its screen reads UTF-8).
+        ticks          on a line of its own: count the clock ticks. Each instruction takes 3, one for each of fetch, decode and
+          execute, and each trip to memory (a cell, the stack or a device) adds 10. Fetching an instruction is never a trip: a
+          real CPU keeps its instructions in a cache of their own. A report after the output gives the count.
+        pipeline       fetch, decode and execute overlap: once the pipeline is full, an instruction finishes on every tick. A trip
+          to memory still holds everything up for 10 ticks, and a jump that is taken throws away the 2 instructions fetched
+          behind it, so it costs 2 ticks more. With `trace`, the trace shows what is in each stage at every tick.
+        predict        the pipeline guesses that each jump will do what it did the last time it ran (the first time, that it
+          won't be taken). Only a wrong guess costs the 2 ticks.
+        cache          a data cache of 4 lines, each holding a block of 4 bytes, in front of memory. A trip that finds its byte
+          in the cache is a hit, and costs 1 tick; a miss costs 10, and brings in the whole block, in place of the line used
+          longest ago. The devices are never cached. The trace marks each hit and miss.
+        cores 2        2 to 8 cores run the same program, sharing memory. Each has its own registers, its own clock and (with
+          `cache`) its own cache, and starts with its number in B, from 0 up. The core that is furthest behind in time always
+          runs next, one instruction at a time. Each core stops at its own `HALT`, and a write to a block takes it out of
+          every other core's cache. Each core has 16 cells of stack, from 254 down for core 0. `SYS` and `user` aren't for it.
+        XADD x 135     adds A to the cell x, and puts what x held before into A, in one step that no other core can come
+          between. It reaches memory once, and changes no flags.
+        define NAME n: step, step      a new instruction for the CPU, with a free opcode n and up to 4 steps, each an
+          instruction of the CPU. `@` in a step stands for whatever is written after NAME where it is used, as its second byte.
+          A jump can only be the last step. It costs one fetch and one decode, then a tick for each step and its trips.
+      Tasks can say `fast: n`: the model answer's checks, then no more than n clock ticks.
+
    LOOP_CW.run(code, { setup, trace, data, typed, as }) -> { kind, screen, err, out, printed, signed, mem, draw, steps, more, ... }
    LOOP_CW.check(step, code) -> { ok } or { ok: false, kind, msg }      step: setup, sol, only, most, cells, regs, alt, must, mustNot
    LOOP_CW.goal(step) -> what the model answer shows                   LOOP_CW.friendly(err) -> { name, line, detail, tip } */
@@ -498,11 +522,12 @@ var LOOP_CW = (function () {
      (L3) are instructions only in a program that uses something of Level 3's, so that a Level 2 program runs as it always did.
      Level 4 added SHL 132, SHR 133 and SYS 134, PUSH B 160 and POP B 161, and 192 for the cell a number above SP (written
      `(SP+2)`), with the low four bits saying what to do, as below 64. Those (L4) are instructions only in a Level 4 program.
-     Still free: 13 and 14 (INC and DEC of a cell), 74 and on for more jumps, 135 to 159, 162 to 191 and 208 up. A later level adds
-     a row here, a case in execute(), and its name to MORE; and to a level of its own, as L3 and L4 are. */
-  var INS = {}, CODE_NAME = {}, VALID = {}, MORE = [], L3 = {}, L4 = {};
+     Level 5 added XADD 135, which takes a cell only (kind `mem`), and lets a program define instructions of its own on any opcode
+     still free. Still free: 13 and 14 (INC and DEC of a cell), 74 and on for more jumps, 136 to 159, 162 to 191 and 208 up. A
+     later level adds a row here, a case in execute(), and its name to MORE; and to a level of its own, as L3, L4 and L5 are. */
+  var INS = {}, CODE_NAME = {}, VALID = {}, MORE = [], L3 = {}, L4 = {}, L5 = {};
   (function () {
-    var def = function (names, kind, codes, lvl) { names.split(' ').forEach(function (nm, i) { INS[nm] = { code: codes[i], kind: kind, l3: lvl === true || lvl === 3, l4: lvl === 4 }; if (OPS[nm] === undefined) MORE.push(nm); }); };
+    var def = function (names, kind, codes, lvl) { names.split(' ').forEach(function (nm, i) { INS[nm] = { code: codes[i], kind: kind, l3: lvl === true || lvl === 3, l4: lvl === 4, l5: lvl === 5 }; if (OPS[nm] === undefined) MORE.push(nm); }); };
     def('HALT OUT SWAP', 'none', [0, 8, 15]);
     def('LOAD STORE ADD SUB AND OR XOR CMP', 'cell', [1, 2, 3, 4, 9, 10, 11, 12]);
     def('LOADI ADDI SUBI ANDI ORI XORI CMPI', 'imm', [17, 19, 20, 25, 26, 27, 28]);
@@ -512,9 +537,10 @@ var LOOP_CW = (function () {
     def('PUSH POP RET', 'none', [128, 129, 131], true);
     def('CALL', 'jump', [130], true);
     def('SHL SHR SYS', 'imm', [132, 133, 134], 4);
+    def('XADD', 'mem', [135], 5);
     keys(INS).forEach(function (nm) {
       var I = INS[nm];
-      CODE_NAME[I.code] = nm + (I.kind === 'reg' ? ' B' : ''); VALID[I.code] = 1; if (I.l3) L3[I.code] = 1; if (I.l4) L4[I.code] = 1;
+      CODE_NAME[I.code] = nm + (I.kind === 'reg' ? ' B' : ''); VALID[I.code] = 1; if (I.l3) L3[I.code] = 1; if (I.l4) L4[I.code] = 1; if (I.l5) L5[I.code] = 1;
       if (I.kind === 'cell') { CODE_NAME[I.code + 32] = nm + ' B'; VALID[I.code + 32] = 1; CODE_NAME[I.code + 48] = nm + ' (B)'; VALID[I.code + 48] = 1; L3[I.code + 48] = 1;
         CODE_NAME[I.code + 192] = nm + ' (SP+n)'; VALID[I.code + 192] = 1; L4[I.code + 192] = 1; }
     });
@@ -565,16 +591,73 @@ var LOOP_CW = (function () {
   var isB = function (t) { return t === 'B'; };                                                       // the register is a capital B: a cell called b stays a cell
   var byteOf = function (v) { return ((v % 256) + 256) % 256; };
   var snum = function (t) { return /^-\d+$/.test(t) ? -parseInt(t.slice(1), 10) : num(t); };              // a number that may be below 0
+  /* Level 5's words, each on a line of its own (`cores` with a number after it), and the words a new instruction can't be called */
+  var WORDS_5 = { TICKS: 1, PIPELINE: 1, PREDICT: 1, CACHE: 1, CORES: 1, DEFINE: 1 };
+  var TAKEN = { DATA: 1, TRACE: 1, LISTING: 1, SIGNED: 1, SYMBOLS: 1, USER: 1, TYPED: 1, B: 1, SP: 1 };
+  var FREE_TIP = 'Choose one that isn’t taken, such as 13, 14, 74 to 127, or 136 to 159.';
   function assemble(setup, code) {
-    var P = { items: [], labels: {}, dataLabels: [], dataItem: {}, flags: {}, at: {}, end: 0, uses: {}, wide: false, l3: false, l4: false, typed: '' }, pending = [], addr = 0;
+    var P = { items: [], labels: {}, dataLabels: [], dataItem: {}, flags: {}, at: {}, end: 0, uses: {}, wide: false, l3: false, l4: false, l5: false, typed: '', defs: {}, defName: {}, flagLine: {} }, pending = [], addr = 0;
     /* A program that uses anything Level 1 didn't have is shown with the bigger CPU's registers and flags. */
     P.wide = lines(setup).concat(lines(code)).some(function (raw) {
       var w = bare(raw).replace(/^[^\s:]+\s*:\s*/, '').split(/[\s,]+/)[0].toUpperCase();
-      return w === 'SIGNED' || (INS[w] !== undefined && OPS[w] === undefined);
+      return w === 'SIGNED' || (INS[w] !== undefined && OPS[w] === undefined) || WORDS_5[w] === 1;
+    });
+    /* Level 5: the names of instructions a program defines, found first, so that a line can use one defined further down */
+    lines(setup).concat(lines(code)).forEach(function (raw) {
+      var m = /^define\s+([A-Za-z_]\w*)/i.exec(bare(raw));
+      if (m && !INS[m[1].toUpperCase()] && !TAKEN[m[1].toUpperCase()] && !WORDS_5[m[1].toUpperCase()]) P.defName[m[1].toUpperCase()] = { name: m[1].toUpperCase(), pending: true };
     });
     var NONE_TIP = { OUT: '`OUT` prints whatever is in A. To print a cell, `LOAD` it first.', SWAP: '`SWAP` swaps what’s in A and B, on its own.',
       PUSH: '`PUSH` puts what’s in A on the stack, on its own.', POP: '`POP` takes the top of the stack back into A, on its own.',
       RET: '`RET` goes back to just after the last `CALL`, on its own.', HALT: '`HALT` stops the program, on its own.' };
+    /* One instruction of the CPU, from its words: for a line, and for a step of an instruction the program defines */
+    var insItem = function (words, w, n, mine, t, bad) {
+      var kind = INS[w].kind, takes = kind !== 'none', old = OPS[w] !== undefined;
+      if (INS[w].l3) P.l3 = true; if (INS[w].l4) P.l4 = true; if (INS[w].l5) P.l5 = true;
+      if (w === 'PUSH' || w === 'POP' || w === 'CALL' || w === 'RET') P.uses.SP = true;
+      if (takes && words.length !== 2) {
+        if (kind === 'imm') bad(w + (words.length < 2 ? ' needs a number after it' : ' takes one number, and this has ' + (words.length - 1)) + '.', 'The number itself goes in the instruction, such as `' + w + ' 5`.');
+        if (kind === 'reg') bad(w + (words.length < 2 ? ' needs a register after it' : ' takes one register, and this has ' + (words.length - 1)) + '.', '`' + w + ' B` ' + (w === 'INC' ? 'adds 1 to' : 'takes 1 from') + ' register B.');
+        bad(w + (words.length < 2 ? ' needs an address after it' : ' takes one address, and this has ' + (words.length - 1)) + '.', old ? 'Give a label or an address, such as `' + w + ' x`.' : w === 'CALL' ? 'Give the label of the subroutine, such as `CALL show`.' : kind === 'jump' ? 'Give the label to jump to, such as `' + w + ' loop`.' : kind === 'mem' ? 'Give the label of a cell, such as `' + w + ' count`.' : 'Give a label, an address or `B`, such as `' + w + ' x`.');
+      }
+      if ((w === 'PUSH' || w === 'POP') && words.length === 2 && isB(words[1])) { P.l4 = true; P.uses.B = true; return { op: w, arg: 'B', plusB: true, line: n, mine: mine, size: 2, text: t }; }   // PUSH B and POP B
+      if (!takes && words.length > 1) bad(w + ' takes nothing after it.', NONE_TIP[w]);
+      return { op: w, arg: takes ? words[1] : null, line: n, mine: mine, size: 2, text: t };
+    };
+    /* Level 5: `define NAME n: step, step`, an instruction of the program's own, with up to 4 steps */
+    var define = function (t, n, mine, bad) {
+      var m = /^define\s+(\S+)\s+(\S+?)\s*:\s*(.*)$/i.exec(t) || /^define\s+(\S+)\s*(\S*?)\s*:\s*(.*)$/i.exec(t), N, D, code, other;
+      if (!m) bad('A new instruction is written `define`, then its name, its opcode, a colon, and its steps.', 'Such as `define INCM 13: LOAD @, ADDI 1, STORE @`.');
+      N = m[1].toUpperCase();
+      if (!isName(m[1])) bad(m[1] + ' can’t be the name of an instruction.', 'A name starts with a letter, and has only letters, numbers and `_` in it, such as `INCM`.');
+      if (INS[N] || TAKEN[N] || WORDS_5[N]) bad(N + ' is a word the CPU already uses.', 'Give your instruction a name of its own, such as `INCM`.');
+      if (P.defName[N] && !P.defName[N].pending) bad('The instruction ' + N + ' is defined twice.', 'Each instruction of your own needs a name of its own.');
+      if (!m[2]) bad(N + ' needs an opcode, between its name and the colon.', 'Such as `define ' + N + ' 13: …`. ' + FREE_TIP);
+      code = num(m[2]);
+      if (code === null) bad(m[2] + ' isn’t a number, and an opcode is one.', FREE_TIP);
+      if (code > 255) bad('An opcode is one byte, so it can’t be ' + m[2] + '.', FREE_TIP);
+      if (VALID[code]) bad(code + ' is already the opcode of `' + CODE_NAME[code] + '`.', FREE_TIP);
+      if ((other = P.defs[code])) bad(code + ' is already the opcode of `' + other.name + '`.', FREE_TIP);
+      var steps = m[3].split(',').map(function (s) { return s.trim(); });
+      if (steps.length === 1 && !steps[0]) bad(N + ' has no steps after the colon.', 'List the CPU’s instructions it should do, with commas between them, such as `LOAD @, ADDI 1, STORE @`.');
+      if (steps.some(function (s) { return !s; })) bad('One of ' + N + '’s steps is empty.', 'Put one instruction between each pair of commas.');
+      if (steps.length > 4) bad('An instruction of your own can have up to 4 steps, and ' + N + ' has ' + steps.length + '.', 'A real CPU keeps steps like these in a small memory of its own, its microcode, and the workbench has room for 4.');
+      D = { name: N, code: code, line: n, takes: false, raw: [], text: t };
+      steps.forEach(function (s, k) {
+        var ws = toks(s), sw = ws[0].toUpperCase();
+        var sbad = function (detail, tip) { bad('In ' + N + ': ' + detail, tip); };
+        if (P.defName[sw] || sw === 'DEFINE') sbad(ws[0] + ' isn’t one of the CPU’s own instructions, and each step has to be.', 'Write out its steps here instead.');
+        if (!INS[sw]) { var close = near(ws[0], NAMES.concat(MORE)); sbad(ws[0] + ' isn’t an instruction.', (close ? 'Did you mean `' + close + '`? ' : '') + 'Each step is one of the CPU’s instructions, such as `ADDI 1`.'); }
+        var st = insItem(ws, sw, n, mine, s, sbad);
+        st.step = true;
+        if (st.arg === '@') D.takes = true;
+        var ends = INS[sw].kind === 'jump' || sw === 'RET' || sw === 'HALT';
+        if (ends && k < steps.length - 1) sbad('`' + sw + '` can only be the last step.', 'Once the CPU has jumped or stopped, the steps after it would never run.');
+        D.raw.push(st);
+      });
+      D.jumps = INS[D.raw[D.raw.length - 1].op].kind === 'jump' || D.raw[D.raw.length - 1].op === 'RET';
+      P.defs[code] = D; P.defName[N] = D; P.l5 = true;
+    };
     [['setup', setup], ['code', code]].forEach(function (part) {
       var mine = part[0] === 'code';
       lines(part[1]).forEach(function (raw, i) {
@@ -593,9 +676,23 @@ var LOOP_CW = (function () {
         if (/\(/.test(t)) t = t.replace(/\(\s*([^()\s]*)\s*\)/g, '($1)');                  // `( B )` is `(B)`
         if (/\(\s*SP\b/.test(t) && !/["']/.test(t)) t = t.replace(/\(\s*SP\s*(?:\+\s*(\w+)\s*)?\)/g, function (x, k) { return k === undefined ? '(SP)' : '(SP+' + k + ')'; });   // and `( SP + 2 )` is `(SP+2)`
         words = toks(t); w = words[0].toUpperCase();
-        if (w === 'TRACE' || w === 'LISTING' || w === 'SIGNED' || w === 'SYMBOLS' || w === 'USER') {
+        if (w === 'TRACE' || w === 'LISTING' || w === 'SIGNED' || w === 'SYMBOLS' || w === 'USER' || w === 'TICKS' || w === 'PIPELINE' || w === 'PREDICT' || w === 'CACHE') {
           if (label || words.length > 1) bad(words[0] + ' goes on a line of its own.', 'Write `' + w.toLowerCase() + '` alone on a line.');
-          P.flags[w.toLowerCase()] = 1; if (w === 'SYMBOLS') P.l3 = true; if (w === 'USER') P.l4 = true;
+          P.flags[w.toLowerCase()] = 1; P.flagLine[w.toLowerCase()] = n; if (w === 'SYMBOLS') P.l3 = true; if (w === 'USER') P.l4 = true; if (WORDS_5[w]) P.l5 = true;
+          return;
+        }
+        if (w === 'CORES') {                                                                // Level 5: how many cores run the program
+          if (label) bad('cores goes on a line of its own.', 'Write `cores` and the number of cores, such as `cores 2`.');
+          var nc = words.length === 2 ? num(words[1]) : null;
+          if (nc === null) bad('cores needs the number of cores after it.', 'Write it as `cores 2`, for 2 cores: anything from 1 to 8.');
+          if (nc < 1 || nc > 8) bad('The workbench has room for 1 to 8 cores, and this asks for ' + words[1] + '.', 'Write it as `cores 2`, say.');
+          if (P.cores && P.cores !== nc) bad('This task’s CPU already has ' + plural(P.cores, 'core') + '.', 'Leave the cores line out.');
+          P.cores = nc; P.flagLine.cores = n; P.l5 = true;
+          return;
+        }
+        if (w === 'DEFINE') {                                                               // Level 5: an instruction of the program's own
+          if (label) bad('define goes on a line of its own.', 'Put the label on the line where the new instruction is used.');
+          define(t, n, mine, bad);
           return;
         }
         if (w === 'TYPED') {                                                                // what was typed on the keyboard, for `keys`
@@ -629,19 +726,13 @@ var LOOP_CW = (function () {
           if (bytes.length > 1 || str) P.l3 = true;
           it = { data: bytes[0], bytes: bytes, str: str, line: n, mine: mine, size: bytes.length, text: t };
         } else if (INS[w]) {
-          var kind = INS[w].kind, takes = kind !== 'none', old = OPS[w] !== undefined;
-          if (INS[w].l3) P.l3 = true; if (INS[w].l4) P.l4 = true;
-          if (w === 'PUSH' || w === 'POP' || w === 'CALL' || w === 'RET') P.uses.SP = true;
-          if (takes && words.length !== 2) {
-            if (kind === 'imm') bad(w + (words.length < 2 ? ' needs a number after it' : ' takes one number, and this has ' + (words.length - 1)) + '.', 'The number itself goes in the instruction, such as `' + w + ' 5`.');
-            if (kind === 'reg') bad(w + (words.length < 2 ? ' needs a register after it' : ' takes one register, and this has ' + (words.length - 1)) + '.', '`' + w + ' B` ' + (w === 'INC' ? 'adds 1 to' : 'takes 1 from') + ' register B.');
-            bad(w + (words.length < 2 ? ' needs an address after it' : ' takes one address, and this has ' + (words.length - 1)) + '.', old ? 'Give a label or an address, such as `' + w + ' x`.' : w === 'CALL' ? 'Give the label of the subroutine, such as `CALL show`.' : kind === 'jump' ? 'Give the label to jump to, such as `' + w + ' loop`.' : 'Give a label, an address or `B`, such as `' + w + ' x`.');
-          }
-          if ((w === 'PUSH' || w === 'POP') && words.length === 2 && isB(words[1])) { P.l4 = true; P.uses.B = true; it = { op: w, arg: 'B', plusB: true, line: n, mine: mine, size: 2, text: t }; }   // PUSH B and POP B
-          else {
-            if (!takes && words.length > 1) bad(w + ' takes nothing after it.', NONE_TIP[w]);
-            it = { op: w, arg: takes ? words[1] : null, line: n, mine: mine, size: 2, text: t };
-          }
+          it = insItem(words, w, n, mine, t, bad);
+        } else if (P.defName[w]) {                                                          // an instruction the program defines (Level 5)
+          var D0 = P.defName[w], takesD = !D0.pending ? D0.takes : null;
+          it = { op: w, def: D0, arg: words.length > 1 ? words[1] : null, line: n, mine: mine, size: 2, text: t };
+          if (words.length > 2) bad(w + ' takes one thing after it at most, and this has ' + (words.length - 1) + '.', 'What comes after it is the byte its `@` stands for.');
+          if (takesD === true && words.length < 2) bad(w + ' needs something after it, for the `@` in its steps.', 'Such as `' + w + ' count`.');
+          if (takesD === false && words.length > 1) bad(w + ' takes nothing after it.', 'None of its steps has an `@` in it.');
         } else {
           /* In a program that is plainly for the bigger CPU, any instruction may be the one that was meant. Otherwise the suggestion is
              Level 1's, as it always was, unless the word is one letter out from a newer instruction and further from every older one. */
@@ -663,10 +754,17 @@ var LOOP_CW = (function () {
     P.end = addr;
     if (!P.items.length) throw new Oops('Program', 0, 'There’s nothing to run yet.', 'Write one instruction on each line, such as `LOAD x`, and end with `HALT`.');
     P.mem = []; for (var i = 0; i < 256; i++) P.mem.push(0);
-    P.items.forEach(function (it) {
-      if (it.data !== undefined) { it.bytes.forEach(function (b, k) { P.mem[it.addr + k] = b; }); return; }
-      var I = INS[it.op], code = I.code, a = 0, tok = it.arg, cell = true, d;
+    /* The second byte of an instruction: a line's, or a step's of an instruction the program defines, where `@` stands for the
+       second byte of the line that uses it. An instruction the program defines takes a byte as an immediate does. */
+    var encode = function (it) {
+      var I = it.def ? { code: it.def.code, kind: 'imm' } : INS[it.op], code = I.code, a = 0, tok = it.arg, cell = true, d;
       var stop = function (detail, tip) { throw new Oops('Program', it.line, detail, tip); };
+      if (it.def && !it.def.takes) return { code: code, a: 0, cell: false };
+      if (tok === '@' && it.step) {
+        if (it.op === 'SHL' || it.op === 'SHR' || it.op === 'SYS') stop('In ' + it.stepOf + ': the number after ' + it.op + ' has to be written in the step itself.', 'Such as `' + it.op + (it.op === 'SYS' ? ' 1' : ' 2') + '`.');
+        if (I.kind !== 'none' && I.kind !== 'reg') return { code: code, a: 0, cell: false, dyn: true };
+      }
+      if (tok === '@' && P.l5 && !it.step) stop('`@` only means something in the steps of an instruction you define.', 'Where the instruction is used, write the byte that `@` stands for, such as a label or a number.');
       var noLabel = function () {
         var close = near(tok, keys(P.labels).concat(P.wide || P.l3 ? keys(DEVICES) : []), true);
         stop('There’s no label called ' + tok + '.', close ? 'Did you mean `' + close + '`? Labels have to match exactly, capitals too.' : tok === 'b' && P.wide ? 'If you mean the register, it’s a capital `B`.' : 'Put `' + tok + ':` at the start of the line it names, such as `' + tok + ': DATA 0`.');
@@ -692,6 +790,7 @@ var LOOP_CW = (function () {
         if (chr) a = charOf();
         else if ((a = snum(tok)) === null) {
           if (P.labels[tok] !== undefined) a = P.labels[tok];                  // a label here is its address: the number of the cell, not what's in it
+          else if (it.def && (isB(tok) || /^\(/.test(tok))) stop(it.op + ' takes a byte for its `@`, a number or a label, and ' + tok + (isB(tok) ? ' is a register.' : ' is a cell.'), 'Such as `' + it.op + ' count`, with the label of a cell.');
           else if (isB(tok)) stop(it.op + ' takes a number, and B is a register.', 'To use what’s in B, write `' + it.op.slice(0, -1) + ' B`.');
           else if (tok === '(B)') stop(it.op + ' takes a number, and (B) is a cell.', 'To use the cell that B points at, write `' + it.op.slice(0, -1) + ' (B)`.');
           else if (/^\(SP/.test(tok) && INS[it.op.slice(0, -1)]) stop(it.op + ' takes a number, and ' + tok + ' is a cell.', 'To use what’s in that cell, write `' + it.op.slice(0, -1) + ' ' + tok + '`.');
@@ -705,10 +804,11 @@ var LOOP_CW = (function () {
         if ((it.op === 'SHL' || it.op === 'SHR') && (a < 1 || a > 7)) stop('A shift goes 1 to 7 places, and this is ' + tok + '.', 'A byte has eight bits, so `' + it.op + ' 3`, say, moves them three places ' + (it.op === 'SHL' ? 'left' : 'right') + '.');
         if (it.op === 'SYS' && a !== 0 && a !== 1 && a !== 60) stop('There’s no system call ' + tok + ' on the workbench.', 'It has `SYS 0` to read, `SYS 1` to write and `SYS 60` to exit, the numbers Linux uses on x86-64. A real kernel answers a number it doesn’t know with -38, which means “no such system call”.');
       } else if (I.kind !== 'none') {
-        if (chr) stop(it.op + ' takes ' + (I.kind === 'jump' ? 'a label to go to' : 'an address') + ', and ' + tok + ' is a character.', INS[it.op + 'I'] ? 'To use the character’s code itself, write `' + it.op + 'I ' + tok + '`.' : 'Give a label, such as `' + it.op + ' loop`.');
+        if (chr) stop(it.op + ' takes ' + (I.kind === 'jump' ? 'a label to go to' : 'an address') + ', and ' + tok + ' is a character.', INS[it.op + 'I'] ? 'To use the character’s code itself, write `' + it.op + 'I ' + tok + '`.' : I.kind === 'mem' ? 'Give the label of a cell, such as `' + it.op + ' count`.' : 'Give a label, such as `' + it.op + ' loop`.');
         a = num(tok);
         if (a === null) {
           if (P.labels[tok] !== undefined) a = P.labels[tok];                  // a label called B is still a label, as it always was
+          else if (I.kind === 'mem' && (isB(tok) || tok === 'A' || /^\(/.test(tok))) stop(it.op + ' works on a cell named by a label or an address, and ' + tok + ' isn’t one.', 'Give it the label of the cell, such as `' + it.op + ' count`.');
           else if (isB(tok) && I.kind === 'cell') { code += 32; a = 0; cell = false; P.uses.B = true; }
           else if (tok === '(B)' && I.kind === 'cell') { code += 48; a = 0; cell = false; P.uses.B = true; P.l3 = true; }
           else if ((d = /^\(SP(?:\+(\w+))?\)$/.exec(tok)) && I.kind === 'cell') {           // (SP+2): the cell 2 above the top of the stack
@@ -727,9 +827,33 @@ var LOOP_CW = (function () {
           else noLabel();
         } else if (a > 255) stop(tok + ' is past the end of memory.', 'Addresses go from 0 to 255. It’s usually clearer to use a label.');
       }
-      P.mem[it.addr] = code; P.mem[it.addr + 1] = a;
-      it.code = code; it.target = cell ? a : -1;
+      return { code: code, a: a, cell: cell };
+    };
+    keys(P.defs).forEach(function (c) {                                                    // the steps of each instruction the program defines
+      var D = P.defs[c];
+      D.steps = D.raw.map(function (st) { st.stepOf = D.name; var e = encode(st); return { op: st.op, code: e.code, a: e.a, dyn: !!e.dyn, text: st.text }; });
     });
+    P.items.forEach(function (it) {
+      if (it.data !== undefined) { it.bytes.forEach(function (b, k) { P.mem[it.addr + k] = b; }); return; }
+      if (it.def) {                                                                         // used before the line that defines it: its operand is checked here
+        it.def = P.defName[it.op];
+        if (it.def.takes && it.arg === null) throw new Oops('Program', it.line, it.op + ' needs something after it, for the `@` in its steps.', 'Such as `' + it.op + ' count`.');
+        if (!it.def.takes && it.arg !== null) throw new Oops('Program', it.line, it.op + ' takes nothing after it.', 'None of its steps has an `@` in it.');
+      }
+      var e = encode(it);
+      P.mem[it.addr] = e.code; P.mem[it.addr + 1] = e.a;
+      it.code = e.code; it.target = e.cell ? e.a : -1;
+    });
+    /* Level 5: how the program is timed, if it is: on a simple CPU, a pipelined one, with a cache, or on several cores */
+    var F = P.flags;
+    if (F.ticks || F.pipeline || F.predict || F.cache || P.cores) P.time = { pipe: !!(F.pipeline || F.predict), predict: !!F.predict, cache: !!F.cache, cores: P.cores || 1 };
+    if (P.cores > 1) {
+      if (F.user) throw new Oops('Program', P.flagLine.user, '`user` isn’t on the workbench for a program on several cores.', 'Take out the `user` line, and end each core with `HALT`.');
+      P.items.forEach(function (it) { if (it.op === 'SYS') throw new Oops('Program', it.line, '`SYS` isn’t on the workbench for a program on several cores.', 'Show what you need with `OUT`, and end each core with `HALT`.'); });
+      keys(P.defs).forEach(function (c) { P.defs[c].steps.forEach(function (st) { if (st.op === 'SYS') throw new Oops('Program', P.defs[c].line, '`SYS` isn’t on the workbench for a program on several cores.', 'Show what you need with `OUT`, and end each core with `HALT`.'); }); });
+      P.uses.B = true;                                                                      // each core starts with its number in B
+    }
+    if (P.l5) P.l4 = true;
     if (P.l4) P.l3 = true;
     if (P.uses.B || P.l3) P.wide = true;
     return P;
@@ -749,20 +873,32 @@ var LOOP_CW = (function () {
   }
   function execute(P, opts) {
     var mem = P.mem.slice(), A = 0, B = 0, Cf = 0, Zf = 1, Nf = 0, Vf = 0, PC = 0, SP = SP0, out = [], steps = 0, trace = [], tsteps = [], more = false, err = null, op, arg, at, it, shown = '';
+    /* Level 5: time. T is null for a program that isn't timed, and then none of what follows on it runs. Each core has its own
+       registers, which are loaded into A, B and the rest while it runs, and its own clock, cache and guesses about jumps. */
+    var T = P.time || null, NC = T ? T.cores : 1, cores = [], cur = 0, core = null, memX = 0, jumped = false, stopNow = false, cmarks = [], printed = null, pipeRec = [];
+    var load = function (k) { core = cores[k]; cur = k; A = core.A; B = core.B; Cf = core.C; Zf = core.Z; Nf = core.N; Vf = core.V; PC = core.PC; SP = core.SP; };
+    var save = function () { core.A = A; core.B = B; core.C = Cf; core.Z = Zf; core.N = Nf; core.V = Vf; core.PC = PC; core.SP = SP; };
+    if (T) {
+      for (var c0 = 0; c0 < NC; c0++) cores.push({ n: c0, A: 0, B: NC > 1 ? c0 : 0, C: 0, Z: 1, N: 0, V: 0, PC: 0, SP: SP0 - (NC > 1 ? 16 * c0 : 0), top: SP0 - (NC > 1 ? 16 * c0 : 0),
+        steps: 0, clock: T.pipe ? 2 : 0, done: false, ins: 0, trips: 0, hits: 0, misses: 0, taken: 0, jumps: 0, wrong: 0, lost: 0, lines: [], guess: {} });
+      load(0);
+    }
     var sg = P.flags.signed ? function (v) { return v > 127 ? v - 256 : v; } : function (v) { return v; };
     var cellText = function (l) { var d = P.dataItem[l], a = P.labels[l]; return d.size > 1 ? rowText(mem.slice(a, a + d.size), d.str, sg, P.l4) : String(sg(mem[a])); };
     var cells = function () { return P.dataLabels.map(function (l) { return [l, cellText(l)]; }); };
     var regs = function () {
       var r = [['PC', String(PC)], ['A', String(sg(A))]];
+      if (NC > 1) r.unshift(['core', String(cur)]);
       if (P.uses.B) r.push(['B', String(sg(B))]);
       if (P.uses.SP) r.push(['SP', String(SP)]);
       if (P.wide) r.push(['Z', String(Zf)], ['N', String(Nf)]);
       r.push(['C', String(Cf)]);
       if (P.wide) r.push(['V', String(Vf)]);
+      if (T) r.push(['ticks', String(core.clock)]);
       return r.concat(cells());
     };
     var lineAt = function (a) { return P.at[a] && P.at[a].mine ? P.at[a].line : 0; };
-    var fail = function (line, detail, tip) { err = new Oops('Running', line, detail, tip); };
+    var fail = function (line, detail, tip) { err = new Oops('Running', line, (NC > 1 ? 'On core ' + cur + ': ' : '') + detail, tip); };
     /* The flags. Z and N follow every number that's loaded or worked out. C is the carry out of an addition, or the borrow of a
        subtraction. V says that the answer, read as a signed number, didn't fit: two numbers of one sign gave an answer of the other. */
     var zn = function (v) { Zf = v === 0 ? 1 : 0; Nf = v > 127 ? 1 : 0; return v; };
@@ -775,35 +911,46 @@ var LOOP_CW = (function () {
     /* From Level 4, the screen reads its bytes as UTF-8, and a user program may not reach the devices itself. */
     var dec = P.l4 ? Utf8() : null, user = !!P.flags.user, exit;
     var show = function (v) { scr.push(v); shown += dec ? dec.put(v) : shownAs(v); };
+    /* Level 5: a trip to memory. Without a cache it costs 10 ticks. With one, a hit costs 1 and a miss 10, and brings the block of
+       4 bytes in, in place of the line used longest ago. The devices are never cached. A write takes the block out of every other
+       core's cache, so that none of them can go on reading an old copy. */
+    var touch = function (a, write) {
+      if (!T) return;
+      core.trips++;
+      if ((io && (a === KEYS || a === SCREEN)) || !T.cache) { memX += 10; if (T.cache) cmarks.push('dev'); return; }
+      var b = a >> 2, L = core.lines, i = L.indexOf(b);
+      if (i >= 0) { L.splice(i, 1); L.push(b); memX += 1; core.hits++; cmarks.push('hit'); }
+      else { L.push(b); if (L.length > 4) L.shift(); memX += 10; core.misses++; cmarks.push('miss'); }
+      if (write && NC > 1) cores.forEach(function (o) { var j = o.lines.indexOf(b); if (o !== core && j >= 0) o.lines.splice(j, 1); });
+    };
     var deny = function () { fail(lineAt(at), 'A user program can’t reach the screen or the keyboard itself: they belong to the kernel.', 'Ask the kernel with a system call. `SYS 1` writes to the screen, and `SYS 0` reads the keys.'); };
-    var rd = function (a) { if (io && user && (a === KEYS || a === SCREEN)) { deny(); return 0; } if (io && a === KEYS) return keyq.length ? keyq.shift() : 0; if (io && a === SCREEN) return 0; return mem[a]; };
-    var wr = function (a, v) { if (io && user && (a === KEYS || a === SCREEN)) { deny(); return; } if (io && a === SCREEN) { show(v); return; } if (io && a === KEYS) return; mem[a] = v; };
-    /* The stack: SP points at the top item, and it grows down from just under the devices. */
-    var push = function (v) { if (SP - 1 < P.end) { fail(lineAt(at), 'The stack has grown down as far as the program, and the next item would go at address ' + (SP - 1) + ', over the program’s own bytes.', 'Each `PUSH` needs a `POP`, and each `CALL` a `RET`. One of them in a loop without the other fills memory in the end.'); return false; } SP--; mem[SP] = v; return true; };
-    var pop = function (what) { if (SP >= SP0) { fail(lineAt(at), what === 'RET' ? '`RET` found no address on the stack to go back to.' : '`POP` found nothing on the stack.', what === 'RET' ? 'A subroutine is reached with `CALL`, which leaves that address. Check for a missing `HALT` that lets the program run on into a subroutine.' : 'Each `POP` takes back what a `PUSH` put there. A real CPU would load whatever was in that cell, and carry on.'); return null; } return mem[SP++]; };
-    while (true) {
-      it = P.at[PC];
-      if (opts.trace) { if (tsteps.length >= TRACE_CAP) { more = true; } else tsteps.push({ line: lineAt(PC), vars: regs(), out: shown.length }); }
-      if (steps >= LIMIT) { fail(0, 'The program was still going after ' + '5,000' + ' instructions, so it was stopped.', 'A loop that never reaches `HALT` is the usual cause. Check that each loop changes something, so that its `JUMPZ` or `JUMPC` is taken in the end.'); break; }
-      if (it && it.data !== undefined) { fail(it.line, 'The CPU reached the data at address ' + PC + ' (' + it.labels.concat([it.text]).join(': ') + '), and would have run the number ' + it.bytes[PC - it.addr] + ' as an instruction.', 'A real CPU would carry on regardless. Put a `HALT` before the data, or jump past it.'); break; }
-      if (!it && PC < P.end) { fail(lineAt(PC - 1), 'A jump sent the CPU to address ' + PC + ', which is the middle of an instruction.', 'Jump to a label rather than a number, so the address is always the start of an instruction.'); break; }
-      at = PC; op = mem[PC]; arg = mem[(PC + 1) % 256]; PC = (PC + 2) % 256; steps++;
-      if (P.wide ? !VALID[op] || (L3[op] && !P.l3) || (L4[op] && !P.l4) : op > 8) { fail(lineAt(at), 'The byte at address ' + at + ' is ' + op + ', which isn’t an instruction.', 'Something was stored over the program. Keep the data cells after `HALT`, and store only into them.'); break; }
-      if (op === 0 && user) { fail(lineAt(at), '`HALT` stops the whole CPU, so a user program isn’t allowed to run it.', 'A user program ends by asking the kernel: put the exit status in A, 0 for all went well, then `SYS 60`. On a real computer the CPU itself refuses, and the kernel ends the program.'); break; }
+    var rd = function (a, quiet) { if (!quiet) touch(a, false); if (io && user && (a === KEYS || a === SCREEN)) { deny(); return 0; } if (io && a === KEYS) return keyq.length ? keyq.shift() : 0; if (io && a === SCREEN) return 0; return mem[a]; };
+    var wr = function (a, v, quiet) { if (!quiet) touch(a, true); if (io && user && (a === KEYS || a === SCREEN)) { deny(); return; } if (io && a === SCREEN) { show(v); return; } if (io && a === KEYS) return; mem[a] = v; };
+    /* The stack: SP points at the top item, and it grows down from just under the devices. On several cores, each core has 16 cells. */
+    var push = function (v) {
+      if (SP - 1 < P.end) { fail(lineAt(at), 'The stack has grown down as far as the program, and the next item would go at address ' + (SP - 1) + ', over the program’s own bytes.', 'Each `PUSH` needs a `POP`, and each `CALL` a `RET`. One of them in a loop without the other fills memory in the end.'); return false; }
+      if (NC > 1 && SP - 1 < core.top - 16) { fail(lineAt(at), 'This core’s stack is full: each core has 16 cells of it, and the next item would go into the stack of core ' + (cur + 1) + '.', 'Each `PUSH` needs a `POP`, and each `CALL` a `RET`.'); return false; }
+      touch(SP - 1, true); SP--; mem[SP] = v; return true;
+    };
+    var pop = function (what) { if (SP >= (core ? core.top : SP0)) { fail(lineAt(at), what === 'RET' ? '`RET` found no address on the stack to go back to.' : '`POP` found nothing on the stack.', what === 'RET' ? 'A subroutine is reached with `CALL`, which leaves that address. Check for a missing `HALT` that lets the program run on into a subroutine.' : 'Each `POP` takes back what a `PUSH` put there. A real CPU would load whatever was in that cell, and carry on.'); return null; } touch(SP, false); return mem[SP++]; };
+    /* One instruction, or one step of an instruction the program defines (Level 5). */
+    var one = function (op, arg) {
       /* Below 64, the low four bits say what to do and the two above them where the second number comes from: 0 a cell, 16 the
          instruction itself, 32 register B, 48 the cell B points at. A cell is read only by the instructions that use what's in it.
          From 192 (Level 4), the low four bits say what to do as well, and the number is in the cell that far above the top of the stack. */
-      var printed = null, sp = op >= 192 && op < 208, lo = op < 64 || sp ? op & 15 : op, mode = op < 64 ? op & 48 : sp ? 192 : 0, v = 0, r, k;
+      var sp = op >= 192 && op < 208, lo = op < 64 || sp ? op & 15 : op, mode = op < 64 ? op & 48 : sp ? 192 : 0, v = 0, r, k;
       var where = function () { return mode === 48 ? B : mode === 192 ? (SP + arg) & 255 : arg; };
+      var go = function (yes) { if (yes) { PC = arg; jumped = true; } };
       if ((op < 64 || sp) && (lo === 1 || lo === 3 || lo === 4 || (lo >= 9 && lo <= 12))) v = mode === 16 ? arg : mode === 32 ? B : rd(where());
       switch (lo) {
+        case 0: stopNow = true; break;
         case 1: A = zn(v); break;
         case 2: if (mode === 32) B = A; else wr(where(), A); break;
         case 3: A = add(A, v); break;
         case 4: A = sub(A, v); break;
-        case 5: PC = arg; break;
-        case 6: if (Zf) PC = arg; break;
-        case 7: if (Cf) PC = arg; break;
+        case 5: go(true); break;
+        case 6: go(Zf); break;
+        case 7: go(Cf); break;
         case 8: out.push(A); printed = sg(A); shown += printed + '\n'; break;
         case 9: A = zn(A & v); break;
         case 10: A = zn(A | v); break;
@@ -812,20 +959,20 @@ var LOOP_CW = (function () {
         case 13: B = zn((B + 1) & 255); break;
         case 14: B = zn((B + 255) & 255); break;
         case 15: v = A; A = B; B = v; break;
-        case 64: if (!Zf) PC = arg; break;
-        case 65: if (!Cf) PC = arg; break;
-        case 66: if (Nf) PC = arg; break;
-        case 67: if (!Nf) PC = arg; break;
-        case 68: if (Vf) PC = arg; break;
-        case 69: if (!Vf) PC = arg; break;
-        case 70: if (Nf !== Vf) PC = arg; break;             // less than, for signed numbers
-        case 71: if (Nf === Vf) PC = arg; break;
-        case 72: if (Zf || Nf !== Vf) PC = arg; break;       // less than or equal
-        case 73: if (!Zf && Nf === Vf) PC = arg; break;      // greater than
+        case 64: go(!Zf); break;
+        case 65: go(!Cf); break;
+        case 66: go(Nf); break;
+        case 67: go(!Nf); break;
+        case 68: go(Vf); break;
+        case 69: go(!Vf); break;
+        case 70: go(Nf !== Vf); break;                       // less than, for signed numbers
+        case 71: go(Nf === Vf); break;
+        case 72: go(Zf || Nf !== Vf); break;                 // less than or equal
+        case 73: go(!Zf && Nf === Vf); break;                // greater than
         case 128: push(A); break;
         case 129: if ((r = pop('POP')) !== null) A = zn(r); break;
-        case 130: if (push(PC)) PC = arg; break;             // CALL: the address after it goes on the stack, then the jump
-        case 131: if ((r = pop('RET')) !== null) PC = r; break;
+        case 130: if (push(PC)) go(true); break;             // CALL: the address after it goes on the stack, then the jump
+        case 131: if ((r = pop('RET')) !== null) { PC = r; jumped = true; } break;
         /* Level 4. A shift moves the bits along, with 0s coming in. C is the last bit pushed out, and Z and N follow the answer. */
         case 132: if (arg) { Cf = arg <= 8 ? A >> (8 - arg) & 1 : 0; A = zn(arg >= 8 ? 0 : A << arg & 255); } break;
         case 133: if (arg) { Cf = arg <= 8 ? A >> (arg - 1) & 1 : 0; A = zn(arg >= 8 ? 0 : A >> arg); } break;
@@ -833,20 +980,67 @@ var LOOP_CW = (function () {
            where in memory in B, and hand back how many they did in A, setting Z and N by it. */
         case 134:
           if (arg === 60) exit = A;
-          else if (arg === 1) { for (k = 0; k < A; k++) show(mem[(B + k) & 255]); zn(A); }
-          else if (arg === 0) { for (k = 0; k < A && keyq.length; k++) { r = keyq.shift(); if (((B + k) & 255) < KEYS) mem[(B + k) & 255] = r; } A = zn(k); }
+          else if (arg === 1) { for (k = 0; k < A; k++) { touch((B + k) & 255, false); show(mem[(B + k) & 255]); } zn(A); }
+          else if (arg === 0) { for (k = 0; k < A && keyq.length; k++) { r = keyq.shift(); if (((B + k) & 255) < KEYS) { touch((B + k) & 255, true); mem[(B + k) & 255] = r; } } A = zn(k); }
           break;
+        /* Level 5. XADD: the cell gets A added to it, and A gets what the cell held, in one trip that no other core can come between. */
+        case 135: touch(arg, true); r = rd(arg, true); wr(arg, (r + A) & 255, true); A = r; break;
         case 160: push(B); break;                           // PUSH B
         case 161: if ((r = pop('POP')) !== null) B = zn(r); break;
       }
+    };
+    var isJump = function (op) { return (op >= 5 && op <= 7) || (op >= 64 && op <= 73) || op === 130 || op === 131; };
+    /* Level 5: the ticks an instruction took, once it has run. On the simple CPU: 3, for fetch, decode and execute, or for an
+       instruction of the program's own, a fetch and a decode and then a tick for each step; and 10 for each trip to memory, or 1
+       for a hit in the cache. On the pipelined CPU, a tick for each step and the trips; and 2 more when the pipeline guessed a jump
+       wrong, without `predict` always guessing that it won't be taken. */
+    var timeIt = function (nsteps, jk, own) {
+      var pen = 0, wp = null, g = core.guess[at];
+      if (T.pipe && jk) {
+        core.jumps++; if (jumped) core.taken++;
+        var gt = T.predict && g ? g.taken : false, wrong = gt ? !jumped || g.to !== PC : jumped;
+        if (wrong) { pen = 2; core.wrong++; core.lost += 2; wp = gt ? [g.to, (g.to + 2) & 255] : [(at + 2) & 255, (at + 4) & 255]; }
+        if (T.predict) core.guess[at] = { taken: jumped, to: PC };
+      }
+      var cost = T.pipe ? nsteps + memX + pen : (own ? 2 + nsteps : 3) + memX;
+      if (T.pipe && NC === 1 && pipeRec.length < 300) pipeRec.push({ at: at, d: nsteps + memX, wp: wp, go: jumped && !wrong ? PC : null });
+      core.clock += cost; core.ins++;
+    };
+    while (true) {
+      if (NC > 1) {                                          // the core furthest behind in time runs next
+        var nx = -1;
+        cores.forEach(function (o, k) { if (!o.done && (nx < 0 || o.clock < cores[nx].clock)) nx = k; });
+        if (nx < 0) break;
+        load(nx);
+      }
+      it = P.at[PC];
+      if (opts.trace) { if (tsteps.length >= TRACE_CAP) { more = true; } else tsteps.push({ line: lineAt(PC), vars: regs(), out: shown.length }); }
+      if ((NC > 1 ? core.steps : steps) >= LIMIT) { fail(0, 'The program was still going after ' + '5,000' + ' instructions, so it was stopped.', 'A loop that never reaches `HALT` is the usual cause. Check that each loop changes something, so that its `JUMPZ` or `JUMPC` is taken in the end.'); break; }
+      if (it && it.data !== undefined) { fail(it.line, 'The CPU reached the data at address ' + PC + ' (' + it.labels.concat([it.text]).join(': ') + '), and would have run the number ' + it.bytes[PC - it.addr] + ' as an instruction.', 'A real CPU would carry on regardless. Put a `HALT` before the data, or jump past it.'); break; }
+      if (!it && PC < P.end) { fail(lineAt(PC - 1), 'A jump sent the CPU to address ' + PC + ', which is the middle of an instruction.', 'Jump to a label rather than a number, so the address is always the start of an instruction.'); break; }
+      at = PC; op = mem[PC]; arg = mem[(PC + 1) % 256]; PC = (PC + 2) % 256; steps++; if (core) core.steps++;
+      var D = P.defs[op];
+      if (!D && (P.wide ? !VALID[op] || (L3[op] && !P.l3) || (L4[op] && !P.l4) || (L5[op] && !P.l5) : op > 8)) { fail(lineAt(at), 'The byte at address ' + at + ' is ' + op + ', which isn’t an instruction.', 'Something was stored over the program. Keep the data cells after `HALT`, and store only into them.'); break; }
+      if ((op === 0 || (D && D.steps[D.steps.length - 1].op === 'HALT')) && user) { fail(lineAt(at), '`HALT` stops the whole CPU, so a user program isn’t allowed to run it.', 'A user program ends by asking the kernel: put the exit status in A, 0 for all went well, then `SYS 60`. On a real computer the CPU itself refuses, and the kernel ends the program.'); break; }
+      printed = null; memX = 0; jumped = false; stopNow = false; cmarks = [];
+      if (D) D.steps.forEach(function (st) { if (!err && exit === undefined) one(st.code, st.dyn ? arg : st.a); });
+      else one(op, arg);
       if (err) break;
-      if (trace.length < 200) trace.push({ at: at, text: (P.at[at] ? P.at[at].text.replace(/^[^\s:]+\s*:\s*/, '') : CODE_NAME[op] || NAMES[op]), PC: PC, A: A, B: B, SP: SP, Z: Zf, N: Nf, C: Cf, V: Vf, out: printed });
-      if (op === 0 || exit !== undefined) break;
+      if (T) timeIt(D ? D.steps.length : 1, D ? D.jumps : isJump(op), !!D);
+      if (trace.length < 200) trace.push({ at: at, text: (P.at[at] ? P.at[at].text.replace(/^[^\s:]+\s*:\s*/, '') : CODE_NAME[op] || NAMES[op] || (D && D.name)), PC: PC, A: A, B: B, SP: SP, Z: Zf, N: Nf, C: Cf, V: Vf, out: printed,
+        core: cur, time: core ? core.clock : 0, cache: cmarks.join(' ') });
+      if (op === 0 || stopNow || exit !== undefined) {
+        if (NC > 1) { save(); core.done = true; continue; }
+        break;
+      }
+      if (NC > 1) save();
     }
+    if (NC > 1) { save(); load(0); }
     if (dec) shown += dec.end();
     if (opts.trace) tsteps.push({ end: true, line: 0, vars: regs(), out: shown.length, err: err ? errText(err) : undefined });
     return { mem: mem, A: A, B: B, SP: SP, C: Cf, Z: Zf, N: Nf, V: Vf, PC: PC, out: out, printed: out.map(function (x) { return String(sg(x)); }), scr: scr, shown: shown, steps: steps, trace: trace, tsteps: tsteps, more: more, err: err,
-      exit: exit, disp: dec ? fromUtf8(scr) : scr.map(shownAs).join('') };
+      exit: exit, disp: dec ? fromUtf8(scr) : scr.map(shownAs).join(''),
+      cores: T ? cores : null, ticks: T ? Math.max.apply(null, cores.map(function (o) { return o.clock; })) : undefined, pipeRec: pipeRec };
   }
   function programScreen(P, X, flags) {
     /* A Level 3 program's output is the screen and what OUT printed, in the order they came; anything else prints as it always did. */
@@ -867,6 +1061,7 @@ var LOOP_CW = (function () {
     }
     var pre = parts.length ? parts.join('\n\n') + '\n\n' : '';
     if (body) parts.push(body);
+    if (P.time && X.cores && !X.err) parts.push(timeReport(P, X));
     if (P.dataLabels.length) {
       var lw = 0; P.dataLabels.forEach(function (l) { lw = Math.max(lw, l.length); });
       parts.push(['At the end, in memory:'].concat(P.dataLabels.map(function (l) {
@@ -874,20 +1069,70 @@ var LOOP_CW = (function () {
         return pad(l, lw + 2) + (d.size > 1 ? rowText(X.mem.slice(a, a + d.size), d.str, sg, P.l4) : sg(X.mem[a]));
       })).join('\n'));
     }
-    if (flags.trace) {
+    if (flags.trace && P.time && P.time.pipe && P.time.cores === 1) parts.push(pipeTable(P, X));          // Level 5: the pipeline, tick by tick
+    else if (flags.trace) {
       var tw = 11; X.trace.forEach(function (t) { tw = Math.max(tw, t.text.length); });
       var aw = P.flags.signed ? 5 : 4;
-      /* The bigger CPU's trace is packed a little tighter, with the four flags side by side, so that it still fits across a phone. */
-      var sw = P.wide ? 5 : 6, iw = tw + (P.wide ? 1 : 2);
-      var head = !P.wide ? 'PC  A   C  out' : 'PC  ' + pad('A', aw) + (P.uses.B ? pad('B', aw) : '') + (P.uses.SP ? 'SP  ' : '') + 'ZNCV out';
+      /* The bigger CPU's trace is packed a little tighter, with the four flags side by side, so that it still fits across a phone.
+         A timed program (Level 5) has a column for the clock after each step, one for the cache if it has one, and one for the core
+         that ran the step if it has several. */
+      var sw = P.wide ? 5 : 6, iw = tw + (P.wide ? 1 : 2), T = P.time, multi = T && T.cores > 1, cw = 0;
+      if (T && T.cache) X.trace.forEach(function (t) { cw = Math.max(cw, t.cache.length + 1); });
+      var head = !P.wide ? 'PC  A   C  out' : 'PC  ' + pad('A', aw) + (P.uses.B ? pad('B', aw) : '') + (P.uses.SP ? 'SP  ' : '') + 'ZNCV ' + (T ? 'time ' : '') + (cw ? pad('cache', Math.max(cw, 6)) : '') + 'out';
       var rows = X.trace.slice(0, 60).map(function (t, i) {
-        var reg = !P.wide ? pad(t.PC, 4) + pad(t.A, 4) + pad(t.C, 3) : pad(t.PC, 4) + pad(sg(t.A), aw) + (P.uses.B ? pad(sg(t.B), aw) : '') + (P.uses.SP ? pad(t.SP, 4) : '') + t.Z + t.N + t.C + t.V + ' ';
-        return (pad(i + 1, sw) + pad(t.text, iw) + reg + (t.out === null ? '' : t.out)).replace(/\s+$/, '');
+        var reg = !P.wide ? pad(t.PC, 4) + pad(t.A, 4) + pad(t.C, 3) : pad(t.PC, 4) + pad(sg(t.A), aw) + (P.uses.B ? pad(sg(t.B), aw) : '') + (P.uses.SP ? pad(t.SP, 4) : '') + t.Z + t.N + t.C + t.V + ' ' +
+          (T ? pad(t.time, 5) : '') + (cw ? pad(t.cache, Math.max(cw, 6)) : '');
+        return (pad(i + 1, sw) + (multi ? pad(t.core, 5) : '') + pad(t.text, iw) + reg + (t.out === null ? '' : t.out)).replace(/\s+$/, '');
       });
       if (X.steps > 60) rows.push('… and ' + (X.steps - 60) + ' more steps');
-      parts.push(['The registers after each step:', pad('step', sw) + pad('instruction', iw) + head].concat(rows).join('\n'));
+      parts.push(['The registers after each step:', pad('step', sw) + (multi ? 'core ' : '') + pad('instruction', iw) + head].concat(rows).join('\n'));
     }
     return { screen: parts.join('\n\n'), pre: pre };
+  }
+  /* Level 5: the report on time, after what the program printed: the clock ticks, the instructions, and what the time went on. */
+  function timeReport(P, X) {
+    var T = P.time, C = X.cores, out = [], sum = function (k) { return C.reduce(function (s, o) { return s + o[k]; }, 0); };
+    var row = function (l, v) { out.push(pad(l, 14) + v); };
+    if (C.length === 1) row('Clock ticks', C[0].clock);
+    else {
+      row('Clock ticks', X.ticks + ', on ' + C.length + ' cores at once');
+      C.forEach(function (o) { row('Core ' + o.n, plural(o.clock, 'tick') + ', ' + plural(o.ins, 'instruction')); });
+    }
+    if (C.length === 1) row('Instructions', C[0].ins);
+    if (T.cache) { row('Cache hits', sum('hits')); row('Cache misses', sum('misses')); }
+    else row('Memory trips', sum('trips'));
+    if (T.predict) row('Wrong guesses', sum('wrong') + ' of ' + plural(sum('jumps'), 'jump') + (sum('wrong') ? ', losing ' + sum('lost') + ' ticks' : ''));
+    else if (T.pipe) row('Jumps taken', sum('taken') + (sum('taken') ? ', losing ' + sum('lost') + ' ticks' : ''));
+    return out.join('\n');
+  }
+  /* Level 5: what is in each stage of the pipeline at every tick, worked out again from the instructions that ran. After a jump
+     the pipeline guessed wrong, the two instructions fetched behind it are thrown away (marked ×), and a bubble (-) runs through
+     in their place. A trip to memory holds an instruction in execute, and everything behind it waits. */
+  function pipeTable(P, X) {
+    var R = X.pipeRec, items = [];
+    var txt = function (a) { var it = P.at[a]; return it && it.data === undefined && it.addr === a ? it.text.replace(/^[^\s:]+\s*:\s*/, '') : '…'; };
+    R.forEach(function (r) {
+      items.push({ t: txt(r.at), d: r.d, flush: !!r.wp });
+      if (r.wp) r.wp.forEach(function (a) { items.push({ t: txt(a) + ' ×', d: 1 }); });
+    });
+    var F = null, Dd = null, E = null, rem = 0, idx = 0, t = 0, rows = [], w = 8;
+    items.forEach(function (x) { w = Math.max(w, x.t.length + 1); });
+    var next = function () { return idx < items.length ? items[idx++] : null; };
+    var cell = function (x) { return pad(x ? x.t : '-', w); };
+    while (t < 2000) {
+      t++;
+      if (t === 1) F = next();
+      else if (!E || rem === 0) {
+        if (E && E.flush) { Dd = null; F = null; }
+        E = Dd; Dd = F; F = next(); rem = E ? E.d : 0;
+      }
+      if (!E && !Dd && !F) break;
+      if (E) rem--;
+      rows.push((pad(t, 5) + cell(F) + cell(Dd) + (E ? E.t : '-')).replace(/\s+$/, ''));
+    }
+    var shown = rows.slice(0, 40);
+    if (rows.length > 40) shown.push('… and ' + (rows.length - 40) + ' more ticks');
+    return ['The pipeline at each tick:', pad('tick', 5) + pad('fetch', w) + pad('decode', w) + 'execute'].concat(shown).join('\n');
   }
   /* Other numbers for the cells, from a check or a probe: a number for one cell, or a list or a string (with a 0 after it) for a row. */
   var rowOf = function (v) { return typeof v === 'string' ? utf8(v).concat([0]) : [].concat(v).map(byteOf); };      // a string in UTF-8, which is ASCII for ASCII
@@ -931,6 +1176,7 @@ var LOOP_CW = (function () {
         res.cells = {}; R.P.dataLabels.forEach(function (l) { res.cells[l] = R.X.mem[R.P.labels[l]]; });
         res.display = R.X.disp;                                                   // what a Level 3 program showed on the screen (in UTF-8, from Level 4)
         res.exit = R.X.exit;                                                      // the exit status, after SYS 60
+        res.ticks = R.X.ticks;                                                    // Level 5: the clock ticks it took, if it was timed
         if (R.X.err) { res.err = errText(R.X.err); res.line = R.X.err.line || null; }
       }
     } catch (e) {
@@ -1045,6 +1291,18 @@ var LOOP_CW = (function () {
     }
     return null;
   }
+  /* Level 5: a task that says `fast: n` wants the job done in n clock ticks or fewer, on the CPU the task sets up, with the
+     task's own numbers. A learner's line that changes the CPU, or an instruction of their own, would be a different race. */
+  function checkFast(s, want, mine) {
+    var W = want.program, M = mine.program, wt = W.time || {}, mt = M.time || {}, line = null;
+    if (W.time && !M.time) return { ok: false, kind: 'dom', msg: 'Keep the `ticks` line, so that the workbench counts the clock ticks.' };
+    [['predict', mt.predict && !wt.predict && M.flags.predict], ['pipeline', mt.pipe && !wt.pipe], ['cache', mt.cache && !wt.cache]].forEach(function (x) { if (x[1] && !line) line = x[0]; });
+    if (line) return { ok: false, kind: 'dom', msg: 'Leave the CPU as this task sets it up, and take out the `' + line + '` line.' };
+    if ((mt.cores || 1) !== (wt.cores || 1)) return { ok: false, kind: 'dom', msg: (wt.cores || 1) === 1 ? 'This one runs on one core: take out the `cores` line.' : 'Keep the `cores ' + wt.cores + '` line: this one runs on ' + wt.cores + ' cores.' };
+    if (keys(M.defs).length > keys(W.defs).length) return { ok: false, kind: 'dom', msg: 'Do this one with the CPU’s own instructions, without a `define` of your own.' };
+    if (mine.ticks > s.fast) return { ok: false, kind: 'dom', msg: 'It works, which is the first half. It takes ' + mine.ticks + ' clock ticks, and the aim is ' + s.fast + ' or fewer.' };
+    return null;
+  }
   function check(s, code) {
     var src = strip(code), i;
     var want = run(s.sol, { setup: s.setup });
@@ -1053,6 +1311,7 @@ var LOOP_CW = (function () {
     if (mine.err) return { ok: false, kind: 'err', msg: mine.err, res: { err: mine.err } };
     var bad = want.kind === 'circuit' ? checkCircuit(s, want, mine, code) : checkProgram(s, code, want, mine);
     if (bad) return bad;
+    if (s.fast && want.kind === 'program') { bad = checkFast(s, want, mine); if (bad) return bad; }
     for (i = 0; i < (s.must || []).length; i++) if (!s.must[i][0].test(src)) return { ok: false, kind: 'must', msg: s.must[i][1] };
     for (i = 0; i < (s.mustNot || []).length; i++) if (s.mustNot[i][0].test(src)) return { ok: false, kind: 'must', msg: s.mustNot[i][1] };
     return { ok: true };
@@ -1081,7 +1340,8 @@ var LOOP_CW = (function () {
   function words() { return ['inputs ', 'outputs ', 'try ', 'AND ', 'OR ', 'NOT ', 'XOR ', 'NAND ', 'NOR ', 'XNOR ', 'LOAD ', 'STORE ', 'ADD ', 'SUB ', 'JUMP ', 'JUMPZ ', 'JUMPC ', 'OUT', 'HALT', 'DATA ', 'trace', 'listing',
     'show ', 'signed', 'LOADI ', 'ADDI ', 'SUBI ', 'CMP ', 'CMPI ', 'ANDI ', 'ORI ', 'XORI ', 'INC B', 'DEC B', 'SWAP', 'JUMPNZ ', 'JUMPNC ', 'JUMPN ', 'JUMPNN ', 'JUMPV ', 'JUMPNV ', 'JUMPLT ', 'JUMPGE ',
     '(B)', 'PUSH', 'POP', 'CALL ', 'RET', 'JUMPLE ', 'JUMPGT ', 'screen', 'keys', 'typed "', 'symbols',
-    'SHL ', 'SHR ', '(SP)', '(SP+', 'PUSH B', 'POP B', 'SYS ', 'user', 'float']; }
+    'SHL ', 'SHR ', '(SP)', '(SP+', 'PUSH B', 'POP B', 'SYS ', 'user', 'float',
+    'ticks', 'pipeline', 'predict', 'cache', 'cores ', 'XADD ', 'define ']; }
   return { run: run, check: check, goal: goal, probe: probe, friendly: friendly, isProgram: isProgram, kindOf: kindOf, words: words, groupsOf: groupsOf, OPS: OPS, INS: INS, LIMIT: LIMIT };
 })();
 if (typeof module !== 'undefined') module.exports = LOOP_CW;

@@ -2,6 +2,8 @@
 // Examples run, and only those marked `oops` stop with a message; programs among them step through to the end. Every task's model
 // answer passes, and its starter and an empty answer fail; goals show something unless hidden; a build stage starts from the stage
 // before; code keeps within 46 characters a line; an open project's model answer ticks every check, and its starter doesn't.
+// An example marked `norun` (Level 5's real assembly language) is only measured, not run. A task with `fast` must have a model answer
+// that meets it and a starter that doesn't, on its own CPU.
 // Then the other answers in cwcases.json pass or fail as they say, with the message they name.
 const fs = require('fs');
 const CW = require('./sim-cw.js');
@@ -21,6 +23,7 @@ C.units.forEach(u => u.lessons.forEach(l => {
   let prevSol = null;
   l.steps.forEach((s, i) => {
     const id = l.id + '#' + (i + 1); steps++;
+    if (s.t === 'learn' && s.code && s.norun) { long(id, 'example', s.code); return; }      // real assembly language, shown and not run (Level 5)
     if (s.t === 'learn' && s.code) {
       examples++; long(id, 'example', s.code);
       const r = CW.run(s.code, { setup: s.setup });
@@ -43,6 +46,7 @@ C.units.forEach(u => u.lessons.forEach(l => {
       if (s.hideGoal && w.kind !== 'circuit') bad(id, 'only light tasks hide their goal');
       if (s.carry && (prevSol === null || String(s.starter || '').trim() !== prevSol.trim())) bad(id, 'a later stage should start from the stage before');
       if (w.kind === 'program' && !s.alt && (w.stored || []).length) bad(id, 'a program task that stores should try other numbers too (alt)');
+      if (s.fast) { const st = CW.run(s.starter || '', { setup: s.setup }); if (!w.ticks || w.ticks > s.fast) bad(id, 'the model answer takes ' + w.ticks + ' ticks, more than fast: ' + s.fast); if (!st.err && st.ticks <= s.fast && CW.check(Object.assign({}, s, { fast: 0 }), s.starter || '').ok) bad(id, 'the starter is already fast enough'); }
       prevSol = s.sol;
     }
     if (s.t === 'open') {

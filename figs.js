@@ -943,6 +943,40 @@ var LOOP_FIGS = (function () {
     }).join('') +
     P('M150 55 Q 222 16 294 53', '', true) + P('M279 88 Q 184 138 91 90', '', true) +
     T(8, 150, 'start at block 2:', 's l') + T(124, 150, '2, then 5, then 1, then 255 ends it', 's l b'));
+  /* How computers work, Level 5: a pipeline, a cache, a table in memory, and two cores */
+  F['cw-pipe'] = fig(320, 168, 'A grid with four instructions down the side and ticks 1 to 6 along the top. LOADI 5 is fetched at tick 1, decoded at tick 2 and executed at tick 3. ADDI 3 starts a tick later: fetched at 2, decoded at 3, executed at 4. OUT and HALT follow, a tick later each, so HALT is executed at tick 6. At tick 3, three instructions are in the pipeline at once.',
+    'A pipeline: each instruction starts a tick after the one before, so once it’s full, one finishes on every tick.',
+    T(70, 14, 'tick', 's m e') + [1, 2, 3, 4, 5, 6].map(function (k) { return T(78 + k * 36 - 18, 14, String(k), 's b'); }).join('') +
+    '<rect class="fb dash" x="134" y="22" width="36" height="116" rx="6"/>' +
+    ['LOADI 5', 'ADDI 3', 'OUT', 'HALT'].map(function (t, i) {
+      var y = 26 + i * 28, x = 80 + i * 36;
+      return T(8, y + 12, t, 'mono s l') + B(x, y, 32, 22, 'F', 'r') + B(x + 36, y, 32, 22, 'D', 'r') + B(x + 72, y, 32, 22, 'E', 'k');
+    }).join('') +
+    T(160, 152, 'F fetch, D decode, E execute: at tick 3, all three are busy', 's m'));
+  F['cw-cache'] = fig(320, 172, 'On the left, the CPU. In the middle, the cache: four lines, each holding a copy of one block of 4 bytes from memory, such as the block at addresses 24 to 27. On the right, memory. A read that finds its byte in the cache is a hit, and takes 1 tick. A read that doesn’t is a miss: it goes on to memory, taking 10 ticks, and the whole block it’s in is copied into a line.',
+    'The workbench’s cache: 4 lines of 4 bytes. A hit costs 1 tick; a miss costs 10, and brings in its whole block.',
+    B(8, 54, 64, 40, 'CPU', 'r') + T(150, 14, 'the cache', 'b s') +
+    ['24 to 27', '28 to 31', '200 to 203', '252 to 255'].map(function (t, i) { return B(102, 22 + i * 26, 96, 22, '', i === 0 ? 'k' : 'r') + T(150, 33 + i * 26, 'block ' + t, 's' + (i === 0 ? ' on' : '')); }).join('') +
+    B(244, 22, 68, 100, 'memory', 'dash', '256 bytes') +
+    A(74, 66, 100, 66) + A(100, 82, 74, 82) + T(87, 106, 'hit:', 's b') + T(87, 120, '1 tick', 's m') +
+    A(200, 60, 242, 60) + A(242, 80, 200, 80) + T(221, 106, 'miss:', 's b') + T(221, 120, '10 ticks', 's m') +
+    T(160, 146, 'a miss copies the whole block it’s in', 's m') + T(160, 162, 'into the line used longest ago', 's m'));
+  F['cw-rows'] = fig(320, 176, 'Above, a table of 4 rows and 4 columns, numbered by row and column. Below, the same table as memory keeps it: one long row of 16 cells, all of row 0 first, then row 1, row 2 and row 3. Moving along a row of the table moves to the next cell in memory. Moving down a column jumps 4 cells on.',
+    'Row-major order: a table is kept row after row, so the next number down a column is a whole row further on.',
+    T(8, 14, 'the table', 'b s l') +
+    [0, 1, 2, 3].map(function (r) { return [0, 1, 2, 3].map(function (c) { return B(98 + c * 32, 6 + r * 22, 30, 20, r + ',' + c, r === 1 ? 'k' : 'r'); }).join(''); }).join('') +
+    T(8, 112, 'in memory', 'b s l') +
+    [0, 1, 2, 3].map(function (r) { return [0, 1, 2, 3].map(function (c) { return B(8 + (r * 4 + c) * 19, 120, 17, 22, '', r === 1 ? 'k' : 'r'); }).join(''); }).join('') +
+    T(46, 154, 'row 0', 's m') + T(122, 154, 'row 1', 's b') + T(198, 154, 'row 2', 's m') + T(274, 154, 'row 3', 's m') +
+    T(240, 50, 'along a row:', 's l') + T(240, 64, 'the next cell', 's m l') + T(240, 84, 'down a column:', 's l') + T(240, 98, '4 cells on', 's m l') +
+    T(160, 170, 'row r, column c is at the start + r × 4 + c', 's m'));
+  F['cw-cores'] = fig(320, 176, 'Two cores side by side, core 0 and core 1. Each has its own registers, A, B, PC and SP, its own clock, and its own cache. Core 0 starts with 0 in B, and core 1 with 1. Below them is one memory that both share, with the cell count in it. Arrows lead from both caches down to the same memory.',
+    'Two cores: registers, a clock and a cache each, and one memory between them.',
+    [0, 1].map(function (k) {
+      var x = 8 + k * 164;
+      return B(x, 8, 140, 56, 'core ' + k, 'r', 'A, B, PC, SP, a clock') + T(x + 70, 76, 'starts with ' + k + ' in B', 's m') + B(x, 86, 140, 26, 'its own cache', 'k') + A(x + 70, 112, 160 + (k ? 20 : -20), 132);
+    }).join('') +
+    B(60, 134, 200, 34, 'one memory, shared', 'dash', 'count: DATA 0'));
   /* ── Electronics ── */
   F['el-circuit'] = fig(320, 168, 'A circuit drawn as a loop. From the 3.3 volt supply on the left, a wire goes up and across to a switch, on to a 330 ohm resistor on the right, down and back along the bottom through an LED, and returns to the other side of the supply. Arrows show the current going round.',
     'A circuit is one loop. Break it anywhere, at the switch or at any other point, and the flow stops everywhere.',

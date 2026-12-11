@@ -84,10 +84,11 @@
     });
     return out;
   };
-  /* How computers work: circuits (`c = AND a b`) and programs for a tiny CPU (`LOAD x`), with # for notes. Gates and instructions are keywords.
+  /* How computers work: circuits (`c = AND a b`) and programs for a tiny CPU (`LOAD x`), with # for notes. Gates and instructions are keywords,
+     and the workbench's own words (from Level 5, `ticks`, `cache`, `cores`, `define` and the rest) are built-ins.
      A string or a character in quotes (`DATA "Hi", 0`, `CMPI "a"`) is coloured as a string, and a # inside one is part of it. */
   LANG.cw = { name: 'How computers work', ext: 'txt', indent: '', ci: true, cmt: function (t) { return '# ' + t; }, CONST: {},
-    KW: set('AND OR NOT XOR NAND NOR XNOR LOAD STORE ADD SUB JUMP JUMPZ JUMPC OUT HALT LOADI ADDI SUBI ANDI ORI XORI CMP CMPI INC DEC SWAP JUMPNZ JUMPNC JUMPN JUMPNN JUMPV JUMPNV JUMPLT JUMPGE JUMPLE JUMPGT PUSH POP CALL RET SHL SHR SYS'), BI: set('INPUTS OUTPUTS TRY DATA TRACE LISTING SHOW SIGNED SYMBOLS TYPED USER FLOAT SP'),
+    KW: set('AND OR NOT XOR NAND NOR XNOR LOAD STORE ADD SUB JUMP JUMPZ JUMPC OUT HALT LOADI ADDI SUBI ANDI ORI XORI CMP CMPI INC DEC SWAP JUMPNZ JUMPNC JUMPN JUMPNN JUMPV JUMPNV JUMPLT JUMPGE JUMPLE JUMPGT PUSH POP CALL RET SHL SHR SYS XADD'), BI: set('INPUTS OUTPUTS TRY DATA TRACE LISTING SHOW SIGNED SYMBOLS TYPED USER FLOAT SP TICKS PIPELINE PREDICT CACHE CORES DEFINE'),
     re: /(#[^\n]*)|("[^"\n]*"?|'[^'\n]*'?)|(\b0[bB][01]+\b|\b0[xX][0-9a-fA-F]+\b|\b\d+\b)|([A-Za-z_]\w*)|(\s+)|([^\sA-Za-z_0-9#"']+)/g };
   /* IT support: Windows' Command Prompt. A line starting with `rem` or `::` is a comment, as in a batch file. From Level 2, PowerShell
      too: a line starting with `#` is its comment, single quotes make a string, a cmdlet (Verb-Noun) is a keyword, and `$name` a variable. */
