@@ -1369,3 +1369,36 @@ table.xl td.spill { background: color-mix(in srgb, var(--ok) 8%, transparent); b
 /* Level 5: the watchdog's countdown, the moment it resets the Pico, and the heap */
 :is(.brd, .brd-goal) .wdt { fill: var(--key); opacity: .55; }
 :is(.brd, .brd-goal) .gled.bite { fill: #e5484d; }
+
+/* The terminal looks like the real one, whatever the app's own theme: Ubuntu's terminal for Linux, Networking, Ethical hacking and Git, a
+   black console for routers, Command Prompt's black for Windows, and PowerShell's blue for a window opened as PowerShell. A window bar
+   above, a block cursor, and long lines that wrap, as a terminal's do. (11b-terminal.js draws the Linux prompt as sam@loop:~$.) */
+.term { --t-bg: #171421; --t-fg: #d0cfcc; --t-bar: #241f31; --t-dim: #a3a1a8; --t-key: #3d3846; color: var(--t-fg); background: var(--t-bg); border: 1px solid #000; border-radius: 10px; box-shadow: 0 6px 18px rgba(0, 0, 0, .22); }
+[data-lang="rs"] .term { --t-bg: #000; --t-fg: #cccccc; --t-bar: #1d1d1d; --t-dim: #9a9a9a; --t-key: #333; }
+[data-lang="win"] .term { --t-bg: #0c0c0c; --t-fg: #cccccc; --t-bar: #202020; --t-dim: #9a9a9a; --t-key: #383838; }
+[data-lang="win"] .term[data-shell="ps"] { --t-bg: #012456; --t-fg: #eeedf0; --t-bar: #011c45; --t-dim: #b4bfd2; --t-key: #0b3a7a; }
+.term:focus-within { border-color: var(--key-edge); box-shadow: 0 0 0 1.5px var(--key-edge), 0 6px 18px rgba(0, 0, 0, .22); }
+.term-head { background: var(--t-bar); border-bottom: 1px solid rgba(0, 0, 0, .55); padding: 6px 7px 3px 10px; }
+.term-head::before { content: ''; flex: none; width: 40px; height: 11px; margin-right: 4px; background: radial-gradient(circle at 5.5px 5.5px, #6c6a72 5px, transparent 5.5px), radial-gradient(circle at 20px 5.5px, #6c6a72 5px, transparent 5.5px), radial-gradient(circle at 34.5px 5.5px, #6c6a72 5px, transparent 5.5px); }
+.term-name { color: var(--t-dim); }
+.term-head .key { background: var(--t-key); color: var(--t-fg); box-shadow: 0 3px 0 rgba(0, 0, 0, .6); }
+.term-head .tsw { background: rgba(255, 255, 255, .06); }
+.term-head .tsw button { color: var(--t-dim); }
+.term-head .tsw button[aria-pressed="true"] { background: var(--t-key); color: var(--t-fg); box-shadow: 0 2px 0 rgba(0, 0, 0, .6); }
+.term .term-out { color: var(--t-fg); font-weight: 450; white-space: pre-wrap; overflow-wrap: anywhere; overflow-x: visible; }
+.term .term-out span, .term .term-out b { color: var(--t-fg); font-weight: inherit; }
+.term .pu { color: #33d17a; font-weight: 700; font-style: normal; }
+.term .pw { color: #62a0ea; font-weight: 700; font-style: normal; }
+.term .term-out.old, .term .term-out.old span, .term .term-out.old b { color: var(--t-dim); }
+.term .term-out.old .pu, .term .term-out.old .pw { opacity: .75; }
+.term .term-pr { color: var(--t-fg); }
+.term .term-ta { color: var(--t-fg); }
+.term .term-cur { background: var(--t-fg); }
+.term .term-fold > summary, .term .term-idle, .term .term-note { color: var(--t-dim); }
+.term .term-fold > summary::before { border-color: var(--t-dim); }
+.term .term-note b { color: var(--t-fg); }
+.term .term-back { scrollbar-color: var(--t-key) transparent; }
+.term .keys { background: var(--t-bar); border-top: 1px solid rgba(0, 0, 0, .55); }
+.term .keys button, .term .keys button.hk { background: var(--t-key); color: var(--t-fg); box-shadow: 0 3px 0 rgba(0, 0, 0, .6); }
+.term .keys button.hk.ent { background: var(--key); color: var(--on-key); box-shadow: 0 3px 0 var(--key-edge); }
+.term .keys button.sg { background: transparent; color: var(--t-fg); box-shadow: inset 0 0 0 1.5px var(--key); }

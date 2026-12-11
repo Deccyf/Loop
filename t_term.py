@@ -18,7 +18,8 @@ with sync_playwright() as p:
     def typ(text): pg.locator('.term-ta').click(); pg.keyboard.type(text)
     def enter(text=''):
         typ(text); pg.keyboard.press('Enter'); pg.wait_for_timeout(160)
-    prompt = lambda: ev("document.querySelector('.term-pt').textContent")
+    # the Linux courses' prompt is drawn as Ubuntu's terminal draws it, sam@loop:~$; the checks below compare the folder part
+    prompt = lambda: ev("document.querySelector('.term-pt').textContent").removeprefix('sam@loop:')
     screen = lambda: ev("document.querySelector('.term-back').innerText")
     typed = lambda: ev("document.querySelector('.term-ta').value")
     lines = lambda: ev("window.__loop.term().lines")
@@ -30,6 +31,7 @@ with sync_playwright() as p:
     task('lx1l2', 7)
     ok(ev("!!document.querySelector('.step .term') && !document.querySelector('.step .ed-ta')"), 'a Linux task opens as a terminal, with no editor')
     ok(prompt() == '~$ ', 'the line to type on starts with the machine’s own prompt: ' + repr(prompt()))
+    ok(ev("(() => { const p = document.querySelector('.term-pt'); return p.textContent === 'sam@loop:~$ ' && !!p.querySelector('.pu') && !!p.querySelector('.pw') && getComputedStyle(document.querySelector('.term')).backgroundColor === 'rgb(23, 20, 33)'; })()"), 'it looks like Ubuntu’s terminal: dark, with sam@loop:~$ in green and blue')
     a = ev("(() => { const t = document.querySelector('.term-ta'), l = document.getElementById(t.getAttribute('aria-labelledby')); return { hint: t.getAttribute('enterkeyhint'), cap: t.getAttribute('autocapitalize'), cor: t.getAttribute('autocorrect'), spell: t.getAttribute('spellcheck'), name: l ? l.textContent : '' }; })()")
     ok(a['hint'] == 'go' and a['cap'] == 'off' and a['cor'] == 'off' and a['spell'] == 'false', 'the keyboard’s Enter key is set to run the command, with capitals, correction and spell checking off: ' + str(a))
     ok('Command line' in a['name'] and '~$' in a['name'], 'the line has a label for screen readers, with the prompt in it: ' + repr(a['name']))

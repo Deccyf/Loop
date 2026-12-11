@@ -2143,8 +2143,18 @@
        stays, so only what is new is added, which is also what a screen reader then hears. echo says which prompt and typed line the
        addition should begin with, so that they can be picked out (and fold at the edge, as they did while being typed). If the text no
        longer begins with what is shown (clear, cls), the block is drawn again. */
+    /* The Linux courses' prompt is the folder and $, as the practice machine prints it; on screen it is drawn as Ubuntu's terminal draws
+       it, sam@loop:~/projects$, the user and machine in green and the folder in blue. Other prompts (a router's, Windows', Git's $) are
+       already the real thing, and are drawn as they are. */
+    const SHP = /^([~\/]\S*)\$ $/, shp = isSh(lang);
+    const pnode = p => {
+      const n = document.createElement('span'), m = shp && SHP.exec(p);
+      if (!m) { n.textContent = p; return n; }
+      n.innerHTML = '<i class="pu">sam@loop</i>:<i class="pw">' + esc(m[1]) + '</i>$ ';
+      return n;
+    };
     function draw(pre, had, text, echo) {
-      const put = (t, tag) => { if (!t) return; if (tag) { const n = document.createElement(tag); n.textContent = t; pre.appendChild(n); } else pre.appendChild(document.createTextNode(t)); };
+      const put = (t, tag) => { if (!t) return; if (tag === 'span') pre.appendChild(pnode(t)); else if (tag) { const n = document.createElement(tag); n.textContent = t; pre.appendChild(n); } else if (shp && !echo) { t.split(/(\n)/).forEach(l => { const m = /^([~\/]\S*\$ )(.*)$/.exec(l); if (m) { pre.appendChild(pnode(m[1])); if (m[2]) { const b = document.createElement('b'); b.textContent = m[2]; pre.appendChild(b); } } else if (l) pre.appendChild(document.createTextNode(l)); }); } else pre.appendChild(document.createTextNode(t)); };
       const more = !!had && text.slice(0, had.length) === had, d = more ? text.slice(had.length) : text, nl = more && d.charAt(0) === '\n' ? '\n' : '', rest = d.slice(nl.length);
       if (!more) pre.textContent = '';
       if (echo && echo.p && rest.slice(0, echo.p.length) === echo.p) {
@@ -2185,7 +2195,9 @@
     const idle = () => line.classList.toggle('idle', !ta.value && document.activeElement !== ta && !locked);
     function prompt() {
       const closed = sess.closed;
-      pt.textContent = sess.prompt; said.textContent = closed ? '' : sess.ask ? 'Your answer. ' : sess.more ? 'The next line. ' : 'Command line. ';
+      pt.textContent = ''; pt.appendChild(pnode(sess.prompt));
+      if (lang === 'win' && !box.dataset.shell) box.dataset.shell = /^PS /.test(sess.prompt) ? 'ps' : 'cmd';      // a window opened as PowerShell is PowerShell's blue; typing powershell in Command Prompt keeps its black, as on Windows
+      said.textContent = closed ? '' : sess.ask ? 'Your answer. ' : sess.more ? 'The next line. ' : 'Command line. ';
       line.hidden = closed; line.classList.toggle('hide', !!sess.hide); cc.hidden = !sess.more;
       ta.readOnly = locked || closed;
       place(); idle();
