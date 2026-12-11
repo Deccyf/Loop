@@ -62,7 +62,7 @@ with sync_playwright() as p:
     ok('fb ok' in foot() and 'Continue' in foot(), 'the task completes by itself when the last command makes it right: ' + foot()[:60])
     ok(ev("document.querySelector('.term').classList.contains('done') && document.querySelector('.term-ta').readOnly"), 'and the terminal stops taking commands')
     ok('Another way' in foot(), 'Another way is offered, as after a passed Check')
-    ok(ev("window.__loop.L().carry") == 'pwd\nlss\ncd projects\ncd site\nls\n', 'what is kept is the session, as a script: ' + repr(ev("window.__loop.L().carry")))
+    ok(ev("window.__loop.L().carry") == 'whoami\npwd\nlss\ncd projects\ncd site\nls\n', 'what is kept is the session, as a script: ' + repr(ev("window.__loop.L().carry")))
     # the same, with nothing wrong on the way: no miss, and the run of right answers goes up
     task('lx1l1', 7); enter('whoami'); typ('ls -a')
     ok(typed() == 'ls -a' and 'fb' not in foot(), 'a command typed and not entered has not run')
