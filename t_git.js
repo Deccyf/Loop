@@ -33,7 +33,7 @@ t('-S finds the one commit', o[3].split('\n').length === 1 && /Tidy the price li
 t('-- file finds three', o[4].split('\n').length === 3, o[4]);
 t('-n 2', o[5].split('\n').length === 2, o[5]);
 t('-3', o[6].split('\n').length === 3, o[6]);
-has('--stat lists files', o[7], 'menu.txt | modified');
+has('--stat lists files, with lines changed', o[7], ' menu.txt | 1 +\n 1 file changed, 1 insertion(+)');
 has('-p shows the change', o[8], '+Soup');
 has('a file without the dashes is explained', o[9], "git log -- hours.txt");
 has('an unknown option names the known ones', o[10], 'This practice repository knows');
@@ -48,7 +48,7 @@ has('show gives the change', o[2], '+Tea 20');
 t('show REV:file prints the old version', o[3].trim() === 'Tea 2\nCoffee 3\nScones 4', o[3]);
 t('show REV:file for a missing file fails', /does not exist|exists on disk|fatal/.test(o[4]), o[4]);
 has('diff between two commits', o[5], '-Tea 2');
-has('diff --stat', o[6], 'hours.txt | new file');
+has('diff --stat', o[6], ' hours.txt  | 1 +\n menu.txt   | 2 ++\n prices.txt | 2 +-\n 3 files changed, 4 insertions(+), 1 deletion(-)');
 t('diff --name-only', o[7].split('\n').sort().join(',') === 'hours.txt,menu.txt,prices.txt', o[7]);
 has('diff against one commit', o[8], '+Soup');
 
@@ -107,7 +107,7 @@ t('a bug in the oldest suspect is found', /Add prices|is the first bad commit/.t
 // ── amend and squash
 o = out(V('G3_FORGOT'), ['git add prices.txt', 'git commit --amend --no-edit', 'git log -n 1 --stat', 'git status']);
 has('--no-edit keeps the message', o[1], 'Add soup');
-has('the amended commit holds both files', o[2], 'prices.txt | modified');
+has('the amended commit holds both files', o[2], ' prices.txt | 1 +');
 has('nothing is left over', o[3], 'nothing to commit');
 o = out(V('G3_MESSY'), ['git merge --squash cakes', 'git status', 'git log --oneline', 'git commit -m "Add the cakes list"', 'git branch -d cakes', 'git branch -D cakes', 'git log --oneline']);
 has('a squash stops before committing', o[0], 'not updating HEAD');
@@ -180,5 +180,19 @@ has('a commit missing from the middle is named', chk(V('G3_BEHIND'), 'git fetch 
 t('a word the task insists on', !chk(SHOP, 'git revert HEAD', 'git revert HEAD', { must: [[/--no-edit/, 'say it']] }).ok);
 t('a word the task forbids', !chk(SHOP, 'git revert HEAD', 'git revert HEAD', { mustNot: [[/revert/, 'not that']] }).ok);
 
+// ── what real Git prints, checked against git 2.43 and Git's own source (December 2026)
+o = out(ONE, ['git tag v1.0', 'git branch side', 'git log --oneline -n 1']);
+has('decorations: HEAD, then tags, then other branches', o[2], '(HEAD -> main, tag: v1.0, side)');
+o = out(CLONED, ['git tag v2.0', 'git log --oneline -n 1']);
+has('decorations: a tag comes before origin/main', o[1], '(HEAD -> main, tag: v2.0, origin/main)');
+o = out(ONE, ['git switch -c side', 'echo "x" > x.txt', 'git add .', 'git commit -m "Side"', 'git switch main', 'git cherry-pick side', 'git log --oneline -n 1 side', 'git log --oneline -n 1']);
+t('cherry-pick makes a copy with an ID of its own', o[6].slice(0, 7) !== o[7].slice(0, 7) && /Side/.test(o[7]), o[6] + ' / ' + o[7]);
+o = out(ONE, ['git switch -c side', 'echo "x" > x.txt', 'git add .', 'git commit -m "Side"', 'git switch main', 'git merge --squash side']);
+has('squash merge of a branch that is simply ahead', o[5], 'Fast-forward\nSquash commit -- not updating HEAD\n x.txt | 1 +');
+o = out(ONE, ['echo "Jam" >> menu.txt', 'git commit -am "Two"', 'git checkout HEAD~1']);
+has('detached HEAD: git’s own advice', o[2], "You are in 'detached HEAD' state. You can look around, make experimental");
+has('detached HEAD: how to undo it', o[2], 'Or undo this operation with:\n\n  git switch -');
+o = out(CLONED, ['git fetch']);
+t('nothing new to fetch says nothing', o[0] === '', o[0]);
 console.log((fail ? 'FAIL' : 'PASS') + ': ' + pass + ' of ' + (pass + fail) + ' Git simulator tests');
 process.exit(fail ? 1 : 0);

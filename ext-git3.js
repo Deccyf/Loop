@@ -47,7 +47,7 @@ COURSE_GIT.units.push(
             md: '`-S` finds the commits that added or removed a piece of text, whatever their message says. It’s the tool for “when did this line appear?” and “who took that out?”.\n\nAdd `-p` and each commit is shown with its changes.',
             setup: G3_SHOP, code: `git log --oneline -S "Tea 20"\ngit log -p -S "Tea 20"` },
           { t: 'learn', h: 'By file',
-            md: 'Two dashes and then a file name keep only the commits that changed that file. The dashes tell Git that what follows is a file, not a branch.\n\n`--stat` adds the list of files each commit touched.',
+            md: 'Two dashes and then a file name keep only the commits that changed that file. The dashes tell Git that what follows is a file, not a branch.\n\n`--stat` adds the files each commit touched, with how many lines it changed in each.',
             setup: G3_SHOP, code: `git log --oneline -- prices.txt\ngit log -n 1 --stat` },
           { t: 'choice', q: 'The word Scones is in two files. You want the commit that first brought it into the project. Which search?',
             opts: ['`git log -S Scones`, and read the bottom line', '`git log --grep=Scones`, and read the top line', '`git log -- Scones`', '`git log -n 1 Scones`'], a: 0,

@@ -518,7 +518,7 @@
     /* Git & GitHub, Level 5 */
     g17: ['A real interactive rebase', 'On a practice branch of your own, make three small commits and a fixup for the first. Run `git rebase -i --autosquash main`, read the list that opens in your editor, change one `pick` to `reword`, and save it.'],
     g18: ['A second folder for real', 'In a repository of yours, with work in progress, run `git worktree add -b quick-fix ../quick-fix`. Open the new folder in your editor beside the first, commit something there, then remove it with `git worktree remove`.'],
-    g19: ['Protect a branch', 'In a public repository of yours, open Settings and add a ruleset (under Rules) or a branch protection rule (under Branches) for main that requires a pull request. Push to main to see it refused, then make the change with `gh pr create` and `gh pr merge --squash`.'],
+    g19: ['Protect a branch', 'In a public repository of yours, open Settings and add a ruleset (under Rules) for main that requires a pull request. Push to main to see it refused (a branch protection rule, under Branches, lets you past as the owner unless you also tick Do not allow bypassing the above settings), then make the change with `gh pr create` and `gh pr merge --squash`.'],
     g20: ['A Verified badge', 'Set Git to sign with your SSH key, add the key to GitHub as a signing key with `gh ssh-key add ~/.ssh/id_ed25519.pub --type signing`, and push a signed commit. Look for Verified beside it on GitHub.'],
     /* Linux, Level 3 */
     lx9: ['A script with commands', 'On a real Linux machine, write a script that understands `start`, `stop` and `status` as its first word, with a function for each, and a usage message for anything else.'],

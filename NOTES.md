@@ -2739,3 +2739,28 @@ logs and tasks); `ss -tln` shows fewer columns than the real one (Networking's p
 GNU puts a tab (they look the same); a script's syntax errors still say bash rather than the script's name and line; the private key
 file holds a sentence, not a real key, and so is smaller than a real one. From web search alone: Linux on about 62% of the websites
 whose system W3Techs can see, with Unix-like systems as a whole on about 92% (so "most of the world's web servers" stands).
+Git & GitHub, all five levels: 425 steps read (63 lessons), and its 20 project stages, 16 Try it for real cards, Blink's 15 lines and
+13 diagrams. Each kind of command the lessons show was run in real git 2.43 (with init.defaultBranch main), and the practice
+terminal's words compared with git's own source on GitHub (master, December 2026), gh's source (cli/cli), and GitHub's documentation
+(github/docs). Corrections, 15. The ones that would have bitten on a real machine: today's Git (git 2.43, tried here) stops a `git pull`
+that has to combine two lines of work and asks how, unless `pull.rebase` is set (g4l2 now says so); a new repository's first branch is master
+unless `init.defaultBranch` says main (g3l1); Now for real (g4lr) now sets both, has GitHub's Add README switch where a tick box
+was, and says that only Git for Windows opens a browser to sign in (`gh auth login` elsewhere, as GitHub's docs recommend); a branch
+protection rule lets the repository's administrators push past it unless told not to, so "turned away, whoever makes it" (g19l1)
+and the Try it for real card for unit 19 now say so, and the card uses a ruleset. `actions/checkout@v4` is now `@v6`, as GitHub's
+docs use (the action itself is at v7). The hint for g16l3's second step gave a different command from the task's. "Most projects",
+"most teams" and "most software" are now "many" and "much". A card in the first lesson says what the practice terminal leaves out
+(hints, dates, full IDs), and the Actions lesson what gh shows besides.
+The practice Git, brought nearer the real one (tests added to t_git.js, 133 now): the names beside a commit come in git's order
+(HEAD and its branch, then tags, then remote branches, then other branches); `log --stat` and `diff --stat` show each file's count of
+lines and the totals, where they said "modified" and "new file"; the detached HEAD note is git's own, in place of words of its own;
+a squash merge of a branch that's simply ahead reports a fast-forward, as git does; fetch and pull print the address without .git
+and line the arrows up; a cherry-pick makes a commit with an ID of its own; a rejected push gives git's whole hint; leaving a
+detached HEAD (`git switch -`, `git bisect reset`) says where it left; bisect's answer ends with the commit's changes; `gh run view`
+opens with gh's own header and ends with the run's address.
+Not changed, and noted: the practice Git still leaves out hints in brackets, dates, line counts after a commit or merge, and full
+IDs (said in the first lesson); a pull that needs a merge merges without `pull.rebase` being set (said where it happens);
+`origin/HEAD` after a clone, the repository's own core.* settings in `git config --list`, and push's progress lines aren't shown;
+`git branch -d`'s refusal is worded as git 2.42 and earlier word it; gh run list has no ELAPSED or AGE columns, and log lines no
+times. From web search alone: Git 2.44's date, 23 February 2024 (the change itself is in its release notes); keys in public commits
+being found and used within minutes (Comparitech's and Palo Alto Networks' experiments).

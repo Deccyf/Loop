@@ -27,12 +27,12 @@ var G4_L1 = `git log -S "token=" --oneline`;
 var G4_L2 = G4_L1 + `\ngit reset --soft origin/main\necho "units=celsius" > config.txt\necho "token=live-9f8e7d" > .env\necho ".env" > .gitignore\ngit add .\ngit commit -m "Add the weather widget"`;
 var G4_L3 = G4_L2 + `\ngit push\ngit log origin/main -S "token=" --oneline`;
 
-var G4_FLOW = `name: Checks\non: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - name: README has a title\n        run: grep -q "^# " README.md`;
+var G4_FLOW = `name: Checks\non: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v6\n      - name: README has a title\n        run: grep -q "^# " README.md`;
 var G4_WF = 'mkdir -p .github/workflows\ncat > .github/workflows/check.yml << \'EOF\'\n' + G4_FLOW + '\nEOF';
-var G4_PRICES = `name: Checks\non: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - name: Every price is a number\n        run: |\n          echo "Lines that are not an item and a price:"\n          ! grep -vE "^[A-Za-z ]+ [0-9]+$" menu.txt`;
+var G4_PRICES = `name: Checks\non: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v6\n      - name: Every price is a number\n        run: |\n          echo "Lines that are not an item and a price:"\n          ! grep -vE "^[A-Za-z ]+ [0-9]+$" menu.txt`;
 var G4_CI = G4_TEAM + '\nmkdir -p .github/workflows\ncat > .github/workflows/check.yml << \'EOF\'\n' + G4_PRICES + '\nEOF\ngit add .\ngit commit -m "Check the prices"\ngit push';
 var G4_BROKEN = G4_CI + '\necho "Pie three" >> menu.txt\ngit commit -am "Add pie"';
-var G4_GUARD1 = `name: Guard\non: push\njobs:\n  checks:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - name: Every price is a number\n        run: '! grep -vE "^[A-Za-z ]+ [0-9]+$" menu.txt'`;
+var G4_GUARD1 = `name: Guard\non: push\njobs:\n  checks:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v6\n      - name: Every price is a number\n        run: '! grep -vE "^[A-Za-z ]+ [0-9]+$" menu.txt'`;
 var G4_GUARD2 = G4_GUARD1 + `\n      - name: No secrets\n        run: '! grep -q "password=" *.txt'`;
 var G4_GUARD3 = G4_GUARD2 + `\n      - name: Opening hours\n        run: bash test-hours.sh`;
 var G4_C1 = `mkdir -p .github/workflows\ncat > .github/workflows/guard.yml << 'EOF'\n` + G4_GUARD1 + `\nEOF\ngit add .\ngit commit -m "Guard the menu"\ngit push`;
@@ -150,7 +150,7 @@ COURSE_GIT.units.push(
         id: 'g14l1', title: 'Version numbers and tags', blurb: 'Semantic versioning, and tags that carry a message',
         steps: [
           { t: 'learn', h: 'Three numbers',
-            md: 'Most software is numbered MAJOR.MINOR.PATCH, a scheme called semantic versioning. A fix that changes nothing else goes up a patch: 1.4.2 to 1.4.3. Something new that doesn’t break what was there goes up a minor: 1.5.0. A change that breaks things people relied on goes up a major: 2.0.0.\n\nThe number alone tells anyone using it whether updating is safe. This project has two releases so far.',
+            md: 'Much software is numbered MAJOR.MINOR.PATCH, a scheme called semantic versioning. A fix that changes nothing else goes up a patch: 1.4.2 to 1.4.3. Something new that doesn’t break what was there goes up a minor: 1.5.0. A change that breaks things people relied on goes up a major: 2.0.0.\n\nThe number alone tells anyone using it whether updating is safe. This project has two releases so far.',
             setup: G4_TEAM, code: `git tag\ngit log --oneline` },
           { t: 'choice', q: 'Version 2.3.1 has a bug in its search, and the fix changes nothing else. What’s the next version?',
             opts: ['2.3.2', '2.4.0', '3.0.0', '2.3.1.1'], a: 0,
@@ -342,25 +342,25 @@ COURSE_GIT.units.push(
             md: 'GitHub Actions runs commands for you whenever something happens, usually a push. The commands are described in a workflow: a YAML file in .github/workflows. YAML uses indents to show what belongs to what, so the spaces matter.\n\nThis one checks that the README starts with a title. `on: push` says when it runs. The job, test, runs on a fresh Ubuntu machine. Its steps check out the project’s files, then run a command.',
             setup: G4_TEAM, code: G4_WF + `\ncat .github/workflows/check.yml\ngit add .\ngit commit -m "Add checks"\ngit push\ngh run list` },
           { t: 'learn', h: 'Reading a run',
-            md: '`gh` is GitHub’s own command. `gh run view` shows the latest run: each job, and each step with a tick or a cross. On github.com the same appears under the Actions tab, and beside each commit.',
+            md: '`gh` is GitHub’s own command. `gh run view` shows the latest run: each job, and each step with a tick or a cross. On github.com the same appears under the Actions tab, and beside each commit.\n\nA real gh says a little more, such as how long each run took, and lists a job’s steps only when it has failed, or with `--verbose`.',
             setup: G4_TEAM + '\n' + G4_WF + '\ngit add .\ngit commit -m "Add checks"\ngit push', code: `gh run view` },
-          { t: 'choice', q: 'What does the step `uses: actions/checkout@v4` do?',
+          { t: 'choice', q: 'What does the step `uses: actions/checkout@v6` do?',
             opts: ['Copies the project’s files onto the job’s machine', 'Checks the code for mistakes before it runs', 'Switches the job to another branch', 'Installs Git on the machine'], a: 0,
             why: 'Each job starts on a fresh, empty machine. Without checkout, the next steps would find no files to work on.' },
           { t: 'learn', h: 'A step that fails',
             md: 'A step fails when its command finishes with an error, and a failed step stops the job. Here a change removes the README’s title, and the run goes red. `--log-failed` shows what the failing step printed.',
             setup: G4_TEAM + '\n' + G4_WF + '\ngit add .\ngit commit -m "Add checks"\ngit push', code: `echo "Cafe" > README.md\ngit commit -am "Shorten the README"\ngit push\ngh run list\ngh run view\ngh run view --log-failed` },
-          { t: 'blank', q: 'Run the job on a fresh Ubuntu machine', setup: G4_TEAM, code: `mkdir -p .github/workflows\ncat > .github/workflows/check.yml << 'EOF'\nname: Checks\non: push\njobs:\n  test:\n    runs-on: ___\n    steps:\n      - uses: actions/checkout@v4\n      - run: grep -q "Tea" menu.txt\nEOF\ngit add .\ngit commit -m "Add checks"\ngit push\ngh run list`, gaps: ['ubuntu-latest'],
+          { t: 'blank', q: 'Run the job on a fresh Ubuntu machine', setup: G4_TEAM, code: `mkdir -p .github/workflows\ncat > .github/workflows/check.yml << 'EOF'\nname: Checks\non: push\njobs:\n  test:\n    runs-on: ___\n    steps:\n      - uses: actions/checkout@v6\n      - run: grep -q "Tea" menu.txt\nEOF\ngit add .\ngit commit -m "Add checks"\ngit push\ngh run list`, gaps: ['ubuntu-latest'],
             opts: ['ubuntu-latest', 'my-computer', 'github', 'linux'],
             why: '`runs-on` names the kind of machine. ubuntu-latest is the usual choice, and windows-latest and macos-latest also exist.' },
           { t: 'code', q: 'Add a workflow at .github/workflows/check.yml called Checks, which runs on push. Its job, test, runs on ubuntu-latest, checks out the files, and has a step named “README has a title” that runs `grep -q "^# " README.md`. Commit it as “Add checks” and push.', setup: G4_TEAM, starter: `mkdir -p .github/workflows\n`,
             nudge: 'Write the file with `cat > … << \'EOF\'`, line by line, with the indents. Under `steps:`, each step starts with a dash.',
-            hint: 'The lines are: `name: Checks`, `on: push`, `jobs:`, `  test:`, `    runs-on: ubuntu-latest`, `    steps:`, `      - uses: actions/checkout@v4`, `      - name: README has a title`, and `        run: grep -q "^# " README.md`. Then `git add .`, `git commit -m "Add checks"`, `git push`.',
+            hint: 'The lines are: `name: Checks`, `on: push`, `jobs:`, `  test:`, `    runs-on: ubuntu-latest`, `    steps:`, `      - uses: actions/checkout@v6`, `      - name: README has a title`, and `        run: grep -q "^# " README.md`. Then `git add .`, `git commit -m "Add checks"`, `git push`.',
             sol: G4_WF + `\ngit add .\ngit commit -m "Add checks"\ngit push` },
           { t: 'fix', q: 'The check fails even though the README has a title. Find out why with `gh run view --log-failed`, and fix the workflow.', setup: G4_TEAM,
             starter: `mkdir -p .github/workflows\ncat > .github/workflows/check.yml << 'EOF'\nname: Checks\non: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - name: README has a title\n        run: grep -q "^# " README.md\nEOF\ngit add .\ngit commit -m "Add checks"\ngit push\ngh run view --log-failed`,
             nudge: 'The log says README.md doesn’t exist. Each job starts on an empty machine. What puts the files there?',
-            hint: 'Add `      - uses: actions/checkout@v4` as the first step, then commit and push again.',
+            hint: 'Add `      - uses: actions/checkout@v6` as the first step, then commit and push again.',
             sol: G4_WF + `\ngit add .\ngit commit -m "Add checks"\ngit push` }
         ]
       },
@@ -402,7 +402,7 @@ COURSE_GIT.units.push(
           { t: 'code', carry: true, q: 'Stage 2. Add a second step, named “No secrets”, that runs `! grep -q "password=" *.txt`, so that the run fails if any of the .txt files has a password in it. Commit as “Look for secrets too” and push.', setup: G4_GUARD,
             starter: G4_C1 + `\n`,
             nudge: 'Write the workflow file again with the new step at the end, in quotes like the first.',
-            hint: 'After the first step: `      - name: No secrets` and `        run: \'! grep -rq "password=" .\'`.',
+            hint: 'After the first step: `      - name: No secrets` and `        run: \'! grep -q "password=" *.txt\'`.',
             sol: G4_C2 },
           { t: 'code', carry: true, q: 'Stage 3. Add a third step, named “Opening hours”, that runs `bash test-hours.sh`. Commit as “Check the opening hours”, push, and show the run.', setup: G4_GUARD,
             starter: G4_C2 + `\n`,

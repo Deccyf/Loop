@@ -410,7 +410,7 @@
   "step": 6,
   "name": "wider indents",
   "want": "ok",
-  "code": "mkdir -p .github/workflows\ncat > .github/workflows/check.yml << 'EOF'\nname: Checks\non: push\njobs:\n    test:\n        runs-on: ubuntu-latest\n        steps:\n            - uses: actions/checkout@v4\n            - name: README has a title\n              run: grep -q \"^# \" README.md\nEOF\ngit add .\ngit commit -m \"Add checks\"\ngit push"
+  "code": "mkdir -p .github/workflows\ncat > .github/workflows/check.yml << 'EOF'\nname: Checks\non: push\njobs:\n    test:\n        runs-on: ubuntu-latest\n        steps:\n            - uses: actions/checkout@v6\n            - name: README has a title\n              run: grep -q \"^# \" README.md\nEOF\ngit add .\ngit commit -m \"Add checks\"\ngit push"
  },
  {
   "lesson": "g16l1",
@@ -431,7 +431,7 @@
   "want": "no",
   "sub": [
    [
-    "      - uses: actions/checkout@v4\n",
+    "      - uses: actions/checkout@v6\n",
     ""
    ]
   ]

@@ -308,7 +308,7 @@ COURSE_GIT.units.push(
         id: 'g19l1', title: 'Rules for main', blurb: 'Protected branches, pull requests from the terminal, and code owners',
         steps: [
           { t: 'learn', h: 'Main says no', oops: true,
-            md: 'On this team’s repository, main is protected. On GitHub that’s set under the repository’s Settings, with a branch protection rule or a ruleset: changes must arrive through a pull request, and a pull request needs an approving review before it can be merged.\n\nA push straight to main is turned away, whoever makes it.',
+            md: 'On this team’s repository, main is protected. On GitHub that’s set under the repository’s Settings, with a branch protection rule or a ruleset: changes must arrive through a pull request, and a pull request needs an approving review before it can be merged.\n\nA push straight to main is turned away. A ruleset applies to everyone it doesn’t name as an exception; a branch protection rule lets the repository’s administrators past, unless it’s set not to.',
             setup: G5_TEAM, code: `echo "Tea 2" > prices.txt\necho "Toast 1" >> prices.txt\ngit commit -am "Fix the price of tea"\ngit push` },
           { t: 'choice', q: 'Why does GitHub turn that push away?',
             opts: ['main is protected, so changes must come through a pull request', 'The commit has a mistake in it that GitHub has spotted', 'You need to pull first, because main has moved on', 'Nobody is allowed to change `prices.txt` on GitHub'], a: 0,

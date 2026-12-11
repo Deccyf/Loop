@@ -119,13 +119,22 @@
       else for (i = 0; i < p.length; i++) { c = p.charAt(i); if (c === '\\' && i + 1 < p.length) { d = p.charAt(++i); out += '+?|(){}'.indexOf(d) >= 0 ? d : '\\' + d; } else out += '+?|(){}'.indexOf(c) >= 0 ? '\\' + c : c; }
       try { return new RegExp(out, nocase ? 'im' : 'm'); } catch (e) { return null; }
     }
+    /* The names beside a commit, in the order git prints them: HEAD and the branch you're on, then tags, then remote branches,
+       then any other branches, each group in reverse order of name (git collects them in order of name and lists them newest-added first). */
+    /* What a fetch prints: From and the address, without the .git on its end, then a line for each branch that moved, its name padded
+       to line the arrows up (at least 10 wide), as git fetch lays it out */
+    function fetched(url, rows) {
+      if (!rows.length) return '';
+      var w = Math.max.apply(null, [10].concat(rows.map(function (x) { return x[1].length; })));
+      return 'From ' + String(url).replace(/\/+$/, '').replace(/\.git$/, '') + '\n' + rows.map(function (x) { return x[0] + (x[1] + new Array(w + 1).join(' ')).slice(0, w) + ' -> ' + x[2]; }).join('\n');
+    }
     function decorate(r, id) {
-      var d = [], h = tipOf(r);
+      var d = [], rev = function (a) { return a.slice().sort().reverse(); };
       if (r.detached === id) d.push('HEAD');
-      keys(r.branches).forEach(function (b) { if (r.branches[b] === id) d.push(b === r.head && !r.detached ? 'HEAD -> ' + b : b); });
-      d.sort(function (a, b) { return (/^HEAD/.test(b) ? 1 : 0) - (/^HEAD/.test(a) ? 1 : 0); });
-      keys(r.seen).forEach(function (k) { if (r.seen[k] === id) d.push(k); });
-      keys(r.tags || {}).forEach(function (k) { if (r.tags[k] === id) d.push('tag: ' + k); });
+      if (!r.detached && r.branches[r.head] === id) d.push('HEAD -> ' + r.head);
+      rev(keys(r.tags || {})).forEach(function (k) { if (r.tags[k] === id) d.push('tag: ' + k); });
+      rev(keys(r.seen)).forEach(function (k) { if (r.seen[k] === id) d.push(k); });
+      rev(keys(r.branches)).forEach(function (b) { if (r.branches[b] === id && (b !== r.head || r.detached)) d.push(b); });
       return d.length ? ' (' + d.join(', ') + ')' : '';
     }
     /* git log --format: %h and %H the commit, %s its message, %an and %ae who made it, %d its branches and tags, %n a new line */
@@ -367,7 +376,7 @@
           if (un) list = list.slice(0, un);
           return list.map(function (c) {
             var sg = st.sig && c.sig ? sigOf(sim, r, c).line + '\n' : '', head1 = st.fmt !== null ? sg + fmtLine(r, c, st.fmt, sim) : st.one ? sg + c.id + decorate(r, c.id) + ' ' + c.msg : 'commit ' + c.id + decorate(r, c.id) + '\n' + sg + 'Author: ' + authorOf(c) + '\n\n    ' + c.msg, ch = changes(rt(c), c.tree), extra = [];
-            if (st.stat) extra.push(ch.map(function (x) { return ' ' + x[1] + ' | ' + x[0]; }).concat(' ' + plural(ch.length, 'file') + ' changed').join('\n'));
+            if (st.stat) extra.push(diffstat(rt(c), c.tree));      // each file, how many lines changed, a bar of + and -, then the totals
             if (st.patch) ch.forEach(function (x) { extra.push('diff --git a/' + x[1] + ' b/' + x[1] + '\n--- a/' + x[1] + '\n+++ b/' + x[1] + '\n' + lineDiff(rt(c)[x[1]], c.tree[x[1]]).join('\n')); });
             return head1 + (extra.length ? '\n' + (st.one ? '' : '\n') + extra.join('\n') : '');
           }).join((st.one || st.fmt !== null) && !st.stat && !st.patch ? '\n' : '\n\n');
@@ -395,7 +404,7 @@
             r.bisect = { orig: r.head, good: [], bad: null }; return 'status: waiting for both good and bad commits';
           }
           if (!b) return sim.fail('You need to start by "git bisect start"');
-          if (name === 'reset') { checkoutTree(f, treeAt(r, r.branches[b.orig])); r.detached = null; r.head = b.orig; r.bisect = null; return "Switched to branch '" + r.head + "'"; }
+          if (name === 'reset') { checkoutTree(f, treeAt(r, r.branches[b.orig])); id = r.detached; r.detached = null; r.head = b.orig; r.bisect = null; return (id && id !== r.branches[r.head] ? 'Previous HEAD position was ' + id + ' ' + r.commits[id].msg + '\n' : '') + "Switched to branch '" + r.head + "'"; }
           if (name !== 'good' && name !== 'bad') return sim.fail('usage: git bisect start | good [commit] | bad [commit] | reset');
           id = plain[1] ? resolve(r, plain[1]) : tip;
           if (!id) return sim.fail("fatal: bad revision '" + plain[1] + "'");
@@ -405,7 +414,7 @@
           st = {}; b.good.forEach(function (g) { Object.keys(ancestors(r, g)).forEach(function (c) { st[c] = true; }); });
           if (st[b.bad]) return sim.fail('error: that makes no sense: the bad commit is one that a good commit was built on.\nA bisect needs the fault to have come in after the good commit.');
           list = Object.keys(ancestors(r, b.bad)).filter(function (c) { return !st[c] && c !== b.bad; }).map(function (c) { return r.commits[c]; }).sort(function (x, y) { return x.n - y.n; });      // the suspects still untested, oldest first
-          if (!list.length) return b.bad + ' is the first bad commit\ncommit ' + b.bad + '\nAuthor: You <you@example.com>\n\n    ' + r.commits[b.bad].msg;
+          if (!list.length) return b.bad + ' is the first bad commit\ncommit ' + b.bad + '\nAuthor: ' + authorOf(r.commits[b.bad]) + '\n\n    ' + r.commits[b.bad].msg + '\n\n' + diffstat(treeAt(r, r.commits[b.bad].parents[0]), r.commits[b.bad].tree);      // with what it changed, as git shows it
           i = list[Math.floor((list.length - 1) / 2)]; un = Math.floor(list.length / 2);
           checkoutTree(f, i.tree); r.detached = i.id;
           return 'Bisecting: ' + plural(un, 'revision') + ' left to test after this (roughly ' + plural(Math.ceil(Math.log(un + 1) / Math.LN2), 'step') + ')\n[' + i.id + '] ' + i.msg;
@@ -416,7 +425,8 @@
             id = resolve(r, name[0]); st = name[1] ? resolve(r, name[1]) : null;
             if (!id || (name[1] && !st)) return sim.fail("fatal: ambiguous argument '" + (id ? name[1] : name[0]) + "': unknown revision or path not in the working tree.");
             list = [treeAt(r, id), name[1] ? treeAt(r, st) : f.files];
-            if (flags.indexOf('--stat') >= 0 || flags.indexOf('--name-only') >= 0) return changes(list[0], list[1]).map(function (c) { return flags.indexOf('--name-only') >= 0 ? c[1] : ' ' + c[1] + ' | ' + c[0]; }).join('\n');
+            if (flags.indexOf('--name-only') >= 0) return changes(list[0], list[1]).map(function (c) { return c[1]; }).join('\n');
+            if (flags.indexOf('--stat') >= 0) return diffstat(list[0], list[1]);
             changes(list[0], list[1]).forEach(function (c) { out.push('diff --git a/' + c[1] + ' b/' + c[1], '--- a/' + c[1], '+++ b/' + c[1], lineDiff(list[0][c[1]], list[1][c[1]]).join('\n')); });
             return out.join('\n');
           }
@@ -466,14 +476,14 @@
           }
           if (name === '-') name = r.prev || r.head;
           if (r.detached && name in r.branches) {            // back from an old commit to a branch
-            rt = treeAt(r, r.branches[name]); checkoutTree(f, rt); r.detached = null; r.head = name;
-            return "Switched to branch '" + name + "'";
+            rt = treeAt(r, r.branches[name]); checkoutTree(f, rt); id = r.detached; r.detached = null; r.head = name;
+            return (id !== r.branches[name] ? 'Previous HEAD position was ' + id + ' ' + r.commits[id].msg + '\n' : '') + "Switched to branch '" + name + "'";      // git says where it left, when that wasn't the branch's own commit
           }
           if (!(name in r.branches) && !(cmd === 'checkout' && name in r.index) && (id = resolve(r, name))) {      // an old commit: look, don't touch
             if (cmd === 'switch' && flags.indexOf('--detach') < 0) return sim.fail("fatal: a branch is expected, got commit '" + name + "'\nhint: If you want to detach HEAD at the commit, try again with the --detach option.");
             if (!same(head, r.index) || changes(r.index, f.files).some(function (c) { return c[0] !== 'new file'; })) return sim.fail('error: Your local changes would be overwritten by checkout.\nPlease commit your changes or stash them before you switch.\nAborting');
             checkoutTree(f, treeAt(r, id)); r.detached = id;
-            return "Note: switching to '" + name + "'.\n\nYou are in 'detached HEAD' state: looking at an old commit, with no branch.\nTo return, run: git switch -\n\nHEAD is now at " + id + ' ' + r.commits[id].msg;
+            return "Note: switching to '" + name + "'.\n\nYou are in 'detached HEAD' state. You can look around, make experimental\nchanges and commit them, and you can discard any commits you make in this\nstate without impacting any branches by switching back to a branch.\n\nIf you want to create a new branch to retain commits you create, you may\ndo so (now or later) by using -c with the switch command. Example:\n\n  git switch -c <new-branch-name>\n\nOr undo this operation with:\n\n  git switch -\n\nTurn off this advice by setting config variable advice.detachedHead to false\n\nHEAD is now at " + id + ' ' + r.commits[id].msg;
           }
           if (cmd === 'checkout' && !(name in r.branches) && (name in r.index)) { f.files[name] = r.index[name]; return 'Updated 1 path from the index'; }
           if (!(name in r.branches)) return sim.fail(cmd === 'switch' ? 'fatal: invalid reference: ' + name : "error: pathspec '" + name + "' did not match any file(s) known to git");
@@ -500,6 +510,7 @@
             list = threeWay(treeAt(r, b), head, treeAt(r, id));
             if (list.clash.length) return sim.fail('error: this practice repository can only squash a branch that merges cleanly.\nConflict in ' + list.clash.join(', '));
             keys(r.index).forEach(function (k) { if (!(k in list.merged)) delete f.files[k]; }); keys(list.merged).forEach(function (k) { f.files[k] = list.merged[k]; }); r.index = copy(list.merged);
+            if (b === tip) return 'Updating ' + tip + '..' + id + '\nFast-forward\nSquash commit -- not updating HEAD\n' + diffstat(head, list.merged);      // the branch was simply ahead
             return 'Squash commit -- not updating HEAD\nAutomatic merge went well; stopped before committing as requested';
           }
           return mergeInto(sim, f, id, name);
@@ -644,7 +655,8 @@
           if (st.clash.length) return sim.fail('error: could not ' + (cmd === 'revert' ? 'revert' : 'apply') + ' ' + id + '... ' + r.commits[id].msg + '\nThe change touches lines that have changed since, in ' + st.clash.join(', ') + '. This practice terminal can’t do that step by hand: make the change in the file and commit it.');
           if (same(st.merged, head)) return sim.fail('On branch ' + r.head + '\nnothing to commit, working tree clean');
           msg = cmd === 'revert' ? 'Revert "' + r.commits[id].msg + '"' : r.commits[id].msg;
-          i = changes(head, st.merged).length; id = addCommit(r, msg, st.merged, [tip]); r.branches[r.head] = id; checkoutTree(f, st.merged);
+          // a cherry-picked commit is a copy with an ID of its own: a real one differs by when it was committed, even on the same parent
+          i = changes(head, st.merged).length; id = addCommit(r, msg, st.merged, [tip], cmd === 'cherry-pick' ? 'picked ' + id : undefined); r.branches[r.head] = id; checkoutTree(f, st.merged);
           return '[' + r.head + ' ' + id + '] ' + msg + '\n ' + plural(i, 'file') + ' changed';
         case 'rebase':
           st = { onto: null, squash: flags.indexOf('--autosquash') >= 0 };
@@ -787,8 +799,8 @@
             return 'To ' + url + '\n + ' + rt + '...' + id + ' ' + name + ' -> ' + name + ' (forced update)';
           }
           if (rt && !ancestors(r, id)[rt]) {
-            if (r.commits[rt]) return sim.fail('To ' + url + '\n ! [rejected]        ' + name + ' -> ' + name + ' (non-fast-forward)\nerror: failed to push some refs to \'' + url + "'\nhint: Updates were rejected because the tip of your current branch is behind\nhint: its remote counterpart.");      // you have its commit and have left it behind: the branch was rewritten here
-            return sim.fail('To ' + url + '\n ! [rejected]        ' + name + ' -> ' + name + ' (fetch first)\nerror: failed to push some refs to \'' + url + "'\nhint: Updates were rejected because the remote contains work that you do not have locally.");
+            if (r.commits[rt]) return sim.fail('To ' + url + '\n ! [rejected]        ' + name + ' -> ' + name + ' (non-fast-forward)\nerror: failed to push some refs to \'' + url + "'\nhint: Updates were rejected because the tip of your current branch is behind\nhint: its remote counterpart. If you want to integrate the remote changes,\nhint: use 'git pull' before pushing again.\nhint: See the 'Note about fast-forwards' in 'git push --help' for details.");      // you have its commit and have left it behind: the branch was rewritten here
+            return sim.fail('To ' + url + '\n ! [rejected]        ' + name + ' -> ' + name + ' (fetch first)\nerror: failed to push some refs to \'' + url + "'\nhint: Updates were rejected because the remote contains work that you do not\nhint: have locally. This is usually caused by another repository pushing to\nhint: the same ref. If you want to integrate the remote changes, use\nhint: 'git pull' before pushing again.\nhint: See the 'Note about fast-forwards' in 'git push --help' for details.");
           }
           carry(r.commits, h.commits, id); h.branches[name] = id; r.seen[un + '/' + name] = id;
           runWorkflows(sim, h, r.commits[id].tree, name, r.commits[id].msg, id);
@@ -805,19 +817,19 @@
             keys(h.branches).forEach(function (bn) {
               var was = r.seen[un + '/' + bn], now = h.branches[bn];
               carry(h.commits, r.commits, now); r.seen[un + '/' + bn] = now;
-              if (was !== now) list.push((was ? '   ' + was + '..' + now + '  ' : ' * [new branch]      ') + bn + ' -> ' + un + '/' + bn);
+              if (was !== now) list.push([was ? '   ' + was + '..' + now + '  ' : ' * [new branch]      ', bn, un + '/' + bn]);
             });
             Object.keys(r.commits).forEach(function (c) { r.seq = Math.max(r.seq, r.commits[c].n); });
-            return list.length ? 'From ' + url + '\n' + list.join('\n') : '';
+            return fetched(url, list);
           }
           rt = h.branches[name];
           if (!rt) return sim.fail("fatal: couldn't find remote ref " + name);
           carry(h.commits, r.commits, rt); Object.keys(r.commits).forEach(function (c) { r.seq = Math.max(r.seq, r.commits[c].n); });
           i = r.seen[un + '/' + name]; r.seen[un + '/' + name] = rt;
-          if (cmd === 'fetch') return i === rt ? '' : 'From ' + url + '\n   ' + (i || '0000000') + '..' + rt + '  ' + name + ' -> ' + un + '/' + name;
+          if (cmd === 'fetch') return i === rt ? '' : fetched(url, [['   ' + (i || '0000000') + '..' + rt + '  ', name, un + '/' + name]]);
           if (!same(head, r.index)) return sim.fail('error: Your local changes would be overwritten by merge.\nPlease commit your changes before you merge.');
-          if (flags.indexOf('--rebase') >= 0 || flags.indexOf('-r') >= 0) return (i === rt ? '' : 'From ' + url + '\n   ' + (i || '0000000') + '..' + rt + '  ' + name + ' -> ' + un + '/' + name + '\n') + sim.git0(['rebase', un + '/' + name]);      // replay your commits on top of theirs, in place of a merge
-          return (i === rt ? '' : 'From ' + url + '\n   ' + (i || '0000000') + '..' + rt + '  ' + name + ' -> ' + un + '/' + name + '\n') + mergeInto(sim, f, rt, un + '/' + name);
+          if (flags.indexOf('--rebase') >= 0 || flags.indexOf('-r') >= 0) return (i === rt ? '' : fetched(url, [['   ' + (i || '0000000') + '..' + rt + '  ', name, un + '/' + name]]) + '\n') + sim.git0(['rebase', un + '/' + name]);      // replay your commits on top of theirs, in place of a merge
+          return (i === rt ? '' : fetched(url, [['   ' + (i || '0000000') + '..' + rt + '  ', name, un + '/' + name]]) + '\n') + mergeInto(sim, f, rt, un + '/' + name);
       }
       return sim.fail("git: '" + cmd + "' is not a git command. See 'git --help'.");
     };
@@ -1053,9 +1065,11 @@
         run.jobs.forEach(function (j) { j.steps.forEach(function (st) { if (st.ok === false) { (st.log ? st.log.split('\n') : []).forEach(function (l) { lines.push(j.name + '\t' + st.name + '\t' + l); }); lines.push(j.name + '\t' + st.name + '\tProcess completed with exit code ' + (st.code || 1) + '.'); } }); });
         return lines.length ? lines.join('\n') : 'There are no failed steps in this run.';
       }
-      return (run.ok ? '✓ ' : 'X ') + run.workflow + ' · ' + run.id + '\nTriggered by a push to ' + run.branch + ': ' + run.title + '\n\nJOBS\n' +
+      // gh's own layout: the branch, the workflow and the run's number, how it was set off, the jobs, and where to look next. A real gh also gives
+      // each job's time and ID, and lists the steps of a job that failed (or of every job, with --verbose); here every job's steps are listed.
+      return (run.ok ? '✓ ' : 'X ') + run.branch + ' ' + run.workflow + ' · ' + run.id + '\nTriggered via push about 1 minute ago\n\nJOBS\n' +
         run.jobs.map(function (j) { return (j.ok ? '✓ ' : 'X ') + j.name + '\n' + j.steps.map(function (st) { return '  ' + (st.ok === true ? '✓ ' : st.ok === false ? 'X ' : '- ') + st.name + (st.ok === null ? ' (skipped)' : ''); }).join('\n'); }).join('\n') +
-        (run.ok ? '' : '\n\nTo see what failed, try: gh run view ' + run.id + ' --log-failed');
+        (run.ok ? '' : '\n\nTo see what failed, try: gh run view ' + run.id + ' --log-failed') + '\n' + (run.ok ? '\n' : '') + 'View this run on GitHub: ' + String(url).replace(/\.git$/, '') + '/actions/runs/' + run.id;
     }
     Sim.prototype.exec = function (line) {
       var a = words(line), f = this.cur, cmd = a[0], i, r, text, to;
