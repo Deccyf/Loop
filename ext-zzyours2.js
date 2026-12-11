@@ -620,7 +620,7 @@
     el9: ['Switch a real load', 'Buy an N-channel MOSFET whose data sheet gives its on-resistance at a gate voltage of 2.5 V, or a ready-made MOSFET board. With a 220 Ω resistor to the gate and 10 kΩ from the gate to ground, switch a 12 V LED strip or a small fan from its own supply, with the grounds joined, and dim it with PWM. Keep well away from mains.'],
     el10: ['Time a real capacitor', 'Wire GP20 through a 10 kΩ resistor to the positive leg of an electrolytic capacitor of 47 to 220 µF, its striped negative leg to GND, and GP28 to the point between them. Run your capacitor meter, and compare its answer with the value printed on the capacitor.'],
     el11: ['Read a real GPS', 'A GPS module, such as one built round u-blox’s NEO-6M, joins with four wires: power, ground, its TX to GP1 and its RX to GP0. Check first that its signals are 3.3 V. Put it by a window, run your sentence reader in Thonny, and give it a minute or two to find its fix.'],
-    el12: ['Run it from batteries', 'Put three AA cells in a holder with a switch. Join its red lead to VSYS, pin 39, through a Schottky diode such as a 1N5817, and its black lead to GND. Start your bike light from Thonny, then unplug the USB lead, and watch it carry on.'],
+    el12: ['Run it from batteries', 'Put three AA cells in a holder with a switch. Join its red lead to VSYS, pin 39, through a Schottky diode such as a 1N5817 with its band towards VSYS, and its black lead to GND. Start your bike light from Thonny, then unplug the USB lead, and watch it carry on.'],
   };
   Object.keys(REAL).forEach(function (k) { LOOP_REAL[k] = REAL[k]; });
 })();

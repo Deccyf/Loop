@@ -465,7 +465,7 @@ for i in range(5):
         id: 'el10l2', title: 'Capacitors', blurb: 'Storing charge, timing with it, and smoothing',
         steps: [
           { t: 'learn', h: 'A small store of charge',
-            md: 'A capacitor stores electric charge, a little like a tiny battery that fills and empties in moments. Its size is in farads. One farad is huge, so capacitors are marked in microfarads, `µF`, millionths of a farad, or nanofarads, `nF`, thousandths of those.\n\nThe bigger ones, electrolytic capacitors, have a right way round, with the negative leg marked by a stripe. Put one in backwards and it can swell or burst. Small ceramic ones go either way.\n\nNearly every chip has a 100 nF ceramic capacitor right beside its power pins, ready with the quick gulps of current that the wires can’t give fast enough.' },
+            md: 'A capacitor stores electric charge, a little like a tiny battery that fills and empties in moments. Its size is in farads. One farad is huge, so capacitors are marked in microfarads, `µF`, millionths of a farad, or nanofarads, `nF`, thousandths of those.\n\nThe bigger ones, electrolytic capacitors, have a right way round, with the negative leg marked by a stripe. Put one in backwards and it can swell or burst. Small ceramic ones go either way.\n\nMost chips have a 100 nF ceramic capacitor right beside their power pins, ready with the quick gulps of current that the wires can’t give fast enough.' },
           { t: 'learn', h: 'Filling through a resistor', fig: 'el-rc',
             md: 'Charge a capacitor through a resistor, and its voltage rises fast at first, then slower and slower as it nears the supply. How long it takes is set by the time constant: the resistance times the capacitance.\n\n`τ = R × C`\n\nAfter one time constant it has gone 63% of the way. After five, it’s as good as full. 10 kΩ and 100 µF make one second.',
             code: `import math
@@ -975,7 +975,7 @@ np.write()` },
             sol: EL3_BIKE2 },
           { t: 'code', carry: true, setup: EL3_BIKE, tol: 0.06, q: 'Stage 3. Save the battery. Read VSYS through `ADC(29)` every time round. Below 3.8 V, any state but `OFF` becomes `LOW`, in which only pixels 3 and 4 are red, flashing as in `FLASH`. A press in `LOW` switches the light `OFF`.',
             starter: EL3_BIKE2,
-            must: [[/ADC\s*\(\s*29\s*\)/, 'Read the battery with `ADC(29)`.']],
+            must: [[/ADC\s*\(\s*(29|3)\s*\)/, 'Read the battery with `ADC(29)`.']],
             nudge: 'The battery is one more event, checked after the button. `LOW` needs an entry in the table, and a case of its own for the colours.',
             hint: '`vsys = ADC(29)` before the loop, and `"LOW": "OFF"` in `NEXT`. In the loop, `volts = vsys.read_u16() * 3.3 / 65535 * 3`, and after the press, `if volts < 3.8 and state != "OFF":` then `state = "LOW"`. Start the colours with `np.fill((0, 0, 0))`, and for `LOW` while `t % 500 < 250`, set `np[3]` and `np[4]` red.',
             sol: EL3_BIKE3,

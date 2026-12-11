@@ -1552,3 +1552,81 @@ for every `if`, `(B)` for arrays and pointers, and CALL, RET and the stack for f
 stack, such as `LOAD (SP+2)`, and saving B in a function wants `PUSH B` and `POP B` (160 and 161, by the rule that B adds 32); opcodes from
 132 are free. UTF-8 can use `DATA` strings and the screen, which shows a byte it can't draw as a replacement character. A system call can
 be shown as a CALL to a fixed address that the program doesn't own.
+
+## Electronics, Level 3 (10 and 11 December 2026, on its own branch, not yet merged or published)
+Units el9 to el12, Intermediate: the parts round the Pico, on the same practice board.
+What went in: ext-el3.js (12 lessons, 98 steps, 27 tasks). Switching bigger things: an NPN transistor as a low-side switch (collector,
+base and emitter, gain from the data sheet, three times the base current for fully on, the base resistor from 2.6 V, rounding down,
+where a pin's 4 mA runs out), an N-channel MOSFET (gate, drain and source, 220 Ω to the gate and 10 kΩ to ground, on-resistance at
+2.5 V and what "logic level" can mean, the heat as I² × R), PWM through it, relays (coil and contacts, COM, NO and NC, isolation, a
+70 Ω coil's 71 mA, the transistor and flyback diode on relay boards, never PWM), never mains (the rating on a relay board is about
+its contacts, not about you; 12 V or less here; a certified smart plug and an electrician for the wall), and hysteresis, two
+thresholds so that nothing chatters; build: a stair light (a press, a fade, and a press that starts it again, by the clock). Volts
+and capacitors: dividers (`Vin × R2 ÷ (R1 + R2)`, measuring more than 3.3 V, the Pico's own divider of three on VSYS read by
+`ADC(29)`, and why the W boards differ), 5 V parts beside 3.3 V pins (an HC-SR04's echo through 1 kΩ and 2 kΩ, level shifters),
+capacitors (µF and nF, electrolytics have a right way round, 100 nF beside a chip), the time constant `τ = R × C` with 63% and five
+of them, filling, timing and emptying one on the board, and smoothing PWM into a steady voltage; build: a capacitor meter (time it,
+size it, show it on the display). More ways to talk: UART (TX to RX each way and a shared ground, the baud rate, one partner), a
+loopback wire, a GPS's NMEA sentences (`$GPRMC` and `$GPGGA`, a fix, `decode()`, `strip()` and `split(",")`, degrees and minutes),
+lines in pieces with no `timeout`, nonsense and `UnicodeError` at the wrong speed, SPI in outline; addressable LEDs with MicroPython's
+`neopixel` (24 bits each, passed along the strip, `(r, g, b)`, nothing until `write()`, `fill()`, a bar for a reading, 60 mA at full
+white and 20 in everyday use by Adafruit's reckoning, 5 V and a level shifter such as the 74AHCT125); build: a speedometer (a GPS's
+knots, in miles an hour, in lights). A gadget on its own: batteries into VSYS (pin 39, about 1.8 to 5.5 V, three AA cells or one
+lithium cell, a Schottky diode with USB), linear and switching regulators (the heat a linear one makes, the Pico's buck-boost),
+capacity and hours with a fifth kept back, an average current, a battery watched through `ADC(29)`; state machines (one `state`
+variable, events and what each state does, a table of next states, a state that ends by itself, a crossing); build: a bike light
+(two states, then `FLASH`, then a `LOW` state when the battery falls). Two `oops` cards (lines in pieces, the wrong speed). Diagrams
+el-npn, el-mosfet, el-relay, el-divider, el-rc, el-uart and el-states. Four project stages and four "Try it for real" cards in
+ext-zzyours2.js.
+Engine (src/core/12-micropython.js): the practice board gains a third row of parts and a strip. A 12 V lamp through a MOSFET on GP21,
+a pin like any other with a name of its own. A capacitor (100 µF unless a step's `cap` says) charged through 10 kΩ from GP20 and read
+on GP28: an output drives it towards 3.3 V or 0, PWM towards its average, a pull resistor through another 50 kΩ, and an input holds
+it, each by `e^(-t/RC)` exactly. VSYS on ADC channel 3 through the divider of three (4.8 V on USB, or the step's `vsys` battery).
+`machine.UART` as the rp2 port has it (ports/rp2/machine_uart.c, extmod/machine_uart.c, py/stream.c): two UARTs, the pins each can
+use ("bad TX pin", "bad RX pin", "UART(2) doesn't exist"), 115200 unless told, 256 bytes of buffer and the chip's 32-byte FIFO
+behind them, bytes that arrive with no room lost, `timeout` for the first character of a read and `timeout_char` (at least
+13000 ÷ baud + 1 ms) between characters, each wait ending when the millisecond count goes past it, `readline()` one byte at a time
+with `timeout` for each (so with none it gives up as soon as it catches up), `read()` as MicroPython's readall, `read(n)`,
+`readinto`, `readchar`, `write`, `writechar`, `any`, `flush`, `txdone`, `deinit` and the repr. A GPS on UART0 (GP0 and GP1) sends
+RMC and GGA at 9600 baud, half a second into every second, with checksums, from Greenwich heading north-east at the speed the step
+scripts (`gps: { fix, speed }`; a fix at 3 s and a rider speeding up to 13.5 knots unless told). A wire from GP8 to GP9 brings UART1's
+own bytes back, each arriving when its 10 bits have gone. At the wrong speed each character arrives as one wrong byte, with line ends
+kept, and `decode()` stops with MicroPython's `UnicodeError`. `machine.bitstream`, and MicroPython's `neopixel.py` from
+micropython-lib run as it is (MIT, its notice beside it): a strip of eight on GP22 takes three bytes each, green first, while GP22 is
+an output. New messages and tips: "Nothing reached the strip … call `np.write()`", "pixel 2 of the strip should be blue (0, 0, 40),
+but yours is green (0, 40, 0)", the capacitor's pin "at 50% duty", the strip changed over 300 times, and tips for the UART's errors,
+`None` from a read, and the imports. The board draws the lamp glowing, the capacitor filling with its voltage, the GPS with a light
+that blinks once it has a fix, a battery when a step scripts one, and the strip in its colours; each has a row in the timeline (the
+strip as eight thin lanes), words for screen readers, and a part in EL.view (pixel, cap, vsys, fix). The new rows are drawn only once a
+program uses one, so Levels 1 and 2 draw, say and judge exactly as before (check-el.js --show prints the same for all 201 of their
+steps, and a hash of every drawing, timeline and goal box of their examples and model answers is unchanged).
+The practice board's simplifications, each said in a lesson: asking a UART how much is waiting takes 1 ms, as reading a pin does;
+the GPS sends only two kinds of sentence and ignores what it's sent; the capacitor sees PWM as its average; writing to the strip takes
+no time.
+App, kept small: the editor's words (`UART(`, `NeoPixel(`, `readline()` and so on), two more names coloured as built in, the
+Playground's start text names the new parts and it has two more examples (a rainbow, the GPS), and the new parts' styles are under
+the Electronics line at the end of style.css. The tip for a failed `machine` import now names `UART` too, and src/README.md's row
+for the engine says what Level 3 added. ADC channel 3 used to read a fixed 33000, which no lesson or test read; it now reads VSYS.
+Checks: t_el3.js (82 tests) beside t_el.js (91) and t_el2.js (143), all passing, the older two unchanged; check-el.js (299 steps, 78 tasks, 193
+other answers in elcases.json, 58 of them new); check-all, check-spell, check-choice and check-blink clean. Walked: the 12 new lessons right, and
+wrong (74 wrong answers), console clean, and Levels 1 and 2 right (26 lessons, the project and Now for real included). Layout clean at
+320 px (layout.py, 1077 screens, and its search run on all 197 screens of the new lessons' steps, feedback and second misses);
+accessibility 0 problems (sweep.py axe, and the same scan on every card, board and goal box of the new lessons, in both themes, 196
+screens).
+Checked on 10 December 2026. docs.micropython.org and the makers' sites couldn't be fetched here, so MicroPython's facts come from its
+source and docs' source on GitHub (ports/rp2/machine_uart.c, extmod/machine_uart.c, py/stream.c, py/objstr.c, ports/rp2/boards/
+manifest.py, docs/rp2/quickref.rst, docs/library/machine.rst, neopixel.rst and machine.UART.rst) and micropython-lib's neopixel.py.
+Through web search: the BC337's gain of 100 to 630 and 800 mA; the AO3400A's 48 mΩ at 2.5 V (and 32 mΩ at 4.5 V); the SRD-05VDC's
+70 Ω coil and 360 mW; the RP2040's 4 mA default drive and 50 mA for all pins together; VSYS/3 on GP29 and the W boards' shared pin;
+VSYS's 1.8 to 5.5 V and the diode from VBUS; a bare Pico at about 20 mA in MicroPython (Jeff Geerling's measurement); an alkaline
+AA's 2,900 mAh at 25 mA (Energizer); the HC-SR04's 5 V echo; the WS2812B's input threshold (0.7 × VDD in older data sheets, 0.55 in
+newer ones), Adafruit's 60 mA and 20 mA, and their 74AHCT125 advice; the NEO-6M's 9600 baud, 1 Hz and its six default sentences; a
+NeoPixel Stick of eight at £5.40 (The Pi Hut).
+Not confirmed: the Pico's own regulator by part number (the lesson calls it a buck-boost, which Raspberry Pi's Pico W data sheet does),
+so it isn't named; how long a NEO-6M takes to find its first fix (the card says a minute or two); a typical gate resistor and
+pull-down (220 Ω and 10 kΩ are common practice, and the lesson says "about"); the exact garbage a UART reads at the wrong speed (the
+practice board's is its own, and the lesson says so).
+Next: Level 4 (the Pico W and Pico 2 W on Wi-Fi with `network.WLAN`, fetching a page and serving one, MQTT in outline; files on the
+Pico, logging to CSV, `main.py` and `boot.py`; `RTC` and NTP; `lightsleep` and `deepsleep` with the battery sums from el12l1).
+Worth knowing: the board has no network and no file system yet, and only sleeps and reads move its clock, so a pretend `network` and
+a small file store will be the next engine work; the GPS, the capacitor and the battery are ready to log from; there is still no `struct`.

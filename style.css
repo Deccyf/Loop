@@ -1344,6 +1344,6 @@ table.xl td.spill { background: color-mix(in srgb, var(--ok) 8%, transparent); b
 :is(.brd, .brd-goal) .bat, :is(.brd, .brd-goal) .batt { fill: var(--surface); stroke: var(--muted); stroke-width: 1.4; }
 :is(.brd, .brd-goal) .batfill { fill: var(--key); }
 :is(.brd, .brd-goal) .spcb { fill: #23262d; }
-:is(.brd, .brd-goal) .pxb { fill: #f4f4f2; stroke: #b9bec9; stroke-width: 1; }
-:is(.brd, .brd-goal) .pxo { fill: #d8d8d4; }
+:is(.brd, .brd-goal) .pxb { fill: #3a3f4b; stroke: #5a6070; stroke-width: 1; }
+:is(.brd, .brd-goal) .pxo { fill: #1a1c22; }
 :is(.brd, .brd-goal) .c-gps { fill: var(--key); opacity: .45; }

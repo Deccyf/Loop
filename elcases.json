@@ -748,5 +748,326 @@
   "step": "el6l1#10",
   "code": "from machine import Pin, I2C\nfrom ssd1306 import SSD1306_I2C\nimport time\n\ni2c = I2C(0, sda=Pin(4), scl=Pin(5))\noled = SSD1306_I2C(128, 64, i2c)\nfor n in range(3, 0, -1):\n    oled.fill(0)\n    oled.text(str(n), 0, 0)\n    oled.show()\n    time.sleep(1)\noled.fill(0)\noled.text(\"Go!\", 0, 0)\noled.show()\ntime.sleep(1)",
   "ok": true
+ },
+ {
+  "step": "el9l1#9",
+  "code": "load = 0.071\n\ndef base_ohms(load, gain):\n    return (3.3 - 0.7) / (3 * load / gain)\n\nprint(round(base_ohms(load, 100)))",
+  "ok": true
+ },
+ {
+  "step": "el9l1#9",
+  "code": "load = 0.071\nprint(1221)",
+  "ok": false,
+  "msg": "def base_ohms|vary|prints"
+ },
+ {
+  "step": "el9l1#9",
+  "code": "load = 0.071\n\ndef base_ohms(load, gain):\n    return 2.6 / (load / gain)\n\nprint(round(base_ohms(load, 100)))",
+  "ok": false,
+  "msg": "prints"
+ },
+ {
+  "step": "el9l1#11",
+  "code": "from machine import Pin\nimport time\n\nlamp = Pin(21, Pin.OUT)\nfor i in range(6):\n    lamp.toggle()\n    time.sleep(0.5)",
+  "ok": true
+ },
+ {
+  "step": "el9l1#11",
+  "code": "from machine import Pin\nimport time\n\nlamp = Pin(15, Pin.OUT)\nfor i in range(6):\n    lamp.toggle()\n    time.sleep(0.5)",
+  "ok": false,
+  "msg": "the lamp \\(GP21\\) should be on"
+ },
+ {
+  "step": "el9l2#10",
+  "code": "from machine import Pin, ADC\nimport time\n\nlight = ADC(26)\nlamp = Pin(21, Pin.OUT)\non = False\nwhile True:\n    r = light.read_u16()\n    if not on and r < 19000:\n        on = True\n    if on and r > 23000:\n        on = False\n    lamp.value(on)\n    time.sleep(0.1)",
+  "ok": true
+ },
+ {
+  "step": "el9l2#10",
+  "code": "from machine import Pin, ADC\nimport time\n\nlight = ADC(26)\nlamp = Pin(21, Pin.OUT)\nwhile True:\n    lamp.value(light.read_u16() < 19000)\n    time.sleep(0.1)",
+  "ok": false,
+  "msg": "the lamp \\(GP21\\)"
+ },
+ {
+  "step": "el9l3#2",
+  "code": "from machine import Pin, PWM\nimport time\n\nlamp = PWM(Pin(21), freq=1000)\nbutton = Pin(16, Pin.IN, Pin.PULL_UP)\nlamp.duty_u16(0)\nwhile True:\n    if button.value() == 0:\n        lamp.duty_u16(65535)\n        time.sleep_ms(3000)\n        lamp.duty_u16(0)\n    time.sleep_ms(10)",
+  "ok": true
+ },
+ {
+  "step": "el9l3#2",
+  "code": "from machine import Pin, PWM\nimport time\n\nlamp = PWM(Pin(21), freq=1000)\nbutton = Pin(16, Pin.IN, Pin.PULL_UP)\nlamp.duty_u16(0)\nwhile True:\n    if button.value() == 0:\n        lamp.duty_u16(65535)\n        time.sleep(2)\n        lamp.duty_u16(0)\n    time.sleep_ms(10)",
+  "ok": false,
+  "msg": "should be on, but yours is off"
+ },
+ {
+  "step": "el9l3#3",
+  "code": "from machine import Pin, PWM\nimport time\n\nlamp = PWM(Pin(21), freq=1000)\nbutton = Pin(16, Pin.IN, Pin.PULL_UP)\nlamp.duty_u16(0)\nwhile True:\n    if button.value() == 0:\n        lamp.duty_u16(65535)\n        time.sleep(2)\n        for k in [9, 8, 7, 6, 5, 4, 3, 2, 1, 0]:\n            lamp.duty_u16(6553 * k)\n            time.sleep(0.1)\n    time.sleep_ms(10)",
+  "ok": true
+ },
+ {
+  "step": "el9l3#3",
+  "code": "from machine import Pin, PWM\nimport time\n\nlamp = PWM(Pin(21), freq=1000)\nbutton = Pin(16, Pin.IN, Pin.PULL_UP)\nlamp.duty_u16(0)\nwhile True:\n    if button.value() == 0:\n        lamp.duty_u16(65535)\n        time.sleep(3)\n        lamp.duty_u16(0)\n    time.sleep_ms(10)",
+  "ok": false,
+  "msg": "should be at 90% brightness"
+ },
+ {
+  "step": "el9l3#4",
+  "code": "from machine import Pin, PWM\nimport time\n\nlamp = PWM(Pin(21), freq=1000)\nbutton = Pin(16, Pin.IN, Pin.PULL_UP)\nlamp.duty_u16(0)\npressed = None\nwhile True:\n    now = time.ticks_ms()\n    if button.value() == 0:\n        pressed = now\n    level = 0\n    if pressed is not None:\n        gone = time.ticks_diff(now, pressed)\n        if gone < 2000:\n            level = 65535\n        elif gone < 3000:\n            level = int(65535 * (3000 - gone) / 1000)\n    lamp.duty_u16(level)\n    time.sleep_ms(10)",
+  "ok": true
+ },
+ {
+  "step": "el9l3#4",
+  "code": "from machine import Pin, PWM\nimport time\n\nlamp = PWM(Pin(21), freq=1000)\nbutton = Pin(16, Pin.IN, Pin.PULL_UP)\nlamp.duty_u16(0)\nwhile True:\n    if button.value() == 0:\n        lamp.duty_u16(65535)\n        time.sleep(2)\n        for step in range(9, -1, -1):\n            lamp.duty_u16(step * 6553)\n            time.sleep(0.1)\n    time.sleep_ms(10)",
+  "ok": false,
+  "msg": "the lamp \\(GP21\\)"
+ },
+ {
+  "step": "el9l3#4",
+  "code": "from machine import Pin, PWM\nimport time\n\nlamp = PWM(Pin(21), freq=1000)\nbutton = Pin(16, Pin.IN, Pin.PULL_UP)\nlamp.duty_u16(0)\npressed = None\nwhile True:\n    now = time.ticks_ms()\n    if button.value() == 0 and pressed is None:\n        pressed = now\n    level = 0\n    if pressed is not None:\n        gone = time.ticks_diff(now, pressed)\n        if gone < 2000:\n            level = 65535\n        elif gone < 3000:\n            level = (3000 - gone) * 65535 // 1000\n    lamp.duty_u16(level)\n    time.sleep_ms(10)",
+  "ok": false,
+  "msg": "the lamp \\(GP21\\)"
+ },
+ {
+  "step": "el10l1#8",
+  "code": "r1 = 1000\nr2 = 2000\nprint(round(5 * r2 / (r1 + r2), 2), \"V\")",
+  "ok": true
+ },
+ {
+  "step": "el10l1#8",
+  "code": "r1 = 1000\nprint(round(5 * r1 / (r1 + 2000), 2), \"V\")",
+  "ok": false,
+  "msg": "prints"
+ },
+ {
+  "step": "el10l1#9",
+  "code": "from machine import ADC\nimport time\n\nvsys = ADC(3)\nfor i in range(5):\n    v = 3 * 3.3 * vsys.read_u16() / 65535\n    print(round(v, 2), \"V\")\n    time.sleep(1)",
+  "ok": true
+ },
+ {
+  "step": "el10l1#9",
+  "code": "from machine import ADC\nimport time\n\nvsys = ADC(29)\nfor i in range(5):\n    volts = vsys.read_u16() * 3.3 / 65535\n    print(round(volts, 2), \"V\")\n    time.sleep(1)",
+  "ok": false,
+  "msg": "prints"
+ },
+ {
+  "step": "el10l2#9",
+  "code": "from machine import Pin, ADC\nimport time\n\ncharge = Pin(20, Pin.OUT)\ncap = ADC(28)\ncharge.on()\nfor i in range(10):\n    print(round(cap.read_u16() / 65535 * 3.3, 2))\n    time.sleep_ms(200)",
+  "ok": true
+ },
+ {
+  "step": "el10l2#9",
+  "code": "from machine import Pin, ADC\nimport time\n\ncharge = Pin(20, Pin.OUT)\ncap = ADC(28)\nfor i in range(10):\n    print(round(cap.read_u16() / 65535 * 3.3, 2))\n    time.sleep_ms(200)",
+  "ok": false,
+  "msg": "prints"
+ },
+ {
+  "step": "el10l2#10",
+  "code": "from machine import Pin, ADC\nimport time\n\ncharge = Pin(20, Pin.OUT)\ncap = ADC(28)\ncharge.on()\ntime.sleep(5)\nstart = time.ticks_ms()\ncharge.off()\nwhile True:\n    if cap.read_u16() <= 24117:\n        break\nprint(time.ticks_diff(time.ticks_ms(), start), \"ms\")",
+  "ok": true
+ },
+ {
+  "step": "el10l2#10",
+  "code": "from machine import Pin, ADC\nimport time\n\ncharge = Pin(20, Pin.OUT)\ncap = ADC(28)\nstart = time.ticks_ms()\ncharge.off()\nwhile cap.read_u16() > 24117:\n    pass\nprint(time.ticks_diff(time.ticks_ms(), start), \"ms\")",
+  "ok": false,
+  "msg": "prints"
+ },
+ {
+  "step": "el10l3#2",
+  "code": "from machine import Pin, ADC\nimport time\n\ncharge = Pin(20, Pin.OUT)\ncap = ADC(28)\ncharge.off()\ntime.sleep_ms(3000)\nt0 = time.ticks_ms()\ncharge.on()\nwhile cap.read_u16() < 41418:\n    pass\nprint(\"Time:\", time.ticks_diff(time.ticks_ms(), t0), \"ms\")",
+  "ok": true
+ },
+ {
+  "step": "el10l3#2",
+  "code": "from machine import Pin, ADC\nimport time\n\ncharge = Pin(20, Pin.OUT)\ncap = ADC(28)\ncharge.off()\ntime.sleep(3)\nstart = time.ticks_ms()\ncharge.on()\nwhile cap.read_u16() < 65535:\n    pass\nms = time.ticks_diff(time.ticks_ms(), start)\nprint(\"Time:\", ms, \"ms\")",
+  "ok": false,
+  "msg": "prints"
+ },
+ {
+  "step": "el10l3#3",
+  "code": "from machine import Pin, ADC\nimport time\n\ncharge = Pin(20, Pin.OUT)\ncap = ADC(28)\ncharge.off()\ntime.sleep(3)\nstart = time.ticks_ms()\ncharge.on()\nwhile cap.read_u16() < 41418:\n    pass\nms = time.ticks_diff(time.ticks_ms(), start)\nprint(\"Time:\", ms, \"ms\")\nprint(round(ms / 10), \"uF\")",
+  "ok": true
+ },
+ {
+  "step": "el10l3#3",
+  "code": "from machine import Pin, ADC\nimport time\n\ncharge = Pin(20, Pin.OUT)\ncap = ADC(28)\ncharge.off()\ntime.sleep(3)\nstart = time.ticks_ms()\ncharge.on()\nwhile cap.read_u16() < 41418:\n    pass\nms = time.ticks_diff(time.ticks_ms(), start)\nprint(\"Time:\", ms, \"ms\")\nfarads = ms / 10000\nprint(round(farads * 1000000), \"uF\")",
+  "ok": false,
+  "msg": "prints"
+ },
+ {
+  "step": "el10l3#4",
+  "code": "from machine import Pin, ADC, I2C\nfrom ssd1306 import SSD1306_I2C\nimport time\n\ni2c = I2C(0, sda=Pin(4), scl=Pin(5))\noled = SSD1306_I2C(128, 64, i2c)\ncharge = Pin(20, Pin.OUT)\ncap = ADC(28)\ncharge.off()\ntime.sleep(3)\nstart = time.ticks_ms()\ncharge.on()\nwhile cap.read_u16() < 41418:\n    pass\nms = time.ticks_diff(time.ticks_ms(), start)\nprint(\"Time:\", ms, \"ms\")\nfarads = ms / 1000 / 10000\nprint(round(farads * 1000000), \"uF\")\noled.text(\"Capacitor\", 0, 0)\noled.text(str(round(farads * 1000000)) + \" uF\", 0, 16)",
+  "ok": false,
+  "msg": "Nothing reached the display"
+ },
+ {
+  "step": "el10l3#4",
+  "code": "from machine import Pin, ADC, I2C\nfrom ssd1306 import SSD1306_I2C\nimport time\n\ni2c = I2C(0, sda=Pin(4), scl=Pin(5))\noled = SSD1306_I2C(128, 64, i2c)\ncharge = Pin(20, Pin.OUT)\ncap = ADC(28)\ncharge.off()\ntime.sleep(3)\nstart = time.ticks_ms()\ncharge.on()\nwhile cap.read_u16() < 41418:\n    pass\nms = time.ticks_diff(time.ticks_ms(), start)\nprint(\"Time:\", ms, \"ms\")\nuf = round(ms / 10)\nprint(uf, \"uF\")\noled.fill(0)\noled.text(\"Capacitor\", 0, 0)\noled.text(\"%d uF\" % uf, 0, 16)\noled.show()",
+  "ok": true
+ },
+ {
+  "step": "el11l1#11",
+  "code": "from machine import Pin, UART\nimport time\n\nuart = UART(1, baudrate=9600, tx=Pin(8),\n            rx=Pin(9))\nuart.write(b\"ping\\n\")\ntime.sleep_ms(10)\nprint(uart.readline().decode().strip())",
+  "ok": true
+ },
+ {
+  "step": "el11l1#11",
+  "code": "from machine import Pin, UART\nimport time\n\nuart = UART(1, baudrate=9600, tx=Pin(8),\n            rx=Pin(9))\nuart.write(\"ping\\n\")\ntime.sleep_ms(10)\nprint(\"ping\")",
+  "ok": false,
+  "msg": "uart.read"
+ },
+ {
+  "step": "el11l1#11",
+  "code": "from machine import Pin, UART\nimport time\n\nuart = UART(1, baudrate=9600, tx=Pin(8),\n            rx=Pin(9))\nuart.write(\"ping\\n\")\ntime.sleep_ms(10)\nprint(uart.read())",
+  "ok": false,
+  "msg": "prints"
+ },
+ {
+  "step": "el11l1#12",
+  "code": "from machine import Pin, UART\n\ngps = UART(0, baudrate=9600, tx=Pin(0),\n           rx=Pin(1), timeout=1000)\nn = 0\nwhile n < 5:\n    line = gps.readline()\n    if line and line.startswith(b\"$GPRMC\"):\n        print(line.decode().split(\",\")[2])\n        n += 1",
+  "ok": true
+ },
+ {
+  "step": "el11l1#12",
+  "code": "from machine import Pin, UART\n\ngps = UART(0, baudrate=9600, tx=Pin(0),\n           rx=Pin(1), timeout=1000)\nfor i in range(5):\n    line = gps.readline()\n    print(line.decode().split(\",\")[2])",
+  "ok": false,
+  "msg": "prints"
+ },
+ {
+  "step": "el11l2#9",
+  "code": "from machine import Pin\nfrom neopixel import NeoPixel\nimport time\n\nnp = NeoPixel(Pin(22), 8)\nfor i, c in enumerate([(40, 0, 0), (0, 40, 0), (0, 0, 40)]):\n    np[i] = c\nnp.write()",
+  "ok": true
+ },
+ {
+  "step": "el11l2#9",
+  "code": "from machine import Pin\nfrom neopixel import NeoPixel\nimport time\n\nnp = NeoPixel(Pin(22), 8)\nnp[0] = (40, 0, 0)\nnp[1] = (0, 0, 40)\nnp[2] = (0, 40, 0)\nnp.write()",
+  "ok": false,
+  "msg": "pixel 1 of the strip should be green"
+ },
+ {
+  "step": "el11l2#9",
+  "code": "from machine import Pin\nfrom neopixel import NeoPixel\nimport time\n\nnp = NeoPixel(Pin(22), 8)\nnp[0] = (40, 0, 0)\nnp[1] = (0, 40, 0)\nnp[2] = (0, 0, 40)",
+  "ok": false,
+  "msg": "Nothing reached the strip"
+ },
+ {
+  "step": "el11l2#10",
+  "code": "from machine import Pin\nfrom neopixel import NeoPixel\nimport time\n\nnp = NeoPixel(Pin(22), 8)\ni = 0\nwhile True:\n    np.fill((0, 0, 0))\n    np[i % 8] = (40, 0, 0)\n    np.write()\n    i += 1\n    time.sleep(0.1)",
+  "ok": true
+ },
+ {
+  "step": "el11l2#10",
+  "code": "from machine import Pin\nfrom neopixel import NeoPixel\nimport time\n\nnp = NeoPixel(Pin(22), 8)\nwhile True:\n    for i in range(8):\n        np[i] = (40, 0, 0)\n        np.write()\n        time.sleep(0.1)",
+  "ok": false,
+  "msg": "pixel 0 of the strip should be off"
+ },
+ {
+  "step": "el11l3#2",
+  "code": "from machine import Pin, UART\nfrom neopixel import NeoPixel\n\ngps = UART(0, baudrate=9600, tx=Pin(0),\n           rx=Pin(1), timeout=1000)\nnp = NeoPixel(Pin(22), 8)\nwhile True:\n    line = gps.readline()\n    if not line or not line.startswith(b\"$GPRMC\"):\n        continue\n    f = line.decode().split(\",\")\n    if f[2] != \"A\":\n        continue\n    knots = float(f[7])\n    print(knots)",
+  "ok": true
+ },
+ {
+  "step": "el11l3#2",
+  "code": "from machine import Pin, UART\nfrom neopixel import NeoPixel\n\ngps = UART(0, baudrate=9600, tx=Pin(0),\n           rx=Pin(1), timeout=1000)\nnp = NeoPixel(Pin(22), 8)\nwhile True:\n    line = gps.readline()\n    if not line or not line.startswith(b\"$GPRMC\"):\n        continue\n    f = line.decode().split(\",\")\n    if f[2] != \"A\":\n        continue\n    knots = float(f[7])\n    print(f[8])",
+  "ok": false,
+  "msg": "prints"
+ },
+ {
+  "step": "el11l3#3",
+  "code": "from machine import Pin, UART\nfrom neopixel import NeoPixel\n\ngps = UART(0, baudrate=9600, tx=Pin(0),\n           rx=Pin(1), timeout=1000)\nnp = NeoPixel(Pin(22), 8)\nwhile True:\n    line = gps.readline()\n    if not line or not line.startswith(b\"$GPRMC\"):\n        continue\n    f = line.decode().split(\",\")\n    if f[2] != \"A\":\n        continue\n    knots = float(f[7])\n    mph = knots * 1.852 / 1.609344\n    print(round(mph, 1), \"mph\")",
+  "ok": true
+ },
+ {
+  "step": "el11l3#3",
+  "code": "from machine import Pin, UART\nfrom neopixel import NeoPixel\n\ngps = UART(0, baudrate=9600, tx=Pin(0),\n           rx=Pin(1), timeout=1000)\nnp = NeoPixel(Pin(22), 8)\nwhile True:\n    line = gps.readline()\n    if not line or not line.startswith(b\"$GPRMC\"):\n        continue\n    f = line.decode().split(\",\")\n    if f[2] != \"A\":\n        continue\n    knots = float(f[7])\n    kmh = knots * 1.852\n    print(round(kmh, 1), \"mph\")",
+  "ok": false,
+  "msg": "prints"
+ },
+ {
+  "step": "el11l3#4",
+  "code": "from machine import Pin, UART\nfrom neopixel import NeoPixel\n\ngps = UART(0, baudrate=9600, tx=Pin(0),\n           rx=Pin(1), timeout=1000)\nnp = NeoPixel(Pin(22), 8)\nwhile True:\n    line = gps.readline()\n    if not line or not line.startswith(b\"$GPRMC\"):\n        continue\n    f = line.decode().split(\",\")\n    if f[2] != \"A\":\n        continue\n    knots = float(f[7])\n    mph = knots * 1.15078\n    print(round(mph, 1), \"mph\")\n    lit = min(8, int(mph // 2))\n    np.fill((0, 0, 0))\n    for i in range(lit):\n        np[i] = (0, 30, 0)\n    np.write()",
+  "ok": true
+ },
+ {
+  "step": "el11l3#4",
+  "code": "from machine import Pin, UART\nfrom neopixel import NeoPixel\n\ngps = UART(0, baudrate=9600, tx=Pin(0),\n           rx=Pin(1), timeout=1000)\nnp = NeoPixel(Pin(22), 8)\nwhile True:\n    line = gps.readline()\n    if not line or not line.startswith(b\"$GPRMC\"):\n        continue\n    f = line.decode().split(\",\")\n    if f[2] != \"A\":\n        continue\n    knots = float(f[7])\n    mph = knots * 1.15078\n    print(round(mph, 1), \"mph\")\n    lit = min(8, int(mph // 2))\n    np.fill((0, 0, 0))\n    for i in range(lit):\n        np[i] = (30, 0, 0)\n    np.write()",
+  "ok": false,
+  "msg": "pixel 0 of the strip should be green"
+ },
+ {
+  "step": "el12l1#9",
+  "code": "ma = 25\nprint(int(2000 * 0.8 / ma + 0.5), \"hours\")",
+  "ok": true
+ },
+ {
+  "step": "el12l1#9",
+  "code": "ma = 25\nprint(round(2000 / ma), \"hours\")",
+  "ok": false,
+  "msg": "prints"
+ },
+ {
+  "step": "el12l1#10",
+  "code": "from machine import Pin, ADC\nimport time\n\nvsys = ADC(3)\nred = Pin(15, Pin.OUT)\nwhile True:\n    if vsys.read_u16() * 9.9 / 65535 < 3.8:\n        red.on()\n    else:\n        red.off()\n    time.sleep(0.5)",
+  "ok": true
+ },
+ {
+  "step": "el12l1#10",
+  "code": "from machine import Pin, ADC\nimport time\n\nvsys = ADC(29)\nred = Pin(15, Pin.OUT)\nwhile True:\n    volts = vsys.read_u16() * 3.3 / 65535 * 3\n    red.value(volts < 3.5)\n    time.sleep(0.5)",
+  "ok": false,
+  "msg": "the red LED \\(GP15\\) should be on"
+ },
+ {
+  "step": "el12l2#9",
+  "code": "from machine import Pin, PWM\nimport time\n\nlamp = PWM(Pin(21), freq=1000)\nbutton = Pin(16, Pin.IN, Pin.PULL_UP)\nstate = \"OFF\"\nwas = 1\nwhile True:\n    b = button.value()\n    if b == 0 and was == 1:\n        if state == \"OFF\":\n            state = \"DIM\"\n        elif state == \"DIM\":\n            state = \"BRIGHT\"\n        else:\n            state = \"OFF\"\n    was = b\n    if state == \"DIM\":\n        lamp.duty_u16(16384)\n    elif state == \"BRIGHT\":\n        lamp.duty_u16(65535)\n    else:\n        lamp.duty_u16(0)\n    time.sleep_ms(10)",
+  "ok": true
+ },
+ {
+  "step": "el12l2#9",
+  "code": "from machine import Pin, PWM\nimport time\n\nlamp = PWM(Pin(21), freq=1000)\nbutton = Pin(16, Pin.IN, Pin.PULL_UP)\nNEXT = {\"OFF\": \"DIM\", \"DIM\": \"BRIGHT\", \"BRIGHT\": \"OFF\"}\nLEVEL = {\"OFF\": 0, \"DIM\": 32768, \"BRIGHT\": 65535}\nstate = \"OFF\"\nwas = 1\nwhile True:\n    b = button.value()\n    if b == 0 and was == 1:\n        state = NEXT[state]\n    was = b\n    lamp.duty_u16(LEVEL[state])\n    time.sleep_ms(10)",
+  "ok": false,
+  "msg": "should be at 25% brightness, but yours is at 50% brightness"
+ },
+ {
+  "step": "el12l2#10",
+  "code": "from machine import Pin\nimport time\n\nred = Pin(15, Pin.OUT)\namber = Pin(14, Pin.OUT)\ngreen = Pin(13, Pin.OUT)\nbutton = Pin(16, Pin.IN, Pin.PULL_UP)\nstate = \"GREEN\"\nsince = time.ticks_ms()\nwhile True:\n    now = time.ticks_ms()\n    if state == \"GREEN\":\n        if button.value() == 0:\n            state = \"AMBER\"\n            since = now\n    elif state == \"AMBER\":\n        if time.ticks_diff(now, since) >= 1000:\n            state = \"RED\"\n            since = now\n    elif time.ticks_diff(now, since) >= 3000:\n        state = \"GREEN\"\n    for led, name in [(red, \"RED\"), (amber, \"AMBER\"), (green, \"GREEN\")]:\n        led.value(state == name)\n    time.sleep_ms(10)",
+  "ok": true
+ },
+ {
+  "step": "el12l2#10",
+  "code": "from machine import Pin\nimport time\n\nred = Pin(15, Pin.OUT)\namber = Pin(14, Pin.OUT)\ngreen = Pin(13, Pin.OUT)\nbutton = Pin(16, Pin.IN, Pin.PULL_UP)\nstate = \"GREEN\"\nsince = time.ticks_ms()\nwhile True:\n    now = time.ticks_ms()\n    gone = time.ticks_diff(now, since)\n    if button.value() == 0:\n        state = \"AMBER\"\n        since = now\n    elif state == \"AMBER\" and gone >= 1000:\n        state = \"RED\"\n        since = now\n    elif state == \"RED\" and gone >= 3000:\n        state = \"GREEN\"\n        since = now\n    green.value(state == \"GREEN\")\n    amber.value(state == \"AMBER\")\n    red.value(state == \"RED\")\n    time.sleep_ms(10)",
+  "ok": false,
+  "msg": "LED"
+ },
+ {
+  "step": "el12l3#2",
+  "code": "from machine import Pin, ADC\nfrom neopixel import NeoPixel\nimport time\n\nnp = NeoPixel(Pin(22), 8)\nbutton = Pin(16, Pin.IN, Pin.PULL_UP)\nstate = \"OFF\"\nwas = 1\nwhile True:\n    b = button.value()\n    if b == 0 and was == 1:\n        if state == \"OFF\":\n            state = \"ON\"\n        else:\n            state = \"OFF\"\n    was = b\n    np.fill((40, 0, 0) if state == \"ON\" else (0, 0, 0))\n    np.write()\n    time.sleep_ms(10)",
+  "ok": true
+ },
+ {
+  "step": "el12l3#2",
+  "code": "from machine import Pin, ADC\nfrom neopixel import NeoPixel\nimport time\n\nnp = NeoPixel(Pin(22), 8)\nbutton = Pin(16, Pin.IN, Pin.PULL_UP)\nstate = \"OFF\"\nwhile True:\n    if button.value() == 0:\n        np.fill((40, 0, 0))\n    else:\n        np.fill((0, 0, 0))\n    np.write()\n    time.sleep_ms(10)",
+  "ok": false,
+  "msg": "strip"
+ },
+ {
+  "step": "el12l3#3",
+  "code": "from machine import Pin, ADC\nfrom neopixel import NeoPixel\nimport time\n\nnp = NeoPixel(Pin(22), 8)\nbutton = Pin(16, Pin.IN, Pin.PULL_UP)\nNEXT = {\"OFF\": \"ON\", \"ON\": \"FLASH\", \"FLASH\": \"OFF\"}\nstate = \"OFF\"\nwas = 1\nwhile True:\n    b = button.value()\n    if b == 0 and was == 1:\n        state = NEXT[state]\n    was = b\n    lit = state == \"ON\"\n    if state == \"FLASH\":\n        lit = (time.ticks_ms() // 250) % 2 == 0\n    np.fill((40, 0, 0) if lit else (0, 0, 0))\n    np.write()\n    time.sleep_ms(10)",
+  "ok": true
+ },
+ {
+  "step": "el12l3#3",
+  "code": "from machine import Pin, ADC\nfrom neopixel import NeoPixel\nimport time\n\nnp = NeoPixel(Pin(22), 8)\nbutton = Pin(16, Pin.IN, Pin.PULL_UP)\nNEXT = {\"OFF\": \"ON\", \"ON\": \"OFF\"}\nstate = \"OFF\"\nwas = 1\nwhile True:\n    b = button.value()\n    if b == 0 and was == 1:\n        state = NEXT[state]\n    was = b\n    np.fill((40, 0, 0) if state == \"ON\" else (0, 0, 0))\n    np.write()\n    time.sleep_ms(10)",
+  "ok": false,
+  "msg": "strip"
+ },
+ {
+  "step": "el12l3#4",
+  "code": "from machine import Pin, ADC\nfrom neopixel import NeoPixel\nimport time\n\nnp = NeoPixel(Pin(22), 8)\nbutton = Pin(16, Pin.IN, Pin.PULL_UP)\nvsys = ADC(29)\nNEXT = {\"OFF\": \"ON\", \"ON\": \"FLASH\", \"FLASH\": \"OFF\", \"LOW\": \"OFF\"}\nstate = \"OFF\"\nwas = 1\nwhile True:\n    t = time.ticks_ms()\n    low = vsys.read_u16() * 3.3 / 65535 * 3 < 3.8\n    b = button.value()\n    if b == 0 and was == 1:\n        state = NEXT[state]\n    was = b\n    if low and state in (\"ON\", \"FLASH\"):\n        state = \"LOW\"\n    np.fill((0, 0, 0))\n    blink = t % 500 < 250\n    if state == \"ON\" or (state == \"FLASH\" and blink):\n        np.fill((40, 0, 0))\n    if state == \"LOW\" and blink:\n        np[3] = np[4] = (40, 0, 0)\n    np.write()\n    time.sleep_ms(10)",
+  "ok": true
+ },
+ {
+  "step": "el12l3#4",
+  "code": "from machine import Pin, ADC\nfrom neopixel import NeoPixel\nimport time\n\nnp = NeoPixel(Pin(22), 8)\nbutton = Pin(16, Pin.IN, Pin.PULL_UP)\nvsys = ADC(29)\nNEXT = {\"OFF\": \"ON\", \"ON\": \"FLASH\", \"FLASH\": \"OFF\", \"LOW\": \"OFF\"}\nstate = \"OFF\"\nwas = 1\nwhile True:\n    t = time.ticks_ms()\n    volts = vsys.read_u16() * 3.3 / 65535 * 3\n    b = button.value()\n    if b == 0 and was == 1:\n        state = NEXT[state]\n    was = b\n    if volts < 3.8 and state != \"OFF\":\n        state = \"LOW\"\n    np.fill((0, 0, 0))\n    if state == \"ON\":\n        np.fill((40, 0, 0))\n    elif state in (\"FLASH\", \"LOW\") and t % 500 < 250:\n        np.fill((40, 0, 0))\n    np.write()\n    time.sleep_ms(10)",
+  "ok": false,
+  "msg": "pixel 0 of the strip should be off"
  }
 ]
