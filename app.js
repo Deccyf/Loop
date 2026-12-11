@@ -1744,7 +1744,7 @@
     git: ['-', '"', '.', '>', '/', '_', ':', '~', '=', '@'],
     sh: ['-', '|', '>', '/', '.', '~', '"', '*', '_', '$', "'", '=', ':', '&', ';', '<', '+', '%', '(', ')'],
     pc: [':', '-', '?', '#'],
-    rs: ['?', '.', '/', '-', '|', '#', '!', '_'],
+    rs: ['?', '.', '/', ':', '-', '|', '#', '!', '_'],
     cw: ['=', ':', '#', '_', '-', '(', ')', '+', '"', '@', '0', '1'],
     win: ['\\', '/', '.', ':', '"', '*', '-', '>', '|', '_', '%', '?', '$', '{', '}', '(', ')', "'", ','],
     tsql: ["'", ',', '(', ')', '@', '=', '*', ';', '.', '<', '>', '+', '-', '_', '#', '%', '[', ']'],
@@ -1789,7 +1789,11 @@
     'access-list ', 'ip access-list extended ', 'ip access-list standard ', 'permit ', 'deny ', 'any', 'host ', '0.0.0.255', 'ip access-group ', 'access-class ', 'show access-lists',
     'ip nat inside', 'ip nat outside', 'ip nat inside source ', 'overload', 'show ip nat translations', 'switchport port-security', 'switchport port-security mac-address sticky', 'show port-security interface ',
     'ip dhcp snooping', 'ip dhcp snooping vlan ', 'ip dhcp snooping trust', 'show spanning-tree', 'spanning-tree vlan ', 'spanning-tree mode rapid-pvst', 'spanning-tree portfast', 'spanning-tree bpduguard enable',
-    'channel-group ', 'show etherchannel summary'], dot: [], tags: [] };
+    'channel-group ', 'show etherchannel summary',
+    // Level 4: OSPF, IPv6, HSRP, NTP, logging and traceroute
+    'router ospf 1', 'router-id ', 'network ', ' area 0', 'passive-interface ', 'default-information originate', 'show ip ospf interface brief', 'ip ospf cost ', 'ip ospf 1 area 0',
+    'ipv6 unicast-routing', 'ipv6 address ', 'ipv6 route ', 'show ipv6 interface brief', 'show ipv6 route', 'standby 1 ip ', 'standby 1 priority ', 'standby 1 preempt', 'show standby brief',
+    'ntp server ', 'show ntp associations', 'show clock', 'service timestamps log datetime msec', 'logging buffered', 'logging host ', 'logging trap ', 'show logging', 'traceroute '], dot: [], tags: [] };
   WORDS.cw = { words: K.cw.words(), dot: [], tags: [] };
   WORDS.win = { words: ['dir', 'dir /b', 'dir /o-s', 'cd ', 'cd ..', 'cd \\', 'type ', 'copy ', 'move ', 'del ', 'mkdir ', 'echo ', 'help', 'hostname', 'whoami', 'ipconfig', 'ipconfig /all', 'ipconfig /renew', 'ipconfig /release', 'ipconfig /flushdns', 'ipconfig /displaydns', 'ping ', 'ping -n 2 ', 'tracert ', 'nslookup ', 'systeminfo', 'tasklist', 'tasklist /fi "status eq not responding"', 'taskkill /im ', 'taskkill /pid ', ' /f', 'sc query spooler', 'net stop spooler', 'net start spooler', 'sfc /scannow', 'chkdsk', 'chkdsk C: /f', 'shutdown /r /t 0', 'net user', 'net user ', ' /active:yes', ' /add', ' /logonpasswordchg:yes', 'net localgroup Administrators', 'net accounts', '| find ', '192.168.1.1', '1.1.1.1', 'www.loop.example', 'files.office.example', 'Documents', 'Desktop', 'Downloads', 'notes.txt',
     // PowerShell (Level 2): its cmdlets and their parameters
