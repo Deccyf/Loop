@@ -2384,7 +2384,11 @@ App, kept small: `async` and `await` coloured as keywords and `WDT` as built in 
 asyncio`, `async def`, `await asyncio.sleep(`, `asyncio.create_task(`, `feed()` and so on), a Playground example (two tasks), the new
 styles under the Electronics line at the end of style.css, and src/README.md's row for the engine.
 Checks: t_el5.js (86 tests) beside t_el.js (91), t_el2.js (143), t_el3.js (82) and t_el4.js (151), all passing; check-el.js (500 steps,
-131 tasks, 309 other answers in elcases.json, 55 of them new); check-all, check-spell, check-choice and check-blink clean.
+131 tasks, 309 other answers in elcases.json, 55 of them new); check-all, check-spell, check-choice and check-blink clean. Walked: the
+12 new lessons right, and wrong (68 wrong answers), console clean, and Levels 1 to 4 right (50 lessons, the project and Now for real
+included). Layout clean at 320 px (layout.py, 1114 screens, and its search run on all 208 screens of the new lessons' steps, examples,
+goals and misses); accessibility 0 problems (sweep.py axe, and the same scan on every card, board, goal box and first miss of the new
+lessons, in both themes, 238 screens).
 Checked on 11 December 2026, against their sources: MicroPython's extmod/asyncio (core.py, funcs.py, event.py, task.py, manifest.py with
 `uasyncio.py` and opt=3, so asserts are gone), modasyncio.c, py/pairheap.c (stable), objgenerator.c, compile.c ("'await' outside
 function", allowed in any function), runtime.c ("isn't iterable", "memory allocation failed"), mpprint.c and obj.c (`<Task>`), ports/rp2
@@ -2397,7 +2401,7 @@ sum, constrained.rst on fragmentation), and the cyw43 driver's cyw43_ctrl.c (a d
 two Cortex-M0+, RP2350's 520 KB and two Cortex-M33 or Hazard3: MicroPython's rp2 page and Wikipedia. Stripboard's 0.1 inch and its
 cuts, KiCad (free, GPL; schematic, layout, DRC, Gerber files), IP65 and a Stevenson screen: Wikipedia. SAC solder's 217 °C: Wikipedia.
 A good joint and a cold one, and ventilation: Adafruit's guide to excellent soldering.
-Through web search only: an iron at 340 to 400 °C for lead-free solder (so the lesson says "well over 300 °C"), rosin flux fume and
+Through web search only: the Pico H and Pico WH with their headers on (Adafruit's and SparkFun's listings), an iron at 340 to 400 °C for lead-free solder (so the lesson says "well over 300 °C"), rosin flux fume and
 asthma (HSE's leaflets, as listed by search), safety glasses because solder spits (university safety guides), five boards of 10 cm for
 about $2 and postage costing more, a week or two (JLCPCB's pages and a review), track cutters of 3 to 3.5 mm (RS, Rapid).
 Not confirmed: a real Pico W's free heap (search found figures from 187 KB on an RP2040 and nothing firm for a Pico W, so the practice
