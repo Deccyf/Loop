@@ -284,7 +284,8 @@ var LOOP_SH = (function () {
     if (v === '@' || v === '*') return this.args.join(' ');
     if (has(this.env, v)) return this.env[v];
     if (has(this.arrays, v)) return this.at(v, '0');
-    if (this.opts.u && !/^\d+$/.test(v)) throw new Fail('bash: ' + v + ': unbound variable');
+    // set -u: a name never set is an error, and so is an argument that wasn't given ($1 with nothing after the script's name); a script stops there
+    if (this.opts.u && v !== '0') { var k = new Fail('bash: ' + (/^\d+$/.test(v) ? '$' : '') + v + ': unbound variable'); k.stop = true; throw k; }
     return '';
   };
   /* ${ } with something after the name: a fallback value, a length, or a piece trimmed off either end. */
@@ -295,7 +296,7 @@ var LOOP_SH = (function () {
     if ((m = /^#([A-Za-z_]\w*)\[([^\]]+)\]$/.exec(inner))) return String(this.at(m[1], m[2]).length);
     if ((m = /^!([A-Za-z_]\w*)\[[@*]\]$/.exec(inner))) { val = has(this.arrays, m[1]) ? this.arrays[m[1]] : this.items(m[1]); return val.map(function (x, k) { return x === undefined ? null : String(k); }).filter(function (x) { return x !== null; }).join(' '); }
     if ((m = /^([A-Za-z_]\w*)\[[@*]\](?::([^:]+)(?::(.+))?)?$/.exec(inner))) return this.slice(m[1], m[2], m[3]).join(' ');
-    if ((m = /^([A-Za-z_]\w*)\[([^\]]+)\]$/.exec(inner))) { if (this.opts.u && !this.isSet(m[1])) throw new Fail('bash: ' + m[1] + ': unbound variable'); return this.at(m[1], m[2]); }
+    if ((m = /^([A-Za-z_]\w*)\[([^\]]+)\]$/.exec(inner))) { if (this.opts.u && !this.isSet(m[1])) { k = new Fail('bash: ' + m[1] + ': unbound variable'); k.stop = true; throw k; } return this.at(m[1], m[2]); }
     if ((m = /^#(\w+|[@*])$/.exec(inner))) return String(m[1] === '@' || m[1] === '*' ? this.args.length : this.value(m[1]).length);
     if (!(m = /^(\w+|[?#@*])([\s\S]*)$/.exec(inner))) throw new Fail('bash: ${' + inner + '}: bad substitution');
     name = m[1]; pat = m[2];
@@ -330,8 +331,8 @@ var LOOP_SH = (function () {
   P.capture = function (cmd) {                           // $( ): run a command, and hand back what it printed
     var sink = [], was = this.errSink, pendWas = this.pend, flowWas = this.flow, out;
     if (++this.depth > 6) { this.depth--; throw new Fail('bash: commands are nested too deeply'); }
-    this.errSink = sink; this.pend = [];
-    try { out = this.exec(cmd); this.hist.pop(); } finally { this.depth--; this.errSink = was; this.pend = pendWas; }
+    this.errSink = sink; this.pend = []; this.subs = (this.subs || 0) + 1;      // how deep in $( ) it is, which bash -x shows with one more + each
+    try { out = this.exec(cmd); this.hist.pop(); } finally { this.depth--; this.subs--; this.errSink = was; this.pend = pendWas; }
     // $( ) runs in a shell of its own: an exit, or set -e stopping, ends only that. Its exit code is kept for an assignment such as x=$(cmd)
     if (this.flow !== flowWas) { if (this.flow && this.flow.code !== undefined && this.flow.t === 'exit') this.status = this.flow.code; this.flow = flowWas; }
     this.subCode = this.status;
@@ -434,6 +435,7 @@ var LOOP_SH = (function () {
     }
     return { toks: toks, next: j };
   }
+  var xq = function (w) { return w === '' ? "''" : /[\s'"\\|&;()<>!{}*?\[\]^$`]|^[~#]/.test(w) ? "'" + w.replace(/'/g, "'\\''") + "'" : w; };
   var KEY = { 'if': 1, then: 1, 'else': 1, elif: 1, fi: 1, 'for': 1, 'while': 1, until: 1, 'do': 1, done: 1, 'case': 1, esac: 1, 'function': 1, '{': 1, '}': 1 };
   var plain = function (t) { return t && !t.op && t.w.length === 1 && t.w[0].q === 0 ? t.w[0].s : null; };       // an unquoted word, as typed
   var FNHEAD = /^[A-Za-z_][\w-]*\(\)$/;
@@ -470,7 +472,7 @@ var LOOP_SH = (function () {
         depth += nest(r.toks); i = r.next;
       } while (depth > 0 && i < all.length);
       if (depth > 0 && !cut && i >= all.length) out.open = true;
-      out.push(all.slice(start, i));
+      r = all.slice(start, i); r.at = start; out.push(r);      // at: the line it starts on, for a script's error messages
     }
     return out;
   }
@@ -583,12 +585,12 @@ var LOOP_SH = (function () {
     if (i < toks.length) throw unexpected(toks[i]);
     return all;
   }
-  P.exec = function (text) {
+  P.exec = function (text, base) {      // base: the line of a script this text starts on, so that its errors can say which line
     var all = String(text).split('\n'), toks = [], i = 0, r, tree, out;
     this.hist.push(all[0]);
     if (this.depth === 0) this.flow = null;
     try {
-      while (i < all.length) { r = lexLines(all, i); if (toks.length && r.toks.length) toks.push({ op: ';' }); toks = toks.concat(r.toks); i = r.next; }
+      while (i < all.length) { r = lexLines(all, i); if (base !== undefined) r.toks.forEach(function (t) { t.ln = base + i; }); if (toks.length && r.toks.length) toks.push({ op: ';' }); toks = toks.concat(r.toks); i = r.next; }
       tree = parseAll(toks);
     } catch (e) {
       if (!(e instanceof Fail)) throw e;
@@ -745,6 +747,9 @@ var LOOP_SH = (function () {
   };
   P.simple = function (tokens, stdin, piped) {
     var self = this, words = [], redirs = [], i, t, argv = [], res = { out: '', err: [], code: 0, piped: piped }, m, errText, ran = false, blocked = false, doc = null, bg = false, set = [];
+    // in a script, the shell's own messages name the script and the line, as bash's do: ./tidy.sh: line 2: cd: …
+    var where = this.inScript && tokens.length && typeof tokens[0].ln === 'number' ? this.env[0] + ': line ' + (tokens[0].ln + 1) + ': ' : null;
+    var said = function (msg) { return !where ? msg : /^bash: /.test(msg) ? where + msg.slice(6) : /^[^\s:]+: command not found$/.test(msg) ? where + msg : msg; };
     this.subCode = null;
     try {
       for (i = 0; i < tokens.length; i++) {
@@ -766,7 +771,8 @@ var LOOP_SH = (function () {
         if (t.some(function (x) { return x.op; })) throw new Fail('bash: on this practice machine an alias stands for one command and its options, with no pipes or redirects');
         m = []; t.forEach(function (x) { m = m.concat(self.word(x)); }); argv = m.concat(argv.slice(1));
       }
-      if (this.opts.x) this.pend.push('+ ' + (argv.length ? argv : set).join(' '));
+      // bash -x: + before each command (one more inside $( )), with any word that needs them in single quotes, as bash shows them
+      if (this.opts.x) this.pend.push(new Array((this.subs || 0) + 2).join('+') + ' ' + (argv.length ? argv.map(xq) : set.map(function (a) { var k = a.indexOf('='); return a.slice(0, k + 1) + xq(a.slice(k + 1)); })).join(' '));
       if (bg && argv.length) { this.pend.push(this.background(argv)); argv = []; }      // the job's number and process ID go to the screen, never down a pipe
       redirs.forEach(function (r) { if (r.op === '<') stdin = self.read(r.to, 'bash'); else if (r.op === '>&2') res.piped = true; else if (r.op !== '2>&1') { self.writable(r.to, 'bash'); if (r.op !== '2>' && r.op !== '2>>') res.piped = true; if (r.op !== '>' && r.op !== '>>') res.errTo = true; } });
       if (doc) stdin = doc.raw ? (doc.doc || '') : self.vars((doc.doc || '').replace(/\\\$/g, DOLLAR)).split(DOLLAR).join('$');
@@ -777,7 +783,7 @@ var LOOP_SH = (function () {
       else if (this.subCode !== null) res.code = this.subCode;                 // x=$(cmd): the assignment fails if the command did
     } catch (e) {
       if (!(e instanceof Fail)) throw e;
-      if (e.msg) res.err.push(e.msg);
+      if (e.msg) res.err.push(said(e.msg));
       res.code = e.code; res.out = res.out || ''; blocked = !ran;
       if (e.stop && this.inScript) this.flow = { t: 'stop', code: 1 };      // ${name:?message}: a script goes no further without it
     }
@@ -791,7 +797,7 @@ var LOOP_SH = (function () {
         else if (r.op === '>' || r.op === '>>') { self.write(r.to, res.out, r.op === '>>', 'bash'); res.out = ''; }
         else if (r.op === '2>' || r.op === '2>>') { self.write(r.to, errText ? errText + '\n' : '', r.op === '2>>', 'bash'); errText = ''; }
         else if (r.op === '&>') { self.write(r.to, (errText ? errText + '\n' : '') + res.out, false, 'bash'); res.out = ''; errText = ''; }
-      } catch (e) { if (!(e instanceof Fail)) throw e; errText = (errText ? errText + '\n' : '') + e.msg; }
+      } catch (e) { if (!(e instanceof Fail)) throw e; errText = (errText ? errText + '\n' : '') + said(e.msg); }
     });
     if (errText && !(res.info && !res.code)) this.err = errText;     // a tool that reports its progress on stderr (gpg) hasn't failed
     return { out: res.out, err: errText, code: res.code };
@@ -878,7 +884,7 @@ var LOOP_SH = (function () {
     was.sink = this.errSink; if (res && (res.piped || res.errTo)) this.errSink = errs;      // sent somewhere else: its errors are kept apart from what it prints
     try {
       chunks(lines(n.data)).some(function (c) {
-        var o = self.exec(c.join('\n')); self.hist.pop(); if (o !== '') out.push(o);
+        var o = self.exec(c.join('\n'), c.at); self.hist.pop(); if (o !== '') out.push(o);
         if (self.flow) { code = self.flow.code === undefined ? self.status : self.flow.code; self.flow = null; return true; }
         return false;
       });
@@ -931,6 +937,16 @@ var LOOP_SH = (function () {
     return v >= 1024 && i < 3 ? '1.0' + u.charAt(i + 1) : v + u.charAt(i);
   };
   var sizeOf = function (n) { return n.t === 'd' ? 4096 : n.t === 'l' ? n.to.length : n.size !== undefined ? n.size : utf8(n.data).length; };
+  /* What a file takes up on the disk, in bytes, as du and the total of ls -l count it: whole blocks of 4 KiB, as on ext4. An empty file takes none,
+     a folder takes one, and a short symbolic link is kept inside its own entry and takes none. */
+  var blocksOf = function (n) { var z; if (n.t === 'd') return 4096; if (n.t === 'l') return 0; z = sizeOf(n); return Math.ceil(z / 4096) * 4096; };
+  /* The time diff -u shows beside a file's name, as 2026-11-28 09:15:00.000000000 +0000 (this machine keeps GMT). */
+  var stampOf = function (n) {
+    var d, m;
+    if (n.age !== undefined) { d = new Date(Date.UTC(2026, 11, 6 - n.age)); return d.getUTCFullYear() + '-' + ('0' + (d.getUTCMonth() + 1)).slice(-2) + '-' + ('0' + d.getUTCDate()).slice(-2) + ' 09:15:00.000000000 +0000'; }
+    m = /^(\w{3}) +(\d+) (\d\d):(\d\d)$/.exec(n.mt || NOW) || [0, 'Dec', '6', '10', '30'];
+    return '2026-' + ('0' + (MONTHS.indexOf(m[1]) + 1)).slice(-2) + '-' + ('0' + m[2]).slice(-2) + ' ' + m[3] + ':' + m[4] + ':00.000000000 +0000';
+  };
   /* How many days ago something was last changed. A lesson can set this; otherwise what came with the machine is 8 days old, and anything made since is new. */
   var ageOf = function (n) { return n.age !== undefined ? n.age : n.mt === NOW ? 0 : 8; };
   var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -1259,16 +1275,19 @@ var LOOP_SH = (function () {
       var mark = function (name, n) { return !res.piped && !f['1'] && !f.l && n.t === 'd' ? name + '/' : name; };
       // columns are as wide as their widest entry, as on a real machine
       var longAll = function (pairs) {
-        var size = function (n) { return String(f.h ? human(sizeOf(n)) : sizeOf(n)); }, w = [0, 0, 0], kind = function (n) { return n.t === 'd' ? 'd' : n.t === 'l' ? 'l' : '-'; };
+        var size = function (n) { return String(f.h ? human(sizeOf(n)) : sizeOf(n)); }, w = [0, 0, 0, 0], kind = function (n) { return n.t === 'd' ? 'd' : n.t === 'l' ? 'l' : '-'; };
+        // the number of links: 1 for a file, and for a folder 2 (its name, and its own .) and one more for each folder inside it, whose .. points back
+        var links = function (n) { return n.t === 'd' ? 2 + keys(n.kids).filter(function (k) { return n.kids[k].t === 'd'; }).length : 1; };
         var plus = pairs.some(function (x) { return !!x[1].acl; });      // a + after the permissions: this one has an access list. The others get a space, to keep the columns
-        pairs.forEach(function (x) { w[0] = Math.max(w[0], x[1].own.length); w[1] = Math.max(w[1], x[1].grp.length); w[2] = Math.max(w[2], size(x[1]).length); });
-        return pairs.map(function (x) { var n = x[1]; return kind(n) + rwx(n.mode) + (plus ? (n.acl ? '+' : ' ') : '') + ' ' + (n.t === 'd' ? 2 : 1) + ' ' + padR(n.own, w[0]) + ' ' + padR(n.grp, w[1]) + ' ' + pad(size(n), w[2]) + ' ' + when(n) + ' ' + x[0] + (n.t === 'l' ? ' -> ' + n.to : ''); });
+        pairs.forEach(function (x) { w[0] = Math.max(w[0], x[1].own.length); w[1] = Math.max(w[1], x[1].grp.length); w[2] = Math.max(w[2], size(x[1]).length); w[3] = Math.max(w[3], String(links(x[1])).length); });
+        return pairs.map(function (x) { var n = x[1]; return kind(n) + rwx(n.mode) + (plus ? (n.acl ? '+' : ' ') : '') + ' ' + pad(links(n), w[3]) + ' ' + padR(n.own, w[0]) + ' ' + padR(n.grp, w[1]) + ' ' + pad(size(n), w[2]) + ' ' + when(n) + ' ' + x[0] + (n.t === 'l' ? ' -> ' + n.to : ''); });
       };
       var order = function (names, kids) { names = names.slice().sort(function (a, b) { var x = a.replace(/^\./, '').toLowerCase(), y = b.replace(/^\./, '').toLowerCase(); return x < y ? -1 : x > y ? 1 : a < b ? -1 : a > b ? 1 : 0; }); if (f.S) names.sort(function (a, b) { return sizeOf(kids[b]) - sizeOf(kids[a]); }); if (f.t) names.sort(function (a, b) { return ageOf(kids[a]) - ageOf(kids[b]); }); if (f.r) names.reverse(); return names; };
       var list = function (d, path) {
         var names = order(keys(d.kids).filter(function (k) { return f.a || f.A || k.charAt(0) !== '.'; }), d.kids), rows;
         if (!self.can(d, 'r')) throw new Fail("ls: cannot open directory '" + path + "': Permission denied");
-        if (f.l) return ['total ' + names.length * 4].concat(longAll((f.a ? [['.', d], ['..', d]] : []).concat(names.map(function (k) { return [k, d.kids[k]]; }))));
+        // total: the disk space the entries take, in blocks of 1 KiB, as a real ls -l counts it (with -h, in sizes people can read)
+        if (f.l) { rows = (f.a ? [['.', d], ['..', self.node(self.abs(path) + '/..') || d]] : []).concat(names.map(function (k) { return [k, d.kids[k]]; })); return ['total ' + (function (b) { return f.h ? human(b) : b / 1024; })(rows.reduce(function (t, x) { return t + blocksOf(x[1]); }, 0))].concat(longAll(rows)); }
         rows = (f.a ? ['.', '..'] : []).concat(names.map(function (k) { return mark(k, d.kids[k]); }));
         return res.piped || f['1'] ? rows : cols(rows);
       };
@@ -1292,8 +1311,18 @@ var LOOP_SH = (function () {
       o.rest.forEach(function (p) { try { text += self.read(p, 'cat'); } catch (e) { if (!(e instanceof Fail)) throw e; res.err.push(e.msg); res.code = 1; } });
       return o.f.n ? unlines(lines(text).map(function (l, i) { return pad(i + 1, 6) + '  ' + l; })) : text;
     },
-    less: function (args, stdin, res) { return CMDS.cat.call(this, args.filter(function (a) { return a.charAt(0) !== '-'; }), stdin, res); },
-    more: function (args, stdin, res) { return CMDS.cat.call(this, args, stdin, res); },
+    // less and more show a file a page at a time on a real machine; here the whole of it. Their errors are in their own words.
+    less: function (args, stdin, res, name) {
+      var self = this, files = args.filter(function (a) { return a.charAt(0) !== '-'; }), text = '', more = name === 'more';
+      if (!files.length) return this.input([], stdin, name || 'less');
+      files.forEach(function (p) {
+        var n = self.node(p);
+        if (n && n.t === 'd') { res.err.push(more ? '\n*** ' + p + ': directory ***\n' : p + ' is a directory'); res.code = 1; return; }
+        try { text += self.read(p, name || 'less'); } catch (e) { if (!(e instanceof Fail)) throw e; res.err.push((more ? 'more: cannot open ' : '') + e.msg.replace(/^[a-z]+: /, '')); res.code = 1; }
+      });
+      return text;
+    },
+    more: function (args, stdin, res) { return CMDS.less.call(this, args, stdin, res, 'more'); },
     echo: function (args) {
       var n = false, e = false, text;
       while (args.length && /^-[neE]+$/.test(args[0])) { if (args[0].indexOf('n') > 0) n = true; if (args[0].indexOf('e') > 0) e = true; args = args.slice(1); }
@@ -1399,15 +1428,28 @@ var LOOP_SH = (function () {
         else if (a.charAt(0) === '-' && a.length > 1) throw new Fail(name + ": invalid option -- '" + a.charAt(1) + "'", 2);
         else files.push(a);
       }
-      all = lines(this.input(files, stdin, name));
-      return unlines(from ? all.slice(Math.max(0, n - 1)) : but ? all.slice(0, Math.max(0, all.length - n)) : tail ? all.slice(Math.max(0, all.length - n)) : all.slice(0, n));
+      var self = this, out = [], heads = 0, pick = function (all) { return from ? all.slice(Math.max(0, n - 1)) : but ? all.slice(0, Math.max(0, all.length - n)) : tail ? all.slice(Math.max(0, all.length - n)) : all.slice(0, n); };
+      if (!files.length) return unlines(pick(lines(this.input(files, stdin, name))));
+      // more than one file: each gets a heading, ==> name <==, with a blank line before every heading but the first, as GNU head and tail do
+      files.forEach(function (p) {
+        var nd = self.node(p), text;
+        if (nd && nd.t === 'd') { if (files.length > 1) { if (heads++) out.push(''); out.push('==> ' + p + ' <=='); } res.err.push(name + ": error reading '" + p + "': Is a directory"); res.code = 1; return; }
+        try { text = self.read(p, name); } catch (e) { if (!(e instanceof Fail)) throw e; res.err.push(name + ": cannot open '" + p + "' for reading: " + e.msg.replace(/^.*: /, '')); res.code = 1; return; }
+        if (files.length > 1) { if (heads++) out.push(''); out.push('==> ' + p + ' <=='); }
+        out = out.concat(pick(lines(text)));
+      });
+      return unlines(out);
     },
-    wc: function (args, stdin) {
-      var self = this, o = parse(args, 'wc', 'lwcm'), f = o.f, any = f.l || f.w || f.c || f.m, rows = [], tot = [0, 0, 0];
-      var count = function (text, label) { var c = [lines(text).length, text.split(/\s+/).filter(Boolean).length, utf8(text).length], show = []; tot = tot.map(function (t, i) { return t + c[i]; }); return c; };
-      var fmt = function (c, label) { var show = []; if (!any || f.l) show.push(c[0]); if (!any || f.w) show.push(c[1]); if (!any || f.c || f.m) show.push(c[2]); return (show.length > 1 ? show.map(function (x) { return pad(x, 3); }).join(' ') : String(show[0])) + (label ? ' ' + label : ''); };
-      if (!o.rest.length) return fmt(count(this.input([], stdin, 'wc'), '')) + '\n';
-      o.rest.forEach(function (p) { rows.push(fmt(count(self.read(p, 'wc')), p)); });
+    wc: function (args, stdin, res) {
+      var self = this, o = parse(args, 'wc', 'lwcm'), f = o.f, any = f.l || f.w || f.c || f.m, rows = [], tot = [0, 0, 0], got = [], bytes = 0, width;
+      var count = function (text) { var c = [(String(text).match(/\n/g) || []).length, text.split(/\s+/).filter(Boolean).length, utf8(text).length]; tot = tot.map(function (t, i) { return t + c[i]; }); return c; };
+      var many = ((!any || f.l) ? 1 : 0) + ((!any || f.w) ? 1 : 0) + ((!any || f.c || f.m) ? 1 : 0);
+      // GNU wc's columns: as wide as the total size of the files it read has digits, at least 7 for input from a pipe, and no padding at all for one count of one thing
+      var fmt = function (c, label) { var show = []; if (!any || f.l) show.push(c[0]); if (!any || f.w) show.push(c[1]); if (!any || f.c || f.m) show.push(c[2]); return show.map(function (x) { return pad(x, width); }).join(' ') + (label ? ' ' + label : ''); };
+      if (!o.rest.length) { width = many > 1 ? 7 : 1; return fmt(count(this.input([], stdin, 'wc')), '') + '\n'; }
+      o.rest.forEach(function (p) { try { var text = self.read(p, 'wc'); got.push([count(text), p]); bytes += utf8(text).length; } catch (e) { if (!(e instanceof Fail)) throw e; res.err.push(e.msg); res.code = 1; } });      // a file that can't be read is reported, and the rest are still counted
+      width = o.rest.length === 1 && many === 1 ? 1 : String(bytes).length;
+      got.forEach(function (g) { rows.push(fmt(g[0], g[1])); });
       if (o.rest.length > 1) rows.push(fmt(tot, 'total'));
       return unlines(rows);
     },
@@ -1439,7 +1481,7 @@ var LOOP_SH = (function () {
       return unlines(out);
     },
     sort: function (args, stdin) {
-      var o = parse(args, 'sort', 'rnufh', 'kt', { '--reverse': 'r', '--numeric-sort': 'n', '--unique': 'u', '--human-numeric-sort': 'h' }), f = o.f, all = lines(this.input(o.rest, stdin, 'sort')), k = f.k ? parseInt(f.k, 10) - 1 : -1, sep = f.t;
+      var o = parse(args, 'sort', 'rnufh', 'kt', { '--reverse': 'r', '--numeric-sort': 'n', '--unique': 'u', '--human-numeric-sort': 'h' }), f = o.f, all = lines((function (sim) { try { return sim.input(o.rest, stdin, 'sort'); } catch (e) { if (e instanceof Fail && /^sort: /.test(e.msg)) e.msg = e.msg.replace(/^sort: (.*): (Is a directory)$/, 'sort: read failed: $1: $2').replace(/^sort: (?!read failed)(.*): ([^:]+)$/, 'sort: cannot read: $1: $2'); throw e; } })(this)), k = f.k ? parseInt(f.k, 10) - 1 : -1, sep = f.t;
       var size = function (x) { var m = /^\s*(-?[\d.]+)([kKMGT]?)/.exec(x); return m ? parseFloat(m[1]) * Math.pow(1024, ' KMGT'.indexOf((m[2] || ' ').toUpperCase())) : 0; };      // -h: 4.0K before 1.2M
       var key = function (l) { if (k < 0) return l; var p = sep ? l.split(sep) : l.trim().split(/\s+/); return p[k] === undefined ? '' : p[k]; };
       all = all.map(function (l, i) { return [l, i]; }).sort(function (a, b) {
@@ -1686,15 +1728,26 @@ var LOOP_SH = (function () {
     lsb_release: function () { return 'Distributor ID: Ubuntu\nDescription:    Ubuntu 24.04 LTS\nRelease:        24.04\nCodename:       noble\n'; },
     df: function (args) {                                  // the main disk's use is 45% unless a lesson has set it, with sim disk 92
       var pct = this.disk || 45, used = this.disk ? Math.round(98 * pct / 100) : 41, rest = args.filter(function (a) { return a.charAt(0) !== '-'; });
-      var rows = [['/dev/sda1', '98G', used + 'G', (this.disk ? 98 - used : 52) + 'G', pct + '%', '/'], ['tmpfs', '3.9G', '0', '3.9G', '0%', '/tmp']];
+      var g = function (v) { return (v < 10 ? v.toFixed(1) : String(v)) + 'G'; };      // as df -h writes sizes: one decimal place below 10, so 9.0G
+      var rows = [['/dev/sda1', '98G', g(used), g(this.disk ? 98 - used : 52), pct + '%', '/'], ['tmpfs', '3.9G', '0', '3.9G', '0%', '/tmp']];
       if (rest.length) rows = rows.filter(function (r) { return rest.some(function (p) { return p === r[5] || p === r[0] || (r[5] === '/' && p.charAt(0) === '/' && p.indexOf('/tmp') !== 0) || (r[5] === '/' && p.charAt(0) !== '/'); }); });
       return 'Filesystem      Size  Used Avail Use% Mounted on\n' + unlines(rows.map(function (r) { return padR(r[0], 16) + pad(r[1], 4) + pad(r[2], 6) + pad(r[3], 6) + pad(r[4], 5) + ' ' + r[5]; }));
     },
     free: function () { return '               total        used        free\nMem:           7.7Gi       2.1Gi       4.9Gi\nSwap:          2.0Gi          0B       2.0Gi\n'; },
-    du: function (args) {
-      var self = this, o = parse(args, 'du', 'shac'), t = o.rest.length ? o.rest : ['.'];
-      var total = function (n) { return n.t === 'd' ? 4096 + keys(n.kids).reduce(function (s, k) { return s + total(n.kids[k]); }, 0) : sizeOf(n); };
-      return unlines(t.map(function (p) { var n = self.get(p, 'du', "cannot access '" + p + "'"); return (o.f.h ? human(total(n)) : Math.ceil(total(n) / 1024)) + '\t' + p; }));
+    du: function (args, stdin, res) {
+      var self = this, o = parse(args, 'du', 'shac'), t = o.rest.length ? o.rest : ['.'], out = [], grand = 0;
+      // the space on the disk, counted in whole blocks of 4 KiB as on ext4, so a small file takes 4.0K; without -s, every folder inside is listed too, and with -a every file
+      var show = function (b, p) { out.push((o.f.h ? human(b) : b / 1024) + '\t' + p); };
+      var walk = function (n, p, top) {
+        var sum;
+        if (n.t !== 'd') { sum = blocksOf(n); if (top || (o.f.a && !o.f.s)) show(sum, p); return sum; }
+        sum = 4096 + keys(n.kids).reduce(function (s, k) { return s + walk(n.kids[k], p.replace(/\/$/, '') + '/' + k, false); }, 0);
+        if (top || !o.f.s) show(sum, p);
+        return sum;
+      };
+      t.forEach(function (p) { try { grand += walk(self.get(p, 'du', "cannot access '" + p + "'"), p, true); } catch (e) { if (!(e instanceof Fail)) throw e; res.err.push(e.msg); res.code = 1; } });
+      if (o.f.c) show(grand, 'total');
+      return unlines(out);
     },
     file: function (args) {
       var self = this;
@@ -1749,6 +1802,7 @@ var LOOP_SH = (function () {
     tree: function (args) {
       var self = this, start = args.filter(function (a) { return a.charAt(0) !== '-'; })[0] || '.', n = this.get(start, 'tree', start), out = [start], nd = 0, nf = 0;
       (function walk(d, prefix) { var ks = keys(d.kids).filter(function (k) { return k.charAt(0) !== '.'; }); ks.forEach(function (k, i) { var last = i === ks.length - 1, c = d.kids[k]; out.push(prefix + (last ? '└── ' : '├── ') + k); if (c.t === 'd') { nd++; walk(c, prefix + (last ? '    ' : '│   ')); } else nf++; }); })(n, '');
+      if (out.length > 1) nd++;      // tree 2.1.1, as on Ubuntu 24.04, counts the folder it started from too, unless that folder is empty
       out.push(''); out.push(nd + (nd === 1 ? ' directory, ' : ' directories, ') + nf + (nf === 1 ? ' file' : ' files'));
       return unlines(out);
     },
@@ -1758,6 +1812,23 @@ var LOOP_SH = (function () {
   /* ── commands: processes, packages and services ── */
   /* A service of your own is a small file in /etc/systemd/system that says what to run. systemd reads those files only when told to: daemon-reload. */
   var UNITDIR = '/etc/systemd/system';
+  var PS_PID = 2468;
+  /* What systemd says about the services this machine came with, from their unit files on Ubuntu 24.04; a scene's failed services have their own. */
+  var DESC = { ssh: 'OpenBSD Secure Shell server', cron: 'Regular background program processing daemon', cups: 'CUPS Scheduler', nginx: 'A high performance web server and a reverse proxy server', dnsmasq: 'dnsmasq - A lightweight DHCP and caching DNS server', backup: 'Back up the documents', mailer: 'Send the morning mail' };
+  // a unit file with no Description= is described by its own name, as systemd does; a service a scene makes up gets a plain description of its own
+  var descOf = function (name, s) { return (s.unit && s.unit.desc) || DESC[name] || (s.unit ? name + '.service' : 'The ' + name + ' service'); };
+  /* systemctl list-units, as systemd 255 lays it out: a column for the dot of a failed unit, then UNIT, LOAD, ACTIVE, SUB and DESCRIPTION,
+     each as wide as its widest entry, a legend, and a count. --plain leaves out the dot's column, and --no-legend everything but the rows. */
+  function unitTable(sim, names, opt) {
+    var rows = names.map(function (k) { var s = sim.svc[k], one = s.unit && (s.unit.timer || s.unit.set['Service.Type'] === 'oneshot'); return [s.failed && !s.active ? '\u25cf' : ' ', k + '.service', 'loaded', s.active ? 'active' : s.failed ? 'failed' : 'inactive', s.active ? (one ? 'exited' : 'running') : s.failed ? 'failed' : 'dead', descOf(k, s)]; });
+    var head = ['', 'UNIT', 'LOAD', 'ACTIVE', 'SUB', 'DESCRIPTION'], all = (opt.legend ? [head] : []).concat(rows), w = head.map(function (h, i) { return Math.max.apply(null, all.map(function (r) { return r[i].length; }).concat([1])); }), out;      // every column is at least one wide, the dot's too
+    out = all.map(function (r) { return r.map(function (c, i) { return i === r.length - 1 ? c : padR(c, w[i]); }).filter(function (c, i) { return !opt.plain || i > 0; }).join(' ').replace(/\s+$/, ''); });
+    if (!opt.legend) return unlines(out);
+    if (rows.length) out.push('', 'Legend: LOAD   \u2192 Reflects whether the unit definition was properly loaded.', '        ACTIVE \u2192 The high-level unit activation state, i.e. generalization of SUB.', '        SUB    \u2192 The low-level unit activation state, values depend on unit type.');
+    out.push('');
+    out.push(opt.failed ? rows.length + ' loaded units listed.' : opt.all ? rows.length + ' loaded units listed.\nTo show all installed unit files use \'systemctl list-unit-files\'.' : rows.length + ' loaded units listed. Pass --all to see loaded but inactive units, too.\nTo show all installed unit files use \'systemctl list-unit-files\'.');
+    return unlines(out);
+  }      // the process ID ps itself is given when it lists this terminal's programs
   var note = function (sim, text) { sim.journal.push('Dec  6 10:30:00 loop ' + text); };      // kept apart from the log files, so that the route taken to an answer doesn't change what the answer is judged on
   var unitPid = function (name, again) { var h = 0, i; for (i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) % 400; return 3100 + h * 2 + (again || 0); };
   function loadUnits(sim) {
@@ -1786,7 +1857,12 @@ var LOOP_SH = (function () {
   function unitFault(sim, u) {                           // why a service of your own can't start, in systemd's words; null if it can
     var prog = u.exec.split(/\s+/)[0], n;
     if (!u.exec) return 'Service has no ExecStart= setting, which is the one line a service must have. Refusing.';
-    if (prog.charAt(0) !== '/') return 'Executable path is not absolute: ' + prog + '. ExecStart needs the full path, such as /usr/bin/' + prog;
+    if (prog.charAt(0) !== '/') {      // systemd 239 and later look for a bare name in a fixed list of folders (/usr/local/bin, /usr/bin and their sbin), never in PATH
+      if (prog.indexOf('/') >= 0) return 'Neither a valid executable name nor an absolute path: ' + prog;
+      if (CMDS[prog] || /^(python3|node)$/.test(prog)) prog = '/usr/bin/' + prog;
+      else if (sim.node('/usr/local/bin/' + prog) && sim.node('/usr/local/bin/' + prog).t === 'f') prog = '/usr/local/bin/' + prog;
+      else return 'Failed to locate executable ' + prog + ': No such file or directory';
+    }
     if (u.dir && !(sim.node(u.dir) && sim.node(u.dir).t === 'd')) return 'Changing to the requested working directory failed: ' + u.dir + ': No such file or directory';
     if (prog.indexOf('/usr/bin/') === 0 || prog.indexOf('/bin/') === 0) return CMDS[prog.replace(/^.*\//, '')] || /^\/usr\/bin\/(python3|node)$/.test(prog) ? null : 'Failed to locate executable ' + prog + ': No such file or directory';
     n = sim.node(prog);
@@ -1807,7 +1883,8 @@ var LOOP_SH = (function () {
     ps: function (args) {
       var all = /[aexA]/.test(args.join('')), list = this.procs.filter(function (p) { return all || p.user === USER; });
       if (all) return 'USER         PID %CPU %MEM COMMAND\n' + unlines(list.map(function (p) { return padR(p.user, 8) + pad(p.pid, 8) + pad(p.cpu.toFixed(1), 5) + pad(p.mem.toFixed(1), 5) + ' ' + p.cmd; }));
-      return '    PID TTY          TIME CMD\n' + unlines(list.map(function (p) { return pad(p.pid, 7) + ' pts/0    ' + (p.cpu > 50 ? '00:12:41' : '00:00:00') + ' ' + p.cmd.replace(/^.*\//, ''); }));
+      // plain ps: this terminal's programs, each by its own name without its arguments (as ps shows them, at most 15 letters), and ps itself, which is running too
+      return '    PID TTY          TIME CMD\n' + unlines(list.concat([{ pid: PS_PID, cpu: 0, cmd: 'ps' }]).map(function (p) { return pad(p.pid, 7) + ' pts/0    ' + (p.cpu > 50 ? '00:12:41' : '00:00:00') + ' ' + p.cmd.split(' ')[0].replace(/^.*\//, '').slice(0, 15); }));
     },
     top: function () {
       var list = this.procs.slice().sort(function (a, b) { return b.cpu - a.cpu; });
@@ -1846,7 +1923,7 @@ var LOOP_SH = (function () {
             }
             return;
           }
-          if (j) { self.jobs = self.jobs.filter(function (x) { if (x.id !== j) return true; self.pend.push(jobLine(x, sig === 9 ? 'Killed' : 'Terminated', true)); return false; }); }
+          if (j) { self.jobs = self.jobs.filter(function (x, k, all) { if (x.id !== j) return true; self.pend.push(jobLine(x, sig === 9 ? 'Killed' : 'Terminated', jobMark(k, all.length))); return false; }); }
           self.procs.splice(i, 1);
         }
       });
@@ -1903,22 +1980,24 @@ var LOOP_SH = (function () {
     systemctl: function (args, stdin, res) {
       var now = args.indexOf('--now') >= 0, quiet = args.indexOf('--quiet') >= 0 || args.indexOf('-q') >= 0, sub, name, s, self = this, u, fault, pid;
       var failedOnly = args.indexOf('--failed') >= 0 || args.indexOf('--state=failed') >= 0;
-      args = args.filter(function (a) { return !/^--/.test(a) && a !== '-q'; }); sub = args[0]; name = (args[1] || '').replace(/\.service$/, ''); s = this.svc[name];
+      var tbl = { plain: args.indexOf('--plain') >= 0, legend: args.indexOf('--no-legend') < 0 && !quiet, all: args.indexOf('--all') >= 0 || args.indexOf('-a') >= 0, failed: failedOnly };
+      args = args.filter(function (a) { return !/^--/.test(a) && a !== '-q' && a !== '-a'; }); sub = args[0]; name = (args[1] || '').replace(/\.service$/, ''); s = this.svc[name];
       if (failedOnly && (sub === undefined || sub === 'list-units')) {      // systemctl --failed: only the services that stopped with an error
         u = keys(this.svc).filter(function (k) { return self.svc[k].failed && !self.svc[k].active && !/\.timer$/.test(k); });
-        return (u.length ? 'UNIT            ACTIVE\n' + unlines(u.map(function (k) { return padR(k + '.service', 16) + 'failed'; })) + '\n' : '') + u.length + ' loaded units listed.\n';
+        return unitTable(this, u, tbl);
       }
       if (sub === 'daemon-reload') { needRoot(this, 'Failed to reload daemon: Access denied'); loadUnits(this); return ''; }
-      if (sub === 'list-units' || sub === undefined) return 'UNIT            ACTIVE\n' + unlines(keys(this.svc).filter(function (k) { return !/\.timer$/.test(k); }).map(function (k) { return padR(k + '.service', 16) + (self.svc[k].active ? 'active' : self.svc[k].failed ? 'failed' : 'inactive'); }));
+      // without --all, only what's running or has failed: a stopped service isn't listed
+      if (sub === 'list-units' || sub === undefined) return unitTable(this, keys(this.svc).filter(function (k) { return !/\.timer$/.test(k) && (tbl.all || self.svc[k].active || self.svc[k].failed); }), tbl);
       if (!name) throw new Fail('systemctl: give the name of a service');
       if (!s && sub === 'is-active') { res.code = 3; return quiet ? '' : 'inactive\n'; }      // a unit nobody knows is simply not running
       if (!s) throw new Fail('Unit ' + name + '.service could not be found.' + (this.node(UNITDIR + '/' + name + '.service') ? '\nThere’s a file for it, but systemd hasn’t read it yet: sudo systemctl daemon-reload' : ''), 4);
       u = s.unit;
       if (u && sub === 'status') {
         pid = this.procs.filter(function (p) { return p.unit === name; })[0];
-        return (s.active ? '● ' : s.failed ? '× ' : '○ ') + name + '.service' + (u.desc ? ' - ' + u.desc : '') + '\n     Loaded: loaded (' + UNITDIR + '/' + name + '.service; ' + (s.enabled ? 'enabled' : 'disabled') + ')\n     Active: ' + (s.active ? 'active (running)' : s.failed ? 'failed (Result: ' + (s.result || 'exit-code') + ')' : 'inactive (dead)') + '\n' + (pid ? '   Main PID: ' + pid.pid + ' (' + pid.cmd.split(' ')[0].replace(/^.*\//, '') + ')\n' : '');
+        return (s.active ? '● ' : s.failed ? '× ' : '○ ') + name + '.service' + (u.desc ? ' - ' + u.desc : '') + '\n     Loaded: loaded (' + UNITDIR + '/' + name + '.service; ' + (s.enabled ? 'enabled' : 'disabled') + '; preset: enabled)\n     Active: ' + (s.active ? 'active (running)' : s.failed ? 'failed (Result: ' + (s.result || 'exit-code') + ')' : 'inactive (dead)') + '\n' + (pid ? '   Main PID: ' + pid.pid + ' (' + pid.cmd.split(' ')[0].replace(/^.*\//, '') + ')\n' : '');
       }
-      if (sub === 'status') return (s.active ? '● ' : s.failed ? '× ' : '○ ') + name + '.service\n     Loaded: loaded (' + (s.enabled ? 'enabled' : 'disabled') + ')\n     Active: ' + (s.active ? 'active (running)' : s.failed ? 'failed (Result: ' + (s.result || 'exit-code') + ')' : 'inactive (dead)') + '\n';
+      if (sub === 'status') return (s.active ? '● ' : s.failed ? '× ' : '○ ') + name + '.service - ' + descOf(name, s) + '\n     Loaded: loaded (' + (/^(ssh|cron|cups|nginx|dnsmasq)$/.test(name) ? '/usr/lib/systemd/system/' : UNITDIR + '/') + name + '.service; ' + (s.enabled ? 'enabled' : 'disabled') + '; preset: enabled)\n     Active: ' + (s.active ? 'active (running)' : s.failed ? 'failed (Result: ' + (s.result || 'exit-code') + ')' : 'inactive (dead)') + '\n';
       // the answer is printed like any other output, and the exit code says the same thing, so both work after if
       if (sub === 'is-active') { if (!s.active) res.code = 3; return quiet ? '' : (s.active ? 'active' : s.failed ? 'failed' : 'inactive') + '\n'; }
       if (sub === 'is-enabled') { if (!s.enabled) res.code = 1; return quiet ? '' : (s.enabled ? 'enabled' : 'disabled') + '\n'; }
@@ -3201,6 +3280,7 @@ var LOOP_SH = (function () {
       var DEF = { pid: ['PID', 'r'], ppid: ['PPID', 'r'], user: ['USER', 'l'], uid: ['UID', 'r'], ni: ['NI', 'r'], nice: ['NI', 'r'], pri: ['PRI', 'r'], '%cpu': ['%CPU', 'r'], pcpu: ['%CPU', 'r'], '%mem': ['%MEM', 'r'], pmem: ['%MEM', 'r'], rss: ['RSS', 'r'], vsz: ['VSZ', 'r'], stat: ['STAT', 'l'], tty: ['TT', 'l'], time: ['TIME', 'r'], comm: ['COMMAND', 'l'], cmd: ['CMD', 'l'], args: ['COMMAND', 'l'], command: ['COMMAND', 'l'] };
       cols = cols.map(function (c) { var named = /^([^=]+)(=(.*))?$/.exec(c), k = named[1]; if (!DEF[k]) throw new Fail('error: unknown user-defined format specifier "' + k + '"\n\nUsage:\n ps [options]\n\n Try \'ps --help <simple|list|output|threads|misc|all>\'\n  or \'ps --help <s|l|o|t|m|a>\'\n for additional help text.\n\nFor more details see ps(1).'); return { k: k, head: named[2] ? named[3] : DEF[k][0], al: DEF[k][1] }; });
       list = this.procs.filter(function (p) { return pids ? pids.indexOf(p.pid) >= 0 : user ? p.user === user : sel === 'all' || p.user === self.me(); });
+      if (!pids && !user && sel !== 'all') list = list.concat([{ pid: PS_PID, user: self.me(), cpu: 0, mem: 0.1, cmd: 'ps ' + args.join(' ') }]);      // ps lists itself among this terminal's programs
       var val = function (p, k) {
         var x = procExtra(p);
         if (k === 'pid') return String(p.pid); if (k === 'ppid') return p.pid === 1 ? '0' : p.job ? '1201' : '1'; if (k === 'user') return p.user; if (k === 'uid') return p.user === 'root' ? '0' : '1000';
@@ -4261,7 +4341,8 @@ var LOOP_SH = (function () {
       if (o.f.n !== undefined) { n = parseInt(o.f.n, 10); if (isNaN(n)) throw new Fail('journalctl: -n needs a number of lines'); ls = n > 0 ? ls.slice(-n) : []; }
       if (o.f.r) ls.reverse();
       ls = ls.map(bare);
-      if (fmt === 'cat') ls = ls.map(msg); else if (fmt !== 'short') throw new Fail('journalctl: on this practice machine, the ways of showing entries are -o short (the usual) and -o cat (the messages alone)', 1);
+      // journalctl writes the day with a nought in front (Dec 06), where the old log files have a space (Dec  6)
+      if (fmt === 'cat') ls = ls.map(msg); else if (fmt === 'short') ls = ls.map(function (l) { return l.replace(/^(\w{3}) +(\d) /, '$1 0$2 '); }); else throw new Fail('journalctl: on this practice machine, the ways of showing entries are -o short (the usual) and -o cat (the messages alone)', 1);
       return ls.length ? unlines(ls) : '-- No entries --\n';
     },
   });
@@ -4334,7 +4415,7 @@ var LOOP_SH = (function () {
       if (this.node(file)) throw new Fail(full + ' already exists.\nOverwrite (y/n)? Nobody can answer on this practice machine, so the key was left as it is.');
       if (!dir && full.indexOf(HOME + '/.ssh/') === 0) { home.kids['.ssh'] = sd({}, oct('700')); home.kids['.ssh'].mt = NOW; }
       this.write(file, '-----BEGIN OPENSSH PRIVATE KEY-----\n(the private half of the key: it never leaves this machine)\n-----END OPENSSH PRIVATE KEY-----\n', false, 'ssh-keygen'); this.node(file).mode = oct('600');
-      this.write(file + '.pub', 'ssh-' + type + ' AAAAC3NzaC1lZDI1NTE5AAAAIL' + sha256(full + type).slice(0, 38) + ' ' + (o.f.C || USER + '@' + HOST) + '\n', false, 'ssh-keygen');
+      this.write(file + '.pub', 'ssh-' + type + ' AAAAC3NzaC1lZDI1NTE5AAAAI' + sha256(full + type).slice(0, 43) + ' ' + (o.f.C || USER + '@' + HOST) + '\n', false, 'ssh-keygen');
       return o.f.q ? '' : 'Generating public/private ' + type + ' key pair.\nYour identification has been saved in ' + full + '\nYour public key has been saved in ' + full + '.pub\nThe key fingerprint is:\nSHA256:' + b64enc(sha256(full)).slice(0, 43) + ' ' + (o.f.C || USER + '@' + HOST) + '\n';
     },
     'ssh-copy-id': function (args) {
@@ -4454,7 +4535,9 @@ var LOOP_SH = (function () {
     return pairs;
   };
   var SIGNALS = { HUP: 1, INT: 2, KILL: 9, TERM: 15, STOP: 19, CONT: 18 };
-  var jobLine = function (j, state, last) { return '[' + j.id + ']' + (last ? '+' : '-') + '  ' + padR(state, 24) + j.cmd + (state === 'Running' ? ' &' : ''); };
+  // a job's line: + marks the current job (the newest), - the one before it, and a space any older one, as bash marks them
+  var jobMark = function (k, n) { return k === n - 1 ? '+' : k === n - 2 ? '-' : ' '; };
+  var jobLine = function (j, state, mark) { return '[' + j.id + ']' + mark + '  ' + padR(state, 24) + j.cmd + (state === 'Running' ? ' &' : ''); };
   Object.assign(CMDS, {
     local: function (args) {
       var self = this;
@@ -4533,6 +4616,7 @@ var LOOP_SH = (function () {
       if (!/XXX$/.test(tpl)) throw new Fail("mktemp: too few X's in template ‘" + tpl + "’");
       path = tpl.replace(/X+$/, function (m) { var s = ''; for (x = 0; x < m.length; x++) s += ABC.charAt((n * 11 + x * 7 + x * x * 3) % ABC.length); return s; });
       if (dir) CMDS.mkdir.call(this, [path], null, res); else this.write(path, '', false, 'mktemp');
+      this.node(path).mode = dir ? oct('700') : oct('600');      // for its maker alone, whatever the umask: a scratch file can hold anything
       return path + '\n';
     },
     shift: function (args) {
@@ -4646,7 +4730,7 @@ var LOOP_SH = (function () {
       if (o.f.q) return 'Files ' + o.rest[0] + ' and ' + o.rest[1] + ' differ\n';
       pairs = common(a, b).concat([[a.length, b.length]]);
       if (o.f.u) {                                        // one block, the whole of both files, as git shows changes
-        out.push('--- ' + o.rest[0], '+++ ' + o.rest[1], '@@ -' + (a.length ? 1 : 0) + ',' + a.length + ' +' + (b.length ? 1 : 0) + ',' + b.length + ' @@');
+        out.push('--- ' + o.rest[0] + '\t' + stampOf(this.node(o.rest[0])), '+++ ' + o.rest[1] + '\t' + stampOf(this.node(o.rest[1])), '@@ -' + (a.length ? 1 : 0) + ',' + a.length + ' +' + (b.length ? 1 : 0) + ',' + b.length + ' @@');
         pairs.forEach(function (p) { while (i < p[0]) out.push('-' + a[i++]); while (j < p[1]) out.push('+' + b[j++]); if (i < a.length) { out.push(' ' + a[i]); i++; j++; } });
         return unlines(out);
       }
@@ -4666,10 +4750,10 @@ var LOOP_SH = (function () {
     },
     jobs: function () {
       var self = this;
-      return unlines(this.jobs.map(function (j, k) { return jobLine(j, 'Running', k === self.jobs.length - 1); }));
+      return unlines(this.jobs.map(function (j, k) { return jobLine(j, 'Running', jobMark(k, self.jobs.length)); }));
     },
     wait: function () {
-      var self = this, out = this.jobs.map(function (j, k) { return jobLine(j, 'Done', k === self.jobs.length - 1); });
+      var self = this, out = this.jobs.map(function (j, k) { return jobLine(j, 'Done', jobMark(k, self.jobs.length)); });
       this.procs = this.procs.filter(function (p) { return !p.job; }); this.jobs = [];
       return unlines(out);
     },
