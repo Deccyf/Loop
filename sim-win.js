@@ -3243,7 +3243,7 @@ var LOOP_WIN = (function () {
     if ((m = /^@domain(\s+(\S+)\s+locked)?$/.exec(line))) { this.dom = { users: adUsers(), logs: dcLogs() }; if (m[2]) this.dom.users[low(m[2])].locked = true; this.cat = 'DomainAuthenticated'; return true; }
     if (line === '@entra') { this.entra = true; return true; }
     if ((m = /^@rdp(\s+rules\s+off)?$/.exec(line))) { this.rdp = { rules: [!m[1], !m[1], !m[1]], on: true }; this.svc.termservice.on = true; return true; }
-    if (line === '@wifi') { this.wifi = { on: 'Office-Staff', profiles: ['Office-Staff', 'Office-Guest'] }; return true; }
+    if (line === '@wifi') { this.wifi = { on: 'Office-Staff', profiles: ['Office-Guest', 'Office-Staff'] }; return true; }
     return false;
   };
   /* After a restart: BitLocker counts down a suspension, and Remote Desktop's service starts again if Remote Desktop is on. */

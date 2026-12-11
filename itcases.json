@@ -192,5 +192,6 @@
  {"step":"it16l1#9","code":"Get-NetFirewallRule -DisplayGroup \"Remote Desktop\" | Format-Table DisplayName, Enabled\nEnable-NetFirewallRule -DisplayName \"Remote Desktop - User Mode (TCP-In)\"\nnet localgroup \"Remote Desktop Users\" Jo /add","ok":false,"msg":"User Mode \\(UDP-In\\) is still off"},
  {"step":"it16l2#9","code":"netsh wlan show profiles\nnetsh wlan delete profile Office-Guest\nnetsh wlan show profiles","ok":true},
  {"step":"it16l2#9","code":"netsh wlan show profiles\nnetsh wlan delete profile name=\"Office-Staff\"\nnetsh wlan show profiles","ok":false,"msg":"still remembers the Wi-Fi network Office-Guest"},
- {"step":"it16l3#3","code":"Get-MpComputerStatus | Select-Object AMServiceEnabled, RealTimeProtectionEnabled, AntivirusSignatureAge\nGet-NetFirewallProfile | Format-Table Name, Enabled\nnet localgroup \"Remote Desktop Users\" Jo /add","ok":false,"msg":"is still off"}
+ {"step":"it16l3#3","code":"Get-MpComputerStatus | Select-Object AMServiceEnabled, RealTimeProtectionEnabled, AntivirusSignatureAge\nGet-NetFirewallProfile | Format-Table Name, Enabled\nnet localgroup \"Remote Desktop Users\" Jo /add","ok":false,"msg":"is still off"},
+ {"step":"it16l2#9","code":"netsh wlan show profiles\nnetsh wlan delete profile name=\"Office-Guest\"","ok":false,"msg":"showed what was asked"}
 ]

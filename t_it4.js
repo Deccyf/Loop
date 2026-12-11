@@ -196,7 +196,7 @@ t('a restart of OFFICE-PC14 ends the session', run('Enter-PSSession DC01\nexit\n
 
 // Wi-Fi
 t('no Wi-Fi card', last('netsh wlan show profiles', ''), 'There is no wireless interface on the system.');
-t('the saved profiles', last('netsh wlan show profiles', '@wifi'), '\nProfiles on interface Wi-Fi:\n\nGroup policy profiles (read only)\n---------------------------------\n    <None>\n\nUser profiles\n-------------\n    All User Profile     : Office-Staff\n    All User Profile     : Office-Guest\n');
+t('the saved profiles', last('netsh wlan show profiles', '@wifi'), '\nProfiles on interface Wi-Fi:\n\nGroup policy profiles (read only)\n---------------------------------\n    <None>\n\nUser profiles\n-------------\n    All User Profile     : Office-Guest\n    All User Profile     : Office-Staff\n');
 t('the interface', last('netsh wlan show interfaces', '@wifi'), /^\nThere is 1 interface on the system:\n\n    Name                   : Wi-Fi\n    Description            : Intel\(R\) Wi-Fi 6E AX211 160MHz\n[\s\S]*    State                  : connected\n    SSID                   : Office-Staff\n[\s\S]*    Signal                 : 88%\n    Profile                : Office-Staff\n\n    Hosted network status  : Not available/);
 t('deleting a profile', last('netsh wlan delete profile name="Office-Guest"', '@wifi'), 'Profile "Office-Guest" is deleted from interface "Wi-Fi".');
 t('and it’s gone', /Office-Guest/.test(last('netsh wlan delete profile name="Office-Guest"\nnetsh wlan show profiles', '@wifi')), false);
