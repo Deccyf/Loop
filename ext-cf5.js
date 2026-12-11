@@ -593,7 +593,7 @@ COURSE_CF.units.push(
             opts: ['enabled', 'on', 'active', 'cached'],
             why: '`"cache": { "enabled": true }`. Setting it to `false`, or taking the block out, turns caching off at the next deployment.' },
           { t: 'learn', h: 'What’s never kept',
-            md: 'Only GET and HEAD requests are cached; a POST always runs the Worker. And some answers are passed on without being stored, marked `BYPASS`: those with `Cache-Control: private` or `no-store`, those that set a cookie with `Set-Cookie`, and answers to a request that carried an `Authorization` header, unless they say `public`.\n\nSo every request here runs the Worker.',
+            md: 'Only GET and HEAD requests are cached; a POST always runs the Worker. And some answers are passed on without being stored, marked `BYPASS`: those with `Cache-Control: private` or `no-store`, those that set a cookie with `Set-Cookie`, and answers to a request that carried an `Authorization` header, unless they say `public`, `s-maxage` or `must-revalidate`.\n\nSo every request here runs the Worker.',
             cache: true, req: ['GET /me', 'GET /me', 'GET /welcome', 'GET /welcome'],
             code: C5_BYPASS },
           { t: 'learn', h: 'Leaving `Cache-Control` out isn’t safe',

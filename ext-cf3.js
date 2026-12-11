@@ -601,7 +601,7 @@ export default {
 };` },
           { t: 'choice', q: 'Two requests from one caller arrive at the same instant, and both read a count of 2 before either writes 3. What does that mean for a KV rate limit?',
             opts: ['It can let a few extra requests through', 'It blocks the caller for ever', 'It makes the Worker crash', 'It loses the count for every caller'], a: 0,
-            why: 'KV doesn’t promise that a write is seen at once everywhere, so a count kept in it is approximate. That’s fine for holding back abuse. For limits that must be exact, Cloudflare has Durable Objects, which this course doesn’t cover.' },
+            why: 'KV doesn’t promise that a write is seen at once everywhere, so a count kept in it is approximate. That’s fine for holding back abuse. For limits that must be exact, Cloudflare has Durable Objects, which Level 4 covers.' },
           { t: 'blank', q: 'Make a caller’s count disappear after a minute', code: `await env.LIMITS.put(key, String(used + 1),\n  { expirationTtl: ___ });`, gaps: ['60'],
             opts: ['60', '1', '"1m"', '0'],
             why: 'The time is in seconds, and KV won’t take less than 60.' },
@@ -688,7 +688,7 @@ export default {
         id: 'c10l1', title: 'Telling caches what to do', blurb: 'Cache-Control: who may keep a copy, and for how long',
         steps: [
           { t: 'learn', h: 'Who keeps a copy?',
-            md: 'Between your Worker and a person’s screen sit caches: the browser’s own, and Cloudflare’s at the edge. A cache that holds a fresh copy answers without troubling your Worker at all.\n\nThe `Cache-Control` header is how you instruct them. `public` means any cache may keep the answer, and `max-age` says for how many seconds.',
+            md: 'Between your Worker and a person’s screen sit caches: the browser’s own, and, once Workers Cache is switched on, Cloudflare’s at the edge, which Level 5 shows. A cache that holds a fresh copy answers without troubling your Worker at all.\n\nThe `Cache-Control` header is how you instruct them. `public` means any cache may keep the answer, and `max-age` says for how many seconds.',
             req: ['GET /menu'],
             code: `export default {
   async fetch(request, env) {
@@ -1087,7 +1087,7 @@ export default {
             opts: ['JavaScript on the page from reading it', 'The cookie from being sent over HTTP', 'Other sites from setting it', 'The browser from storing it'], a: 0,
             why: '`HttpOnly` keeps the cookie out of reach of scripts. Keeping it off plain HTTP is the job of `Secure`.' },
           { t: 'learn', h: 'Taking one back',
-            md: 'There’s no header that deletes a cookie. You set it again with nothing in it and a `Max-Age` of 0, and the browser throws it away at once.',
+            md: 'There’s no header that deletes one cookie. You set it again with nothing in it and a `Max-Age` of 0, and the browser throws it away at once.',
             req: ['POST /forget | Cookie: theme=dark'],
             code: `export default {
   async fetch(request, env) {
@@ -1749,7 +1749,7 @@ export default {
             opts: ['`a1b2` again', 'A new key', 'No key', 'The order’s id'], a: 0,
             why: 'The key stands for one intention: this order. A retry is the same intention, so it has the same key. A new key would say “this is another order”.' },
           { t: 'learn', h: 'Which requests need one?',
-            md: 'Some methods are safe to repeat by their nature. A GET changes nothing. A PUT says “make it exactly this”, and saying so twice changes nothing more. A DELETE of something already deleted has nothing left to do.\n\nA POST that creates something is the odd one out: each one makes another. That’s where a key earns its place, and payment systems insist on one.',
+            md: 'Some methods are safe to repeat by their nature. A GET changes nothing. A PUT says “make it exactly this”, and saying so twice changes nothing more. A DELETE of something already deleted has nothing left to do.\n\nA POST that creates something is the odd one out: each one makes another. That’s where a key earns its place, and payment APIs, Stripe’s among them, take one.',
             kv: { STORE: { 'stock:chai': '14' } },
             req: ['PUT /stock/chai 9', 'PUT /stock/chai 9', 'GET /stock/chai'],
             code: `export default {

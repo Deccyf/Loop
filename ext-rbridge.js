@@ -149,7 +149,7 @@
     { t: 'learn', h: 'Out of the app', md: OUT + '\n\nBy the end of this one, code you wrote will be answering requests at a public address.' },
     NODE,
     { t: 'do', h: 'Make a Worker',
-      md: 'You need a Cloudflare account, which is free, from dash.cloudflare.com. Then, in a terminal, run the first line and choose the Hello World example when asked.',
+      md: 'You need a Cloudflare account, which is free, from dash.cloudflare.com. Then, in a terminal, run the first line and choose the Hello World example when asked. When it offers to deploy, say No: that comes later in this lesson.',
       code: 'npm create cloudflare@latest -- my-first-worker\ncd my-first-worker',
       items: ['Made a free Cloudflare account', 'Ran the create command', 'Moved into the my-first-worker folder'] },
     { t: 'do', h: 'Run it on your machine',
