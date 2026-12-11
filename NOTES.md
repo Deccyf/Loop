@@ -2595,3 +2595,110 @@ Checks: check-all, check-spell, check-choice, check-blink clean; check-rx.py rea
 showing only the old structural notes on the bridge and open lessons and n3l3's deliberate error; rxcases react4 56, react5 45, next4
 35, next5 54, all as expected; check-cf.js --all 0 failures; cfcases cf4 29 and cf5 53 as expected; t_cf5.js 63 passed; check-new.js
 0 failures. Walked right and wrong, console clean: the 13 HTML & CSS lessons, 10 React, 9 Next.js and 10 Cloudflare lessons changed.
+## After Version 59: IT support, Level 4 (11 December 2026, on a branch, not yet published)
+Level 4, Advanced: security, sign-in and support at a distance. The learner arrives from Level 3 able to look after Windows, and leaves
+able to read Microsoft Defender's state and remove malware in a safe order, check the firewall and BitLocker, tell how a PC is joined,
+deal with a domain lock-out properly, and let people in, or help them, from a distance.
+What went in: ext-it4.js (units it13 to it16, 12 lessons, 91 steps, 20 tasks): malware and Microsoft Defender (the signs, Get-MpComputerStatus
+with Select-Object and Format-List, signature age, Update-MpSignature, Start-MpScan quick and full, Get-MpThreat and its IsActive and
+DidThreatExecute; the order of removal in our own words, Get-MpThreatDetection's ActionSuccess and AdditionalActionsBitMask, Defender's own
+log and 1116, 1117 and 1118, quarantine with Disable-NetAdapter, Disable-ComputerRestore deleting the restore points, a full scan,
+Remove-MpThreat and Defender Offline, putting it all back, and teaching the user about .exe names; build: an invoice that wasn't, in three
+stages of the order); the firewall and BitLocker (three profiles and Windows' default of blocking unasked-for traffic in, the network's
+category with Get-NetConnectionProfile, Get-NetFirewallProfile as a table, a profile switched off and Set-NetFirewallProfile, a Public
+office network and Set-NetConnectionProfile; BitLocker and the TPM, manage-bde -status and -protectors -get, the 48-digit recovery key
+and its ID on the recovery screen, where keys are kept, checking who's asking, Get-BitLockerVolume, Suspend-BitLocker -RebootCount 1
+before a firmware update; build: before the firmware update); domains and sign-in (a domain and what a domain controller does, whoami,
+systeminfo and %LOGONSERVER% in a domain, dsregcmd /status for a domain, for Entra ID and for hybrid, gpresult /r naming the domain's
+policies, net user /domain; lock-outs and resets done properly: identity first, unlock rather than reset when the password is known,
+Enter-PSSession DC01, Get-ADUser -Properties LockedOut, Search-ADAccount -LockedOut, DC01's 4740 with its Caller Computer Name,
+Unlock-ADAccount, Set-ADAccountPassword -Reset with its two prompts, Set-ADUser -ChangePasswordAtLogon; build: locked out every
+morning); support at a distance and on the move (Remote Desktop: business editions only, Settings, TermService, port 3389, the Remote
+Desktop Users group, never 3389 to the internet, its firewall rules switched back on; Quick Assist and the scam call; PowerShell
+remoting in outline, WinRM on 5985, Enable-PSRemoting, Invoke-Command for Level 5; Wi-Fi profiles with netsh wlan show profiles and
+show interfaces, forgetting the guest network, laptops, MDM and selective wipes; build: ready to be reached). Oops cards: a firewall
+profile switched off, Remote Desktop's rules switched off.
+ext-zzyours2.js: four more stages of A support kit of your own (Defender on file, the firewall and the key, a lock-out checklist, help from
+a distance) and four Try it for real cards. figs.js: it-mal (the order of removal) and it-dc (a domain controller and its PCs).
+Engine (sim-win.js, the part headed "Security, sign-in and support at a distance (Level 4)", with one-line hooks in the shared code, each
+marked Level 4). Defender: Get-MpComputerStatus (the 33 properties of Microsoft's own example, in its order, with a note that a real PC
+lists more), Update-MpSignature (needs the internet), Start-MpScan (QuickScan by default, FullScan, CustomScan), Get-MpThreatDetection and
+Get-MpThreat (CIM lists, properties in alphabetical order), Remove-MpThreat, Start-MpWDOScan as a note; Defender's Operational log beside
+Level 3's four. @malware: Invoice-0412.pdf.exe in Sam's Downloads and running, Trojan:Win32/Invoicer.A (a made-up family in Microsoft's
+naming pattern), detected by real-time protection, quarantine failed with 0x80070020 (the file in use), a full scan asked for; a full scan
+or Remove-MpThreat ends the program, quarantines the file and writes 1117. Disable- and Enable-ComputerRestore (administrators only;
+switching off deletes the restore points, Checkpoint-Computer makes none while it's off, and numbering carries on). The firewall:
+Get-NetFirewallProfile (-Name or -Profile), Set-NetFirewallProfile -Enabled, Get-NetConnectionProfile (Private for the office, Public
+for an unidentified network, DomainAuthenticated in a domain, LocalNetwork without the internet), Set-NetConnectionProfile, and Remote
+Desktop's three rules: Get-NetFirewallRule, Enable- and Disable-NetFirewallRule, one at a time or as a group. BitLocker: manage-bde
+-status and -protectors -get (TPM with PCR 7, 11, and a recovery password whose six-digit blocks are multiples of 11, as real ones are),
+Get-BitLockerVolume with Microsoft's two-line table and its list, Suspend-BitLocker counting down restarts (0 until Resume-BitLocker; a
+shut down doesn't count), Resume-BitLocker; turning it on is a note. A domain (@domain [NAME locked]): office.example, NetBIOS OFFICE,
+DC01 at 192.168.1.5, which answers ping and DNS (ipconfig's DNS server becomes DC01) and WinRM on 5985; whoami, systeminfo, Get-CimInstance
+Win32_ComputerSystem, Get-ComputerInfo, %LOGONSERVER%, %USERDOMAIN% and $env:USERDOMAIN; net user /domain (and System error 1355 in a
+workgroup); gpresult /r with the domain's policies; dsregcmd /status for a workgroup, a domain and @entra (Device State, Device and
+Tenant Details, User State, SSO State, as Microsoft's samples lay them out). Enter-PSSession DC01 (administrators only, with 5.1's
+access-denied error for Sam) opens a session with the [DC01]: prompt in C:\Users\ITAdmin\Documents, where the ActiveDirectory cmdlets
+run: Get-ADUser (alphabetical list; -Properties LockedOut and a few more; -Filter *), Search-ADAccount -LockedOut and -AccountDisabled,
+Unlock-ADAccount, Set-ADAccountPassword (with -Reset, the desired password twice; without it, the current one first; a star for each
+letter typed; -NewPassword with ConvertTo-SecureString), Set-ADUser -ChangePasswordAtLogon, and Get-WinEvent on DC01's own logs (a password question can now show a star for each letter typed, as
+5.1 does; the run's one-line hook), whose
+Security log holds two 4740s for jo from RECEPTION-PC; anything else there is a note; exit and Exit-PSSession come back. @rdp [rules off]:
+Remote Desktop on, TermService running after restarts. @wifi: a Wi-Fi adapter on Office-Staff, with Office-Guest saved; netsh wlan show
+interfaces (a few lines left out, said so), show profiles, delete profile, connect; ipconfig, Get-NetAdapter, Get-NetIPConfiguration and
+Get-NetConnectionProfile list it too. @fw off PROFILE and @public. quickassist, wf.msc and firewall.cpl are windows that can't open.
+Judging also compares Defender's active threats, updates and scans, System Restore, the firewall's profiles, the network's category,
+each Remote Desktop rule, BitLocker's suspension, the domain's accounts (locked, password, change at sign-in), the Wi-Fi profiles, and
+whether the window ends in the session on DC01; Level 4's checks come before Level 3's, and the trojan's program is judged as Defender's
+threat. Two shared messages were put right: wanting the adapter off now says the PC is still on the network (it used to say the
+opposite), and a missing built-in group with spaces in its name is quoted in the command it suggests.
+App: the terminal's suggestions gain Level 4's commands (10-editor.js), and manage-bde, dsregcmd and netsh are coloured as commands
+(01-languages.js). The run's password prompt can show a star for each letter (Set-ADAccountPassword), as 5.1 does.
+Levels 1 to 3 are untouched, checked rather than assumed: every Level 1 to 3 example, model answer and every first part of one, starter,
+case and open project, run live and not, through the base commit's engine and this one: the same screen, error, outputs, questions,
+verdict, goal, help, tip and end state. Only single commands that Level 4 adds differ, all on purpose: netsh wlan, manage-bde, dsregcmd,
+Enter-PSSession, Get-NetFirewallProfile, Get-WinEvent -ListLog * (Defender's log), echo %USERDOMAIN% and %LOGONSERVER% (now expanded,
+as Windows does), and Get-Command's full list.
+Checked on 11 December 2026 on learn.microsoft.com (read with curl): Get-MpComputerStatus's example (its 33 properties and their order),
+Update-MpSignature, Start-MpScan's ScanType values, Get-MpThreat and Get-MpThreatDetection, Remove-MpThreat, the MSFT_MpThreatDetection
+and MSFT_MpThreat classes (ActionSuccess, AdditionalActionsBitMask 4 as FullScanRequired, ThreatStatusID 102 as QuarantineFailed,
+CategoryID 8 as Trojan, SeverityID 4 as Severe), the malware naming scheme (Type:Platform/Family.Variant), Defender's event IDs 1116,
+1117, 1118 and 2000 and their wording, what a quick scan looks at and a full scan taking hours, Defender Offline running outside Windows in
+about 15 minutes; Windows Firewall's three profiles, Domain never set by hand, Public the default for unidentified networks, blocking
+unsolicited traffic in and allowing traffic out, Get- and Set-NetConnectionProfile; manage-bde -status's layout (Microsoft's own sample),
+-protectors -get's layout (a sample in the recovery guide), Get-BitLockerVolume's table and list, Suspend-BitLocker's RebootCount (1 when
+left out, 0 until Resume-BitLocker) and Microsoft's advice to suspend before a firmware update, the 48-digit recovery password, its key
+ID on the recovery screen, keys in a Microsoft account, Entra ID or AD DS, and the help desk's process (identity first); device encryption
+switching itself on; dsregcmd /status's sections and its join states, hybrid included; Enter-PSSession's [Server01]: prompt, exit and
+Exit-PSSession, WinRM on 5985; Unlock-ADAccount, Set-ADAccountPassword's prompts (Microsoft's example), Search-ADAccount -LockedOut;
+Remote Desktop's requirements, Settings, System, Remote Desktop, the Remote Desktop Users group and Network Level Authentication; Quick
+Assist's Ctrl+Windows+Q, the helper's Microsoft account, the time-limited code, Allow, the separate request for control, the helper
+having the sharer's rights; "Microsoft doesn't ... make unsolicited phone calls ... to fix your computer" (the support scams page).
+From searches: the malware removal order of the A+ objectives (sources differ on how many steps it is, so the lesson gives no number),
+disabling System Restore deleting the restore points (Sony's support pages), Get-NetFirewallProfile's properties and NotConfigured values,
+Get-NetConnectionProfile's six properties, the "User profiles" heading and "All User Profile" lines of netsh wlan show profiles, and
+'Profile "..." is deleted from interface' (a Sony support page).
+Not confirmed (from memory): manage-bde's two heading lines and its "Disk volumes that can be protected with" line, the TPM's "PCR
+Validation Profile: 7, 11 (Uses Secure Boot for integrity validation)", and a suspended drive showing only "Protection Off"; that
+Suspend-BitLocker returns the volume; Get-NetFirewallProfile's property order, and Remote Desktop's rule names, descriptions and Status
+line; the alphabetical order of CIM objects' properties (Get-MpThreat, Get-MpThreatDetection) and Get-ADUser's; Search-ADAccount's
+properties; Defender's events' level (Warning for 1116 and 1118) and their detail lines; the Enter-PSSession error for an account that
+isn't allowed, and C:\Users\ITAdmin\Documents as the session's starting folder; net user /domain's layout, its "User accounts for
+\\DC01.office.example" and System error 1355; gpresult's distinguished-name line and "Windows 2008 or later"; netsh wlan's interface
+lines, the "Group policy profiles (read only)" heading, quotes round the interface in the delete message, and the connect and not-found
+messages; Set-ADAccountPassword asking again when the two differ, and "The specified network password is not correct." for a wrong old
+password; Get-ADUser's identity error. Left out: Get-NetConnectionProfile's DomainAuthenticationKind (newer builds may show it), dsregcmd's
+Device Name line and diagnostic sections, manage-bde -on and -protectors -adbackup (taught in words), Set-MpPreference, netsh advfirewall,
+netsh wlan show profile's settings and key=clear, Intune itself. The threat's family, the PCs' version numbers, GUIDs and SIDs, and the
+domain's accounts and policies are the practice PC's own.
+Checks: t_it4.js (212 tests) beside t_it.js (190), t_it2.js (179) and t_it3.js (180), unchanged; check-it.js (380 steps, 79 tasks, and 195
+other answers in itcases.json, 42 of them new: 14 right and 28 wrong, each naming its message); check-all, check-spell, check-choice and
+check-blink clean. Walked: the 12 new lessons right, and wrong (61 wrong answers), in the terminal and in the script view, and Levels 1
+to 3's 38 lessons right in both, console clean each time. t_term.py (139 pass) gains a session on DC01 and its prompt, a password asked
+for and shown as stars, a reset that wasn't needed refused at Check with its reason, a domain build carried into stage 3 still on DC01,
+and netsh in a task that waits for the list again (which found, and fixed, the first listing counting as the last). layout.py clean at 320 px (1,120
+screens); sweep.py axe 0 problems, with the two new diagrams.
+Next: Level 5 (it17 to it20), many PCs and the desk itself. The engine has a start: Enter-PSSession and a domain give Invoke-Command a
+place to run across PCs (RECEPTION-PC is named in DC01's log, and could be a second machine to reach), Defender, the firewall and
+BitLocker are objects a report can gather with Export-Csv, and the domain's accounts make a new starter's account and groups a natural
+script; winget and Autopilot have no engine yet.
