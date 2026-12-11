@@ -295,9 +295,9 @@
       if (this.reach(r.ip) !== 'ok' || !this.net.wifi) throw new Fail('ping: connect: Network is unreachable', 2);
       h = this.hostByIp(r.ip); ms = h ? h.ms + 0.4 : 12.0;
       out.push('PING ' + rest[0] + ' (' + addr + ') ' + (size === null ? 56 : size) + ' data bytes');
-      if (h && h.v6down) { res.code = 1; return unlines(out.concat(['', '--- ' + rest[0] + ' ping statistics ---', n + ' packets transmitted, 0 received, 100% packet loss'])); }      // an IPv6 address that nothing answers on
-      for (i = 1; i <= n; i++) { t.push(ms + [0, 0.4, -0.2, 0.3, 0.1, -0.1, 0.2, 0, 0.5, -0.3][i - 1]); out.push(((size === null ? 56 : size) + 8) + ' bytes from ' + addr + ': icmp_seq=' + i + ' ttl=' + (h && h.lan ? 64 : 56) + ' time=' + t[i - 1].toFixed(1) + ' ms'); }
-      out.push('', '--- ' + rest[0] + ' ping statistics ---', n + ' packets transmitted, ' + n + ' received, 0% packet loss', 'rtt min/avg/max = ' + Math.min.apply(null, t).toFixed(1) + '/' + (t.reduce(function (p, q) { return p + q; }, 0) / n).toFixed(1) + '/' + Math.max.apply(null, t).toFixed(1) + ' ms');
+      if (h && h.v6down) { res.code = 1; return unlines(out.concat(['', '--- ' + rest[0] + ' ping statistics ---'], pingSum(n, 0, 0, []))); }      // an IPv6 address that nothing answers on
+      for (i = 1; i <= n; i++) { t.push(ms + [0, 0.4, -0.2, 0.3, 0.1, -0.1, 0.2, 0, 0.5, -0.3][i - 1]); out.push(((size === null ? 56 : size) + 8) + ' bytes from ' + addr + ': icmp_seq=' + i + ' ttl=' + (h && h.lan ? 64 : 56) + ' time=' + pingMs(t[i - 1]) + ' ms'); }
+      out = out.concat(['', '--- ' + rest[0] + ' ping statistics ---'], pingSum(n, n, 0, t));
       return unlines(out);
     }
     if (size === null) size = 56;
@@ -316,10 +316,10 @@
         errs++; continue;
       }
       t.push(ms + [0, 0.4, -0.2, 0.3, 0.1, -0.1, 0.2, 0, 0.5, -0.3][i - 1] * (ms > 1 ? 1 : 0.02)); got++;
-      out.push((size + 8) + ' bytes from ' + r.ip + ': icmp_seq=' + i + ' ttl=' + (h && h.lan ? 64 : 56) + ' time=' + t[t.length - 1].toFixed(ms < 1 ? 3 : 1) + ' ms');
+      out.push((size + 8) + ' bytes from ' + r.ip + ': icmp_seq=' + i + ' ttl=' + (h && h.lan ? 64 : 56) + ' time=' + pingMs(t[t.length - 1]) + ' ms');
     }
-    out.push('', '--- ' + rest[0] + ' ping statistics ---', n + ' packets transmitted, ' + got + ' received, ' + (errs ? '+' + errs + ' errors, ' : '') + Math.round((n - got) / n * 100) + '% packet loss');
-    if (got) out.push('rtt min/avg/max = ' + Math.min.apply(null, t).toFixed(1) + '/' + (t.reduce(function (p, q) { return p + q; }, 0) / t.length).toFixed(1) + '/' + Math.max.apply(null, t).toFixed(1) + ' ms'); else res.code = 1;
+    out = out.concat(['', '--- ' + rest[0] + ' ping statistics ---'], pingSum(n, got, errs, t));
+    if (!got) res.code = 1;
     return unlines(out);
   };
   CMDS.ping6 = CMDS.ping;
@@ -369,7 +369,7 @@
     if (sub !== 'query' || !name) throw new Fail('resolvectl: on this practice machine, resolvectl knows query NAME, flush-caches and status', 1);
     if (!this.net.wifi) throw new Fail(name + ': resolve call failed: No appropriate name servers or networks for name found', 1);
     r = this.stubAsk(name);
-    if (r.fail === 'nx') throw new Fail(name + ": '" + name + "' not found", 1);
+    if (r.fail === 'nx') throw new Fail(name + ": resolve call failed: '" + name + "' not found", 1);      // as systemd 255 to 259 word it
     if (r.fail) throw new Fail(name + ': resolve call failed: All attempts to contact name servers or networks failed', 1);
     pad60 = name + ': ' + r.ip;
     return pad60 + new Array(Math.max(1, 61 - pad60.length)).join(' ') + '-- link: wlan0\n\n-- Information acquired via protocol DNS in ' + (r.cached ? '1.1ms' : '18.4ms') + '.\n-- Data is authenticated: no; Data was acquired via local or encrypted transport: no\n-- Data from: ' + (r.cached ? 'cache' : 'network') + '\n';

@@ -53,7 +53,7 @@ t('update-ca-certificates', TLS + '\nsudo cp /etc/ssl/home/home-ca.crt /usr/loca
 t('local https: trusted', TLS + '\nsudo cp /etc/ssl/home/home-ca.crt /usr/local/share/ca-certificates/\nsudo update-ca-certificates > /dev/null\ncurl -s https://notes.home/b', 'Notes\npath: /b\nhost: 127.0.0.1:3000', HOME);
 has('local https: the wrong name', TLS + '\ncurl --cacert /etc/ssl/home/home-ca.crt https://localhost/', "curl: (60) SSL: no alternative certificate subject name matches target host name 'localhost'", HOME);
 has('local https: s_client sees the home chain', TLS + '\nsudo cp /etc/ssl/home/home-ca.crt /usr/local/share/ca-certificates/\nsudo update-ca-certificates > /dev/null\nopenssl s_client -connect notes.home:443 < /dev/null 2>&1 | grep -E "^depth|Verify return"', 'depth=1 C = GB, O = Home, CN = Home CA\ndepth=0 CN = notes.home\nVerify return code: 0 (ok)', HOME);
-e('local https: refused with nothing on 443', 'curl https://localhost/', 'curl: (7) Failed to connect to localhost port 443: Connection refused', APPS);
+e('local https: refused with nothing on 443', 'curl https://localhost/', 'curl: (7) Failed to connect to localhost port 443 after 0 ms: Couldn\'t connect to server', APPS);
 /* ── openssl ── */
 t('openssl version', 'openssl version', 'OpenSSL 3.0.13 30 Jan 2024 (Library: OpenSSL 3.0.13 30 Jan 2024)');
 t('s_client | x509', 'openssl s_client -connect loop.example:443 < /dev/null 2>/dev/null | openssl x509 -noout -subject -issuer -dates', "subject=CN = loop.example\nissuer=C = US, O = Let's Encrypt, CN = R11\nnotBefore=Oct 20 00:00:00 2026 GMT\nnotAfter=Jan 18 23:59:59 2027 GMT");
@@ -84,7 +84,7 @@ e('old: a modern client and an old server', 'openssl s_client -connect printer.h
 e('old: a modern server asked for TLS 1.1', 'openssl s_client -tls1_1 -cipher DEFAULT@SECLEVEL=0 -connect loop.example:443 < /dev/null', 'tlsv1 alert protocol version');
 /* ── MTU ── */
 const MTU = 'sim mtu shop.example 1420\nsim mtu news.example 1400 silent';
-t('ping -M do: full size gets through', 'ping -c 1 -M do -s 1472 loop.example', 'PING loop.example (203.0.113.10) 1472(1500) bytes of data.\n1480 bytes from 203.0.113.10: icmp_seq=1 ttl=56 time=14.2 ms\n\n--- loop.example ping statistics ---\n1 packets transmitted, 1 received, 0% packet loss\nrtt min/avg/max = 14.2/14.2/14.2 ms');
+t('ping -M do: full size gets through', 'ping -c 1 -M do -s 1472 loop.example', 'PING loop.example (203.0.113.10) 1472(1500) bytes of data.\n1480 bytes from 203.0.113.10: icmp_seq=1 ttl=56 time=14.2 ms\n\n--- loop.example ping statistics ---\n1 packets transmitted, 1 received, 0% packet loss, time 0ms\nrtt min/avg/max/mdev = 14.200/14.200/14.200/0.000 ms');
 has('ping -M do: a router says so', 'ping -c 2 -M do -s 1472 shop.example', 'From 10.20.0.1 icmp_seq=1 Frag needed and DF set (mtu = 1420)\nping: local error: message too long, mtu=1420\n\n--- shop.example ping statistics ---\n2 packets transmitted, 0 received, +2 errors, 100% packet loss', MTU);
 has('ping -M do: silence', 'ping -c 2 -M do -s 1472 news.example', '2 packets transmitted, 0 received, 100% packet loss', MTU);
 has('ping -M do: smaller works', 'ping -c 1 -M do -s 1372 news.example', '1380 bytes from 198.51.100.25', MTU);
@@ -101,7 +101,7 @@ has('resolvectl query: then from the cache', 'resolvectl query loop.example > /d
 has('cache: the old address lingers', 'resolvectl query shop.example', 'shop.example: 198.51.100.7', CACHE);
 t('cache: dig goes through it too', 'dig +short shop.example\ndig @192.168.1.1 +short shop.example', '198.51.100.7\n203.0.113.50', CACHE);
 has('cache: flushed', 'sudo resolvectl flush-caches\nresolvectl query shop.example', 'shop.example: 203.0.113.50', CACHE);
-e('cache: not found, remembered', 'resolvectl query newsite.example', "newsite.example: 'newsite.example' not found", CACHE);
+e('cache: not found, remembered', 'resolvectl query newsite.example', "newsite.example: resolve call failed: 'newsite.example' not found", CACHE);
 e('resolvectl flush-caches needs root', 'resolvectl flush-caches', 'Failed to flush caches: Access denied', CACHE);
 has('resolvectl status', 'resolvectl status', 'Current DNS Server: 192.168.1.1', 'sim resolved');
 e('resolvectl without systemd-resolved', 'resolvectl query loop.example', 'systemd-resolved isn’t answering on this practice machine');
@@ -144,6 +144,34 @@ t('curl -6 and -4', 'curl -6 -sI https://loop.example | head -1\ncurl -4 -sI htt
 e('curl -6: no AAAA record', 'curl -6 https://shop.example', 'curl: (6) Could not resolve host: shop.example');
 e('curl -6: nothing answers', 'curl -6 https://news.example', 'curl: (28) Failed to connect to news.example port 443 after 5000 ms: Timeout was reached', 'sim aaaa news.example 2001:db8:25::25 dead');
 ok('curl -4: fine when IPv6 is not', 'curl -4 -sI https://news.example', 'sim aaaa news.example 2001:db8:25::25 dead');
+
+/* ── output as the real tools print it (the fact-check of December 2026) ── */
+t('ping: iputils summary, with the time taken and mdev', 'ping -c 2 192.168.1.1 | tail -2', '2 packets transmitted, 2 received, 0% packet loss, time 1001ms\nrtt min/avg/max/mdev = 1.900/2.100/2.300/0.200 ms');
+t('ping: loss as %g writes it', 'ping -c 8 flaky.example | grep loss', '8 packets transmitted, 5 received, 37.5% packet loss, time 7013ms');
+has('ping: two decimals under 10 ms', 'ping -c 1 192.168.1.1', 'time=1.90 ms');
+has('ping: no decimals from 100 ms', 'ping -c 1 slow.example', 'time=380 ms');
+has('ping: three decimals under 1 ms', 'ping -c 1 192.168.1.30', 'time=0.800 ms');
+t('ping: nothing back, and errors', 'ping -c 2 -M do -s 1472 shop.example | tail -1', '2 packets transmitted, 0 received, +2 errors, 100% packet loss, time 1001ms', 'sim mtu shop.example 1420');
+t('ss -p: the program, not the service', 'ss -tlnp', 'State   Local Address:Port   Process\nLISTEN  0.0.0.0:22           sshd\nLISTEN  127.0.0.1:631        cupsd');
+t('nc: port names from /etc/services', 'nc -zv nas.home 22', 'Connection to nas.home (192.168.1.30) 22 port [tcp/ssh] succeeded!');
+t('nc from the NAS: 8080 is http-alt', 'ssh sam@nas.home nc -zv 192.168.1.42 8080', 'Connection to 192.168.1.42 8080 port [tcp/http-alt] succeeded!', KEY + '\nsim service web 8080');
+e('curl: refused, as curl 8.5 says it', 'ssh sam@nas.home curl http://192.168.1.42:8080', "curl: (7) Failed to connect to 192.168.1.42 port 8080 after 0 ms: Couldn't connect to server", KEY);
+has('nginx: an error page counts its CR LF line ends', 'sudo systemctl stop notes\ncurl -sI localhost/', 'Content-Length: 166', APPS + '\n' + P1.replace(/\nsudo systemctl reload nginx/, '') + '\nsudo systemctl reload nginx');
+t('ufw: rules stay in the order they were added', 'sudo ufw allow 443\nsudo ufw allow 22\nsudo ufw enable > /dev/null\nsudo ufw status | tail -2', 'Rules updated\nRules updated\n443           ALLOW       Anywhere\n22            ALLOW       Anywhere');
+t('ufw: the same rule twice is skipped', 'sudo ufw allow 22\nsudo ufw allow 22', 'Rules updated\nSkipping adding existing rule');
+t('ufw: the first rule that matches wins', 'sudo ufw allow 22 > /dev/null\nsudo ufw deny from 192.168.1.30 > /dev/null\nsudo ufw enable > /dev/null\nssh sam@nas.home nc -zv 192.168.1.42 22', 'Connection to 192.168.1.42 22 port [tcp/ssh] succeeded!', KEY);
+e('ufw insert 1: the deny comes first', 'sudo ufw allow 22 > /dev/null\nsudo ufw enable > /dev/null\nsudo ufw insert 1 deny from 192.168.1.30\nssh sam@nas.home nc -zv 192.168.1.42 22', 'nc: connect to 192.168.1.42 port 22 (tcp) timed out: Operation now in progress', KEY);
+has('ufw insert 1: says so, and lists it first', 'sudo ufw allow 22 > /dev/null\nsudo ufw enable > /dev/null\nsudo ufw insert 1 deny from 192.168.1.30\nsudo ufw status | sed -n 5p', 'Rule inserted\nAnywhere      DENY        192.168.1.30');
+e('ufw insert: no such place', 'sudo ufw insert 1 deny from 192.168.1.30', "ERROR: Invalid position '1'");
+(function () {
+  const S = { t: 'code', q: 'x', sol: 'sudo ufw deny from 203.0.113.50\nsudo ufw allow 22\nsudo ufw enable', starter: '', setup: '' }, A = { t: 'code', q: 'x', sol: 'sudo ufw allow 22\nsudo ufw allow 443\nsudo ufw enable', starter: '', setup: '' };
+  [['rules in another order that come to the same thing pass', A, 'sudo ufw allow 443\nsudo ufw allow 22\nsudo ufw enable', true],
+   ['a deny after the allow it should beat fails', S, 'sudo ufw allow 22\nsudo ufw deny from 203.0.113.50\nsudo ufw enable', false],
+   ['insert 1 passes where the deny must come first', S, 'sudo ufw allow 22\nsudo ufw insert 1 deny from 203.0.113.50\nsudo ufw enable', true]].forEach(function (x) {
+    const r = c.LOOP_SH.check(x[1], x[2], 'net');
+    if (!!r.ok === x[3]) pass++; else { fail++; console.log('FAIL judge: ' + x[0] + ' ' + JSON.stringify(r)); }
+  });
+})();
 
 console.log(pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

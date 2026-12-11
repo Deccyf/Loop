@@ -1,4 +1,6 @@
   /* ── commands: accounts, keys and reaching other machines ── */
+  // the names nc gives ports, from /etc/services as Ubuntu 24.04 has it (netbase 6.4); a port it doesn't list shows as *
+  var NC_NAMES = { 21: 'ftp', 22: 'ssh', 25: 'smtp', 53: 'domain', 80: 'http', 143: 'imap2', 443: 'https', 445: 'microsoft-ds', 554: 'rtsp', 631: 'ipp', 993: 'imaps', 3306: 'mysql', 3389: 'ms-wbt-server', 5432: 'postgresql', 8080: 'http-alt' };
   Object.assign(CMDS, {
     useradd: function (args) {
       var o = parse(args, 'useradd', 'mM', 'sGdc'), name = o.rest[0], a = this.acct(), id, self = this, home;
@@ -110,11 +112,11 @@
         if (!m || ['192.168.1.42', 'loop', 'loop.home'].indexOf(m[1]) < 0 || !port) throw new Fail(cmd[0] + ': from the other machine, this practice can only reach back to this one: ' + (cmd[0] === 'nc' ? 'nc -zv 192.168.1.42 8080' : 'curl -s http://192.168.1.42:8080'), 2);
         found = this.knock(port, r.h.ip);
         if (cmd[0] === 'nc') {
-          if (found === 'open') return 'Connection to 192.168.1.42 ' + port + ' port [tcp/*] succeeded!\n';
+          if (found === 'open') return 'Connection to 192.168.1.42 ' + port + ' port [tcp/' + (NC_NAMES[port] || '*') + '] succeeded!\n';
           throw new Fail('nc: connect to 192.168.1.42 port ' + port + ' (tcp) ' + (found === 'silent' ? 'timed out: Operation now in progress' : 'failed: Connection refused'));
         }
         if (found === 'silent') throw new Fail(quiet ? '' : 'curl: (28) Failed to connect to 192.168.1.42 port ' + port + ' after 5000 ms: Timeout was reached', 28);
-        if (found === 'refused') throw new Fail(quiet ? '' : 'curl: (7) Failed to connect to 192.168.1.42 port ' + port + ': Connection refused', 7);
+        if (found === 'refused') throw new Fail(quiet ? '' : 'curl: (7) Failed to connect to 192.168.1.42 port ' + port + ' after 0 ms: Couldn\'t connect to server', 7);
         found = this.listening().filter(function (x) { return x.port === port; })[0]; page = this.svc[found.name] && this.svc[found.name].root ? this.node(this.svc[found.name].root + '/index.html') : null;
         if (found.name === 'nginx' && this.svc.nginx.cfg && this.svc.nginx.cfg.servers) { page = this.nginxReq({ port: port, ssl: false, host: m[1], path: (/^(?:http:\/\/)?[^\/]+(\/.*)?$/.exec(url) || [])[1] || '/', client: r.h.ip }); return page ? page.page : ''; }      // through nginx, as the far machine: the app sees who really called
         return page && page.t === 'f' ? page.data : '<!doctype html>\n<title>' + found.name + '</title>\n<h1>' + found.name + '</h1>\n';
@@ -153,7 +155,7 @@
       return 'Address:   ' + dot(ip) + '\nNetmask:   ' + dot(mask) + ' = ' + bits + '\nNetwork:   ' + dot(net) + '/' + bits + '\n' + (bits >= 31 ? '' : 'HostMin:   ' + dot(net + 1) + '\nHostMax:   ' + dot(bc - 1) + '\nBroadcast: ' + dot(bc) + '\n') + 'Hosts/Net: ' + (bits >= 31 ? (bits === 31 ? 2 : 1) : bc - net - 1) + '\n';
     },
     nc: function (args, stdin, res) {
-      var o = parse(args, 'nc', 'zvu', 'w'), host = o.rest[0], port = +o.rest[1], r, state, h, open, names = { 22: 'ssh', 53: 'domain', 80: 'http', 443: 'https', 445: 'microsoft-ds', 631: 'ipp', 9100: 'jetdirect' }, self = this;
+      var o = parse(args, 'nc', 'zvu', 'w'), host = o.rest[0], port = +o.rest[1], r, state, h, open, names = NC_NAMES, self = this;
       if (!o.f.z) throw new Fail('nc: on this practice machine nc only tests whether a port is open: nc -zv host port');
       if (!host || !port) throw new Fail('usage: nc -zv host port');
       r = this.resolve(host);

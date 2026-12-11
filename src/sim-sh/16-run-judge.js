@@ -32,8 +32,16 @@
 
   /* ── judging an answer: where things end up, or what was shown ── */
   var LINK = '\u0002link:';
+  /* The firewall as judged: its rules as a set, and what they decide for each port and caller they name, so that rules added in another
+     order pass when they come to the same thing, and fail when the order changes what gets in */
+  function fwShape(sim) {
+    var rules = sim.fw.rules, ports = [22, 80, 443], froms = ['192.168.1.51', '198.18.0.9'];
+    rules.forEach(function (r) { if (typeof r.port === 'number' && ports.indexOf(r.port) < 0) ports.push(r.port); if (r.from && froms.indexOf(r.from.split('/')[0]) < 0) froms.push(r.from.split('/')[0]); });
+    ports.sort(function (a, b) { return a - b; }); froms.sort();
+    return (sim.fw.on ? 'on ' : 'off ') + rules.map(function (r) { return r.port + (r.proto ? '/' + r.proto : '') + r.act + (r.from || ''); }).sort().join(',') + ' ' + ports.map(function (p) { return froms.map(function (f) { return sim.fwVerdict(p, f) ? 1 : 0; }).join(''); }).join('.');
+  }
   function shape(sim) {
-    var s = { files: {}, dirs: {}, procs: {}, pkgs: keys(sim.pkgs).join(' '), svc: {}, fw: (sim.fw.on ? 'on ' : 'off ') + sim.fw.rules.map(function (r) { return r.port + (r.proto ? '/' + r.proto : '') + r.act + (r.from || ''); }).join(','), wifi: sim.net.wifi, routes: sim.net.routes.map(function (r) { return r.dst + ' via ' + r.via; }).sort().join(', '), env: {}, up: sim.upgradable.join(' '), cwd: sim.cwd, remote: '' };
+    var s = { files: {}, dirs: {}, procs: {}, pkgs: keys(sim.pkgs).join(' '), svc: {}, fw: fwShape(sim), wifi: sim.net.wifi, routes: sim.net.routes.map(function (r) { return r.dst + ' via ' + r.via; }).sort().join(', '), env: {}, up: sim.upgradable.join(' '), cwd: sim.cwd, remote: '' };
     // every file and folder, except the system's own programs (/usr/local is where people put programs of their own)
     var ext = [];                                        // groups and access lists, where they matter: set-group-ID folders, what's in them, and anything with an access list
     (function walk(n, p) { keys(n.kids).forEach(function (k) { var c = n.kids[k], q = p + '/' + k; if ((p === '/usr' && k !== 'local') || q === '/dev' || q === HOME + '/.gnupg') return; if (c.acl || (c.mode & 1024) || (n.mode & 1024)) ext.push(q + ' ' + c.grp + (c.acl ? ' ' + JSON.stringify(c.acl) : '')); if (c.t === 'd') { s.dirs[q] = c.mode; walk(c, q); } else s.files[q] = [c.t === 'l' ? LINK + c.to : c.data.replace(/\s+$/, ''), c.mode, c.own]; }); })(sim.root, '');
@@ -81,7 +89,7 @@
     if (got.pkgs !== want.pkgs) { w = want.pkgs.split(' '); g = got.pkgs.split(' '); for (k = 0; k < w.length; k++) if (g.indexOf(w[k]) < 0) return 'The package `' + w[k] + '` should be installed.'; for (k = 0; k < g.length; k++) if (w.indexOf(g[k]) < 0) return 'The package `' + g[k] + '` shouldn’t be installed at the end.'; }
     for (k in want.svc) if (got.svc[k] !== want.svc[k]) { g = (got.svc[k] || '').split(' '); w = want.svc[k].split(' '); return g[0] !== w[0] ? (/\.timer$/.test(k) ? 'The timer `' : 'The service `') + k + '` should be ' + (/\.timer$/.test(k) ? { running: 'active', stopped: 'inactive' }[w[0]] : w[0]) + ', and it’s ' + (/\.timer$/.test(k) ? { running: 'active', stopped: 'inactive' }[g[0]] || 'missing' : g[0] || 'missing') + '.' : (/\.timer$/.test(k) ? 'The timer `' : 'The service `') + k + '` should be ' + w[1] + ', so that it ' + (w[1] === 'enabled' ? 'starts' : 'doesn’t start') + ' when the machine boots.'; }
     if (got.up !== want.up) { g = got.up.split(' ').filter(Boolean); w = want.up.split(' ').filter(Boolean); k = g.filter(function (x) { return w.indexOf(x) < 0; }); return k.length ? 'There are still updates waiting to be installed: ' + k.join(', ') + '.' : 'Some updates were installed that shouldn’t have been: ' + w.filter(function (x) { return g.indexOf(x) < 0; }).join(', ') + '.'; }
-    if (got.fw !== want.fw) return 'The firewall isn’t set up as asked. Check it with `sudo ufw status`.';
+    if (got.fw !== want.fw) return got.fw.replace(/ \S*$/, '') === want.fw.replace(/ \S*$/, '') ? 'The rules are right, and their order isn’t: ufw reads them from the top, and the first that matches wins. `sudo ufw insert 1` puts a rule first.' : 'The firewall isn’t set up as asked. Check it with `sudo ufw status`.';
     if (got.wg !== want.wg) { g = got.wg.split(' ').map(function (x) { return x.split(':')[0]; }); w = want.wg.split(' ').filter(Boolean); for (k = 0; k < w.length; k++) if (g.indexOf(w[k].split(':')[0]) < 0) return 'The WireGuard interface `' + w[k].split(':')[0] + '` should be up. Bring it up with `sudo wg-quick up ' + w[k].split(':')[0] + '`.'; return want.wg.indexOf(':on') >= 0 ? 'The phone hasn’t connected. Check both keys, the port in its endpoint, and the firewall, then look with `sudo wg show`.' : 'A WireGuard interface is up that shouldn’t be. Look with `sudo wg show`.'; }
     if (got.nginx !== want.nginx) return want.nginx === 'current' ? 'nginx is still running with its old settings. Test them with `sudo nginx -t`, then reload it with `sudo systemctl reload nginx`.' : 'nginx has been reloaded, and it shouldn’t have been yet.';
     if (got.sshd !== want.sshd) return want.sshd === 'current' ? 'The SSH server is still running with its old settings. Check the file with `sudo sshd -t`, then reload it with `sudo systemctl reload ssh`.' : 'The SSH server has been reloaded, and it shouldn’t have been yet.';
@@ -170,6 +178,7 @@
     [/Temporary failure in name resolution|no servers could be reached/, 'The DNS server didn’t answer, so no name can be looked up. Try an IP address, such as `ping -c 2 1.1.1.1`, to see whether the connection itself works.'],
     [/Network is unreachable/, 'This machine isn’t connected to any network. Check the interface with `ip addr`.'],
     [/Connection refused/, 'The machine answered, but nothing is listening on that port.'],
+    [/Couldn't connect to server/, 'Nothing took the connection: either nothing is listening on that port, or the machine can’t be reached at all. `nc -zv` and the address tell the two apart.'],
     [/timed out: Operation now in progress/, 'Nothing answered at all. The machine may be off, or a firewall on the way is dropping the traffic.'],
     [/Timeout was reached/, 'Nothing answered. The machine may be off, or something on the way is blocking it.'],
     [/could not be found/, 'There’s no service with that name. Check the spelling.'],

@@ -38,7 +38,7 @@ has('last ends with where the log begins', 'last', 'wtmp begins Sun Nov  1 08:00
 has('who shows who is on now', 'who', 'sam      pts/0');
 
 /* ── nginx ── */
-e('nginx before it is installed', 'curl -I http://localhost', 'Connection refused');
+e('nginx before it is installed', 'curl -I http://localhost', 'Couldn\'t connect to server');
 t('a fresh nginx gives its version, with capitals over HTTP/1.1', 'curl -sI http://localhost', 'HTTP/1.1 200 OK\nServer: nginx/1.24.0 (Ubuntu)\nContent-Type: text/html\nContent-Length: 76', NGX);
 t('nginx -t on good settings', 'sudo nginx -t', 'nginx: the configuration file /etc/nginx/nginx.conf syntax is ok\nnginx: configuration file /etc/nginx/nginx.conf test is successful', NGX);
 t('a header waits for the reload', XF + '\ncurl -sI http://localhost | grep -ci frame', '0', NGX);

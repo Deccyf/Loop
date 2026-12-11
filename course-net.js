@@ -14,7 +14,7 @@ var COURSE_NET = {
           id: 'nw1l1', title: 'What a network is', blurb: 'Devices, routers and packets',
           steps: [
             { t: 'learn', h: 'Devices that can talk', fig: 'home-net',
-              md: 'A network is two or more devices that can send data to each other. The devices in your home form a local network, a LAN for short. One box, the router, joins that small network to the biggest one of all: the internet.\n\nThis course has a practice machine built in, with a pretend home network around it. You type a command, press Run and read the reply. `hostname` prints this machine’s name.',
+              md: 'A network is two or more devices that can send data to each other. The devices in your home form a local network, a LAN for short. One box, the router, joins that small network to the biggest one of all: the internet.\n\nThis course has a practice machine built in, with a pretend home network around it. You type a command, press Run and read the reply. Its replies keep to the parts that matter, so a real machine often prints a few more details. `hostname` prints this machine’s name.',
               code: `hostname` },
             { t: 'choice', q: 'What is a router’s main job?',
               opts: ['Passing data between your home network and the internet', 'Turning website names into addresses', 'Storing copies of the websites you visit', 'Checking each device for viruses'], a: 0,
@@ -195,7 +195,7 @@ var COURSE_NET = {
           id: 'nw2l4', title: 'Build: a site health check', blurb: 'Three stages, one short report', build: true,
           steps: [
             { t: 'learn', h: 'Is the site up?',
-              md: 'When someone says a website is down, three quick checks narrow it down. Does the name resolve? Does the server answer? How long does the trip take? This build saves all three into one report.\n\nThree symbols do the saving. `>` sends a command’s output into a file. `>>` adds to the end of a file. An upright bar hands the output on to another command: `head -n 1` keeps only the first line, and `tail -n 1` only the last.',
+              md: 'When someone says a website is down, three quick checks narrow it down. Does the name resolve? Does the server answer? How long does the trip take? This build saves all three into one report.\n\nThree symbols do the saving. `>` sends a command’s output into a file. `>>` adds to the end of a file. An upright bar hands the output on to another command: `head -n 1` keeps only the first line, and `tail -n 1` only the last.\n\nOn a real machine, `curl` also draws a progress table when its output goes into a pipe or a file. It isn’t saved, and `-s` hides it.',
               code: `curl -I https://loop.example | head -n 1` },
             { t: 'code', q: 'Stage 1. Save the IP address of loop.example, on its own, into a file called report.txt.', starter: ``,
               hint: '`dig +short loop.example > report.txt`.',
@@ -346,7 +346,7 @@ var COURSE_NET = {
               md: 'Times normally climb gently along the route. A sudden jump shows where the delay comes in.\n\nHere the jump is at hop 2, which is the provider’s network. Your home is fine, and so is the website.',
               code: `traceroute slow.example` },
             { t: 'learn', h: 'Finding where it stops',
-              md: 'Stars mean that nothing answered. When a route gets most of the way and then stops, your network and your provider are both working. The fault is at the far end.',
+              md: 'Stars mean that nothing answered. When a route gets most of the way and then stops, your network and your provider are both working. The trouble is at the far end, though some servers are simply set not to answer, so silence there isn’t proof on its own.',
               code: `traceroute down.example` },
             { t: 'learn', h: 'When it stops at your own router',
               md: 'This time the route dies straight after hop 1. Your router answers, and nothing beyond it does. The line between your home and your provider is down.\n\nThat’s the moment to look at the lights on the router, and then to ring the provider.',

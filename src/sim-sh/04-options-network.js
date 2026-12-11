@@ -81,14 +81,14 @@
     if (inNet(ip, '192.168.1.0/24') && 24 > bits) return { link: true };
     return best || { via: '192.168.1.1', dflt: true };
   };
-  /* Would the firewall let a caller at this address reach this port? Rules that name the caller are looked at before those that don't. */
-  P.letsIn = function (port, from) {
-    var rules = this.fw.rules, i, r, hit = null;
-    if (!this.fw.on) return true;
-    for (i = 0; i < rules.length && !hit; i++) { r = rules[i]; if (r.from && inNet(from, r.from) && (r.port === 'Anywhere' || r.port === port)) hit = r; }
-    for (i = 0; i < rules.length && !hit; i++) { r = rules[i]; if (!r.from && r.port === port) hit = r; }
-    return hit ? hit.act === 'ALLOW' : false;             // nothing said about it: incoming is refused, which is ufw's default
+  /* Would the firewall let a caller at this address reach this TCP port? As in ufw, the rules are read from the top and the first that
+     matches decides, so a deny for one address placed after an allow for its port lets that address in: `ufw insert 1` puts it first. */
+  P.fwVerdict = function (port, from) {
+    var rules = this.fw.rules, i, r;
+    for (i = 0; i < rules.length; i++) { r = rules[i]; if (r.proto !== 'udp' && (r.port === 'Anywhere' || r.port === port) && (!r.from || inNet(from, r.from))) return r.act === 'ALLOW'; }
+    return false;                                         // nothing said about it: incoming is refused, which is ufw's default
   };
+  P.letsIn = function (port, from) { return !this.fw.on || this.fwVerdict(port, from); };
   /* What a caller elsewhere on the home network finds when it tries a port on this machine: 'open', 'refused' (nothing is listening there) or 'silent' (the firewall dropped it). */
   P.knock = function (port, from) {
     var l = this.listening().filter(function (x) { return x.port === port; })[0];

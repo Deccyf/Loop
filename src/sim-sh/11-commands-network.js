@@ -1,21 +1,41 @@
   /* ── commands: the network ── */
+  /* ping as iputils prints it: a round trip with fewer decimals the longer it took, and a summary with the time taken, the loss as
+     printf's %g writes it (37.5%), and mdev, how much the trips varied */
+  var pingMs = function (t) { return t >= 99.95 ? String(Math.round(t)) : t >= 9.995 ? t.toFixed(1) : t >= 1 ? t.toFixed(2) : t.toFixed(3); };
+  var pingSum = function (n, got, errs, t) {
+    var lines = [n + ' packets transmitted, ' + got + ' received, ' + (errs ? '+' + errs + ' errors, ' : '') + Number(((n - got) * 100 / n).toPrecision(6)) + '% packet loss, time ' + (n > 1 ? (n - 1) * 1002 - 1 : 0) + 'ms'], avg, dev;
+    if (got && t.length) {
+      avg = t.reduce(function (a, b) { return a + b; }, 0) / t.length;
+      dev = Math.sqrt(Math.max(0, t.reduce(function (a, b) { return a + b * b; }, 0) / t.length - avg * avg));
+      lines.push('rtt min/avg/max/mdev = ' + [Math.min.apply(null, t), avg, Math.max.apply(null, t), dev].map(function (x) { return x.toFixed(3); }).join('/') + ' ms');
+    }
+    return lines;
+  };
   Object.assign(CMDS, {
     ss: function (args) {
       var f = args.join(''), proc = /p/.test(f.replace(/[^a-z]/g, ''));
       if (args.length && !/^-/.test(args[0])) throw new Fail('ss: try ss -tln to list the ports this machine is listening on');
       if (/u/.test(f.replace(/[^a-z]/g, '')) && !/t/.test(f.replace(/[^a-z]/g, ''))) return 'State   Local Address:Port' + (proc ? '   Process' : '') + '\nUNCONN  0.0.0.0:68        ' + (proc ? '   dhclient' : '') + '\nUNCONN  0.0.0.0:5353      ' + (proc ? '   avahi-daemon' : '') + '\n';
-      return 'State   Local Address:Port' + (proc ? '   Process' : '') + '\n' + unlines(this.listening().map(function (l) { return 'LISTEN  ' + padR(l.bind + ':' + l.port, 18) + (proc ? '   ' + l.name : ''); }));
+      var prog = { ssh: 'sshd', cups: 'cupsd', mysql: 'mysqld' };      // the program behind a service, which is what ss names: the ssh service's program is sshd
+      return 'State   Local Address:Port' + (proc ? '   Process' : '') + '\n' + unlines(this.listening().map(function (l) { return 'LISTEN  ' + padR(l.bind + ':' + l.port, 18) + (proc ? '   ' + (l.tunnel ? 'ssh' : prog[l.name] || l.name) : ''); }));
     },
     ufw: function (args) {
-      var self = this, sub = args[0], what = args[1], port;
+      var self = this, sub = args[0], what, port, at = null, rule, same, rules = this.fw.rules, on = this.fw.on;
       needRoot(this, 'ERROR: You need to be root to run this script');
       var named = { ssh: 22, http: 80, https: 443, ftp: 21 };
       if (sub === 'status') return this.fw.on ? 'Status: active\n' + (this.fw.rules.length ? '\nTo            Action      From\n--            ------      ----\n' + unlines(this.fw.rules.map(function (r) { return padR(r.port + (r.proto ? '/' + r.proto : ''), 14) + padR(r.act, 12) + (r.from || 'Anywhere'); })) : '') : 'Status: inactive\n';
       if (sub === 'enable') { this.fw.on = true; return 'Firewall is active and enabled on system startup\n'; }
       if (sub === 'disable') { this.fw.on = false; return 'Firewall stopped and disabled on system startup\n'; }
-      if (sub === 'default') return 'Default ' + (args[2] || 'incoming') + ' policy changed to \'' + what + '\'\n';
+      if (sub === 'default') return 'Default ' + (args[2] || 'incoming') + ' policy changed to \'' + args[1] + '\'\n';
       if (sub === 'delete' && args[2] === 'from') { port = args[6] === 'port' ? parseInt(args[7], 10) : 'Anywhere'; this.fw.rules = this.fw.rules.filter(function (r) { return !(r.from === args[3] && r.port === port); }); return 'Rule deleted\n'; }
       if (sub === 'delete') { what = args[2]; port = has(named, what) ? named[what] : parseInt(what, 10); this.fw.rules = this.fw.rules.filter(function (r) { return r.port !== port || r.from; }); return 'Rule deleted\n'; }
+      if (sub === 'insert') {                              // ufw insert 1 deny from 203.0.113.50: the rule goes in at that place, as rules are read from the top
+        at = parseInt(args[1], 10);
+        if (!/^\d+$/.test(args[1] || '') || at < 1 || at > rules.length) throw new Fail('ERROR: Invalid position \'' + (args[1] || '') + '\'');
+        args = args.slice(2); sub = args[0];
+        if (sub !== 'allow' && sub !== 'deny') throw new Fail('ERROR: Invalid syntax\nTry: ufw insert 1 deny from 203.0.113.50');
+      }
+      what = args[1];
       if ((sub === 'allow' || sub === 'deny') && what === 'from') {            // a rule about who is calling: from one address or a whole network, to every port or to one
         if (!/^\d{1,3}(\.\d{1,3}){3}(\/\d{1,2})?$/.test(args[2] || '')) throw new Fail('ERROR: Bad source address');
         port = 'Anywhere';
@@ -23,16 +43,21 @@
           if (args[3] !== 'to' || args[4] !== 'any' || args[5] !== 'port' || isNaN(parseInt(args[6], 10))) throw new Fail('ERROR: Invalid syntax\nTry: ufw allow from 192.168.1.0/24 to any port 8080');
           port = parseInt(args[6], 10);
         }
-        this.fw.rules = this.fw.rules.filter(function (r) { return !(r.from === args[2] && r.port === port); }); this.fw.rules.push({ port: port, act: sub === 'allow' ? 'ALLOW' : 'DENY', from: args[2] });
-        return (this.fw.on ? 'Rule added' : 'Rules updated') + '\n';
-      }
-      if (sub === 'allow' || sub === 'deny') {
+        rule = { port: port, act: sub === 'allow' ? 'ALLOW' : 'DENY', from: args[2] };
+      } else if (sub === 'allow' || sub === 'deny') {
         port = has(named, what) ? named[what] : parseInt(what, 10);
         if (isNaN(port) || (/\//.test(what) && !/^\d+\/(tcp|udp)$/.test(what))) throw new Fail('ERROR: Bad port');
-        this.fw.rules = this.fw.rules.filter(function (r) { return r.port !== port || r.from; }); this.fw.rules.push({ port: port, act: sub === 'allow' ? 'ALLOW' : 'DENY', proto: (/\/(tcp|udp)$/.exec(what) || [])[1] }); this.fw.rules.sort(function (a, b) { return (a.from ? 1e6 : a.port) - (b.from ? 1e6 : b.port); });
-        return (this.fw.on ? 'Rule added' : 'Rules updated') + '\n';
+        rule = { port: port, act: sub === 'allow' ? 'ALLOW' : 'DENY', proto: (/\/(tcp|udp)$/.exec(what) || [])[1] };
+      } else throw new Fail('ERROR: Invalid syntax\nTry: ufw status, ufw enable, ufw allow 22 or ufw deny 21');
+      // as ufw does it: a new rule goes on the end, the same rule again is skipped, and the same rule with the other action replaces it where it is
+      same = rules.filter(function (r) { return r.port === rule.port && r.proto === rule.proto && r.from === rule.from; })[0];
+      if (at !== null) {
+        if (same) return 'Skipping inserting existing rule\n';
+        rules.splice(at - 1, 0, rule); return (on ? 'Rule inserted' : 'Rules updated') + '\n';
       }
-      throw new Fail('ERROR: Invalid syntax\nTry: ufw status, ufw enable, ufw allow 22 or ufw deny 21');
+      if (same && same.act === rule.act) return 'Skipping adding existing rule\n';
+      if (same) { rules[rules.indexOf(same)] = rule; return (on ? 'Rule updated' : 'Rules updated') + '\n'; }
+      rules.push(rule); return (on ? 'Rule added' : 'Rules updated') + '\n';
     },
 
     ip: function (args) {
@@ -79,14 +104,13 @@
       out.push('PING ' + target + ' (' + r.ip + ') 56(84) bytes of data.');
       for (i = 1; i <= n; i++) {
         if (state === 'ok' && h && h.lost && h.lost.indexOf(i) >= 0) { gone++; continue; }
-        if (state === 'ok') { t.push(ms + (h && h.wobble ? h.wobble[i - 1] : [0, 0.4, -0.2, 0.3, 0.1, -0.1, 0.2, 0, 0.5, -0.3][i - 1] * (ms > 1 ? 1 : 0.02))); out.push('64 bytes from ' + r.ip + ': icmp_seq=' + i + ' ttl=' + (h && h.lan ? 64 : 56) + ' time=' + t[t.length - 1].toFixed(ms < 1 ? 3 : 1) + ' ms'); }
+        if (state === 'ok') { t.push(ms + (h && h.wobble ? h.wobble[i - 1] : [0, 0.4, -0.2, 0.3, 0.1, -0.1, 0.2, 0, 0.5, -0.3][i - 1] * (ms > 1 ? 1 : 0.02))); out.push('64 bytes from ' + r.ip + ': icmp_seq=' + i + ' ttl=' + (h && h.lan ? 64 : 56) + ' time=' + pingMs(t[t.length - 1]) + ' ms'); }
         else if (state === 'down' || state === 'nogw') out.push('From 192.168.1.42 icmp_seq=' + i + ' Destination Host Unreachable');
       }
       if (o.f.c === undefined) out.push('^C');
       out.push(''); out.push('--- ' + target + ' ping statistics ---');
-      out.push(n + ' packets transmitted, ' + (state === 'ok' ? n - gone : 0) + ' received, ' + (state === 'down' || state === 'nogw' ? '+' + n + ' errors, ' : '') + (state === 'ok' ? Math.round(gone / n * 100) : '100') + '% packet loss');
-      if (state === 'ok' && t.length) out.push('rtt min/avg/max = ' + Math.min.apply(null, t).toFixed(1) + '/' + (t.reduce(function (a, b) { return a + b; }, 0) / t.length).toFixed(1) + '/' + Math.max.apply(null, t).toFixed(1) + ' ms');
-      else res.code = 1;
+      out = out.concat(pingSum(n, state === 'ok' ? n - gone : 0, state === 'down' || state === 'nogw' ? n : 0, state === 'ok' ? t : []));
+      if (!(state === 'ok' && t.length)) res.code = 1;
       return unlines(out);
     },
     nslookup: function (args, stdin, res) {
@@ -200,7 +224,7 @@
       state = this.reach(r.ip);
       if (r.ip === '127.0.0.1' || r.ip === '192.168.1.42') {
         var l = this.listening().filter(function (z) { return z.port === port && (r.ip === '127.0.0.1' || z.bind !== '127.0.0.1'); })[0], tl = https && l && l.name === 'nginx' ? this.localTls(port, host) : null, ck;
-        if (!l || (https && !tl)) throw dead('curl: (7) Failed to connect to ' + host + ' port ' + port + ': Connection refused', 7);
+        if (!l || (https && !tl)) throw dead('curl: (7) Failed to connect to ' + host + ' port ' + port + ' after 0 ms: Couldn\'t connect to server', 7);
         if (tl) {                                        // this machine's own nginx, over TLS: the certificate is checked first, as for any site
           ck = this.verifyChain(tl.chain, x.ca ? unpem(this.read(x.ca, 'curl')).filter(Boolean).map(function (c) { return c.s; }) : []);
           if (!o.f.k && ck.code) throw dead('curl: (60) ' + CURL60[ck.code], 60);
@@ -213,7 +237,7 @@
           h = { web: far };
         } else if (l.name === 'nginx' && this.node('/etc/nginx')) {
           h = { web: { served: this.svc.nginx.cfg && this.svc.nginx.cfg.servers ? this.nginxReq({ port: port, ssl: false, host: host, path: m[4] || '/', client: '127.0.0.1', method: method }) : this.nginxServe(m[4] || '/') } };
-          if (!h.web.served) throw dead('curl: (7) Failed to connect to ' + host + ' port ' + port + ': Connection refused', 7);
+          if (!h.web.served) throw dead('curl: (7) Failed to connect to ' + host + ' port ' + port + ' after 0 ms: Couldn\'t connect to server', 7);
         } else if (this.svc[l.name] && this.svc[l.name].app) {      // an app of the household's own, asked directly
           var hh = {}; heads.forEach(function (t) { hh[t.name] = t.value; }); hh.host = host + (m[3] ? ':' + port : '');
           h = { web: { served: this.appServe(l.name, m[4] || '/', hh) } };
@@ -222,9 +246,9 @@
           if (this.svc[l.name] && this.svc[l.name].root) { h.web.server = 'SimpleHTTP/0.6 Python/3.12.3'; h.web.page = this.node(this.svc[l.name].root + '/index.html'); h.web.page = h.web.page && h.web.page.t === 'f' ? h.web.page.data : '<!doctype html>\n<title>Directory listing for /</title>\n<h1>Directory listing for /</h1>\n'; }
         }
       } else {
-        if (state !== 'ok') throw dead(state === 'nonet' ? 'curl: (7) Failed to connect to ' + host + ' port ' + port + ': Network is unreachable' : 'curl: (28) Failed to connect to ' + host + ' port ' + port + ' after 5000 ms: Timeout was reached', state === 'nonet' ? 7 : 28);
+        if (state !== 'ok') throw dead(state === 'nonet' ? 'curl: (7) Failed to connect to ' + host + ' port ' + port + ' after 0 ms: Couldn\'t connect to server' : 'curl: (28) Failed to connect to ' + host + ' port ' + port + ' after 5000 ms: Timeout was reached', state === 'nonet' ? 7 : 28);
         h = this.hostByIp(r.ip);
-        if (!h || !h.web || (https && !h.web.https)) throw dead('curl: (7) Failed to connect to ' + host + ' port ' + port + ': Connection refused', 7);
+        if (!h || !h.web || (https && !h.web.https)) throw dead('curl: (7) Failed to connect to ' + host + ' port ' + port + ' after 0 ms: Couldn\'t connect to server', 7);
         if (https) {                                       // the certificate is checked before a single byte of the page is asked for
           var cert = CERTS[h.web.cert || 'ok'], named = (has(this.net.hosts, host) && this.net.hosts[host].web === h.web) || (h.web.names || []).indexOf(host) >= 0;
           if (!o.f.k && cert.fault) throw dead('curl: (60) ' + cert.fault, 60);
@@ -240,9 +264,9 @@
         body = method === 'HEAD' || api.code === 204 ? '' : api.body + '\n';
         head = ['HTTP/2 ' + api.code, 'server: ' + h.web.server, 'content-type: application/json'].concat(api.extra, ['content-length: ' + api.body.length]);
       }
-      else if (h.web.served) {                            // this machine's nginx: a file from its root, with the headers its settings add
+      else if (h.web.served) {                            // this machine's nginx: a file from its root, with the headers its settings add; its own error pages end each line with CR LF, which the length counts
         body = h.web.served.page;
-        head = ['HTTP/1.1 ' + h.web.served.code + ' ' + (h.web.served.code === 200 ? 'OK' : h.web.served.code === 404 ? 'Not Found' : REASON[h.web.served.code] || ''), 'Server: ' + h.web.served.server, 'Content-Type: ' + h.web.served.type, 'Content-Length: ' + body.length].concat(h.web.served.extra);      // nginx over HTTP/1.1 gives its names capitals
+        head = ['HTTP/1.1 ' + h.web.served.code + ' ' + (h.web.served.code === 200 ? 'OK' : h.web.served.code === 404 ? 'Not Found' : REASON[h.web.served.code] || ''), 'Server: ' + h.web.served.server, 'Content-Type: ' + h.web.served.type, 'Content-Length: ' + (body.length + (/^<html>\n<head><title>\d{3} /.test(body) ? body.split('\n').length - 1 : 0))].concat(h.web.served.extra);      // nginx over HTTP/1.1 gives its names capitals
       }
       else if (h.web.redirect && !https && !o.f.L) { status = 'HTTP/1.1 301 Moved Permanently'; head = [status, 'location: https://' + host + (m[4] || '/'), 'content-length: 0']; body = ''; }
       else if (h.web.files && has(h.web.files, (m[4] || '/').split('?')[0])) {      // a file the site really has, such as /.well-known/security.txt
