@@ -3127,13 +3127,16 @@ var LOOP_WIN = (function () {
     (function walk(n, path) { keys(n.k).forEach(function (k) { var f = n.k[k], p = path + '\\' + f.n; if (f.d) walk(f, p); else back[low(p)] = { p: p, size: f.size, text: f.text, hid: f.hid || null }; }); })(sim.shares.backups, '\\\\files\\Backups');
     var reg = {}; keys(sim.reg).forEach(function (k) { reg[k] = { n: sim.reg[k].n, v: sim.reg[k].v.map(function (v) { return v.n + '=' + v.t + ':' + v.d; }) }; });
     return { lgroups: keys(sim.lgroups).sort().map(function (k) { return sim.lgroups[k].n; }), acls: acls, shares: sim.netShares.map(function (s) { return { n: s.n, path: s.path, perms: s.perms.map(function (x) { return x.join(', '); }).join('; ') }; }),
-      reg: reg, tasks: sim.tasks.map(function (t) { return { k: low(t.path + t.name), n: t.name, state: t.state, run: t.exe + ' ' + t.args, start: t.start }; }), rps: sim.rps.length, back: back };
+      reg: reg, tasks: sim.tasks.map(function (t) { return { k: low(t.path + t.name), n: t.name, state: t.state, run: t.exe + ' ' + t.args, start: t.start }; }), rps: sim.rps.map(function (r) { return r[1]; }), back: back };
+  };
+  var differGroups = function (got, want) {
+    var i, gl = got.lgroups.map(low), wl = want.lgroups.map(low);
+    for (i = 0; i < want.lgroups.length; i++) if (gl.indexOf(wl[i]) < 0) return 'There should be a local group called ' + want.lgroups[i] + ': `net localgroup ' + want.lgroups[i] + ' /add` makes it.';
+    for (i = 0; i < got.lgroups.length; i++) if (wl.indexOf(gl[i]) < 0) return 'There’s a local group called ' + got.lgroups[i] + ' that shouldn’t be there.';
+    return '';
   };
   var differ3 = function (got, want, start, ps) {
     var k, i, w, g, low_ = low;
-    var gl = got.lgroups.map(low_), wl = want.lgroups.map(low_);
-    for (i = 0; i < want.lgroups.length; i++) if (gl.indexOf(wl[i]) < 0) return 'There should be a local group called ' + want.lgroups[i] + ': `net localgroup ' + want.lgroups[i] + ' /add` makes it.';
-    for (i = 0; i < got.lgroups.length; i++) if (wl.indexOf(gl[i]) < 0) return 'There’s a local group called ' + got.lgroups[i] + ' that shouldn’t be there.';
     /* permissions */
     var short = function (who) { var s = who.split('\\').pop(); return /\s/.test(s) ? '"' + s + '"' : s; }, parse = function (l) { var m = /^(.*):((?:\((?:I|OI|CI|IO|NP)\))*)\(([^)]*)\)$/.exec(l); return m ? { who: m[1], f: m[2].replace('(I)', ''), perm: m[3] } : { who: l, f: '', perm: '' }; };
     for (k in want.acls) {
@@ -3141,10 +3144,10 @@ var LOOP_WIN = (function () {
       if (!g || !(w.c || g.c) || same(w.t, g.t) && w.prot === g.prot) continue;
       if (w.prot && !g.prot) return w.p + ' still takes its permissions from the folder above. `icacls ' + w.p + ' /inheritance:d` stops that, and keeps a copy of them to change.';
       var gw = g.t.map(parse), ww = w.t.map(parse);
-      var extra = gw.filter(function (x) { return !ww.some(function (y) { return y.who === x.who; }); })[0];
-      if (extra) return extra.who + ' still has access to ' + w.p + '. `icacls ' + w.p + ' /remove ' + short(extra.who) + '` takes it away.';
       var lack = ww.filter(function (x) { return !gw.some(function (y) { return y.who === x.who; }); })[0];
       if (lack) return lack.who + ' should have ' + lack.f + '(' + lack.perm + ') on ' + w.p + ': `icacls ' + w.p + ' /grant ' + short(lack.who) + ':' + lack.f + lack.perm + '`.';
+      var extra = gw.filter(function (x) { return !ww.some(function (y) { return y.who === x.who; }); })[0];
+      if (extra) return extra.who + ' still has access to ' + w.p + '. `icacls ' + w.p + ' /remove ' + short(extra.who) + '` takes it away.';
       var diff = ww.filter(function (x) { return !gw.some(function (y) { return y.who === x.who && y.f === x.f && y.perm === x.perm; }); })[0];
       if (diff) { var had = gw.filter(function (y) { return y.who === diff.who; })[0]; return diff.who + ' has ' + had.f + '(' + had.perm + ') on ' + w.p + ', and should have ' + diff.f + '(' + diff.perm + ')' + (had.perm === 'F' && diff.perm === 'M' ? ': Modify, and no more.' : '.'); }
       if (!w.prot && g.prot) return w.p + ' should still take its permissions from the folder above.';
@@ -3179,8 +3182,9 @@ var LOOP_WIN = (function () {
     }
     for (i = 0; i < got.tasks.length; i++) if (!want.tasks.some(function (x) { return x.k === got.tasks[i].k; })) return 'There’s a scheduled task called "' + got.tasks[i].n + '" that shouldn’t be there.';
     /* restore points */
-    if (got.rps < want.rps) return 'There’s no new restore point yet. `Checkpoint-Computer -Description "..."`, from an administrator’s PowerShell, makes one.';
-    if (got.rps > want.rps) return 'A restore point was made that wasn’t asked for.';
+    if (got.rps.length < want.rps.length) return 'There’s no new restore point yet. `Checkpoint-Computer -Description "' + want.rps[want.rps.length - 1] + '"`, from an administrator’s PowerShell, makes one.';
+    if (got.rps.length > want.rps.length) return 'A restore point was made that wasn’t asked for.';
+    for (i = 0; i < want.rps.length; i++) if (got.rps[i] !== want.rps[i]) return 'The restore point should be called ' + want.rps[i] + ', so that System Restore’s list says what it was for.';
     /* the backups on the file server */
     for (k in want.back) {
       w = want.back[k]; g = got.back[k];
@@ -3284,7 +3288,7 @@ var LOOP_WIN = (function () {
   function shape(sim) {
     var files = {}, spool = /^c:\\windows\\system32\\spool\\printers\\/;
     (function walk(n, path) { keys(n.k).forEach(function (k) { var f = n.k[k], p = path + '\\' + k; if (f.d) { files[p + '\\'] = { d: true, n: f.n }; walk(f, p); } else if (!spool.test(p)) files[p] = { n: f.n, size: f.size, text: f.text }; }); })(sim.c, 'c:');
-    var users = {}; keys(sim.users).forEach(function (k) { var u = sim.users[k]; users[k] = { n: u.n, active: u.active, locked: u.locked, groups: u.groups.slice().sort(), pw: u.pw, must: u.must }; });
+    var users = {}; keys(sim.users).forEach(function (k) { var u = sim.users[k]; users[k] = { n: u.n, active: u.active, locked: u.locked, groups: u.groups.map(function (x) { return sim.lgroups[low(x)] ? low(x) : x; }).sort(), pw: u.pw, must: u.must }; });
     var svc = {}; keys(sim.svc).forEach(function (k) { svc[k] = sim.svc[k].on; });
     var stale = keys(sim.cache).filter(function (k) { return NAMES[k] !== sim.cache[k].ip; }).sort();
     var out = { files: files, procs: sim.procs.map(function (p) { return { n: p.n, pid: p.pid, hung: p.hung }; }), svc: svc, queue: sim.queue(), stuck: sim.stuck && sim.queue() > 0, users: users,
@@ -3311,13 +3315,16 @@ var LOOP_WIN = (function () {
     for (k in want.svc) if (want.svc[k] !== got.svc[k]) return want.svc[k] ? 'A service that should be running is stopped: start it again with `' + (ps ? 'Start-Service ' : 'net start ') + k + '`.' : 'The ' + k + ' service should be stopped, with `' + (ps ? 'Stop-Service ' : 'net stop ') + k + '`.';
     if (got.stuck && !want.stuck) return 'The stuck print jobs are still in the queue. Stop the spooler, delete the files in `C:\\Windows\\System32\\spool\\PRINTERS`, then start it again.';
     if (got.queue !== want.queue) return got.queue > want.queue ? 'There are still files in the print queue, `C:\\Windows\\System32\\spool\\PRINTERS`.' : 'Print jobs have gone from the queue that should still be there.';
-    /* accounts */
+    /* accounts (and Level 3's groups of your own first) */
+    var mg = differGroups(got, want); if (mg) return mg;
     for (k in want.users) {
       var w = want.users[k], g = got.users[k];
       if (!g) return start.users[k] ? 'The account ' + w.n + ' has been deleted, and it should still be there.' : 'There should be an account called ' + w.n + '. Add it with `net user ' + w.n + ' ... /add`.';
       if (g.locked && !w.locked) return w.n + '’s account is still locked out. `net user ' + w.n + ' /active:yes` unlocks it.';
       if (g.active !== w.active) return w.active ? w.n + '’s account is switched off. `/active:yes` switches it back on.' : w.n + '’s account should be switched off, with `net user ' + w.n + ' /active:no`, so nobody can sign in with it.';
-      if (!same(g.groups, w.groups)) return w.groups.indexOf('Administrators') >= 0 && g.groups.indexOf('Administrators') < 0 ? w.n + ' should be in the Administrators group.' : g.groups.indexOf('Administrators') >= 0 && w.groups.indexOf('Administrators') < 0 ? w.n + ' shouldn’t be an administrator. An everyday account belongs in Users only.' : w.n + '’s groups aren’t the ones asked for.';
+      if (!same(g.groups, w.groups)) return w.groups.indexOf('Administrators') >= 0 && g.groups.indexOf('Administrators') < 0 ? w.n + ' should be in the Administrators group.' : g.groups.indexOf('Administrators') >= 0 && w.groups.indexOf('Administrators') < 0 ? w.n + ' shouldn’t be an administrator. An everyday account belongs in Users only.' : (function () { var own = (want.lgroups || []).concat(got.lgroups || []).map(low), miss = w.groups.filter(function (x) { return g.groups.indexOf(x) < 0 && own.indexOf(low(x)) >= 0; })[0], more = g.groups.filter(function (x) { return w.groups.indexOf(x) < 0 && own.indexOf(low(x)) >= 0; })[0];
+        miss = miss && ((want.lgroups || []).filter(function (x) { return low(x) === miss; })[0] || miss); more = more && ((got.lgroups || []).filter(function (x) { return low(x) === more; })[0] || more);
+        return miss ? w.n + ' should be in the ' + miss + ' group: `net localgroup ' + miss + ' ' + w.n + ' /add`.' : more ? w.n + ' shouldn’t be in the ' + more + ' group.' : w.n + '’s groups aren’t the ones asked for.'; })();
       if (g.pw !== w.pw) return w.n + '’s password isn’t the one asked for.';
       if (g.must !== w.must) return w.must ? w.n + ' should have to choose a new password at the next sign-in: add `/logonpasswordchg:yes`.' : w.n + ' shouldn’t be made to change their password.';
     }

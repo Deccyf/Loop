@@ -272,9 +272,9 @@ COURSE_IT.units.push(
           { t: 'blank', q: 'Only the errors in the System log', code: `Get-WinEvent -FilterHashtable @{LogName='System'; Level=___}`, gaps: ['2'],
             opts: ['2', '1', '3', '4'],
             why: 'Level 2 is Error. 1 is Critical, 3 is Warning and 4 is Information.' },
-          { t: 'code', q: 'In this administrator’s PowerShell, show the five newest events in the System log, then its Critical events (level 1), then the lock-outs (event 4740) in the Security log.', starter: ``, setup: '@ps\n@admin', show: 'all',
-            hint: '`Get-WinEvent -LogName System -MaxEvents 5`, then `-FilterHashtable @{LogName=\'System\'; Level=1}`, then `-FilterHashtable @{LogName=\'Security\'; Id=4740}`.',
-            sol: 'Get-WinEvent -LogName System -MaxEvents 5\nGet-WinEvent -FilterHashtable @{LogName=\'System\'; Level=1}\nGet-WinEvent -FilterHashtable @{LogName=\'Security\'; Id=4740}' }
+          { t: 'code', q: 'In this administrator’s PowerShell, show the three newest events in the System log, then its Critical events (level 1), then the lock-outs (event 4740) in the Security log.', starter: ``, setup: '@ps\n@admin', show: 'all',
+            hint: '`Get-WinEvent -LogName System -MaxEvents 3`, then `-FilterHashtable @{LogName=\'System\'; Level=1}`, then `-FilterHashtable @{LogName=\'Security\'; Id=4740}`.',
+            sol: 'Get-WinEvent -LogName System -MaxEvents 3\nGet-WinEvent -FilterHashtable @{LogName=\'System\'; Level=1}\nGet-WinEvent -FilterHashtable @{LogName=\'Security\'; Id=4740}' }
         ]
       },
       {
