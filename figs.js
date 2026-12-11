@@ -816,9 +816,8 @@ var LOOP_FIGS = (function () {
   F['rs-stick'] = fig(320, 192, 'The router R1 at the top, with one cable down to switch S1. The router’s port g0/0 is split into two subinterfaces: g0/0.10 with the address 192.168.10.1, for VLAN 10, and g0/0.20 with 192.168.20.1, for VLAN 20. The cable is a trunk. On S1, PC1 is in VLAN 10 and PC3 in VLAN 20. Traffic from PC1 to PC3 goes up the cable to the router and back down.',
     'A router on a stick: one cable, and a subinterface for each VLAN.',
     B(104, 8, 112, 40, 'R1', 'k', 'g0/0') + T(52, 22, 'g0/0.10', 's mono m') + T(52, 36, '192.168.10.1', 's mono m') + T(268, 22, 'g0/0.20', 's mono m') + T(268, 36, '192.168.20.1', 's mono m') +
-    L(160, 48, 160, 90, 'k') + T(210, 72, 'trunk: 10 and 20', 's m') + B(110, 90, 100, 34, 'S1', 'r', 'switch') +
-    L(132, 124, 72, 148) + L(188, 124, 248, 148) + B(32, 148, 80, 34, 'PC1', 'k', 'VLAN 10') + B(208, 148, 80, 34, 'PC3', '', 'VLAN 20') +
-    A(104, 162, 140, 132, 'cool') + A(180, 132, 216, 162, 'cool'));
+    L(160, 48, 160, 90, 'k') + A(146, 88, 146, 52, 'cool') + A(174, 52, 174, 88, 'cool') + T(240, 72, 'trunk: 10 and 20', 's m') + B(110, 90, 100, 34, 'S1', 'r', 'switch') +
+    L(132, 124, 72, 148) + L(188, 124, 248, 148) + B(32, 148, 80, 34, 'PC1', 'k', 'VLAN 10') + B(208, 148, 80, 34, 'PC3', '', 'VLAN 20'));
   F['rs-routes'] = fig(320, 156, 'Two routers joined by a link, 10.0.0.0/30. R1, on the left, has the address .1 on the link and the network 192.168.1.0/24 behind it. R2, on the right, has .2 and the network 192.168.3.0/24. R1 has a route to 192.168.3.0 via 10.0.0.2. R2 has a default route, for anything else, via 10.0.0.1.',
     'Each router needs a route to the other side, and the way back needs one too.',
     T(65, 20, '192.168.1.0/24', 's mono m') + T(255, 20, '192.168.3.0/24', 's mono m') + L(65, 26, 65, 40) + L(255, 26, 255, 40) +
@@ -834,7 +833,7 @@ var LOOP_FIGS = (function () {
   F['rs-hop'] = fig(320, 172, 'A laptop with a console cable into router R1, whose prompt is R1#. From R1, ssh -l admin reaches switch S1 at 192.168.1.2, whose prompt is S1>, and switch S2 at 192.168.2.2. Typing exit on a switch closes the connection and brings you back to R1.',
     'One console cable, and every other device over SSH. The prompt says where you are.',
     B(8, 10, 72, 36, 'You', 'r', 'console') + L(80, 28, 120, 28, 'k') + B(120, 10, 80, 36, 'R1', 'k', 'R1#') +
-    A(144, 46, 80, 102, 'dash') + A(176, 46, 240, 102, 'dash') + T(80, 72, 'ssh -l admin', 's mono m') + T(240, 72, 'ssh -l admin', 's mono m') +
+    A(144, 46, 80, 102, 'dash') + A(176, 46, 240, 102, 'dash') + T(60, 70, 'ssh -l admin', 's mono m') + T(260, 70, 'ssh -l admin', 's mono m') +
     B(20, 102, 120, 36, 'S1', 'r', '192.168.1.2') + B(180, 102, 120, 36, 'S2', 'r', '192.168.2.2') +
     T(160, 162, 'exit closes the connection: back to R1#', 's m'));
   /* ── How computers work ── */

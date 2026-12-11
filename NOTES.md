@@ -1833,11 +1833,27 @@ the 802.1Q subinterface address error, word for word, and that the encapsulation
 and spanning tree blocking a port for an inconsistent native VLAN; show cdp neighbors' column headings and its "Total cdp entries
 displayed" line, and "% CDP is not enabled"; show lldp neighbors' headings and "Total entries displayed"; show ip dhcp binding's heading
 "Bindings from all pools not associated with VRF" with State and Interface on newer releases; the IOS client's form ssh -v 2 -l user
-address, and that SSH is refused without RSA keys or without SSH among the vty's transports.
+address, its "% Connection timed out; remote host not responding" when nothing answers, and that SSH is refused without RSA keys or
+without SSH among the vty's transports; %SYS-5-CONFIG_I's "Configured from console by USER on vty0 (address)" for a change made over
+SSH; %SPANTREE-2-UNBLOCK_CONSIST_PORT's "Unblocking ... Port consistency restored."; and the DHCP client ID being 01 and the MAC.
 Not confirmed: cisco.com, community.cisco.com and the training sites couldn't be opened from this workspace, so all of the above rests on
 search results and not the pages themselves, and these rest on memory: the exact column widths of show cdp neighbors and of show ip dhcp
-binding; the IOS SSH client's "% Authentication failed." after three wrong passwords, "% Connection timed out; remote host not responding"
-for nothing at the address (as telnet says), and what happens with a vty that has login and a line password; the %SPANTREE-2-UNBLOCK
-message; %SYS-5-CONFIG_I's "by admin on vty0 (address)"; the CDP Platform and Capability codes (the practice devices call themselves
+binding; the IOS SSH client's "% Authentication failed." after three wrong passwords, and what happens with a vty that has login and
+a line password; the CDP Platform and Capability codes (the practice devices call themselves
 LOOP-RTR and LOOP-SW rather than pretend to be a model); a subinterface showing its port's state when the port is shut. show ip dhcp pool
 and show ip dhcp conflict are left out (the router does record a conflict when its ping is answered, but not where a learner can see it).
+Checks: t_rs2.js (124 tests) beside t_rs.js (88, unchanged); check-rs.js (185 steps, 40 tasks, and 95 other answers in rscases.json, 47
+of them new: 14 right and 33 wrong, each wrong one naming its message); check-all, check-spell, check-choice and check-blink clean;
+t_term.py 101 (seven new: a subinterface's and a pool's prompts, and ssh -l to S1 with its hidden password, S1's banner and prompts, the
+task waiting until exit, and R1's prompt back). Walked: the 12 new lessons in the terminal right, and wrong (67 wrong answers), and the
+same in the script view; Level 1's 15 right and wrong (75 wrong answers, as before); console clean each time. layout.py 320 clean (1,116
+screens); sweep.py axe 0 problems. A wider scan, every step of the new lessons in dark and light, found nothing on any step as it opens;
+after an example runs, its output box can be wider than the screen and can't be reached by keyboard (scrollable-region-focusable). Level
+1's and IT support's examples do the same, so it comes from the app (17-steps.js shows the output without the scrollers() helper that
+code and goal boxes get), and is left for whoever next works on the app rather than changed here.
+Next: Level 3 (rs9 to rs12), keeping the network safe and standing. Access lists want a list of their own on each device and a check on
+each packet in travel() (the router already knows which interface a packet arrives at and leaves by, so `ip access-group in|out` is a
+test at each hop); NAT wants the ISP set-up from rs6l3 (WEB at 198.51.100.10, which can't answer a private address) and an address
+rewrite on the way out; port security fits beside the MAC table, which now knows which cards are behind which port; spanning tree has
+its first behaviour already (a native mismatch blocks VLANs), and a second cable between S1 and S2 beside the trunk (@cable S1 fa0/8 S2
+fa0/8) would be the loop to teach on, once flood() is told which port spanning tree blocks; EtherChannel is two such cables treated as one.
