@@ -2910,3 +2910,108 @@ a port, put a port in the wrong VLAN, a network statement in the wrong area or a
 every device keeps its own log. AAA wants aaa new-model with login authentication and a RADIUS or TACACS+ server as a PC set up like @ntp,
 which answers or doesn't; backups want a TFTP server the same way (copy running-config tftp:, and back), show flash: and boot system for
 an upgrade; automation can be read and reasoned about from JSON that the engine writes from a device's settings (shape() is most of it).
+
+## Polished and premium: a design system for Loop (11 December 2026, on a branch, not yet merged or published)
+Why: the owner said Loop "looks a bit cheap", and chose this direction: keep the navy, the yellow and Blink, but grown up, with soft
+layered shadows instead of hard 3D edges, deeper colour with subtle gradients, a custom icon set, bigger type and more space,
+illustrated course cards, and smooth transitions between screens. What made it look cheap, from screenshots of every kind of screen at
+390 px in light and dark taken first: every button, answer, word cap, day pill and key sat on a hard 4 px offset edge (box-shadow: 0 4px
+0), which read as a toy; the light mode was a flat lavender with a lavender hairline round every box, so nothing had more weight than
+anything else; the dark mode was a greyish navy; nearly everything was weight 800 or 900 at 13 to 17 px, so there was no hierarchy; the
+icons mixed filled and outlined shapes, three stroke widths and two grids; the course list was rows of plain text; and moving between
+screens was an instant swap. One fault turned up too: the splash's .sp rule (9 December) also matched the lesson list's spacer rows
+(.row.sp), giving each a 6vh gap, which is why the list on Learn looked so empty. It is scoped to #splash now.
+
+The design system (top of style.css; everything reads these):
+- Space, one 4 px scale: --s1 4, --s2 8, --s3 12, --s4 16, --s5 20, --s6 24, --s7 32, --s8 40 px; --pad 20 px at the screen's edges.
+- Shape, one radius scale: --r-xs 8, --r-sm 12, --r-md 16, --r-lg 20, --r-xl 26 px, --r-full 999 px. Buttons and answers are --r-md,
+  cards --r-lg, the special surfaces and sheets --r-xl.
+- Type: --fs-xs 13, --fs-sm 14, --fs-md 16 (body), --fs-lg 17 (prose, answers, list titles, buttons), --fs-xl 19 (section heads),
+  --fs-2xl 21 (sheet titles, feedback), --fs-3xl 23 (a step's question), --fs-4xl 30 (screen titles), --fs-5xl 34 (the result).
+  Headings weight 800 to 850, tracked in (-.02 to -.03em), with Recursive's CASL axis at .3 to .45 (--head-casl), which keeps them
+  friendly without the full casual of the wordmark. Body weight stays 450.
+- Depth: three soft shadows tinted with the navy (--sh-rgb 20, 24, 56; black in dark): --sh-1 for resting cards and secondary buttons,
+  --sh-2 for raised cards (the lesson list, the editor), --sh-3 for sheets and the special surfaces. --card-edge is a card's own edge:
+  nothing in light, a faint top light in dark, a 1.5 px line in high contrast. --ring is the one hairline left (inputs, answer cards,
+  secondary buttons). --hi is the light on a raised control's top edge.
+- Keys: --key #FFC83D (and the key-colour themes, unchanged), --key-hi (the key mixed towards cream, the top of its gradient), --key-glow
+  (its edge colour at 55%, the glow under a primary button), --key-ink (the key's edge darkened, 66% with black, in light: #8B6300 for
+  the yellow, and the key itself in dark): the key colour used as text, icons and focus rings, 4.5:1 or better for all four themes.
+- Light: --bg #F5F4F0 (warm paper, not lavender), --surface #FFFFFF, --raise #ECEAE4, --line #E3E0D8, --edge #C9C5BA, --text #121530
+  (navy ink), --muted #4E536F, --faint #5F647D, --ok #08784B on --ok-bg #E1F3E9, --bad #BF2D45 on --bad-bg #FBE6E9, --code-bg #FFFFFF,
+  --con-bg #EFEDE7, --band (a highlight) rgba(255, 200, 61, .24).
+- Dark, a deeper navy: --bg #0B0E26, --surface #151A3B, --raise #20264F, --line #2B3263, --edge #3A4275, --text #EEF0FF, --muted
+  #A9B0DA, --faint #8D94C2, --ok #5BD99A on #123A2E, --bad #FF8A8A on #3D1729, --code-bg #0F1333, --con-bg #080B20, and --band
+  rgba(110, 130, 255, .2): a lift of the navy, because yellow laid thinly on navy turns grey.
+- The hero (.hero): the navy special surface, in both themes: a linear gradient (#262E68 to #10143A in light, #2A3272 to #141945 in
+  dark) with a faint yellow glow in its top corner. It sets its own --text #F5F6FF, --muted #BCC2EC, --faint #A1A8D8, --ok #6EE0A8 and
+  so on, so anything inside it reads them as usual. Used for the day's card on Learn, the dashboard's today, the result and the week's
+  result card. Gradients go only on these and on the course tiles, never behind body text.
+- High contrast keeps its own colours (unchanged) and drops the hero's navy and every soft shadow for real edges.
+- Motion: --ease cubic-bezier(.2, .8, .2, 1), --ease-out cubic-bezier(.16, 1, .3, 1), --t-fast 120 ms (presses), --t-mid 220 ms
+  (screens, the shade), --t-slow 300 ms (sheets, the feedback panel, a lesson step). Transform and opacity only.
+- Contrast: every text pairing was measured (light, dark, the hero, high contrast): body text 7:1 or better, muted and faint text,
+  the syntax colours, ok and bad on their tints and the button labels 4.5:1 or better. The accessibility scan agrees.
+
+What changed, screen by screen:
+- Buttons and keys: the primary key is the yellow lit from above (--key-hi to --key) with an inner top light and a warm glow under it;
+  a press sinks it 1 px and shrinks it to 97.5% for 120 ms and dims the glow. The secondary is a white (navy in dark) card with --sh-1
+  and a hairline. Ok and bad keys are the same shape in green and red. Chosen states in segmented rows (daily goal, text size, settings
+  switches that are On) are filled yellow with a ring; the settings switches that are Off stay white. 42 px small keys (38 before);
+  the streak, XP and search chips are 36 px with a 44 px target round them. Focus rings are drawn in --key-ink, since the pale yellow
+  was faint on the light background. With a mouse, cards and secondary buttons lift a little under the pointer.
+- Icons: one set drawn for Loop (01-icons-helpers.js, and the four in 23-yours.js): a 24-unit grid, a 2-unit stroke, round ends and
+  corners, outlines only, Run's triangle the one solid. New drawings for home, Learn (an open book), Practise (two arrows going round:
+  a loop), Playground (a terminal window), settings (two sliders), streak, XP, search, lesson marks, flags, project, real tool,
+  certificate, the Tab key, and a cross for a wrong answer to match the tick for a right one. The CSS-drawn chevrons and ticks are
+  the same icons as masks (--i-chev, --i-check). A lit streak or XP icon is tinted inside.
+- Home (Learn): the day's card is the navy hero, with Blink, his line in a frosted bubble, the goal bar (a yellow gradient) and the
+  quests. The lesson list is a white card with a soft shadow; its file tabs are a tinted strip with a yellow underline for the course
+  in hand. Each lesson has a round mark (a green tick, the next one's yellow arrow, a grey lock); the next lesson is a highlighted
+  rounded row rather than a band with a bar; titles 17 px. The gaps the splash rule had added are gone.
+- The tab bar: frosted (the surface at 86% with a blur), a soft shadow instead of a line, 24 px icons, and the screen in hand marked
+  by a pill behind its icon instead of a bar on the edge.
+- Lesson steps: the progress bar is a yellow gradient; the question is 23 px; prose 17 px; code, examples and diagrams sit on white
+  cards with a soft shadow, consoles are recessed; answers are white cards with a hairline, and choosing one rings it in yellow, a
+  right one in green, a wrong one in red (no more sinking); word caps and the build area match; the editor is a raised card whose
+  focus is a yellow ring with a soft halo; its keys are small white keys.
+- Feedback: a panel with rounded top corners that rises over the foot of the lesson with a shadow above it, tinted green or red
+  from lighter to the tint; the tick or cross sits in a filled circle and pops in; the title is 21 px.
+- Result: Blink, the headline and the line under it are a navy hero card; the run's numbers stay a console (Loop's identity), below.
+- Course list, first run and dashboard courses: each course has its picture (below) on a tile beside its name.
+- Dashboard: a 30 px greeting, a round settings button, the day's ring and streak on the navy hero (the ring's arc glows), actions as
+  white cards with a yellow-tinted icon tile, the week's bars with rounded tops, courses as cards with their pictures.
+- Settings, Practise, Playground, What you can do, search, certificates, the week's card, the opening screen: the same cards, keys and
+  type. Settings' switches read as one list. The opening screen has a soft glow behind Blink. Sheets rise on a fading shade with
+  rounded tops; they have no grip, since they can't be dragged.
+- Blink: his shape and faces are as they were; his body is lit from above with a softer edge and a soft shadow instead of the hard
+  4 px edge. The splash is untouched (the owner's), so is the wordmark.
+- Course illustrations (src/app/01b-art.js, artTile): an original drawing for each of the 21 courses on a 64-unit grid, navy line
+  work with white and yellow, on a tile of the course's own tint (sky, violet, coral, mint, sun, rose, slate). Python a coiled snake,
+  JavaScript braces with a spark, SQL a database, SQL Server a database and a gear, HTML & CSS a browser window, React a tree of
+  components, Next.js two pages and a route between them, Cloudflare a cloud with a bolt, Excel a grid with a cell picked, Git a
+  branch and a merge, Linux a terminal, Networking a router and three devices, Ethical hacking a shield with a keyhole, PC hardware a
+  chip, AI from scratch a small network, TypeScript a type tag with a tick, Lua a moon, Routers and switches a router, How computers
+  work a gate, Electronics an LED and a resistor, IT support a screen and a spanner. None copies a product's logo. They are the same in
+  light and dark, like an app's icon, and aria-hidden, since the name is always beside them.
+- Motion: a new screen rises 10 px and fades up in 220 ms (#main.enter, set by go() only when the screen changes, so a setting
+  redrawn doesn't replay it); a lesson step slides in from the right; a sheet rises 48 px on a fading shade; the feedback panel rises
+  and its mark pops in; the result's card settles; the tab bar's pill grows into place. All of it, and the presses' small shrinks,
+  stop under prefers-reduced-motion (the app's rule already made every animation instant; the presses are now still too). The splash
+  is the owner's one exception, as before.
+- Left as they were, on purpose: each terminal's real look (Ubuntu, Cisco console, Command Prompt, PowerShell), including its keys
+  and their press, which now has its own rule so the softened keys elsewhere don't reach it; the splash; the wordmark; Blink's faces
+  and outfits; the result's console; the lesson list as numbered lines of a file; the Excel grid's lines; the key-colour themes; the
+  three text sizes; calm mode; sounds. No lesson, engine, word or feature changed.
+- Not done: a closing animation for sheets (a sheet is taken out at once, and the tests and screen readers rely on that); course
+  pictures on the small course buttons of Practise and the Playground (too small to read there; More opens the illustrated list).
+- Found on the way and fixed: at 320 px the softened keys cut "Review first" short on the home screen's two-button footer (keys are
+  back to 18 px each side, 14 px in the footer on the narrowest phones).
+Checked on the last build: layout.py clean at 320, 360 and 412 px (1,124, 1,118 and 1,120 screens); sweep.py axe 0 problems in both
+themes; sweep.py monkey clean (fresh, midway, calm); e2e_sets 51, e2e_opt 27, t_blink 30, t_yours 93, t_help 23, t_editor 15,
+t_term 153, t_can 42, t_back 42, t_project 24, pwa_test 35, all passing; t_hello 54 of 54 on its own, though once in three, with the
+suite running alongside, its check that Every time brings the screen back after a reload missed: the base commit misses it the same
+way under load (the seeded save is planted again on the reload, so the setting is lost; the test's own comment describes it), and no
+test needed changing for the redesign. check-all and check-spell clean; walk.py right every tenth lesson (131 of 131) and wrong every
+fortieth (33, 143 wrong answers), console clean. Before-and-after pictures of 22 screens in both themes were taken with Math.random
+seeded so that both sets show the same shuffles.
