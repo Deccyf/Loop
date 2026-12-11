@@ -269,7 +269,7 @@ print(data[0], data[1])` },
             opts: ['Reads 2 bytes from register 5 of the part at 0x18', 'Reads 5 bytes from each of the 2 parts on the bus', 'Writes a 5 and then a 2 to the part at 0x18', 'Reads register 2 of the part at address 5'], a: 0,
             why: 'The address comes first, then the register, then how many bytes to read.' },
           { t: 'learn', h: 'Bytes',
-            md: 'What comes back is a `bytes` object: a row of numbers, each from 0 to 255. `data[0]` is the first, and `len(data)` says how many there are.\n\nPrinting one whole is confusing. Each byte shows as `\\x` and two hexadecimal digits, unless it happens to be the code for a letter, when the letter is shown instead. So print the numbers.\n\nThe temperature is in register `0x05`, as two bytes. On the practice board, each read over I2C takes a millisecond of its clock, as reading a pin does.',
+            md: 'What comes back is a `bytes` object: a row of numbers, each from 0 to 255. `data[0]` is the first, and `len(data)` says how many there are.\n\nPrinting one whole is confusing. Each byte shows as `\\x` and two hexadecimal digits, unless it happens to be the code for a letter, a digit or another printable character, which is shown instead. So print the numbers.\n\nThe temperature is in register `0x05`, as two bytes. On the practice board, each read over I2C takes a millisecond of its clock, as reading a pin does.',
             code: `from machine import Pin, I2C
 
 i2c = I2C(0, sda=Pin(4), scl=Pin(5))

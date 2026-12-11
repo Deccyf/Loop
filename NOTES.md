@@ -2226,3 +2226,56 @@ Next: Level 4 (rs13 to rs16), routing that looks after itself. OSPF wants a link
 routers' interfaces (route() already takes a list of routes; O routes would sit beside S and C, with [110/cost], and travel() needs
 nothing new); IPv6 wants a second address family on interfaces and a separate route(); a first-hop redundancy protocol can ride on two
 routers in the same VLAN (the router on a stick twice); syslog can collect the log lines the engine already writes.
+
+## Fact-check of How computers work and Electronics (11 December 2026)
+Read every step of both courses, every level: How computers work's 450 steps (Levels 1 to 5, the project, Now for real), Electronics'
+406 (Levels 1 to 4, the project, Now for real), with their project stages, Try it for real cards, Blink's lines, the diagrams' words
+and the workbench's own messages about real machines. 27 corrections in all, none to an example's output or a task's answer, so no
+model answer, checker or cases file changed, and neither engine.
+How computers work (18): history and hardware figures 9, misleading simplifications 7, Blink's lines 2. A NOT gate fed back on
+itself (cw3l1) was "fast and steady, one way to make a clock"; a single real inverter settles halfway, and a clock is a ring of an
+odd number, three or more (Wikipedia, Ring oscillator). Apollo's computer (cw2l2) was "2,800 chips of one kind"; it was mostly one
+kind, with expanders and sense amplifiers (Wikipedia, AGC). "Every Arm instruction is 4 bytes" (cw20l1) now says AArch64, since the
+Pico's Cortex-M cores mix 2 and 4 (llvm-mc's Thumb encodings here, Wikipedia's Cortex-M). RISC (cw20l2) began at IBM with the 801
+before Berkeley and Stanford (Wikipedia, RISC). A wrong guess on a PC core (cw17l2) costs 15 to 25 ticks by Agner Fog's own
+measurements (Skylake 15 to 20, Zen 4 15 to 18, Zen 5 15 to 25, Alder Lake sometimes over 20), not 11 to 20. Today's x86 chips turn
+each instruction into one or more micro-ops (cw20l2), "most instructions generate one µop" (Agner), not "break almost every one".
+FAT's chains (cw16l3) are FAT's alone: ext4 keeps extents and NTFS data runs (Wikipedia). Also: "every chip has billions of
+switches" (cw1l1, and Blink) now says a modern computer's chips; flash wears after one to a few thousand writes (cw16l1); the GNU
+tools write x86's pointer as `(%rbx)` (cw9l1, gcc here); a computer mostly maps devices into memory (cw10l2); a trip to memory is one
+of the slowest things (cw8l1); most languages, not every one, have locks (cw19l2; Lua's standard libraries have none, run here);
+most computers, not nearly every one, run x86, Arm or RISC-V (cw20l1; Arduino's AVR); any two of the RP2350's four cores can run
+(cw20l1); the M1's line size, which is disputed, is left out (cw18l1).
+Confirmed, among others: gcc 13 and clang 18 here for every compiler output the lessons quote (`add eax, edx`, `sal eax, 3`, `shr`,
+`jns`, the test at the bottom at -O0, tri as a loop at -O2, `lea eax, [rdi + rsi]`, `add w0, w1, w0`, `addw a0, a0, a1`, `ldrb w10,
+[x8], #1`, the RISC-V byte loop, `lock xadd`, `ldaddal`, `amoadd.w.aqrl`); x86's MOV leaving ZF alone (run here); NASM's `db`, `equ`,
+`list + 3` and `[00000000]` in its listing; GNU's `.byte` and `.asciz`; `strace echo hi`; the Year 2038 dates, UTF-8's bytes,
+cp1252's cafÃ©, `0.1 + 0.2` and `Decimal(0.1)` in Python; Unicode 17's 159,801 characters; the RP2040's GPIO_OUT at 0xd0000010 (Pico
+SDK headers); Zen 4's and Zen 5's L1 data caches (32 and 48 KB, 4 clocks) and Alder Lake's (48 KB, 5); REP SCAS at 2 to 4 clocks a
+byte; Pac-Man's level 256, Heartbleed's 64 KiB, the 74181 of February 1970, Kathleen Booth, the Z80's DJNZ, the ARM7's three stages,
+the Game Boy Advance's 16.78 MHz, Tejas and the 4 GHz Pentium 4 cancelled in 2004 (Wikipedia); Logisim Evolution's installers with
+Java included (its README).
+Electronics (9, seven claims): safety 1, hardware 3, prices 1, names 2. The safety card (el1l1) said everything in the course runs
+at 3.3 V, but later levels use 5 V and 12 V: it now says this level, and that later ones go to 12 V and nothing higher. A MOSFET's
+gate resistor (el9l2, card, choice and why) kept it off "while the pins are still floating at start-up"; an RP2040's or RP2350's
+pads come out of reset with their pull-downs on (Pico SDK's pads_bank0.h), so it now keeps the gate off whenever nothing drives it:
+no power, starting up, or a loose wire. The Pico (el2l1) is a board built round a microcontroller, not a microcontroller (Wikipedia,
+Raspberry Pi). On a Pico W only `"LED"` found the LED; `"WL_GPIO0"` does too (MicroPython's pins.csv), so it says no GP number does.
+Resistor prices (el1l3) were low: about £2 to £3 for a hundred of one value, £6 to £10 for a kit of several hundred (search: Digi-Key
+UK, The Pi Hut, RobotShop). A bytes object shows any printable character, not only letters (el5l2; MicroPython's objstr.c). Thonny is
+"a free editor many people use", not "the one most people use" (el2l2), which nothing confirms.
+Confirmed, among others: MicroPython's rp2 quickref (WLAN retrying for ever at STAT_CONNECTING, `ipconfig("addr4")`, I2C(0) on GP4
+and GP5, UART pins, the temperature sensor on the fifth channel, RTC's weekday ignored); its source (lightsleep's "sleep too long" past
+4,294,966 ms, skipped while the Wi-Fi chip has work, USB kept while mounted, deepsleep as lightsleep then reset, PWRON_RESET and
+WDT_RESET only; the four boards' drives of 1408 KB, 848 KB, 3 MB and 2.5 MB; hostnames PicoW and Pico2W; the random seed from the
+hardware; underscores in numbers; a soft IRQ's exception printed and the program carrying on; getaddrinfo's -2); micropython-lib
+(bundle-networking with requests and ntptime but not umqtt; requests with CERT_NONE); the Pico SDK (4 mA default drive); the RP2350's
+E9 erratum fixed in A3 and A4 (Wikipedia); the MCP9808's data sheet (±0.25 °C typical, 0x0054, device 0x04, the resolution register
+from 30 to 250 ms, power-up 0.0625 °C; its sample code's `256 - (…)` has the sign the wrong way, and the lesson's `temp -= 256` is
+right); the DRV8833's data sheet (coast, reverse, forward, brake, PWM on one input with the other low); Adafruit's 60 mA, 20 mA and
+70% of VDD; a Pico 2 at £4.80 (The Pi Hut, search).
+Not confirmed: datasheets.raspberrypi.com sends readers to pip.raspberrypi.com, which this workspace can't reach, and
+www.raspberrypi.com answers with a challenge page, so the RP2040's 50 mA for all pins together, the Pico's 300 mA from 3V3 and VSYS's
+1.8 to 5.5 V still rest on search, as do the RP2350's 5 V tolerance (with IOVDD powered, the ADC pins excepted) and the other prices.
+Easy 6502's screen and key addresses and its colour 1 being white (its repository's pages couldn't be found here); Compiler Explorer's
+llvm-mca tool; the Nand to Tetris ALU's zr and ng outputs (its site's text couldn't be read through its scripts); the M1's cache line.

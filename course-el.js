@@ -157,7 +157,7 @@ print(round(kilohms * 1000), "ohms")` },
               opts: ['1000', '100', '0.001', '60'],
               why: 'Kilo means a thousand, so 2.2 kΩ is 2,200 Ω.' },
             { t: 'learn', h: 'Safe, and staying safe',
-              md: 'Everything in this course runs at 3.3 volts with a few milliamps: about as much as a small LED needs. You can touch any of it.\n\nMains electricity, from the sockets in the wall, is 230 volts in the UK. It can kill, and none of this course goes near it. Never open anything that plugs into the wall, and never connect a project to it.\n\nOne mistake to know about even at 3.3 volts: a short circuit. A wire straight from one side of the supply to the other, with nothing in between, lets far too much current flow, and things get hot.' },
+              md: 'Everything in this level runs at 3.3 volts with a few milliamps: about as much as a small LED needs. You can touch any of it. Later levels use 5 and 12 volts as well, and nothing higher.\n\nMains electricity, from the sockets in the wall, is 230 volts in the UK. It can kill, and none of this course goes near it. Never open anything that plugs into the wall, and never connect a project to it.\n\nOne mistake to know about even at 3.3 volts: a short circuit. A wire straight from one side of the supply to the other, with nothing in between, lets far too much current flow, and things get hot.' },
             { t: 'choice', q: 'Which of these is a project in this course allowed to use?',
               opts: ['A Pico powered from a computer’s USB port', 'A lamp plugged into a wall socket', 'The wires inside an old phone charger', 'A wire straight from 3.3 V to ground'], a: 0,
               why: 'USB from a computer gives the Pico a safe, low voltage. Mains is never part of a project, and a wire from one side of the supply straight to the other is a short circuit.' },
@@ -236,7 +236,7 @@ print(round(ohms))` },
             { t: 'type', q: 'The sum asks for 325 Ω. Resistors come in fixed values, and the nearest are 270, 330 and 390. Which do you use?', answers: ['330', '330 ohms', '330Ω', '330 Ω'],
               why: 'Always the next value up. A little more resistance means a little less current, which is the safe side. 330 Ω gives just under 4 mA.' },
             { t: 'learn', h: 'Values you can buy',
-              md: 'Resistors are made in a standard series of values. The most common, the E12 series, has twelve in every factor of ten, and then the same again times ten, and so on.\n\nThey cost pennies: in the UK a pack of a hundred of one value is a pound or two, and a mixed kit of several hundred a few pounds. Coloured bands on each one give its value: 330 Ω is orange, orange, brown.\n\nThis finds the first value in the series that is at least what the sum asked for.',
+              md: 'Resistors are made in a standard series of values. The most common, the E12 series, has twelve in every factor of ten, and then the same again times ten, and so on.\n\nThey cost pennies: in the UK a pack of a hundred of one value costs two or three pounds, and a mixed kit of several hundred about £6 to £10. Coloured bands on each one give its value: 330 Ω is orange, orange, brown.\n\nThis finds the first value in the series that is at least what the sum asked for.',
               code: `e12 = [100, 120, 150, 180, 220, 270,
        330, 390, 470, 560, 680, 820]
 need = 325
@@ -274,7 +274,7 @@ for r in e12:
           id: 'el2l1', title: 'Meet the Pico', blurb: 'Its pins, and your first light',
           steps: [
             { t: 'learn', h: 'A computer on a stick',
-              md: 'The Raspberry Pi Pico is a microcontroller: a small computer on one chip that runs one program, with no screen or keyboard. It costs a few pounds. The Pico and Pico W use a chip called the RP2040, and the Pico 2 and Pico 2 W its successor, the RP2350.\n\nIt has 40 pins along its edges. Most are GPIO pins, for general-purpose input and output, numbered GP0 to GP28, with GP23 to GP25 kept for the board’s own use. A program can switch each one on or off, or read what’s connected to it. The rest supply power and ground.' },
+              md: 'The Raspberry Pi Pico is a small board built round a microcontroller: a computer on one chip that runs one program, with no screen or keyboard. It costs a few pounds. The Pico and Pico W use a chip called the RP2040, and the Pico 2 and Pico 2 W its successor, the RP2350.\n\nIt has 40 pins along its edges. Most are GPIO pins, for general-purpose input and output, numbered GP0 to GP28, with GP23 to GP25 kept for the board’s own use. A program can switch each one on or off, or read what’s connected to it. The rest supply power and ground.' },
             { t: 'learn', h: 'Two numbers for every pin', fig: 'el-pins',
               md: 'Each pin has two numbers, and it’s easy to mix them up. Its place on the board counts from 1 at the top left, by the USB socket, down that side to 20, and then up the other side to 40. Its GPIO number is what your program uses.\n\nThey don’t match, because ground pins sit between the GPIO ones. GP15 is the 20th pin, and GP16 is the 21st. When you wire something up, check the pin map, not the count.' },
             { t: 'choice', q: 'Your program uses `Pin(15)`. Which pin on the board is that?',
@@ -292,7 +292,7 @@ led.on()` },
               opts: ['OUT', 'IN', 'ON', 'HIGH'],
               why: '`Pin.OUT` makes the pin an output, which the program sets high or low. `Pin.IN` is for reading.' },
             { t: 'learn', h: 'The Pico’s own LED',
-              md: 'Every Pico has a small green LED of its own, next to the USB socket. `Pin("LED")` reaches it on all of them.\n\nOn the original Pico and the Pico 2, it’s wired to GP25, so `Pin(25)` works too. On the Pico W and Pico 2 W it hangs off the wireless chip instead, and only `"LED"` finds it. Write `"LED"` and your program works on any of them. The practice board answers to both, like an original Pico.\n\n`off()` sets a pin low, and `value()` says which it is, 1 or 0.',
+              md: 'Every Pico has a small green LED of its own, next to the USB socket. `Pin("LED")` reaches it on all of them.\n\nOn the original Pico and the Pico 2, it’s wired to GP25, so `Pin(25)` works too. On the Pico W and Pico 2 W it hangs off the wireless chip instead, and no GP number reaches it, but `"LED"` does. Write `"LED"` and your program works on any of them. The practice board answers to both, like an original Pico.\n\n`off()` sets a pin low, and `value()` says which it is, 1 or 0.',
               code: `from machine import Pin
 
 led = Pin("LED", Pin.OUT)
@@ -340,7 +340,7 @@ led.on()` },
               opts: ['Waits for a quarter of a second', 'Waits for 250 seconds', 'Waits for 2.5 seconds', 'Switches the pin on for 250 ms'], a: 0,
               why: 'There are 1,000 milliseconds in a second, so 250 of them is a quarter of one.' },
             { t: 'learn', h: 'Blink for ever',
-              md: 'A gadget’s program usually runs until the power goes, in a `while True:` loop. `toggle()` flips a pin: on if it was off, off if it was on.\n\nThe practice board runs a program for 10 seconds, and then stops it the way the Stop button in Thonny, the editor most people use with a Pico, would. That stop arrives in the program as a `KeyboardInterrupt`.',
+              md: 'A gadget’s program usually runs until the power goes, in a `while True:` loop. `toggle()` flips a pin: on if it was off, off if it was on.\n\nThe practice board runs a program for 10 seconds, and then stops it the way the Stop button in Thonny, a free editor many people use with a Pico, would. That stop arrives in the program as a `KeyboardInterrupt`.',
               code: `from machine import Pin
 import time
 
