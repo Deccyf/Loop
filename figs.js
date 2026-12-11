@@ -1032,5 +1032,20 @@ var LOOP_FIGS = (function () {
     [['ipconfig', 'an address?'], ['ping 127.0.0.1', 'its own networking'], ['ping 192.168.1.1', 'the router'], ['ping 1.1.1.1', 'the internet'], ['ping a name', 'DNS as well']].map(function (r, i) {
       return N(14, 21 + i * 30, String(i + 1)) + B(30, 10 + i * 30, 146, 22, '', i === 0 ? 'k' : 'r') + T(103, 21 + i * 30, r[0], 'mono b' + (i === 0 ? ' on' : '')) + A(180, 21 + i * 30, 196, 21 + i * 30) + T(202, 21 + i * 30, r[1], 'l');
     }).join('') + T(160, 174, 'further out at every step', 'm s'));
+  /* IT support, Level 2: objects down PowerShell's pipeline, and the parts of a UNC path */
+  F['it-pipe'] = fig(320, 316, 'A PowerShell pipeline, one cmdlet under another. Get-Service hands on four service objects: Spooler and Dhcp, which are running, and Fax and BITS, which are stopped. Where-Object Status -eq Stopped keeps Fax and BITS. Sort-Object Name puts them in order, BITS then Fax. Format-Table Name, Status turns them into text for the screen.',
+    'Each cmdlet hands objects on to the next. Only the last turns them into text.',
+    [[4, 'Get-Service', [['Spooler', 'Running'], ['Fax', 'Stopped'], ['BITS', 'Stopped'], ['Dhcp', 'Running']]], [84, 'Where-Object Status -eq Stopped', [['Fax', 'Stopped'], ['BITS', 'Stopped']]],
+      [164, 'Sort-Object Name', [['BITS', 'Stopped'], ['Fax', 'Stopped']]]].map(function (r) {
+      var y = r[0], n = r[2].length, x0 = 160 - (n * 70 - 8) / 2;
+      return B(20, y, 280, 24, '', 'k') + T(160, y + 12, r[1], 'mono b on') + A(160, y + 24, 160, y + 32) +
+        r[2].map(function (o, k) { return B(x0 + k * 70, y + 34, 62, 32, o[0], 'r', o[1]); }).join('') + A(160, y + 68, 160, y + 78);
+    }).join('') +
+    B(20, 244, 280, 24, '', 'k') + T(160, 256, 'Format-Table Name, Status', 'mono b on') + A(160, 268, 160, 276) + B(70, 278, 180, 32, 'text, for the screen', 'dash'));
+  F['it-unc'] = fig(320, 168, 'The UNC path \\\\files\\Shared in three parts: the two backslashes that start a network path, files, the name of the server, and Shared, the name of the shared folder on it. Below, net use S: maps the drive letter S to that path, so that S: opens the shared folder.',
+    'A shared folder’s address, and a drive letter that stands for it.',
+    T(160, 24, '\\\\files\\Shared', 'mono b') + L(92, 38, 116, 38, 'k') + L(122, 38, 168, 38, 'k') + L(176, 38, 228, 38, 'k') +
+    T(104, 54, 'a network', 's m') + T(104, 67, 'path', 's m') + T(145, 54, 'the server', 's m') + T(202, 54, 'the share', 's m') +
+    B(30, 100, 70, 40, 'S:', 'r', 'a drive') + A(102, 120, 166, 120) + T(134, 110, 'net use', 'mono s') + B(168, 100, 122, 40, '\\\\files\\Shared', 'k') + T(160, 160, 'S: opens the shared folder', 'm s'));
   return F;
 })();

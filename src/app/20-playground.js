@@ -69,7 +69,8 @@
       ['Who and where', 'The PC’s name, who’s signed in, and its address', 'hostname\nwhoami\nver\nipconfig\n'],
       ['Test the network', 'From the PC outwards, in order', 'ipconfig\nping -n 2 127.0.0.1\nping -n 2 192.168.1.1\nping -n 2 1.1.1.1\nping -n 2 www.loop.example\n'],
       ['What’s running', 'The programs using the most memory', 'tasklist /fi "memusage gt 100000"\nsysteminfo | find "Memory"\n'],
-      ['Tidy a folder', 'A folder, a copy, and a look', 'cd Documents\nmkdir Old\ncopy notes.txt Old\ndir Old\n']
+      ['Tidy a folder', 'A folder, a copy, and a look', 'cd Documents\nmkdir Old\ncopy notes.txt Old\ndir Old\n'],
+      ['PowerShell', 'Objects: filtered, sorted and laid out', 'powershell\nGet-Service | Where-Object Status -eq Stopped\nGet-Process | Sort-Object WS -Descending | Select-Object -First 5\nGet-NetIPConfiguration\n']
     ],
     rs: [
       ['Wake the router up', 'Give it a name and an address, and switch its interface on', 'enable\nconfigure terminal\nhostname R1\ninterface g0/0\nip address 192.168.1.1 255.255.255.0\nno shutdown\nend\nshow ip interface brief\nping 192.168.1.10\n'],

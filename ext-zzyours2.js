@@ -318,6 +318,10 @@
     rs: [
     ],
     it: [
+      S('it5', 'Services, in PowerShell', 'In the Playground, start PowerShell and go to your Support folder. Save the services that are stopped in services.txt, with `>`, then add every property of the Print Spooler with `Format-List` and `>>`.', ['The file starts with a table of the stopped services', 'The Spooler’s properties are added after it, not in its place', '`Get-Content services.txt` shows both']),
+      S('it6', 'Health, the PowerShell way', 'Add to health.txt from PowerShell: the five processes using the most memory, `LastBootUpTime` from `Win32_OperatingSystem`, and the space left on C in GB, rounded to one decimal place.', ['The processes are sorted by WS, biggest first', 'The boot time comes from CIM', 'The space is worked out with `1GB`, not typed in']),
+      S('it7', 'A network check in PowerShell', 'Make network.txt again, the PowerShell way: `Get-NetIPConfiguration`, a quiet `Test-Connection` to the router and to 1.1.1.1, `Resolve-DnsName` for a name, and `Test-NetConnection files -Port 445`, each with `>>`.', ['The checks go from the PC outwards', 'Each one’s answer is in the file', 'You can say which check would show a disabled adapter']),
+      S('it8', 'One script for the morning', 'Turn your checks into support.ps1, written with `Set-Content` and a here-string: a list of machines in a variable, a `foreach` that writes up or DOWN for each, and the space left on C. Let your own scripts run, and run it.', ['The machines are listed once, in a variable', 'The execution policy was changed for you alone', '`.\\support.ps1` runs it, and every line of it works']),
     ],
     cw: [
       S('cw5', 'A number below zero', 'Pick a temperature below zero, such as −7. In the Playground, show it on eight lights with `signed` on the first line. Then write a program that adds a change to it, and prints the answer as a signed number.', ['The lights show your number, with `signed` on', 'The program is right for a rise, and for a fall', 'You can say what the same bits are when read unsigned']),
@@ -607,6 +611,10 @@
     /* The four hardware courses, Levels 2 to 5. Each level adds its four cards under its own course's line (after that course's earlier cards), every line ending in a comma. */
     /* Routers and switches: rs5 to rs20 */
     /* IT support: it5 to it20 */
+    it5: ['PowerShell on your own PC', 'On a Windows PC of your own, open Terminal, which starts in PowerShell. Run `Get-Command -Noun Service`, then `Get-Service | Where-Object Status -eq Running`, and see how many more services a real PC runs than the practice one.'],
+    it6: ['Your own boot time and disk', 'In PowerShell on your own PC, run `Get-CimInstance Win32_OperatingSystem | Select-Object LastBootUpTime`, then `Get-Volume`. Restart, rather than shutting down, and run the first one again to see the time change.'],
+    it7: ['Test your own network', 'On your own PC, run `Get-NetIPConfiguration`, then `Resolve-DnsName example.com`, then `Test-NetConnection example.com -Port 443`. Compare the DNS server it names with what `ipconfig /all` shows.'],
+    it8: ['A script of your own', 'Run `Get-ExecutionPolicy -List` on your own PC. Write a script that checks your router and one website with `Test-Connection -Quiet`, and says which answered. If it won’t run, change the policy for yourself alone, with `-Scope CurrentUser`.'],
     /* How computers work: cw5 to cw20 */
     cw5: ['Two’s complement in Python', 'In Python on your own computer, type `-5 & 0xFF` and see 251: the byte that −5 is stored as. Then `bin(251)` shows its bits. Do the same for −1 and −128, and work out each answer before you press Enter.'],
     cw6: ['A multiplexer off the shelf', 'In Logisim Evolution, open the Plexers library and place a Multiplexer and a Decoder. Wire inputs and outputs to them, and check their tables against the ones you built from gates.'],
