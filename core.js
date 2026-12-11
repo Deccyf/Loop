@@ -4267,7 +4267,14 @@ var CORE = (function () {
      The script is split into statements here. Variables, IF, WHILE, procedures and TRY/CATCH are carried out here too.
      Each plain query is translated from T-SQL into the SQLite dialect and handed to the engine, with the variables bound in. */
   var TSQL = (function () {
-    function Oops(msg) { this.tsql = msg; }
+    /* An engine message that starts with SQL Server's own words and then explains them keeps only SQL Server's words, as ERROR_MESSAGE()
+       would give them. The explanation is kept aside in TIPFOR, for the tip under the error. */
+    var TIPFOR = {};
+    function Oops(msg) {
+      var m = /^((?:Incorrect syntax near (?:the keyword )?\x27[^\x27]*\x27|\x27[^\x27]*\x27 is not a recognized built-in function name)\.) (\S[\s\S]*)$/.exec(msg);
+      if (m) { msg = m[1]; TIPFOR[msg] = m[2]; }
+      this.tsql = msg;
+    }
     var E = function (msg) { return new Oops(msg); };
     var isOp = function (t, v) { return !!t && t.t === 'op' && t.v === v; };
     var isDbo = function (t) { return !!t && t.t === 'id' && String(t.v).toLowerCase() === 'dbo'; };   // the default schema, written dbo or [dbo]
@@ -5306,7 +5313,7 @@ var CORE = (function () {
         return;
       }
       if (this.showplan && (u === 'SELECT' || u === 'UPDATE' || u === 'DELETE' || u === 'WITH')) { this.parts.push({ text: this.plan(ts) }); return; }
-      this.doing = u;
+      this.doing = u; this.stmt = ts; this.target = targetOf(ts);
       if (u === 'MERGE') { this.guarded(function () { self.merge(ts); }); return; }
       if (/^(INSERT|UPDATE|DELETE|TRUNCATE)$/.test(u) && this.caps && Object.keys(this.caps).length) {
         r = this.guarded(function () { var r2 = self.query(ts), n2 = self.db.getRowsModified(); self.fire(); r2.changed = n2; return r2; });
@@ -5606,7 +5613,7 @@ var CORE = (function () {
         try { for (i = 0; i < node.body.length; i++) this.run(node.body[i]); }
         catch (e) {
           if (e && e.signal) throw e;
-          this.error = e instanceof Oops ? e.tsql : mssql(String((e && e.message) || e), this.doing);
+          this.error = e instanceof Oops ? e.tsql : mssql(String((e && e.message) || e), this);
           if (this.error === 'STOPPED') throw e;
           this.errnum = e && e.num ? e.num : errNumber(this.error);
           /* Inside TRY, an error dooms an open transaction (XACT_STATE() = -1) when XACT_ABORT is ON, or when it would have ended the
@@ -5616,24 +5623,126 @@ var CORE = (function () {
         }
       }
     };
+    /* The table that an INSERT, UPDATE, DELETE or MERGE changes, for the words of a broken rule. UPDATE g … FROM games g changes games. */
+    function targetOf(ts) {
+      var u = ts[0] && ts[0].u, k = 1, name, from, j;
+      if (u === 'INSERT' || u === 'MERGE') { if (ts[k] && ts[k].u === 'INTO') k++; }
+      else if (u === 'DELETE') { if (ts[k] && ts[k].u === 'FROM') k++; }
+      else if (u !== 'UPDATE') return null;
+      if (isDbo(ts[k]) && isOp(ts[k + 1], '.')) k += 2;
+      name = ts[k]; if (!name || name.t !== 'id') return null;
+      from = (u === 'UPDATE' || u === 'DELETE') ? topLevel(ts, 'FROM', k + 1) : -1;
+      if (from > 0) for (j = from + 1; j < ts.length - 1; j++) if (ts[j].t === 'id' && !isDbo(ts[j]) && (same(ts[j + 1], name) || (ts[j + 1].u === 'AS' && same(ts[j + 2], name)))) return ts[j].v;
+      return name.v;
+    }
+    /* SQL Server's names for rules that weren't given one: CK__orders__qty__3B75D760. The hex part is SQL Server's own number for the
+       rule; here it's worked out from the names, so that it stays the same from one run to the next. */
+    var hexOf = function (s, n) { var h = 2166136261, out = '', i; for (i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } while (out.length < n) { out += ('0000000' + h.toString(16)).slice(-8); h = Math.imul(h ^ 0x9e3779b9, 16777619) >>> 0; } return out.slice(0, n).toUpperCase(); };
+    var sysName = function (kind, table, col) { var t = String(table).replace(/^#+/, ''), wide = kind === 'PK' || kind === 'UQ'; return kind + '__' + t.slice(0, wide ? 8 : 9) + '__' + (col && !wide ? String(col).slice(0, 5) + '__' : '') + hexOf(kind + table + (col || ''), wide ? 16 : 8); };
+    function ddlItems(sql) {                              // the column definitions and table rules of a CREATE TABLE's text
+      var a = sql.indexOf('('), b = sql.lastIndexOf(')'), out = [], d = 0, cur = '', q = null, i, c, body;
+      if (a < 0 || b < a) return out;
+      body = sql.slice(a + 1, b);
+      for (i = 0; i < body.length; i++) {
+        c = body.charAt(i);
+        if (q) { cur += c; if (c === q) q = null; continue; }
+        if (c === "'" || c === '"' || c === '[') { q = c === '[' ? ']' : c; cur += c; continue; }
+        if (c === '(') d++; else if (c === ')') d--;
+        if (c === ',' && d === 0) { out.push(cur.trim()); cur = ''; } else cur += c;
+      }
+      if (cur.trim()) out.push(cur.trim());
+      return out;
+    }
+    var colOf = function (item) { return /^(CONSTRAINT|CHECK|PRIMARY|UNIQUE|FOREIGN)\b/i.test(item) ? null : ((/^["\[\x60]?([^"\]\x60\s]+)/.exec(item) || [])[1] || null); };
+    var squash = function (x) { return String(x).replace(/\s+/g, '').toLowerCase(); };
+    Machine.prototype.rowsOf = function (sql, params) { var st, out = []; try { st = this.db.prepare(sql); if (params) st.bind(params); while (st.step()) out.push(st.get()); } catch (e) { } finally { if (st) st.free(); } return out; };
+    Machine.prototype.ddl = function (name) { var r = this.rowsOf("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ? COLLATE NOCASE UNION ALL SELECT sql FROM sqlite_temp_master WHERE type = 'table' AND name = ? COLLATE NOCASE", [name, name]); return r.length ? String(r[0][0] || '') : ''; };
+    Machine.prototype.tableNames = function () { return this.rowsOf("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite%' UNION ALL SELECT name FROM sqlite_temp_master WHERE type = 'table'").map(function (r) { return r[0]; }); };
+    Machine.prototype.tableName = function (name) { var all = this.tableNames(), i; for (i = 0; i < all.length; i++) if (String(all[i]).toLowerCase() === String(name).toLowerCase()) return all[i]; return name; };
+    Machine.prototype.fks = function (name) { return this.rowsOf('PRAGMA foreign_key_list("' + String(name).replace(/"/g, '""') + '")'); };    // [id, seq, table, from, to, …]
+    Machine.prototype.pkCols = function (name) { return this.rowsOf('PRAGMA table_info("' + String(name).replace(/"/g, '""') + '")').filter(function (r) { return r[5] > 0; }).sort(function (x, y) { return x[5] - y[5]; }).map(function (r) { return r[1]; }); };
+    /* The duplicate key in an INSERT … VALUES, when it can be read straight off the statement: the first row whose key is already in the
+       table, or repeats a row before it. SQL Server shows it in brackets. */
+    Machine.prototype.dupValue = function (table, cols) {
+      var ts = this.stmt || [], k = topLevel(ts, 'VALUES'), names, idx, rows = [], seen = {}, i, e, vals, key, self = this, open = -1;
+      if (!ts[0] || ts[0].u !== 'INSERT' || k < 0) return null;
+      for (i = 1; i < k; i++) if (isOp(ts[i], '(')) { open = i; break; }
+      names = open > 0 ? split(ts.slice(open + 1, close(ts, open))).map(function (c) { return String(c[0] && c[0].v).toLowerCase(); }) : this.rowsOf('PRAGMA table_info("' + String(table).replace(/"/g, '""') + '")').map(function (r) { return String(r[1]).toLowerCase(); });
+      idx = cols.map(function (c) { return names.indexOf(String(c).toLowerCase()); });
+      if (idx.some(function (x) { return x < 0; })) return null;
+      for (i = k + 1; i < ts.length; i++) if (isOp(ts[i], '(')) { e = close(ts, i); rows.push(split(ts.slice(i + 1, e))); i = e; }
+      for (i = 0; i < rows.length; i++) {
+        vals = idx.map(function (x) { var t = rows[i][x]; return t && t.length === 1 && (t[0].t === 'num' || t[0].t === 'str') ? (t[0].t === 'num' ? Number(t[0].v) : t[0].v) : undefined; });
+        if (vals.some(function (v) { return v === undefined; })) return null;
+        key = JSON.stringify(vals);
+        if (seen[key] || self.rowsOf('SELECT 1 FROM "' + String(table).replace(/"/g, '""') + '" WHERE ' + cols.map(function (c) { return '"' + c + '" = ?'; }).join(' AND ') + ' LIMIT 1', vals).length) return vals.join(', ');
+        seen[key] = 1;
+      }
+      return null;
+    };
+    /* SQL Server's words for a broken rule, as ERROR_MESSAGE() gives them: the rule's name, then the database, table and column. */
+    Machine.prototype.conflict = function (m) {
+      var self = this, verb = this.doing === 'UPDATE' || this.doing === 'DELETE' || this.doing === 'MERGE' ? this.doing : 'INSERT', x, place, cands, i, t, items, item, name, col, f, p, pcol;
+      place = function (tbl, c) { return 'The conflict occurred in database "' + DBNAME + '", table "dbo.' + tbl + '"' + (c ? ", column '" + c + "'" : '') + '.'; };
+      cands = (this.target ? [this.tableName(this.target)] : []).concat(this.tableNames());
+      if ((x = /CHECK constraint failed: (.+)$/.exec(m))) {
+        for (i = 0; i < cands.length; i++) {
+          t = cands[i]; items = ddlItems(this.ddl(t));
+          item = items.filter(function (it) { return new RegExp('CONSTRAINT\\s+["\\[]?' + x[1].replace(/\W/g, '\\$&') + '\\b', 'i').test(it); })[0];
+          if (item) { name = x[1]; break; }
+          item = items.filter(function (it) { return squash(it).indexOf('check(' + squash(x[1]) + ')') >= 0; })[0];
+          if (item) { name = (/CONSTRAINT\s+["\[]?(\w+)/i.exec(item) || [])[1] || sysName('CK', t, colOf(item)); break; }
+        }
+        if (!item) return 'The ' + verb + ' statement conflicted with a CHECK constraint.';
+        return 'The ' + verb + ' statement conflicted with the CHECK constraint "' + name + '". ' + place(t, colOf(item));
+      }
+      if (/FOREIGN KEY constraint failed/.test(m)) {
+        t = cands[0];
+        if (t && verb !== 'DELETE' && (f = this.fks(t)).length) {            // the changed row points at nothing
+          f = f[0]; p = this.tableName(f[2]); pcol = f[4] || this.pkCols(p)[0] || 'id';
+          item = ddlItems(this.ddl(t)).filter(function (it) { return squash(it).indexOf('references') >= 0 && (squash(colOf(it) || '') === squash(f[3]) || squash(it).indexOf('foreignkey(' + squash(f[3]) + ')') >= 0); })[0];
+          name = (item && (/CONSTRAINT\s+["\[]?(\w+)/i.exec(item) || [])[1]) || sysName('FK', t, f[3]);
+          return 'The ' + verb + ' statement conflicted with the FOREIGN KEY constraint "' + name + '". ' + place(p, pcol);
+        }
+        if (t) for (i = 0; i < cands.length; i++) {                           // other rows still point at the changed or deleted one
+          f = this.fks(cands[i]).filter(function (r) { return String(r[2]).toLowerCase() === String(t).toLowerCase(); })[0];
+          if (!f) continue;
+          item = ddlItems(this.ddl(cands[i])).filter(function (it) { return squash(it).indexOf('references') >= 0 && (squash(colOf(it) || '') === squash(f[3]) || squash(it).indexOf('foreignkey(' + squash(f[3]) + ')') >= 0); })[0];
+          name = (item && (/CONSTRAINT\s+["\[]?(\w+)/i.exec(item) || [])[1]) || sysName('FK', cands[i], f[3]);
+          return 'The ' + verb + ' statement conflicted with the REFERENCE constraint "' + name + '". ' + place(cands[i], f[3]);
+        }
+        return 'The ' + verb + ' statement conflicted with a ' + (verb === 'DELETE' ? 'REFERENCE' : 'FOREIGN KEY') + ' constraint.';
+      }
+      if ((x = /UNIQUE constraint failed: (.+)$/.exec(m))) {
+        var pairs = x[1].split(/,\s*/).map(function (q) { return q.split('.'); }), cols = pairs.map(function (q) { return q[q.length - 1]; }), key = squash(cols.join(','));
+        t = this.tableName(pairs[0].length > 1 ? pairs[0][0] : cands[0]);
+        var kind = squash(this.pkCols(t).join(',')) === key ? 'PRIMARY KEY' : 'UNIQUE KEY', idx = null, val = this.dupValue(t, cols);
+        this.rowsOf('PRAGMA index_list("' + String(t).replace(/"/g, '""') + '")').forEach(function (r) {     // [seq, name, unique, origin, partial]
+          if (!r[2] || idx) return;
+          if (squash(self.rowsOf('PRAGMA index_info("' + String(r[1]).replace(/"/g, '""') + '")').map(function (c) { return c[2]; }).join(',')) === key) idx = r;
+        });
+        if (idx && idx[3] === 'c') return "Cannot insert duplicate key row in object 'dbo." + t + "' with unique index '" + idx[1] + "'." + (val !== null ? ' The duplicate key value is (' + val + ').' : '');
+        if (idx && idx[3] === 'pk') kind = 'PRIMARY KEY';
+        item = ddlItems(this.ddl(t)).filter(function (it) { return /\bCONSTRAINT\b/i.test(it) && new RegExp(kind === 'PRIMARY KEY' ? 'PRIMARY\\s+KEY' : 'UNIQUE', 'i').test(it) && (squash(colOf(it) || '') === key || squash(it).indexOf('(' + key + ')') >= 0); })[0];
+        name = (item && (/CONSTRAINT\s+["\[]?(\w+)/i.exec(item) || [])[1]) || sysName(kind === 'PRIMARY KEY' ? 'PK' : 'UQ', t);
+        return 'Violation of ' + kind + " constraint '" + name + "'. Cannot insert duplicate key in object 'dbo." + t + "'." + (val !== null ? ' The duplicate key value is (' + val + ').' : '');
+      }
+      if ((x = /NOT NULL constraint failed: (\S+)\.(\w+)/.exec(m))) return "Cannot insert the value NULL into column '" + x[2] + "', table '" + DBNAME + '.dbo.' + this.tableName(x[1]) + "'; column does not allow nulls. " + (verb === 'UPDATE' ? 'UPDATE' : 'INSERT') + ' fails.';
+      return m;
+    };
     var join = function (parts) { return parts.map(function (p, i) { return (i && (p.table || parts[i - 1].table) ? '\n' : '') + (p.table || p.text); }).join(''); };
     /* The engine's wording for common failures, put the way SQL Server would say it (for ERROR_MESSAGE). */
-    var mssql = function (m, doing) {
-      var x, verb = doing === 'UPDATE' || doing === 'DELETE' || doing === 'MERGE' ? doing : 'INSERT';
-      if ((x = /UNIQUE constraint failed: (\w+)\.(\w+)/.exec(m))) return "Violation of PRIMARY KEY or UNIQUE constraint. Cannot insert duplicate key in object '" + x[1] + "'.";
-      if ((x = /NOT NULL constraint failed: (\w+)\.(\w+)/.exec(m))) return "Cannot insert the value NULL into column '" + x[2] + "', table '" + x[1] + "'; column does not allow nulls.";
+    var mssql = function (m, mach) {
+      var x;
+      if (RULES.test(m.replace(/^\w+:\s*/, ''))) return mach ? mach.conflict(m) : m;
       if ((x = /no such table: (\S+)/.exec(m))) return "Invalid object name '" + x[1] + "'.";
       if ((x = /no such column: (.+)$/.exec(m))) return "Invalid column name '" + x[1] + "'.";
-      if ((x = /CHECK constraint failed: (\w+)$/.exec(m))) return 'The ' + verb + ' statement conflicted with the CHECK constraint "' + x[1] + '".';
-      if ((x = /CHECK constraint failed: (.+)$/.exec(m))) return 'The ' + verb + ' statement conflicted with a CHECK constraint. Its test was: ' + x[1];      // a rule with no name: the engine reports its test
-      if (/CHECK constraint failed/.test(m)) return 'The ' + verb + ' statement conflicted with a CHECK constraint.';
-      if (/FOREIGN KEY constraint failed/.test(m)) return verb === 'DELETE' ? 'The DELETE statement conflicted with a REFERENCE constraint: other rows still point at this one.' : 'The ' + verb + ' statement conflicted with a FOREIGN KEY constraint: the row it points at doesn’t exist.';
       return m;
     };
     var RULES = /^(UNIQUE|NOT NULL|CHECK|FOREIGN KEY) constraint failed/;
     /* ERROR_NUMBER() for an error that wasn't thrown with a number of its own: SQL Server's numbers for the common ones */
     var errNumber = function (msg) {
-      var nums = [[/duplicate key/, 2627], [/does not allow nulls/, 515], [/Invalid object name/, 208], [/Invalid column name/, 207], [/CHECK constraint|FOREIGN KEY|REFERENCE constraint/, 547], [/Divide by zero/i, 8134], [/date and\/or time/, 241], [/Conversion failed/, 245], [/maximum recursion/, 530]], i;
+      var nums = [[/duplicate key row/, 2601], [/duplicate key/, 2627], [/does not allow nulls/, 515], [/Invalid object name/, 208], [/Invalid column name/, 207], [/CHECK constraint|FOREIGN KEY|REFERENCE constraint/, 547], [/Divide by zero/i, 8134], [/date and\/or time/, 241], [/Conversion failed/, 245], [/maximum recursion/, 530]], i;
       for (i = 0; i < nums.length; i++) if (nums[i][0].test(msg || '')) return nums[i][1];
       return 50000;
     };
@@ -5654,7 +5763,7 @@ var CORE = (function () {
           }
           m.endBatch();
         } catch (e) {
-          err = e instanceof Oops ? 'TSql: ' + e.tsql : e && e.signal ? null : RULES.test(String((e && e.message) || e)) ? 'TSql: ' + mssql(String(e.message), m && m.doing) : 'SqlError: ' + ((e && e.message) || e);
+          err = e instanceof Oops ? 'TSql: ' + e.tsql : e && e.signal ? null : RULES.test(String((e && e.message) || e)) ? 'TSql: ' + mssql(String(e.message), m) : 'SqlError: ' + ((e && e.message) || e);
         }
         var parts = m ? m.parts : [];
         try { if (m) m.db.close(); } catch (e2) { }
@@ -5686,7 +5795,7 @@ var CORE = (function () {
       });
     }
     var TIPS = [
-      [/near 'LIMIT'|not a recognized built-in function name/, function (m, s2) { return s2; }],
+      [/near 'LIMIT'|not a recognized built-in function name/, function (m, s2, more) { return more || s2; }],
       [/maximum recursion (\d+) has been exhausted/, function (m) { return 'The recursive query went more than ' + m[1] + ' levels deep. If the data has a loop, the second half never runs out of rows: stop it with a test on the level. If the depth is real, raise the limit with `OPTION (MAXRECURSION n)` at the end of the statement.'; }],
       [/Types don't match between the anchor and the recursive part/, function () { return 'Both halves of a recursive query must give exactly the same type, length and all. `CAST` the column to the same type in both halves, such as `CAST(… AS VARCHAR(200))`.'; }],
       [/does not contain a top-level UNION ALL/, function () { return 'The two halves of a recursive query are joined with `UNION ALL`, never `UNION`.'; }],
@@ -5716,7 +5825,7 @@ var CORE = (function () {
       [/Every BEGIN needs an END|no BEGIN for it to close/, function () { return 'The `BEGIN` and `END` words don’t pair up. Count them: each `BEGIN` needs one `END`.'; }],
       [/has to follow an IF/, function () { return 'An `ELSE` only makes sense straight after the `IF` it belongs to.'; }],
       [/needs a condition|nothing to do after|nothing to repeat/, function () { return 'Something is missing after `IF` or `WHILE`: first the test, and then the statement to run.'; }],
-      [/CHECK constraint/, function () { return 'A rule on the table turned the value away. Read the constraint’s test, and change the value so that it passes.'; }],
+      [/CHECK constraint/, function () { return 'A rule on the table turned the value away. The message names the rule, and the column it guards: find its `CHECK` in the `CREATE TABLE`, and change the value so that it passes.'; }],
       [/FOREIGN KEY constraint/, function () { return 'The row points at something that isn’t there. Add the row it refers to first, or use an id that exists.'; }],
       [/REFERENCE constraint/, function () { return 'Other rows still refer to this one, so it can’t go. Remove or move those rows first, or declare the key with `ON DELETE CASCADE`.'; }],
       [/duplicate key/, function () { return 'A row with that key is already there. A primary key, and any column marked `UNIQUE`, can hold each value once.'; }],
@@ -5735,7 +5844,9 @@ var CORE = (function () {
     function friendly(err, code) {
       var m = String(err), body = m.replace(/^TSql:\s*/, '').replace(/^SqlError:\s*/, ''), i, x, f;
       if (/^Incorrect syntax near/.test(body) && /\bwith\s+recursive\b/i.test(stripComments(String(code || ''), 'sql'))) return { name: 'SQL Server', line: null, detail: body, tip: 'SQL Server has no word `RECURSIVE`. A CTE that names itself is recursive already: write `WITH org AS (`.' };
-      for (i = 0; i < TIPS.length; i++) if ((x = TIPS[i][0].exec(body))) return { name: 'SQL Server', line: null, detail: body === 'STOPPED' ? 'Stopped' : body, tip: TIPS[i][1](x, body) };
+      var more = TIPFOR[body] || '', whole = more ? body + ' ' + more : body;     // an explanation kept aside from SQL Server's words
+      for (i = 0; i < TIPS.length; i++) if ((x = TIPS[i][0].exec(whole))) return { name: 'SQL Server', line: null, detail: body === 'STOPPED' ? 'Stopped' : body, tip: TIPS[i][1](x, body, more) };
+      if (more) return { name: 'SQL Server', line: null, detail: body, tip: more };
       if (/^TSql:/.test(m)) return { name: 'SQL Server', line: null, detail: body, tip: 'Check the statement against the examples in this lesson.' };
       f = friendlySql(m);
       if (/near "(LIMIT|limit)"/.test(m)) f.tip = 'Check the `TOP` or `OFFSET` part of the query.';
