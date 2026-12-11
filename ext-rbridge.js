@@ -284,7 +284,7 @@
       opts: ['A faster graphics card', 'A faster CPU', 'More memory', 'A bigger drive'], a: 0,
       why: 'The part that’s flat out is the limit. Spending on anything else would change nothing you could see.' },
     { t: 'do', h: 'Plan with real parts',
-      md: 'Loop’s shop has about forty generic parts. Real ones number in the thousands, and compatibility sites do the checks you’ve learnt across all of them. PCPartPicker is the best known, and has a UK version with current prices.\n\nBuild a list there for a budget of your choosing. It flags the same problems Loop’s checker does: sockets, clearances and power.',
+      md: 'Loop’s shop has about sixty generic parts. Real ones number in the thousands, and compatibility sites do the checks you’ve learnt across all of them. PCPartPicker is the best known, and has a UK version with current prices.\n\nBuild a list there for a budget of your choosing. It flags the same problems Loop’s checker does: sockets, clearances and power.',
       items: ['Made a parts list with real parts', 'Read every compatibility note it gave', 'Looked up the board maker’s list of supported CPUs'] },
     { t: 'do', h: 'If you can, look inside',
       md: 'With the PC switched off and unplugged, take the side panel off and name what you see: the CPU cooler, the memory, the graphics card, the power supply and its cables. Touch the bare metal of the case first.\n\nYou don’t need to remove anything. Recognising the parts is the point.',

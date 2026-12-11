@@ -35,7 +35,7 @@ COURSE_PC.units.push(
             md: 'Before Windows or Linux starts, the board’s own software runs: the firmware, called UEFI, though many people still say BIOS. It checks the parts, sets them up, and then starts the system from a drive. Press Delete or F2 as the PC starts, and its settings open.\n\nThe checker reads firmware settings written like parts, a setting on each line. Once a list has one, the report ends with what the firmware is doing.',
             code: P4_DEV + `\nexpo: off` },
           { t: 'learn', h: 'Memory runs slowly until you ask',
-            md: 'A DDR5 kit sold as 6000 MT/s runs at 4800 until you tell the firmware to use its faster settings. Those settings are stored on the memory itself as a profile: EXPO on AMD boards, XMP on Intel ones. The checker takes either name.\n\nThe profile was tested by the memory’s maker, so turning it on is one switch, not guesswork. It does run the memory beyond what the CPU’s maker promises, which is why it starts off.',
+            md: 'A DDR5 kit sold as 6000 MT/s usually runs at 4800 until you tell the firmware to use its faster settings. Those settings are stored on the memory itself as a profile: EXPO on AMD boards, XMP on Intel ones. The checker takes either name.\n\nThe profile was tested by the memory’s maker, so turning it on is one switch, not guesswork. It does run the memory beyond what the CPU’s maker promises, which is why it starts off.',
             code: P4_DEV + `\nexpo: on` },
           { t: 'choice', q: 'A new PC’s memory is sold as DDR5-6000, and the system says it runs at 4800 MT/s. Why?',
             opts: ['Its EXPO or XMP profile hasn’t been turned on', 'The memory is faulty and should go back', 'The system is reading the speed wrongly', 'DDR5 runs slower until it has warmed up'], a: 0,
@@ -63,7 +63,7 @@ COURSE_PC.units.push(
             opts: ['Starts only start-up software with a trusted signature', 'Encrypts the whole drive while the PC is off', 'Asks for a password before the system starts', 'Blocks every USB stick until it has been checked'], a: 0,
             why: 'Each piece of start-up software is checked against trusted keys before it runs. Encryption is BitLocker’s job, with its keys kept in the TPM.' },
           { t: 'learn', h: 'Virtual machines',
-            md: 'A virtual machine is a whole computer run as a program: a second system in a window. The CPU has circuits that make this fast, and many boards leave them switched off. The setting is called SVM on AMD and VT-x on Intel.\n\nWindows needs it on for WSL 2, Linux inside Windows, and for Docker. The checker calls it `virtualisation`.',
+            md: 'A virtual machine is a whole computer run as a program: a second system in a window. The CPU has circuits that make this fast, and some boards leave them switched off. The setting is called SVM on AMD and VT-x on Intel.\n\nWindows needs it on for WSL 2, Linux inside Windows, and for Docker. The checker calls it `virtualisation`.',
             code: P4_DEV + `\nvirtualisation: on` },
           { t: 'choice', q: 'WSL 2 refuses to start, saying virtualisation isn’t enabled. Where is that fixed?',
             opts: ['In the firmware’s settings, where SVM or VT-x is turned on', 'In Windows Update, by installing the latest updates', 'In the graphics card’s own settings app', 'Nowhere: this CPU can’t run virtual machines'], a: 0,
@@ -116,11 +116,11 @@ COURSE_PC.units.push(
         id: 'pc14l1', title: 'What it costs to run', blurb: 'Watts, kilowatt-hours, and a year of being on',
         steps: [
           { t: 'learn', h: 'Watts and kilowatt-hours',
-            md: 'Electricity is billed in kilowatt-hours, kWh: 1,000 watts for an hour. Your bill shows what you pay for each one, and in the UK it’s around 30p.\n\nA year has 8,760 hours. So every watt a machine draws all year round is about 8.8 kWh, which at 30p is about £2.60. For an always-on machine, the idle figure is the one that counts.',
+            md: 'Electricity is billed in kilowatt-hours, kWh: 1,000 watts for an hour. Your bill shows what you pay for each one, and in the UK at the end of 2026 it’s about 26p.\n\nA year has 8,760 hours. So every watt a machine draws all year round is about 8.8 kWh, which at 26p is about £2.30. For an always-on machine, the idle figure is the one that counts.',
             code: P4_SRV },
-          { t: 'choice', q: 'A home server idles at 50 W, all day, every day. At 30p a kWh, about what does it cost to run for a year?',
-            opts: ['About £130', 'About £13', 'About £1,300', 'About £50'], a: 0,
-            why: '50 W for 8,760 hours is 438 kWh, and 438 times 30p is about £131. Or: 50 watts at about £2.60 each.' },
+          { t: 'choice', q: 'A home server idles at 50 W, all day, every day. At 26p a kWh, about what does it cost to run for a year?',
+            opts: ['About £115', 'About £11', 'About £1,150', 'About £50'], a: 0,
+            why: '50 W for 8,760 hours is 438 kWh, and 438 times 26p is about £114. Or: 50 watts at about £2.30 each.' },
           { t: 'learn', h: 'Where the idle watts go',
             md: 'At idle, a graphics card still draws 8 to 20 W doing nothing, each hard disk about 5 W while it spins, and a bigger CPU more than a small one.\n\nSo an always-on machine leaves out the graphics card, uses a CPU with graphics built in, and has as few disks as the data needs. Two large disks beat four small ones.',
             code: P4_SRV + `\ngpu: entry` },
@@ -181,7 +181,7 @@ COURSE_PC.units.push(
             nudge: 'It’s one setting in the firmware.',
             hint: 'Add `virtualisation: on`.',
             sol: P4_NAS3,
-            why: 'About £105 a year to run, safe through a cut, and room for another job without another box. A server is judged by the years it runs quietly, not by how fast it is.' }
+            why: 'About £90 a year to run at 26p a kWh, safe through a cut, and room for another job without another box. A server is judged by the years it runs quietly, not by how fast it is.' }
         ]
       }
     ]
@@ -218,11 +218,11 @@ COURSE_PC.units.push(
         id: 'pc15l2', title: 'Bigger models', blurb: '24 GB, and the power to feed it',
         steps: [
           { t: 'learn', h: 'A 24 GB card',
-            md: 'A card with 24 GB holds a 32B model at 4 bits with room for a long conversation, and that’s a big step up in how well a model reasons. Cards like this draw a lot of power, and use the newer 12V-2x6 plug.\n\nOnly a supply built to the ATX 3.1 standard has that plug, so moving up to one usually means a new power supply as well.',
+            md: 'A card with 24 GB holds a 32B model at 4 bits with room for a long conversation, and that’s a big step up in how well a model reasons. Cards like this draw a lot of power, and many use the newer 12V-2x6 plug.\n\nSupplies built to the ATX 3.0 or 3.1 standards have that plug, and older ones usually don’t, so moving up to one usually means a new power supply as well.',
             code: P4_AI.replace('gpu: mid', 'gpu: ai-24') },
           { t: 'choice', q: 'A new 24 GB card has a 12V-2x6 power plug. What does the power supply need?',
             opts: ['That plug, which ATX 3.1 supplies have, and the watts', 'Only enough watts: the plug can be adapted', 'Nothing new: any 650 W supply will do', 'A second power supply, just for the card'], a: 0,
-            why: 'Both matter: the plug, and enough watts with headroom. Cheap adapters on high-power cards have melted, so use a supply made for the card.' },
+            why: 'Both matter: the plug, and enough watts with headroom. Adapters on high-power cards have melted, so use a supply made for the card.' },
           { t: 'learn', h: 'System memory still counts',
             md: 'A model that doesn’t fit in the card can still run, with part of it held in system memory: much more slowly, but it works. With 64 or 96 GB of memory, a PC can try models bigger than its card.\n\nModel files are big too, from 5 GB to over 40 GB each, so plan the storage for a shelf of them.' },
           { t: 'choice', q: 'A 70B model needs about 40 GB at 4 bits, and the card has 24 GB. What happens?',
@@ -273,12 +273,12 @@ COURSE_PC.units.push(
         id: 'pc16l1', title: 'Passing a PC on', blurb: 'Deleting isn’t erasing',
         steps: [
           { t: 'learn', h: 'Deleted files are still there',
-            md: 'Deleting a file, or even a quick format, only removes the name. The data stays on the drive until something writes over it, and free tools can read it back.\n\nOn a hard disk, writing over everything once is enough. On an SSD it isn’t: the drive keeps spare space you can’t write to. An SSD is wiped with its own secure erase, from the board’s firmware or the drive maker’s tool, which clears every cell at once.' },
+            md: 'Deleting a file, or even a quick format, only removes the name. The data can stay on the drive until something writes over it, and free tools can often read it back.\n\nOn a hard disk, writing over everything once is enough. On an SSD it isn’t: the drive keeps spare space you can’t write to. An SSD is wiped with its own secure erase, from the board’s firmware or the drive maker’s tool, which clears every cell at once.' },
           { t: 'choice', q: 'What’s the right way to wipe an SSD before giving it away?',
             opts: ['The drive’s own secure erase command', 'Deleting every file, then emptying the bin', 'A quick format from the system’s disk tool', 'Writing over the whole drive with zeros once'], a: 0,
             why: 'Only the drive itself can reach its spare cells. Deleting and quick formats leave the data in place, and writing zeros misses what the drive keeps hidden.' },
           { t: 'learn', h: 'Encryption makes it easy',
-            md: 'If the drive was encrypted, with BitLocker on Windows or FileVault on a Mac, everything on it is unreadable without the key. Wiping the key is enough, and Windows does it with Reset this PC and Clean the drive.\n\nBefore wiping, sign out of accounts that count devices, such as a music service. Note that Windows’ licence usually belongs to the board, so it stays with the PC.' },
+            md: 'If the drive was encrypted, with BitLocker on Windows or FileVault on a Mac, everything on it is unreadable without the key, so a wipe that destroys the key leaves nothing to read. On Windows, Reset this PC, with Remove everything and Clean data, erases the drive so that recovery is much more difficult.\n\nBefore wiping, sign out of accounts that count devices, such as a music service. Note that Windows’ licence usually belongs to the board, so it stays with the PC.' },
           { t: 'order', norun: true, q: 'Put the steps for passing on a PC in order.',
             lines: ['Back up everything you want to keep, and check the backup', 'Sign out of accounts that count devices', 'Wipe the drive the right way for its kind', 'Install a fresh system, or leave it blank'],
             why: 'The backup has to be proved before anything is wiped. Signing out needs the old system running, and the wipe comes last before a fresh start.' },
