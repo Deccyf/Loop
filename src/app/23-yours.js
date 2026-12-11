@@ -179,7 +179,7 @@
     const w = weekly(), when = monday().toLocaleDateString('en-GB', { day: 'numeric', month: 'long' }), st = streak(), share = PWA && typeof navigator.share === 'function';
     const text = 'Loop, week of ' + when + ': challenge done (' + w.say.replace(' this week', '').toLowerCase() + '). ' + w.xp + ' XP across ' + plural(w.days, 'day') + (w.n ? ', ' + plural(w.n, 'lesson') + ' finished' : '') + (st > 1 ? ', and a ' + st + '-day streak' : '') + '.';
     const fact = (n, word) => '<div><b>' + n + '</b><span>' + word + '</span></div>';
-    const sh = openSheet('<h3 class="sr">Your result card</h3><div class="wcard"><div class="wc-top"><span class="brand" aria-hidden="true">loop<i></i></span><span class="wc-when">Week of ' + when + '</span></div>' +
+    const sh = openSheet('<h3 class="sr">Your result card</h3><div class="wcard hero"><div class="wc-top"><span class="brand" aria-hidden="true">loop<i></i></span><span class="wc-when">Week of ' + when + '</span></div>' +
       '<div class="wc-mid">' + blink('happy') + '<div><p class="wc-h">Challenge done</p><p class="wc-say">' + w.say.replace(' this week', '') + '</p></div></div>' +
       '<div class="wc-facts">' + fact(w.xp, 'XP') + fact(w.days, w.days === 1 ? 'day' : 'days') + fact(w.n, w.n === 1 ? 'lesson' : 'lessons') + fact(st, 'day streak') + '</div></div>' +
       '<p class="muted wc-note">Copy it as a line of text to send to someone' + (share ? ', or share it' : '') + '.</p>' +

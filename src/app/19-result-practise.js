@@ -24,7 +24,7 @@
     let bits = '';
     if (party) for (let i = 0; i < 18; i++) bits += '<i style="left:' + (4 + (i * 53) % 92) + '%;background:' + hues[i % 5] + ';animation-delay:' + ((i * 37) % 60) / 100 + 's"></i>';
     main.innerHTML = '<div class="res">' + (party ? '<div class="confetti" aria-hidden="true">' + bits + '</div>' : '') +
-      '<div class="res-top">' + blink(fail ? 'sad droop' : lu || r.weekWon ? 'happy spin' : r.perfect ? 'happy cheer' : 'happy') + '<h1 class="res-h">' + head + '</h1></div><p class="res-sub">' + sub + '</p>' +
+      '<div class="res-hero hero"><div class="res-top">' + blink(fail ? 'sad droop' : lu || r.weekWon ? 'happy spin' : r.perfect ? 'happy cheer' : 'happy') + '<h1 class="res-h">' + head + '</h1></div><p class="res-sub">' + sub + '</p></div>' +
       '<div class="con res-con"><div class="con-head"><span>Console</span></div><div class="con-body">' +
       '<div class="rl"><span class="t-c">' + (js ? '&gt;' : '&gt;&gt;&gt;') + '</span> <span class="t-b">' + fn + '</span>(<span class="t-s">"' + esc(r.title) + '"</span>)' + (js ? ';' : '') + '</div>' +
       (r.rows ? r.rows.map(x => row(x[0], esc(String(x[1])))).join('') : '') +

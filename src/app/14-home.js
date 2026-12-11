@@ -48,7 +48,7 @@
       rows += '<li class="row sp"><span class="ln">' + (++n) + '</span></li><li class="row cmt"><span class="ln">' + (++n) + '</span><span class="txt">' + esc(cmt('Level ' + (C.levels.length + 1) + ', ' + LEVEL_NAMES[C.levels.length] + ', is being written')) + '</span></li>';
     }
     const extra = q.ids.filter(id => id !== 'xp');
-    main.innerHTML = '<h1 class="sr">Learn ' + esc(C.name) + '</h1><section class="today"><div class="say"><button type="button" class="blink-btn" data-blink aria-label="Another word from Blink">' + blink(msg[0]) + '</button><p aria-live="polite">' + esc(msg[1]) + '</p></div>' +
+    main.innerHTML = '<h1 class="sr">Learn ' + esc(C.name) + '</h1><section class="today hero"><div class="say"><button type="button" class="blink-btn" data-blink aria-label="Another word from Blink">' + blink(msg[0]) + '</button><p aria-live="polite">' + esc(msg[1]) + '</p></div>' +
       '<div class="goal-top"><span class="goal-h">' + (tx >= S.goal ? 'Today’s goal reached' : 'Today’s goal') + '</span><span class="goal-n">' + tx + ' / ' + S.goal + ' XP</span></div>' +
       '<div class="bar"><i style="width:' + Math.min(100, tx / S.goal * 100) + '%"></i></div>' +
       '<ul class="quests" aria-label="Today’s quests">' + extra.map(id => {
