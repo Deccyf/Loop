@@ -81,7 +81,8 @@ with sync_playwright() as p:
     check('tapping Now and then switches the opening screen back on, and that is saved', pressed() == ['hours'] and pg.evaluate("JSON.parse(localStorage.getItem('loop.v1')).nohello") is False)
     pg.locator('[data-hello="always"]').tap(); pg.wait_for_timeout(250)
     check('tapping Every time is saved', pressed() == ['always'] and pg.evaluate("JSON.parse(localStorage.getItem('loop.v1')).hialways") is True)
-    pg.evaluate("window.__loop.go('dash')"); pg.wait_for_timeout(200); pg.evaluate("sessionStorage.setItem('loop.hi', '1')"); pg.reload()
+    # the test browser can start a reloaded file:// page before the last page's storage write has landed, so give it time (the app saves at once)
+    pg.evaluate("window.__loop.go('dash')"); pg.wait_for_timeout(2500); pg.evaluate("sessionStorage.setItem('loop.hi', '1')"); pg.reload()
     try: pg.wait_for_selector('.sheet.hello', timeout=8000)      # a busy machine can take more than a second to start the app
     except Exception: pass
     check('set to Every time, it comes up again when Loop is opened again', shown(pg))
