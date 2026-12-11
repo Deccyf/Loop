@@ -49,7 +49,7 @@ var LOOP_WIN = (function () {
   /* ── the disk ── */
   function D(name, kids, o) { var d = { n: name, d: true, k: {}, t: (o && o.t) || '14/03/2025  10:25', h: !!(o && o.h), s: !!(o && o.s), a: !!(o && o.a) }; (kids || []).forEach(function (c) { d.k[low(c.n)] = c; }); return d; }
   var bytes = function (text) { return String(text).replace(/\r?\n/g, '\r\n').length; };
-  function F(name, size, o) { var f = { n: name, d: false, size: size, text: null, t: (o && o.t) || '14/03/2025  10:25', h: !!(o && o.h), s: !!(o && o.s) }; if (o && o.text !== undefined) { f.text = o.text; f.size = bytes(o.text); } return f; }
+  function F(name, size, o) { var f = { n: name, d: false, size: size, text: null, t: (o && o.t) || '14/03/2025  10:25', h: !!(o && o.h), s: !!(o && o.s) }; if (o && o.text !== undefined) { f.text = o.text; f.size = bytes(o.text); } else f.hid = name + ':' + size; return f; }
   function T(name, text, t) { return F(name, 0, { text: text, t: t }); }
   function disk() {
     var tmp = D('Temp', [F('~DF4A1B.tmp', 16384, { t: '02/12/2026  16:40' }), F('chrome_installer.log', 21504, { t: '28/11/2026  11:02' }), F('msedge_update.log', 8192, { t: '08/12/2026  17:31' })], { t: '09/12/2026  08:58' });
@@ -150,6 +150,7 @@ var LOOP_WIN = (function () {
     /* Level 2: the shells open in this window (Command Prompt, or PowerShell, one inside another), the execution policy, mapped
        drives (letter -> share, made by `net use` or New-PSDrive -Persist), PowerShell's own drives, and whether the adapter is on. */
     this.shells = [{ sh: 'cmd' }]; this.policy = { CurrentUser: 'Undefined', LocalMachine: 'Undefined' }; this.maps = {}; this.nic = true; this.shares = shares();
+    this.l3();          // Level 3: permissions, groups, shares, the registry, tasks, event logs, updates, restore points, backups
   }
   PC.prototype.key = function (k) { if (this.keys.indexOf(k) < 0) this.keys.push(k); };
   PC.prototype.fail = function (msg) { if (!this.err) this.err = this.prompt() + this.line + '\n' + msg; return msg; };
@@ -192,11 +193,13 @@ var LOOP_WIN = (function () {
   PC.prototype.locked = function (parts) {           // folders a standard user can't open
     var n = this.root(parts), i; if (n && n.no) return true;
     if (this.admin) return false;
-    for (i = 1; i < parts.length; i++) { n = n && n.d ? n.k[low(parts[i])] : null; if (n && n.a) return true; } return false;
+    for (i = 1; i < parts.length; i++) { n = n && n.d ? n.k[low(parts[i])] : null; if (n && n.a) return true; }
+    return parts.length > 1 && this.customAcl(parts) ? !this.rights(parts).r : false;
   };
   PC.prototype.guarded = function (parts) {          // places only an administrator can change
     if (this.admin) return false;
-    var n = this.root(parts), i; for (i = 1; i < parts.length; i++) { n = n && n.d ? n.k[low(parts[i])] : null; if (n && n.s) return true; } return false;
+    var n = this.root(parts), i; for (i = 1; i < parts.length; i++) { n = n && n.d ? n.k[low(parts[i])] : null; if (n && n.s) return true; }
+    return parts.length > 1 && this.customAcl(parts) ? !this.rights(parts).w : false;
   };
   var wild = function (pat) { return new RegExp('^' + pat.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.') + '$', 'i'); };
   var hasWild = function (s) { return /[*?]/.test(s); };
@@ -290,7 +293,8 @@ var LOOP_WIN = (function () {
     return '';
   };
 
-  var GUI = { notepad: 'notepad.exe', 'notepad.exe': 'notepad.exe', taskmgr: 'Task Manager', 'taskmgr.exe': 'Task Manager', control: 'Control Panel', explorer: 'File Explorer', 'services.msc': 'Services', 'devmgmt.msc': 'Device Manager', 'eventvwr': 'Event Viewer', 'eventvwr.msc': 'Event Viewer', 'ncpa.cpl': 'Network Connections', cleanmgr: 'Disk Cleanup', msinfo32: 'System Information', mstsc: 'Remote Desktop Connection', winver: 'About Windows', 'compmgmt.msc': 'Computer Management', 'lusrmgr.msc': 'Local Users and Groups' };
+  var GUI = { notepad: 'notepad.exe', 'notepad.exe': 'notepad.exe', taskmgr: 'Task Manager', 'taskmgr.exe': 'Task Manager', control: 'Control Panel', explorer: 'File Explorer', 'services.msc': 'Services', 'devmgmt.msc': 'Device Manager', 'eventvwr': 'Event Viewer', 'eventvwr.msc': 'Event Viewer', 'ncpa.cpl': 'Network Connections', cleanmgr: 'Disk Cleanup', msinfo32: 'System Information', mstsc: 'Remote Desktop Connection', winver: 'About Windows', 'compmgmt.msc': 'Computer Management', 'lusrmgr.msc': 'Local Users and Groups',
+    rstrui: 'System Restore', regedit: 'Registry Editor', 'gpedit.msc': 'Local Group Policy Editor', 'taskschd.msc': 'Task Scheduler', 'sysdm.cpl': 'System Properties', 'fsmgmt.msc': 'Shared Folders' };
   var REAL = /^(arp|netstat|getmac|route|netsh|pathping|wmic|robocopy|xcopy|attrib|icacls|gpupdate|gpresult|diskpart|bcdedit|reg|where|set|path|tree|fc|compact|cipher|format|label|vol|driverquery|schtasks|start|runas|pushd|popd|title|color|prompt|doskey|chcp|assoc|ftype|mklink|subst|replace|time|date|pause|call|for|if|goto|shift|setlocal|endlocal|verify|openfiles|recover|print|comp|more|sort|find|findstr|msiexec|winget|curl|tar|ssh|wsl|bitsadmin|certutil|cscript|wscript|klist|w32tm|qwinsta|quser|logoff|mountvol|fsutil|defrag|cleanmgr|sigverif|systemreset|powercfg)$/i;
 
   PC.prototype.cmd = function (seg) {
@@ -301,7 +305,7 @@ var LOOP_WIN = (function () {
     if (/^[A-Za-z]:$/.test(first) && w.length === 1) { var L = first.charAt(0).toUpperCase(); if (L !== 'C' && !this.maps[L]) return this.fail('The system cannot find the drive specified.'); if (L !== this.cwd[0].charAt(0)) this.cwd = [L + ':']; return ''; }
     if ((m = /^(cd|chdir|dir|md|mkdir|del|erase|type|copy|move|rd|rmdir|ver|cls)([\\\/.].*)$/i.exec(first))) { w.splice(0, 1, m[1], m[2]); first = m[1]; }
     var c = low(first), args = w.slice(1), sw = args.filter(function (x) { return /^\/./.test(x); }).map(low), rest = args.filter(function (x) { return !/^\/./.test(x); });
-    if (sw.indexOf('/?') >= 0 && c !== 'echo') return this.usage(c, first);
+    if (sw.indexOf('/?') >= 0 && c !== 'echo' && !/^(icacls|reg|gpresult|gpupdate|schtasks|robocopy)$/.test(c)) return this.usage(c, first);
     switch (c) {
       case 'cd': case 'chdir': this.key('cd'); return this.cd(seg.replace(/^\s*\S+?(?=[\s\\\/.]|$)/, '').trim());
       case 'dir': this.key('dir'); return this.dir(rest, sw);
@@ -333,6 +337,12 @@ var LOOP_WIN = (function () {
       case 'chkdsk': return this.chkdsk(rest, sw);
       case 'shutdown': return this.shutdown(args);
       case 'powershell': case 'powershell.exe': this.key('powershell'); this.psStart(); return PSBANNER;
+      case 'icacls': return this.icacls(args);
+      case 'reg': return this.regCmd(args);
+      case 'gpresult': return this.gpresult(args);
+      case 'gpupdate': return this.gpupdate(args);
+      case 'schtasks': return this.schtasks(args);
+      case 'robocopy': return this.robocopy(args);
     }
     if (GUI[c] || GUI[c + '.exe']) {
       var what = GUI[c] || GUI[c + '.exe'];
@@ -452,7 +462,7 @@ var LOOP_WIN = (function () {
       var f = it.f;
       if (f.d) { dirs++; } else done++;
       if (move) { delete it.dir.k[low(f.n)]; f.n = name; ddir.k[low(name)] = f; }
-      else { var c = copy(f); c.n = name; ddir.k[low(name)] = c; }
+      else { var c = copy(f); c.n = name; delete c.acl; delete c.prot; delete c.custom; ddir.k[low(name)] = c; }
     };
     var finish = function (errText) {
       var out = lines.concat([errText || (dirs ? '        ' + dirs + ' dir(s) moved.' : '        ' + done + ' file(s) ' + word + '.')]);
@@ -513,7 +523,7 @@ var LOOP_WIN = (function () {
       var parts = me.parts(a); if (!parts || /[<>:|?*]/.test(parts.slice(1).join(''))) { out.push(me.fail('The filename, directory name, or volume label syntax is incorrect.')); return; }
       if (me.node(parts)) { out.push(me.fail('A subdirectory or file ' + a + ' already exists.')); return; }
       if (me.guarded(parts) || me.locked(parts)) { out.push(me.fail(DENIED)); return; }
-      var n = me.c, i; for (i = 1; i < parts.length; i++) { var k = low(parts[i]); if (!n.k[k]) n.k[k] = D(parts[i], [], { t: TODAY + '  ' + NOW }); n = n.k[k]; if (!n.d) { out.push(me.fail('The system cannot find the path specified.')); return; } }
+      var n = me.c, i; for (i = 1; i < parts.length; i++) { var k = low(parts[i]); if (!n.k[k]) { n.k[k] = D(parts[i], [], { t: TODAY + '  ' + NOW }); n.k[k].owner = me.admin ? ADMN : HOST + '\\' + me.who(); } n = n.k[k]; if (!n.d) { out.push(me.fail('The system cannot find the path specified.')); return; } }
     });
     return out.join('\n');
   };
@@ -804,6 +814,7 @@ var LOOP_WIN = (function () {
       return [r('Force user logoff how long after time expires?:', 'Never'), r('Minimum password age (days):', '0'), r('Maximum password age (days):', '42'), r('Minimum password length:', '0'), r('Length of password history maintained:', 'None'), r('Lockout threshold:', '10'), r('Lockout duration (minutes):', '10'), r('Lockout observation window (minutes):', '10'), r('Computer role:', 'WORKSTATION'), 'The command completed successfully.'].join('\n'); }
     if (sub === 'helpmsg') return MISSING;
     if (sub === 'use') return this.netUse(rest);
+    if (sub === 'share') return this.netShare(rest);
     if (/^(use|share|view|session|statistics|time|config|computer|file|group|pause|continue|help)$/.test(sub)) return MISSING;
     return this.fail('The syntax of this command is:\n\nNET\n    [ ACCOUNTS | COMPUTER | CONFIG | CONTINUE | FILE | GROUP | HELP |\n      HELPMSG | LOCALGROUP | PAUSE | SESSION | SHARE | START |\n      STATISTICS | STOP | TIME | USE | USER | VIEW ]');
   };
@@ -913,7 +924,8 @@ var LOOP_WIN = (function () {
   var GROUPS = { administrators: ['Administrators', 'Administrators have complete and unrestricted access to the computer/domain'], users: ['Users', 'Users are prevented from making accidental or intentional system-wide changes and can run most applications'], guests: ['Guests', 'Guests have the same access as members of the Users group by default, except for the Guest account which is further restricted'], 'remote desktop users': ['Remote Desktop Users', 'Members in this group are granted the right to logon remotely'] };
   PC.prototype.netGroup = function (a) {
     var me = this, sw = a.filter(function (x) { return /^\//.test(x); }).map(low), rest = a.filter(function (x) { return !/^\//.test(x); });
-    if (!rest.length) { this.key('net localgroup'); return '\nAliases for \\\\' + HOST + '\n\n' + new Array(80).join('-') + '\n' + keys(GROUPS).map(function (k) { return '*' + GROUPS[k][0]; }).sort().join('\n') + '\n' + DONE; }
+    if (!rest.length) { this.key('net localgroup'); return '\nAliases for \\\\' + HOST + '\n\n' + new Array(80).join('-') + '\n' + keys(GROUPS).map(function (k) { return '*' + GROUPS[k][0]; }).concat(keys(this.lgroups).map(function (k) { return '*' + me.lgroups[k].n; })).sort().join('\n') + '\n' + DONE; }
+    if (!GROUPS[low(rest[0])]) { var own = this.ownGroup(rest, sw); if (own !== null) return own; }
     var g = GROUPS[low(rest[0])];
     if (!g) return this.fail('The specified local group does not exist.\n\nMore help is available by typing NET HELPMSG 3780.');
     if (rest.length === 1) {
@@ -1407,10 +1419,20 @@ var LOOP_WIN = (function () {
     };
     return [line(cols.map(function (c) { return c.label; })), line(cols.map(function (c) { return new Array(c.label.length + 1).join('-'); }))].concat(cells.map(line)).join('\n');
   }
+  /* A long value in a list, folded at the window's edge between words, as 5.1 does in English (Level 3's event messages). */
+  var wordWrap = function (t, width) {
+    return t.split('\n').map(function (line) {
+      if (line.length <= width) return line;
+      var out = [], cur = '', left = width;
+      (line.match(/[^ ]+ *| +/g) || []).forEach(function (wd) { if (wd.length > left && cur) { out.push(cur.replace(/\s+$/, '')); cur = ''; left = width; } while (wd.length > width) { out.push(wd.slice(0, width)); wd = wd.slice(width); } cur += wd; left -= wd.length; });
+      if (cur) out.push(cur.replace(/\s+$/, ''));
+      return out.join('\n');
+    }).join('\n');
+  };
   /* A list: one property to a line, the names padded to the longest, and a value of several lines carried on under itself. */
   function list(o, names) {
     var w = names.reduce(function (m, x) { return Math.max(m, x[0].length); }, 0);
-    return names.map(function (x) { var v = typeof x[1] === 'function' ? x[1](o) : cell(prop(o, x[1])); return (pad(x[0], w) + ' : ' + String(v).split('\n').join('\n' + pad('', w + 3))).replace(/\s+$/, ''); }).join('\n');
+    return names.map(function (x) { var v = typeof x[1] === 'function' ? x[1](o) : cell(prop(o, x[1])); if (o && o.wrap) v = wordWrap(String(v), WRAP - w - 3); return (pad(x[0], w) + ' : ' + String(v).split('\n').join('\n' + pad('', w + 3))).replace(/\s+$/, ''); }).join('\n');
   }
   var colsOf = function (names, rows) { return names.map(function (nm) { return typeof nm === 'object' ? nm : { label: propName(rows[0], nm), get: function (o) { return prop(o, nm); } }; }); };
   /* A type's own table, as its format file defines it: [label, width or null, 'R' to right-align, property or function giving text] */
@@ -1581,7 +1603,7 @@ var LOOP_WIN = (function () {
     '%': 'ForEach-Object', foreach: 'ForEach-Object', measure: 'Measure-Object', gcm: 'Get-Command', man: 'help', gcim: 'Get-CimInstance', sc: 'Set-Content', ac: 'Add-Content', ndr: 'New-PSDrive', gdr: 'Get-PSDrive', rdr: 'Remove-PSDrive',
     copy: 'Copy-Item', cp: 'Copy-Item', cpi: 'Copy-Item', move: 'Move-Item', mv: 'Move-Item', mi: 'Move-Item', del: 'Remove-Item', erase: 'Remove-Item', rm: 'Remove-Item', rd: 'Remove-Item', rmdir: 'Remove-Item', ri: 'Remove-Item',
     ren: 'Rename-Item', rni: 'Rename-Item', md: 'mkdir', gip: 'Get-NetIPConfiguration', tnc: 'Test-NetConnection', h: 'Get-History', history: 'Get-History' };
-  var NATIVE = /^(ipconfig|ping|tracert|nslookup|hostname|whoami|systeminfo|tasklist|taskkill|net|net1|sfc|dism|chkdsk|shutdown|findstr|find|sc\.exe|where\.exe|notepad|taskmgr|control|explorer|eventvwr|msinfo32|mstsc|winver|cleanmgr|ncpa\.cpl|services\.msc|devmgmt\.msc|compmgmt\.msc|lusrmgr\.msc|eventvwr\.msc|getmac|arp|netstat|route|netsh|pathping|robocopy|xcopy|attrib|icacls|gpupdate|gpresult|diskpart|bcdedit|reg|winget|curl|tar|ssh|wsl|certutil|klist|w32tm|quser|fsutil|powercfg)(\.exe)?$/i;
+  var NATIVE = /^(ipconfig|ping|tracert|nslookup|hostname|whoami|systeminfo|tasklist|taskkill|net|net1|sfc|dism|chkdsk|shutdown|findstr|find|sc\.exe|where\.exe|notepad|taskmgr|control|explorer|eventvwr|msinfo32|mstsc|winver|cleanmgr|ncpa\.cpl|services\.msc|devmgmt\.msc|compmgmt\.msc|lusrmgr\.msc|eventvwr\.msc|getmac|arp|netstat|route|netsh|pathping|robocopy|xcopy|attrib|icacls|gpupdate|gpresult|diskpart|bcdedit|reg|winget|curl|tar|ssh|wsl|certutil|klist|w32tm|quser|fsutil|powercfg|schtasks|rstrui|regedit|gpedit\.msc|taskschd\.msc|sysdm\.cpl|fsmgmt\.msc)(\.exe)?$/i;
   /* Where each command comes from, for Get-Command: [type, module, version]. */
   var MODS = { m: ['Cmdlet', 'Microsoft.PowerShell.Management', '3.1.0.0'], u: ['Cmdlet', 'Microsoft.PowerShell.Utility', '3.1.0.0'], c: ['Cmdlet', 'Microsoft.PowerShell.Core', '3.0.0.0'], s: ['Cmdlet', 'Microsoft.PowerShell.Security', '3.0.0.0'],
     cim: ['Cmdlet', 'CimCmdlets', '1.0.0.0'], tcp: ['Function', 'NetTCPIP', '1.0.0.0'], ad: ['Function', 'NetAdapter', '2.0.0.0'], dns: ['Cmdlet', 'DnsClient', '1.0.0.0'], dnsf: ['Function', 'DnsClient', '1.0.0.0'], st: ['Function', 'Storage', '2.0.0.0'],
@@ -1739,7 +1761,7 @@ var LOOP_WIN = (function () {
     return [obj(T, { Name: 'Office printer', ComputerName: '', Type: 'Local', DriverName: 'Microsoft IPP Class Driver', PortName: '192.168.1.50', Shared: false, Published: false, DeviceType: 'Print', PrinterStatus: this.stuck && n ? 'Error' : 'Normal', JobCount: n }),
       obj(T, { Name: 'Microsoft Print to PDF', ComputerName: '', Type: 'Local', DriverName: 'Microsoft Print To PDF', PortName: 'PORTPROMPT:', Shared: false, Published: false, DeviceType: 'Print', PrinterStatus: 'Normal', JobCount: 0 })];
   };
-  PC.prototype.policyNow = function () { return this.policy.CurrentUser !== 'Undefined' ? this.policy.CurrentUser : this.policy.LocalMachine !== 'Undefined' ? this.policy.LocalMachine : 'Restricted'; };
+  PC.prototype.policyNow = function () { return this.policy.MachinePolicy && this.policy.MachinePolicy !== 'Undefined' ? this.policy.MachinePolicy : this.policy.CurrentUser !== 'Undefined' ? this.policy.CurrentUser : this.policy.LocalMachine !== 'Undefined' ? this.policy.LocalMachine : 'Restricted'; };
   PC.prototype.driveObj = function (name, root, prov) {
     var c = name === 'C', share = !c && /^\\\\/.test(root || '');
     var o = obj('System.Management.Automation.PSDriveInfo', { Name: name, Used: c ? TOTAL - this.freeBytes() : share ? SHARE_VOL.total - SHARE_VOL.free : null, Free: c ? this.freeBytes() : share ? SHARE_VOL.free : null, Provider: prov || 'FileSystem', Root: root });
@@ -2257,6 +2279,7 @@ var LOOP_WIN = (function () {
     var go = function () {
       if (scope === 'LocalMachine' && !pc.admin) { var t = psErrText(ctx, el.at, el.end, 'Set-ExecutionPolicy', 'Access to the registry key \'HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\PowerShell\\1\\ShellIds\\Microsoft.PowerShell\' is denied. To change the execution policy for the default (LocalMachine) scope, start Windows PowerShell with the "Run as administrator" option. To change the execution policy for the current user, run "Set-ExecutionPolicy -Scope CurrentUser".', 'PermissionDenied: (:) [Set-ExecutionPolicy], UnauthorizedAccessException', 'System.UnauthorizedAccessException,' + CLASS('Set-ExecutionPolicy')); pc.err = t; return t + '\n'; }
       if (scope !== 'Process') pc.policy[scope] = pol === 'Default' ? 'Undefined' : pol;
+      if (pc.policy.MachinePolicy && pc.policy.MachinePolicy !== 'Undefined') { var t2 = psErrText(ctx, el.at, el.end, 'Set-ExecutionPolicy', 'Windows PowerShell updated your execution policy successfully, but the setting is overridden by a policy defined at a more specific scope.  Due to the override, your shell will retain its current effective execution policy of ' + pc.policy.MachinePolicy + '. Type "Get-ExecutionPolicy -List" to view your execution policy settings. For more information please see "Get-Help Set-ExecutionPolicy".', 'PermissionDenied: (:) [Set-ExecutionPolicy], SecurityException', 'ExecutionPolicyOverride,' + CLASS('Set-ExecutionPolicy')); pc.err = t2; return t2 + '\n'; }
       return '';
     };
     pc.key('Set-ExecutionPolicy');
@@ -2329,6 +2352,845 @@ var LOOP_WIN = (function () {
     'Get-ChildItem': 'Get-ChildItem (dir): the files and folders here', 'Out-File': 'Out-File report.txt: save what would be shown in a file\n-Append  add to the end instead', 'Set-Location': 'Set-Location (cd): move to another folder', 'Test-Path': 'Test-Path: True if that file, folder or drive is there'
   };
 
+
+  /* ════════════ Looking after Windows (Level 3) ════════════
+     Permissions on folders (icacls), local groups and shares (net localgroup, net share), the registry (reg), Group Policy (gpresult,
+     gpupdate), scheduled tasks (schtasks and the ScheduledTasks cmdlets), the event logs (Get-WinEvent), updates and restore points
+     (Get-HotFix, Get-ComputerRestorePoint, Checkpoint-Computer), and backups (robocopy to the file server's Backups share, Get-FileHash).
+     Everything here starts as the PC is, so Levels 1 and 2 see nothing new unless they use these commands. */
+  var SYSN = 'NT AUTHORITY\\SYSTEM', ADMN = 'BUILTIN\\Administrators', USRN = 'BUILTIN\\Users', AUN = 'NT AUTHORITY\\Authenticated Users', EVN = 'Everyone';
+  var ace = function (who, perm, f, more) { return { who: who, perm: perm, f: f || '', split: !!(more && more.split), label: !!(more && more.label) }; };
+  PC.prototype.l3 = function () {
+    var c = this.c, me = this;
+    c.acl = [ace(ADMN, 'F', '(OI)(CI)'), ace(SYSN, 'F', '(OI)(CI)'), ace(USRN, 'RX', '(OI)(CI)'), ace(AUN, 'M', '(OI)(CI)(IO)', { split: true }), ace(AUN, 'AD', ''), ace('Mandatory Label\\High Mandatory Level', 'NW', '(OI)(NP)(IO)', { label: true })]; c.prot = true;
+    var users = c.k.users;
+    users.acl = [ace(SYSN, 'F', '(OI)(CI)'), ace(ADMN, 'F', '(OI)(CI)'), ace(USRN, 'RX', ''), ace(USRN, 'GR,GE', '(OI)(CI)(IO)'), ace(EVN, 'RX', ''), ace(EVN, 'GR,GE', '(OI)(CI)(IO)')]; users.prot = true;
+    ['sam', 'jo', 'itadmin'].forEach(function (k) { var p = users.k[k]; p.acl = [ace(SYSN, 'F', '(OI)(CI)'), ace(ADMN, 'F', '(OI)(CI)'), ace(HOST + '\\' + p.n, 'F', '(OI)(CI)')]; p.prot = true; p.owner = HOST + '\\' + p.n; });
+    ['windows', 'program files', 'program files (x86)', 'perflogs'].forEach(function (k) { c.k[k].sysacl = true; }); users.k.public.sysacl = true;
+    this.shares.backups = D('Backups', [D('RECEPTION-PC', [D('Documents', [F('rota-2026.xlsx', 20480, { t: '01/12/2026  17:30' })], { t: '01/12/2026  17:30' })], { t: '01/12/2026  17:30' })], { t: '01/12/2026  17:30' });
+    this.lgroups = {}; this.netShares = []; this.gpo = null; this.reg = regTree(); this.tasks = taskList(); this.logs = eventLogs(); this.rps = restorePoints(); this.hotfixes = HOTFIXES;
+  };
+
+  /* ── permissions ── */
+  /* A folder's or file's permissions as icacls lists them: its own entries, then those it takes from the folder above, (I). */
+  PC.prototype.chain = function (parts) { var n = this.root(parts), out = n ? [n] : [], i; for (i = 1; i < parts.length && n; i++) { n = n.d ? n.k[low(parts[i])] : null; if (n) out.push(n); } return out; };
+  var inherit = function (list, dir) {
+    var out = [];
+    list.forEach(function (e) {
+      var a = e.a, f = a.f, oi = /\(OI\)/.test(f), ci = /\(CI\)/.test(f), np = /\(NP\)/.test(f);
+      if (a.label || !/\(OI\)|\(CI\)/.test(f)) return;
+      if (!dir) { if (oi) out.push({ a: ace(a.who, a.perm, ''), i: true }); return; }
+      if (ci) {
+        var keep = np ? '' : f.replace('(IO)', '').replace('(NP)', '');
+        if (a.split) { out.push({ a: ace(a.who, a.perm, ''), i: true }); out.push({ a: ace(a.who, a.perm, '(OI)(CI)(IO)', { split: true }), i: true }); }
+        else out.push({ a: ace(a.who, a.perm, keep), i: true });
+      } else if (oi && !np) out.push({ a: ace(a.who, a.perm, '(OI)(IO)'), i: true });
+    });
+    return out;
+  };
+  PC.prototype.aclOf = function (parts) {
+    var nodes = this.chain(parts), eff = [];
+    nodes.forEach(function (n, j) {
+      var mine = (n.acl || []).map(function (a) { return { a: a, i: false }; });
+      eff = mine.concat(j > 0 && !n.prot ? inherit(eff, n.d) : []);
+    });
+    return eff;
+  };
+  var aceText = function (e) { return e.a.who + ':' + (e.i ? '(I)' : '') + e.a.f + '(' + e.a.perm + ')'; };
+  PC.prototype.sysAcl = function (parts) { return this.chain(parts).some(function (n) { return n && n.sysacl; }); };
+  PC.prototype.customAcl = function (parts) { return this.chain(parts).some(function (n) { return n && n.custom; }); };
+  /* What the signed-in person's own account and groups may do there: r (read) and w (change). */
+  PC.prototype.rights = function (parts) {
+    var me = HOST + '\\' + this.who(), mine = [me, USRN, EVN, AUN, 'NT AUTHORITY\\INTERACTIVE'].concat(this.groupsOf(this.who()).map(function (g) { return GROUPS[low(g)] ? 'BUILTIN\\' + g : HOST + '\\' + g; }));
+    var r = false, w = false;
+    this.aclOf(parts).forEach(function (e) { if (/\(IO\)/.test(e.a.f) || mine.indexOf(e.a.who) < 0) return; if (/^(F|M|RX|R)$|GR/.test(e.a.perm)) r = true; if (/^(F|M|W)$/.test(e.a.perm)) w = true; });
+    return { r: r, w: w };
+  };
+  var PERMS = /^(F|M|RX|R|W|D|N)$/i;
+  /* A name as Windows finds it: BUILTIN\Users, NT AUTHORITY\Authenticated Users, OFFICE-PC14\Jo, or null if there's nobody by that name. */
+  PC.prototype.sid = function (name) {
+    var n = String(name).replace(/^\*/, ''), k = low(n).replace(/^(builtin|nt authority|office-pc14|\.)\\/, ''), WELL = { users: USRN, administrators: ADMN, guests: 'BUILTIN\\Guests', 'remote desktop users': 'BUILTIN\\Remote Desktop Users', 'authenticated users': AUN, system: SYSN, everyone: EVN, interactive: 'NT AUTHORITY\\INTERACTIVE', 'creator owner': 'CREATOR OWNER' };
+    if (WELL[k]) return WELL[k];
+    if (this.users[k]) return HOST + '\\' + this.users[k].n;
+    if (this.lgroups[k]) return HOST + '\\' + this.lgroups[k].n;
+    return null;
+  };
+  /* Who may change a folder's permissions: an administrator anywhere but Windows' own folders, or its owner (a person's own profile). */
+  PC.prototype.canChange = function (parts) {
+    if (this.sysAcl(parts)) return false;
+    if (this.admin) return true;
+    if (parts.length >= 3 && low(parts[1]) === 'users' && low(parts[2]) === low(this.who())) return true;
+    return this.chain(parts).some(function (n) { return n && n.owner === HOST + '\\Sam'; });
+  };
+  var ICACLS_USE = 'ICACLS name /save aclfile [/T] [/C] [/L] [/Q]\n    stores the DACLs for the files and folders that match the name\n    into aclfile for later use with /restore. Note that SACLs,\n    owner, or integrity labels are not saved.\n\nICACLS directory [/substitute SidOld SidNew [...]] /restore aclfile\n                 [/C] [/L] [/Q]\n    applies the stored DACLs to files in directory.\n\nICACLS name /setowner user [/T] [/C] [/L] [/Q]\n    changes the owner of all matching names. This option does not\n    force a change of ownership; use the takeown.exe utility for\n    that purpose.\n\n(The practice PC shows the start of the help. A real PC goes on to list every option, and the letters for each permission.)';
+  PC.prototype.icacls = function (args) {
+    var me = this, done = [], ok = 0, bad = 0, out = [], i;
+    this.key('icacls');
+    if (!args.length || args[0] === '/?') return ICACLS_USE;
+    var name = args[0], ops = args.slice(1), parts = this.parts(name), n = parts && this.node(parts);
+    var tally = function () { return 'Successfully processed ' + ok + ' files; Failed processing ' + bad + ' files'; };
+    var no = function (msg) { bad++; out.push(me.fail(name + ': ' + msg)); return out.concat([tally()]).join('\n'); };
+    var noWho = function (who) { bad++; out.push(me.fail(who + ': No mapping between account names and security IDs was done.')); return out.concat([tally()]).join('\n'); };
+    if (parts && /^\\\\/.test(parts[0]) && n) return '(The practice PC can’t read the permissions of the file server’s folders. On a real PC, icacls lists them, by the server’s own names for its groups, if you’re allowed to read them.)';
+    if (!n) return no('The system cannot find the file specified.');
+    if (!ops.length) {
+      if (this.sysAcl(parts)) return '(The practice PC doesn’t keep the permissions of Windows’ own folders. On a real PC, icacls lists a long set here, led by NT SERVICE\\TrustedInstaller.)';
+      if (this.locked(parts)) return no('Access is denied.');
+      var lines = this.aclOf(parts).map(aceText);
+      ok = 1;
+      return name + ' ' + lines.map(function (l, j) { return j ? pad('', name.length + 1) + l : l; }).join('\n') + '\n\n' + tally();
+    }
+    var todo = [];
+    for (i = 0; i < ops.length; i++) {
+      var o = low(ops[i]), m;
+      if (/^\/(t|c|q|l)$/.test(o)) continue;
+      if ((m = /^\/grant(:r)?$/.exec(o))) { var g = [], r = !!m[1]; while (i + 1 < ops.length && !/^\//.test(ops[i + 1])) g.push(ops[++i]); if (!g.length) return this.fail('Invalid parameter "' + ops[i] + '"'); todo.push({ k: 'grant', r: r, list: g }); continue; }
+      if ((m = /^\/remove(:g|:d)?$/.exec(o))) { var rm = []; while (i + 1 < ops.length && !/^\//.test(ops[i + 1])) rm.push(ops[++i]); if (!rm.length) return this.fail('Invalid parameter "' + ops[i] + '"'); todo.push({ k: 'remove', list: rm }); continue; }
+      if ((m = /^\/inheritance:(e|d|r)$/.exec(o))) { todo.push({ k: 'inh', how: m[1] }); continue; }
+      if (o === '/reset') { todo.push({ k: 'reset' }); continue; }
+      if (/^\/(deny|save|restore|setowner|findsid|verify|substitute|setintegritylevel)/.test(o)) return MISSING;
+      return this.fail('Invalid parameter "' + ops[i] + '"');
+    }
+    /* each name and permission is checked before anything changes */
+    for (i = 0; i < todo.length; i++) {
+      var t = todo[i];
+      if (t.k === 'grant') {
+        t.aces = [];
+        for (var j = 0; j < t.list.length; j++) {
+          var gm = /^(.+?):((?:\((?:OI|CI|IO|NP)\))*)\(?([A-Za-z]+)\)?$/i.exec(t.list[j]);
+          if (!gm || !PERMS.test(gm[3])) return this.fail('Invalid parameter "' + t.list[j] + '"');
+          var who = this.sid(gm[1]); if (!who) return noWho(gm[1]);
+          var fl = gm[2].toUpperCase(), order = ['(OI)', '(CI)', '(IO)', '(NP)'].filter(function (x) { return fl.indexOf(x) >= 0; }).join('');
+          t.aces.push(ace(who, gm[3].toUpperCase(), order));
+        }
+      }
+      if (t.k === 'remove') { t.sids = []; for (var k2 = 0; k2 < t.list.length; k2++) { var s = this.sid(t.list[k2]); if (!s) return noWho(t.list[k2]); t.sids.push(s); } }
+    }
+    if (!this.canChange(parts) || this.locked(parts)) return no('Access is denied.');
+    var RANK = ['R', 'RX', 'M', 'F'];
+    todo.forEach(function (t) {
+      var own = n.acl || [];
+      if (t.k === 'grant') t.aces.forEach(function (a) {
+        if (t.r) own = own.filter(function (x) { return x.who !== a.who; });
+        var same = own.filter(function (x) { return x.who === a.who && x.f === a.f; })[0];
+        if (same) { if (RANK.indexOf(a.perm) > RANK.indexOf(same.perm)) same.perm = a.perm; }
+        else own = [a].concat(own);
+      });
+      if (t.k === 'remove') own = own.filter(function (x) { return t.sids.indexOf(x.who) < 0; });
+      if (t.k === 'inh') {
+        if (t.how === 'e') n.prot = false;
+        else { if (t.how === 'd' && !n.prot) { var p = parts.slice(0, -1), up = p.length ? me.aclOf(p) : []; own = own.concat(inherit(up, n.d).map(function (e) { return e.a; })); } n.prot = true; }
+      }
+      if (t.k === 'reset') { own = []; n.prot = false; }
+      n.acl = own; n.custom = true;
+    });
+    ok = 1;
+    return 'processed file: ' + name + '\n' + tally();
+  };
+  /* net localgroup, for groups of your own (Level 3): made, filled and removed. Windows' own groups work as before. */
+  PC.prototype.ownGroup = function (rest, sw) {
+    var me = this, k = low(rest[0]), g = this.lgroups[k], add = sw.indexOf('/add') >= 0, del = sw.indexOf('/delete') >= 0 || sw.indexOf('/del') >= 0;
+    if (!g && !(add && rest.length === 1)) return null;
+    this.key(rest.length === 1 && (add || del) ? 'net localgroup /group' : rest.length > 1 ? 'net localgroup /add' : 'net localgroup');
+    if (rest.length === 1 && (add || del)) {
+      if (!this.admin) return this.fail(SYS5);
+      if (add) { if (this.users[k]) return this.fail('System error 1379 has occurred.\n\nThe specified local group already exists.'); this.lgroups[k] = { n: rest[0], c: '' }; return DONE; }
+      delete this.lgroups[k]; keys(this.users).forEach(function (u) { me.users[u].groups = me.users[u].groups.filter(function (x) { return low(x) !== k; }); }); return DONE;
+    }
+    if (rest.length === 1) {
+      var members = keys(this.users).map(function (u) { return me.users[u]; }).filter(function (u) { return u.groups.some(function (x) { return low(x) === k; }); }).map(function (u) { return u.n; }).sort();
+      return pad('Alias name', 15) + g.n + '\n' + pad('Comment', 15) + g.c + '\n\nMembers\n\n' + new Array(80).join('-') + '\n' + members.join('\n') + (members.length ? '\n' : '') + DONE;
+    }
+    if (!this.admin) return this.fail(SYS5);
+    var errs = [];
+    rest.slice(1).forEach(function (name) {
+      var u = me.users[low(name)];
+      if (!u) { errs.push('There is no such global user or group: ' + name + '.\n\nMore help is available by typing NET HELPMSG 3783.'); return; }
+      var has = u.groups.some(function (x) { return low(x) === k; });
+      if (add) { if (has) errs.push('System error 1378 has occurred.\n\nThe specified account name is already a member of the group.'); else u.groups.push(g.n); }
+      else if (del) { if (!has) errs.push('System error 1377 has occurred.\n\nThe specified account name is not a member of the group.'); else u.groups = u.groups.filter(function (x) { return low(x) !== k; }); }
+    });
+    if (!add && !del) return this.fail('The syntax of this command is:\n\nNET LOCALGROUP\n[groupname [/COMMENT:"text"]] [/DOMAIN]');
+    return errs.length ? this.fail(errs[0]) : DONE;
+  };
+  /* net share: the PC's own shared folders. C$, IPC$ and ADMIN$ are Windows' own. */
+  var SHARE_PERM = { read: 'READ', change: 'CHANGE', full: 'FULL' };
+  PC.prototype.netShare = function (rest) {
+    var me = this, sw = rest.filter(function (x) { return /^\//.test(x); }), args = rest.filter(function (x) { return !/^\//.test(x); });
+    this.key('net share');
+    var row = function (a, b, c) { return (pad(a, 13) + pad(b, 32) + (c || '')).replace(/\s+$/, ''); };
+    if (!args.length) {
+      return '\nShare name   Resource                        Remark\n\n' + new Array(80).join('-') + '\n' + [row('C$', 'C:\\', 'Default share'), row('IPC$', '', 'Remote IPC'), row('ADMIN$', 'C:\\WINDOWS', 'Remote Admin')].concat(this.netShares.map(function (s) { return row(s.n, s.path, s.remark); })).join('\n') + '\n' + DONE;
+    }
+    var eq = /^([^=]+)=(.+)$/.exec(args[0]), nm = eq ? eq[1] : args[0], s = this.netShares.filter(function (x) { return low(x.n) === low(nm); })[0];
+    if (sw.some(function (x) { return /^\/del(ete)?$/i.test(x); })) {
+      if (!s) return this.fail('This shared resource does not exist.\n\nMore help is available by typing NET HELPMSG 2310.');
+      if (!this.admin) return this.fail(SYS5);
+      this.netShares = this.netShares.filter(function (x) { return x !== s; }); return s.n + ' was deleted successfully.';
+    }
+    if (!eq) {
+      if (/^(c\$|ipc\$|admin\$)$/i.test(nm)) { var d = { 'c$': ['C$', 'C:\\', 'Default share'], 'ipc$': ['IPC$', '', 'Remote IPC'], 'admin$': ['ADMIN$', 'C:\\WINDOWS', 'Remote Admin'] }[low(nm)]; s = { n: d[0], path: d[1], remark: d[2], perms: [] }; }
+      if (!s) return this.fail('This shared resource does not exist.\n\nMore help is available by typing NET HELPMSG 2310.');
+      var r = function (k, v) { return (pad(k, 18) + (v || '')).replace(/\s+$/, ''); };
+      return [r('Share name', s.n), r('Path', s.path), r('Remark', s.remark), r('Maximum users', 'No limit'), r('Users'), r('Caching', 'Manual caching of documents'), r('Permission', s.perms.length ? s.perms[0].join(', ') : '')].concat(s.perms.slice(1).map(function (p) { return pad('', 18) + p.join(', '); })).join('\n') + '\n\n' + DONE;
+    }
+    if (!this.admin) return this.fail(SYS5);
+    var parts = this.parts(eq[2]), n = parts && this.node(parts);
+    if (!n || !n.d) return this.fail('The system cannot find the file specified.');
+    if (s) return this.fail('System error 2118 has occurred.\n\nThe share name entered is already in use on this server.');
+    var perms = [], bad = null, remark = '';
+    sw.forEach(function (x) {
+      var g = /^\/grant:(.+),(read|change|full)$/i.exec(x), rm = /^\/remark:(.*)$/i.exec(x);
+      if (g) { var who = me.sid(g[1]); if (!who) bad = bad || 'The user name could not be found.\n\nMore help is available by typing NET HELPMSG 2221.'; else perms.push([who, SHARE_PERM[low(g[2])]]); }
+      else if (rm) remark = rm[1];
+      else if (!/^\/(users|unlimited|cache)/i.test(x)) bad = bad || 'The syntax of this command is:\n\nNET SHARE\nsharename\n          sharename=drive:path [/GRANT:user,[READ | CHANGE | FULL]]\n                               [/USERS:number | /UNLIMITED]\n                               [/REMARK:"text"]\n                               [/CACHE:Manual | Documents| Programs | BranchCache | None]\n          sharename [/USERS:number | /UNLIMITED]\n                    [/REMARK:"text"]\n                    [/CACHE:Manual | Documents | Programs | BranchCache | None]\n          {sharename | devicename | drive:path} /DELETE\n          sharename \\\\computername /DELETE';
+    });
+    if (bad) return this.fail(bad);
+    this.netShares.push({ n: nm, path: this.here(this.canon(parts)), remark: remark, perms: perms.length ? perms : [[EVN, 'READ']] });
+    return nm + ' was shared successfully.';
+  };
+
+  /* ── the registry ──
+     A few keys, as Windows 11 25H2 has them. HKEY_CURRENT_USER is the signed-in account's own: Sam's in Sam's Command Prompt, and
+     ITAdmin's in an administrator's, because Run as administrator signs in as ITAdmin. */
+  var HIVES = { hklm: 'HKEY_LOCAL_MACHINE', hkey_local_machine: 'HKEY_LOCAL_MACHINE', hkcu: 'HKEY_CURRENT_USER', hkey_current_user: 'HKEY_CURRENT_USER', hkcr: 'HKEY_CLASSES_ROOT', hkey_classes_root: 'HKEY_CLASSES_ROOT', hku: 'HKEY_USERS', hkey_users: 'HKEY_USERS', hkcc: 'HKEY_CURRENT_CONFIG', hkey_current_config: 'HKEY_CURRENT_CONFIG' };
+  var RUNKEY = 'Software\\Microsoft\\Windows\\CurrentVersion\\Run', POLKEY = 'HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Microsoft\\Windows\\PowerShell';
+  function regTree() {
+    var R = {}, put = function (store, path, vals) { R[store + '|' + low(path)] = { n: path, v: vals.map(function (x) { return { n: x[0], t: x[1], d: x[2] }; }) }; };
+    put('m', 'HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion', [['SystemRoot', 'REG_SZ', 'C:\\WINDOWS'], ['BuildBranch', 'REG_SZ', 'ge_release'], ['CurrentBuild', 'REG_SZ', '26200'], ['CurrentBuildNumber', 'REG_SZ', '26200'],
+      ['CurrentMajorVersionNumber', 'REG_DWORD', 10], ['CurrentMinorVersionNumber', 'REG_DWORD', 0], ['CurrentType', 'REG_SZ', 'Multiprocessor Free'], ['CurrentVersion', 'REG_SZ', '6.3'], ['DisplayVersion', 'REG_SZ', '25H2'], ['EditionID', 'REG_SZ', 'Professional'],
+      ['InstallationType', 'REG_SZ', 'Client'], ['ProductName', 'REG_SZ', 'Windows 10 Pro'], ['RegisteredOrganization', 'REG_SZ', ''], ['RegisteredOwner', 'REG_SZ', 'Sam'], ['ReleaseId', 'REG_SZ', '2009'], ['UBR', 'REG_DWORD', 7623]]);
+    put('m', 'HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run', [['SecurityHealth', 'REG_EXPAND_SZ', '%windir%\\system32\\SecurityHealthSystray.exe']]);
+    put('Sam', 'HKEY_CURRENT_USER\\' + RUNKEY, [['OneDrive', 'REG_SZ', '"C:\\Users\\Sam\\AppData\\Local\\Microsoft\\OneDrive\\OneDrive.exe" /background'], ['PhotoSync', 'REG_SZ', '"C:\\Users\\Sam\\AppData\\Local\\PhotoSync\\PhotoSync.exe" --tray']]);
+    put('ITAdmin', 'HKEY_CURRENT_USER\\' + RUNKEY, [['OneDrive', 'REG_SZ', '"C:\\Users\\ITAdmin\\AppData\\Local\\Microsoft\\OneDrive\\OneDrive.exe" /background']]);
+    return R;
+  }
+  /* A typed key name as { store, n (the name as reg prints it) }, or null if its hive isn't one reg knows. */
+  PC.prototype.regKey = function (typed) {
+    var t = String(typed).replace(/^\\\\\.\\/, '').replace(/\\+$/, ''), m = /^([^\\:]+):?(\\.*)?$/.exec(t);
+    if (!m || !HIVES[low(m[1])]) return null;
+    var hive = HIVES[low(m[1])], rest = (m[2] || '');
+    return { store: hive === 'HKEY_CURRENT_USER' ? this.who() : 'm', n: hive + rest, hive: hive };
+  };
+  /* A key as it stands: its values, and the keys just below it (made up from the deeper keys the practice PC holds). */
+  PC.prototype.regGet = function (k) {
+    var R = this.reg, at = k.store + '|' + low(k.n), mine = R[at], subs = {}, pre = at + '\\';
+    keys(R).forEach(function (x) { if (x.indexOf(pre) === 0) { var nm = R[x].n.slice(k.n.length + 1).split('\\')[0]; subs[low(nm)] = k.n + '\\' + nm; } });
+    if (!mine && !keys(subs).length) return null;
+    return { n: mine ? mine.n : k.n, v: mine ? mine.v : [], subs: keys(subs).sort().map(function (x) { return subs[x]; }), at: at };
+  };
+  var regData = function (v) { return v.t === 'REG_DWORD' ? '0x' + Number(v.d).toString(16) : v.t === 'REG_MULTI_SZ' ? [].concat(v.d).join('\\0') : String(v.d); };
+  var REG_NONE = 'ERROR: The system was unable to find the specified registry key or value.', REG_NOTE = '(The practice PC’s registry holds only the keys the lessons use. A real one has hundreds of thousands, and far more here.)';
+  var REG_USE = '\nREG Operation [Parameter List]\n\n  Operation  [ QUERY   | ADD    | DELETE  | COPY    |\n               SAVE    | LOAD   | UNLOAD  | RESTORE |\n               COMPARE | EXPORT | IMPORT  | FLAGS ]\n\nReturn Code: (Except for REG COMPARE)\n\n  0 - Successful\n  1 - Failed\n\nFor help on a specific operation type:\n\n  REG Operation /?\n\n(The practice PC shows the start of the help.)';
+  PC.prototype.regCmd = function (args) {
+    var me = this, op = low(args[0] || ''), rest = args.slice(1), sw = rest.filter(function (x) { return /^\//.test(x); }).map(low), plain = rest.filter(function (x) { return !/^\//.test(x); });
+    var opt = function (name) { var i = rest.map(low).indexOf(name); return i >= 0 && rest[i + 1] !== undefined ? rest[i + 1] : null; };
+    this.key('reg');
+    if (!op) return this.fail('ERROR: Invalid syntax.\nType "REG /?" for usage.');
+    if (op === '/?') return REG_USE;
+    var usage = function (o) { return me.fail('ERROR: Invalid syntax.\nType "REG ' + o.toUpperCase() + ' /?" for usage.'); };
+    if (op === 'query') {
+      this.key('reg query');
+      if (!plain.length) return usage(op);
+      var k = this.regKey(plain[0]); if (!k) return this.fail('ERROR: Invalid key name.\nType "REG QUERY /?" for usage.');
+      var g = this.regGet(k); if (!g) return this.fail(REG_NONE);
+      var vn = opt('/v'), line = function (v) { return '    ' + v.n + '    ' + v.t + '    ' + regData(v); };
+      if (vn !== null) { var v = g.v.filter(function (x) { return low(x.n) === low(vn); })[0]; if (!v) return this.fail(REG_NONE); return '\n' + g.n + '\n' + line(v) + '\n'; }
+      var out = g.v.length ? '\n' + g.n + '\n' + g.v.map(line).join('\n') + '\n' : '';
+      if (g.subs.length) out += '\n' + g.subs.join('\n') + '\n';
+      if (g.subs.length || /CurrentVersion$/i.test(g.n) && /Windows NT/i.test(g.n)) out += '\n' + REG_NOTE;
+      return out;
+    }
+    if (op === 'export') {
+      this.key('reg export');
+      if (plain.length < 2) return usage(op);
+      var ek = this.regKey(plain[0]), eg = ek && this.regGet(ek); if (!ek) return this.fail('ERROR: Invalid key name.\nType "REG EXPORT /?" for usage.');
+      if (!eg) return this.fail(REG_NONE);
+      var text = this.regFile(ek), file = plain[1], fp = this.parts(file), there = fp && this.node(fp);
+      var write = function () { var r = me.writeFile(file, text, false); if (r) return r; var f = me.node(fp); f.size = 2 + 2 * bytes(text); return 'The operation completed successfully.'; };
+      if (there && sw.indexOf('/y') < 0) { var ask = 'File ' + file + ' already exists. Overwrite (Yes/No)?'; var wait = function (a) { a = low(a.trim()); if (a === 'y' || a === 'yes') return write(); if (a === 'n' || a === 'no') return 'The operation completed successfully.'; me.pending = wait; return ask; }; this.pending = wait; return ask; }
+      return write();
+    }
+    if (op === 'import') {
+      this.key('reg import');
+      if (!plain.length) return usage(op);
+      var ip = this.parts(plain[0]), f2 = ip && this.node(ip);
+      if (!f2 || f2.d || f2.text === null) return this.fail('ERROR: Error opening the file. There may be a disk or file system error.');
+      var keysIn = this.regParse(f2.text);
+      if (!keysIn) return this.fail('ERROR: The specified file is not a registry script.\n\nYou can only import binary registry files from within the registry editor.');
+      if (keysIn.some(function (x) { return x.k.store === 'm'; }) && !this.admin) return this.fail('ERROR: Error accessing the registry.');
+      keysIn.forEach(function (x) { var at = x.k.store + '|' + low(x.k.n), cur = me.reg[at] || (me.reg[at] = { n: x.k.n, v: [] }); x.v.forEach(function (v) { var o = cur.v.filter(function (y) { return low(y.n) === low(v.n); })[0]; if (o) { o.t = v.t; o.d = v.d; } else cur.v.push(v); }); });
+      this.syncPolicy(); return 'The operation completed successfully.';
+    }
+    if (op === 'delete' || op === 'add') {
+      if (!plain.length) return usage(op);
+      var dk = this.regKey(plain[0]); if (!dk) return this.fail('ERROR: Invalid key name.\nType "REG ' + op.toUpperCase() + ' /?" for usage.');
+      if (dk.store === 'm' && !this.admin) return this.fail('ERROR: Access is denied.');
+      var force = sw.indexOf('/f') >= 0, dname = opt('/v');
+      var ask2 = function (q, then) { if (force) return then(); var w = function (a) { a = low(a.trim()); if (a === 'y' || a === 'yes') return then(); if (a === 'n' || a === 'no') return ''; me.pending = w; return q; }; me.pending = w; return q; };
+      if (op === 'add') {
+        this.key('reg add');
+        var at2 = dk.store + '|' + low(dk.n), cur2 = this.reg[at2], t = (opt('/t') || 'REG_SZ').toUpperCase(), d = opt('/d') || '';
+        if (dname === null) { if (!cur2) this.reg[at2] = { n: dk.n, v: [] }; return 'The operation completed successfully.'; }
+        var add = function () { var c = me.reg[at2] || (me.reg[at2] = { n: dk.n, v: [] }), o = c.v.filter(function (y) { return low(y.n) === low(dname); })[0], val = t === 'REG_DWORD' ? (/^0x/i.test(d) ? parseInt(d, 16) : +d || 0) : d; if (o) { o.t = t; o.d = val; } else c.v.push({ n: dname, t: t, d: val }); me.syncPolicy(); return 'The operation completed successfully.'; };
+        if (cur2 && cur2.v.some(function (y) { return low(y.n) === low(dname); })) return ask2('Value ' + dname + ' exists, overwrite(Yes/No)?', add);
+        return add();
+      }
+      this.key('reg delete');
+      var dg = this.regGet(dk); if (!dg) return this.fail(REG_NONE);
+      if (dname !== null) {
+        var cur3 = this.reg[dg.at], hit = cur3 && cur3.v.filter(function (y) { return low(y.n) === low(dname); })[0];
+        if (!hit) return this.fail(REG_NONE);
+        return ask2('Delete the registry value ' + hit.n + ' (Yes/No)?', function () { cur3.v = cur3.v.filter(function (y) { return y !== hit; }); me.syncPolicy(); return 'The operation completed successfully.'; });
+      }
+      return ask2('Permanently delete the registry key ' + dg.n + ' (Yes/No)?', function () { keys(me.reg).forEach(function (x) { if (x === dg.at || x.indexOf(dg.at + '\\') === 0) delete me.reg[x]; }); me.syncPolicy(); return 'The operation completed successfully.'; });
+    }
+    if (/^(copy|save|load|unload|restore|compare|flags)$/.test(op)) return MISSING;
+    return this.fail('ERROR: Invalid syntax.\nType "REG /?" for usage.');
+  };
+  /* What reg export writes: a .reg file that regedit and reg import can read back. */
+  var esc = function (s) { return String(s).replace(/\\/g, '\\\\').replace(/"/g, '\\"'); };
+  var hex2 = function (s) { var b = []; String(s).split('').forEach(function (ch) { var c = ch.charCodeAt(0); b.push(('0' + (c & 255).toString(16)).slice(-2), ('0' + (c >> 8).toString(16)).slice(-2)); }); return b.concat(['00', '00']).join(','); };
+  PC.prototype.regFile = function (k) {
+    var me = this, pre = k.store + '|' + low(k.n), out = ['Windows Registry Editor Version 5.00', ''];
+    keys(this.reg).filter(function (x) { return x === pre || x.indexOf(pre + '\\') === 0; }).sort().forEach(function (x) {
+      var r = me.reg[x]; out.push('[' + r.n + ']');
+      r.v.forEach(function (v) { out.push('"' + esc(v.n) + '"=' + (v.t === 'REG_DWORD' ? 'dword:' + ('0000000' + Number(v.d).toString(16)).slice(-8) : v.t === 'REG_EXPAND_SZ' ? 'hex(2):' + hex2(v.d) : '"' + esc(v.d) + '"')); });
+      out.push('');
+    });
+    return out.join('\n') + '\n';
+  };
+  PC.prototype.regParse = function (text) {
+    var me = this, lines = String(text).split('\n'), out = [], cur = null;
+    if (!/^Windows Registry Editor Version 5\.00/.test(lines[0] || '')) return null;
+    lines.slice(1).forEach(function (l) {
+      var m;
+      if ((m = /^\[(.+)\]$/.exec(l))) { var k = me.regKey(m[1]); cur = k ? { k: k, v: [] } : null; if (cur) out.push(cur); return; }
+      if (cur && (m = /^"((?:[^"\\]|\\.)*)"=(.*)$/.exec(l))) {
+        var nm = m[1].replace(/\\(.)/g, '$1'), d = m[2], dv;
+        if ((dv = /^"(.*)"$/.exec(d))) cur.v.push({ n: nm, t: 'REG_SZ', d: dv[1].replace(/\\(.)/g, '$1') });
+        else if ((dv = /^dword:([0-9a-f]{8})$/i.exec(d))) cur.v.push({ n: nm, t: 'REG_DWORD', d: parseInt(dv[1], 16) });
+        else if ((dv = /^hex\(2\):(.*)$/i.exec(d))) { var bs = dv[1].split(','), s = ''; for (var i = 0; i + 1 < bs.length; i += 2) { var c = parseInt(bs[i], 16) + 256 * parseInt(bs[i + 1], 16); if (c) s += String.fromCharCode(c); } cur.v.push({ n: nm, t: 'REG_EXPAND_SZ', d: s }); }
+      }
+    });
+    return out;
+  };
+
+  /* ── Group Policy ──
+     OFFICE-PC14 isn't joined to a domain, so its policy is Local Group Policy (gpedit.msc). A step's `@gpo AllSigned` is a policy that
+     sets the execution policy: it lives in HKLM\SOFTWARE\Policies, shows as MachinePolicy, and gpupdate puts it back if it's removed. */
+  PC.prototype.setGpo = function (pol) {
+    this.gpo = { ExecutionPolicy: pol };
+    this.reg['m|' + low(POLKEY)] = { n: POLKEY, v: [{ n: 'EnableScripts', t: 'REG_DWORD', d: 1 }, { n: 'ExecutionPolicy', t: 'REG_SZ', d: pol }] };
+    this.syncPolicy();
+  };
+  PC.prototype.syncPolicy = function () {
+    var k = this.reg && this.reg['m|' + low(POLKEY)], on = k && k.v.filter(function (v) { return v.n === 'EnableScripts'; })[0], p = k && k.v.filter(function (v) { return v.n === 'ExecutionPolicy'; })[0];
+    this.policy.MachinePolicy = on && on.d === 1 && p ? String(p.d) : 'Undefined';
+  };
+  PC.prototype.gpresult = function (args) {
+    var a = args.map(low), sc = a.indexOf('/scope') >= 0 ? a[a.indexOf('/scope') + 1] : null, me = this, who = this.who();
+    this.key('gpresult');
+    if (!a.length || a.indexOf('/?') >= 0) return 'GPRESULT [/S system [/U username [/P [password]]]] [/SCOPE scope]\n           [/USER targetusername] [/R | /V | /Z] [(/X | /H) <filename> [/F]]\n\nDescription:\n    This command line tool displays the Resultant Set of Policy (RSoP)\n    information for a target user and computer.\n\n(The practice PC shows the start of the help.)';
+    if (a.indexOf('/r') < 0) return MISSING;
+    var t = this.gpTime || '09/12/2026 at 08:58:10';
+    var part = function (title, gpo) {
+      return '\n\n\n' + title + '\n' + new Array(title.length + 2).join('-') + '\n\n    Last time Group Policy was applied: ' + t + '\n    Group Policy was applied from:      N/A\n    Group Policy slow link threshold:   500 kbps\n    Domain Name:                        ' + HOST + '\n    Domain Type:                        <Local Computer>\n\n    Applied Group Policy Objects\n    -----------------------------\n        ' + (gpo ? 'Local Group Policy' : 'N/A') +
+        (gpo ? '' : '\n\n    The following GPOs were not applied because they were filtered out\n    -------------------------------------------------------------------\n        Local Group Policy\n            Filtering:  Not Applied (Empty)');
+    };
+    var head = '\nMicrosoft (R) Windows (R) Operating System Group Policy Result tool v2.0\n© Microsoft Corporation. All rights reserved.\n\nCreated on ' + TODAY + ' at ' + NOW + ':22\n\n\n' + 'RSOP data for ' + HOST + '\\' + who + ' on ' + HOST + ' : Logging Mode\n' + new Array(('RSOP data for ' + HOST + '\\' + who + ' on ' + HOST + ' : Logging Mode').length + 1).join('-') +
+      '\n\nOS Configuration:            Standalone Workstation\nOS Version:                  10.0.26200\nSite Name:                   N/A\nRoaming Profile:             N/A\nLocal Profile:               C:\\Users\\' + who + '\nConnected over a slow link?: No';
+    var out = head;
+    if (sc !== 'user') { if (!this.admin) { if (sc === 'computer') return this.fail('ERROR: Access denied'); } else out += part('COMPUTER SETTINGS', !!this.gpo); }
+    if (sc !== 'computer') out += part('USER SETTINGS', false);
+    return out + '\n\n(The practice PC leaves out the list of security groups that each part ends with.' + (this.admin || sc === 'user' ? ')' : ' The computer’s part needs an administrator’s Command Prompt.)');
+  };
+  PC.prototype.gpupdate = function (args) {
+    this.key('gpupdate');
+    if (args.indexOf('/?') >= 0) return 'Syntax: GpUpdate [/Target:{Computer | User}] [/Force] [/Wait:<value>]\n                [/Logoff] [/Boot] [/Sync]\n\n(The practice PC shows the start of the help.)';
+    if (this.gpo) this.setGpo(this.gpo.ExecutionPolicy);
+    this.gpTime = TODAY + ' at ' + NOW + ':40';
+    return 'Updating policy...\n\nComputer Policy update has completed successfully.\nUser Policy update has completed successfully.\n';
+  };
+
+  /* ── scheduled tasks ── */
+  function taskList() {
+    var T = function (path, name, o) { return { path: path, name: name, state: o.state || 'Ready', next: o.next || 'N/A', last: o.last, result: o.result || 0, author: o.author || 'Microsoft Corporation', exe: o.exe, args: o.args || '', user: o.user || 'SYSTEM', type: o.type, start: o.start || 'N/A', sdate: o.sdate || 'N/A', days: o.days || 'N/A', mode: o.mode || 'Background only', own: o.own || null, desc: o.desc || '' }; };
+    return [T('\\', 'PhotoSync Updater', { next: '10/12/2026 03:00:00', last: '09/12/2026 03:00:01', author: HOST + '\\Sam', exe: 'C:\\Users\\Sam\\AppData\\Local\\PhotoSync\\PhotoSyncUpdate.exe', args: '/silent /restart', user: 'Sam', type: 'Daily ', start: '03:00:00', sdate: '01/12/2026', days: 'Every 1 day(s)', mode: 'Interactive only', own: 'Sam', desc: 'Keeps PhotoSync up to date.' }),
+      T('\\Microsoft\\Windows\\Defrag\\', 'ScheduledDefrag', { last: '04/12/2026 10:12:40', exe: '%windir%\\system32\\defrag.exe', args: '-c -h -o -$', type: 'At idle time, Weekly', desc: 'This task optimizes local storage drives.' }),
+      T('\\Microsoft\\Windows\\SystemRestore\\', 'SR', { last: '07/12/2026 16:04:58', exe: '%windir%\\system32\\rundll32.exe', args: '/d srrstr.dll,ExecuteScheduledSPPCreation', type: 'Daily ', start: '00:00:00', sdate: '01/01/1999', days: 'Every 1 day(s)', desc: 'This task creates regular system protection points.' }),
+      T('\\Microsoft\\Windows\\WindowsUpdate\\', 'Scheduled Start', { last: '09/12/2026 08:59:40', exe: 'C:\\WINDOWS\\system32\\sc.exe', args: 'start wuauserv', type: 'On an event' , desc: 'This task is used to start the Windows Update service when needed to perform scheduled operations such as scans.' })];
+  }
+  var TASKNOTE = '(The practice PC lists a few tasks. A real PC has well over a hundred, most of them Windows’ own, in many more folders.)';
+  PC.prototype.findTask = function (name, path) {
+    var n = String(name || '').replace(/^\\+/, ''), bits = n.split('\\'), leaf = low(bits.pop()), dir = bits.length ? '\\' + bits.join('\\') + '\\' : null;
+    return this.tasks.filter(function (t) { return low(t.name) === leaf && (dir === null ? (path === undefined || path === null || low(t.path) === low(path)) : low(t.path) === low(dir)); })[0] || null;
+  };
+  PC.prototype.mayRunTasks = function (t) { return this.admin || t.own === this.who(); };
+  PC.prototype.schtasks = function (args) {
+    var me = this, a = args.map(low), op = a[0] || '/query', get = function (o) { var i = a.indexOf(o); return i >= 0 && args[i + 1] !== undefined && !/^\//.test(args[i + 1]) ? args[i + 1] : null; };
+    this.key('schtasks');
+    if (!/^\//.test(op)) return this.fail('ERROR: Invalid argument/option - \'' + args[0] + '\'.\nType "SCHTASKS /?" for usage.');
+    if (op === '/?') return '\nSCHTASKS /parameter [arguments]\n\nDescription:\n    Enables an administrator to create, delete, query, change, run and\n    end scheduled tasks on a local or remote system.\n\nParameter List:\n    /Create         Creates a new scheduled task.\n\n    /Delete         Deletes the scheduled task(s).\n\n    /Query          Displays all scheduled tasks.\n\n    /Change         Changes the properties of scheduled task.\n\n    /Run            Runs the scheduled task on demand.\n\n    /End            Stops the currently running scheduled task.\n\n(The practice PC shows the start of the help.)';
+    var tn = get('/tn'), list = a.indexOf('/fo') >= 0 && low(get('/fo') || '') === 'list', verbose = a.indexOf('/v') >= 0;
+    var NOTASK = 'ERROR: The system cannot find the file specified.';
+    if (op === '/query') {
+      this.key('schtasks /query');
+      var ts = this.tasks;
+      if (tn !== null) { var one = this.findTask(tn); if (!one) return this.fail(NOTASK); ts = [one]; }
+      if (verbose && !list) return '(The practice PC shows /v only as a list: add /fo list.)';
+      var folders = [];
+      ts.forEach(function (t) { var f = folders.filter(function (x) { return x.p === t.path; })[0]; if (!f) folders.push(f = { p: t.path, ts: [] }); f.ts.push(t); });
+      var shown = folders.map(function (f) {
+        var fname = f.p === '\\' ? '\\' : f.p.replace(/\\$/, '');
+        if (!list) return '\nFolder: ' + fname + '\nTaskName                                 Next Run Time          Status\n======================================== ====================== ===============\n' + f.ts.map(function (t) { return (pad(t.name.length > 40 ? t.name.slice(0, 40) : t.name, 41) + pad(t.state === 'Disabled' ? 'N/A' : t.next, 23) + t.state).replace(/\s+$/, ''); }).join('\n');
+        return '\nFolder: ' + fname + '\n' + f.ts.map(function (t) { return me.taskLines(t, verbose); }).join('\n\n');
+      }).join('\n');
+      return shown + (tn === null ? '\n\n' + TASKNOTE : '');
+    }
+    if (op === '/create') {
+      this.key('schtasks /create');
+      var sc = get('/sc'), tr = get('/tr'), st = get('/st') || NOW, ru = get('/ru'), force = a.indexOf('/f') >= 0;
+      if (tn === null) return this.fail('ERROR: Invalid syntax. Mandatory option \'tn\' is missing.\nType "SCHTASKS /CREATE /?" for usage.');
+      if (sc === null) return this.fail('ERROR: Invalid syntax. Mandatory option \'sc\' is missing.\nType "SCHTASKS /CREATE /?" for usage.');
+      if (tr === null) return this.fail('ERROR: Invalid syntax. Mandatory option \'tr\' is missing.\nType "SCHTASKS /CREATE /?" for usage.');
+      var SC = { minute: 'One Time Only, Minute ', hourly: 'Hourly ', daily: 'Daily ', weekly: 'Weekly', monthly: 'Monthly', once: 'One Time Only', onstart: 'At system start up', onlogon: 'At logon time', onidle: 'At idle time' };
+      if (!SC[low(sc)]) return this.fail('ERROR: Invalid Schedule Type specified.\nType "SCHTASKS /CREATE /?" for usage.');
+      if (!/^\d\d:\d\d$/.test(st)) return this.fail('ERROR: Invalid Start Time.');
+      var sys = ru !== null && /^(system|nt authority\\system|)$/i.test(ru);
+      if (sys && !this.admin) return this.fail('ERROR: Access is denied.');
+      var name = tn.replace(/^\\+/, ''), bits = name.split('\\'), leaf = bits.pop(), path = bits.length ? '\\' + bits.join('\\') + '\\' : '\\';
+      var timed = /^(minute|hourly|daily|weekly|monthly|once)$/i.test(sc), next = timed ? (st > NOW ? TODAY : '10/12/2026') + ' ' + st + ':00' : 'N/A';
+      var make = function () {
+        me.tasks = me.tasks.filter(function (t) { return !(low(t.name) === low(leaf) && low(t.path) === low(path)); });
+        var trm = /^"([^"]+)"\s*(.*)$/.exec(tr) || /^(\S+)\s*(.*)$/.exec(tr);
+        me.tasks.push({ path: path, name: leaf, state: 'Ready', next: next, last: null, result: 267011, author: HOST + '\\' + me.who(), exe: trm[1], args: trm[2], user: sys ? 'SYSTEM' : me.who(), type: SC[low(sc)], start: timed ? st + ':00' : 'N/A', sdate: timed ? TODAY : 'N/A', days: /daily/i.test(sc) ? 'Every 1 day(s)' : 'N/A', mode: sys ? 'Background only' : 'Interactive only', own: sys ? null : me.who(), desc: '' });
+        me.tasks.sort(function (x, y) { return x.path === y.path ? (low(x.name) < low(y.name) ? -1 : 1) : x.path === '\\' ? -1 : y.path === '\\' ? 1 : low(x.path) < low(y.path) ? -1 : 1; });
+        return (sys ? 'INFO: The task will be created under user name ("NT AUTHORITY\\SYSTEM").\n' : '') + 'SUCCESS: The scheduled task "' + leaf + '" has successfully been created.';
+      };
+      if (this.findTask(tn) && !force) { var q = 'WARNING: The task name "' + leaf + '" already exists. Do you want to replace it (Y/N)? '; var w = function (x) { x = low(x.trim()); if (x === 'y' || x === 'yes') return make(); if (x === 'n' || x === 'no') return 'SUCCESS: The scheduled task "' + leaf + '" was not created.'; me.pending = w; return q; }; this.pending = w; return q; }
+      return make();
+    }
+    if (op === '/change' || op === '/run' || op === '/delete' || op === '/end') {
+      if (op === '/end') return MISSING;
+      this.key('schtasks ' + op);
+      if (tn === null) return this.fail('ERROR: Invalid syntax. Mandatory option \'tn\' is missing.\nType "SCHTASKS ' + op.toUpperCase() + ' /?" for usage.');
+      var t = this.findTask(tn); if (!t) return this.fail(NOTASK);
+      if (!this.mayRunTasks(t)) return this.fail('ERROR: Access is denied.');
+      if (op === '/change') {
+        var en = a.indexOf('/enable') >= 0, dis = a.indexOf('/disable') >= 0;
+        if (en === dis && get('/tr') === null && get('/st') === null) return this.fail('ERROR: Invalid syntax.\nType "SCHTASKS /CHANGE /?" for usage.');
+        if (dis) t.state = 'Disabled'; if (en) t.state = 'Ready';
+        if (get('/st') !== null) { t.start = get('/st') + ':00'; t.next = (get('/st') > NOW ? TODAY : '10/12/2026') + ' ' + get('/st') + ':00'; }
+        if (get('/tr') !== null) { var m2 = /^"([^"]+)"\s*(.*)$/.exec(get('/tr')) || /^(\S+)\s*(.*)$/.exec(get('/tr')); t.exe = m2[1]; t.args = m2[2]; }
+        return 'SUCCESS: The parameters of scheduled task "' + t.name + '" have been changed.';
+      }
+      if (op === '/run') return this.runTask(t, 'SUCCESS: Attempted to run the scheduled task "' + t.name + '".');
+      var del = function () { me.tasks = me.tasks.filter(function (x) { return x !== t; }); return 'SUCCESS: The scheduled task "' + t.name + '" was successfully deleted.'; };
+      if (a.indexOf('/f') >= 0) return del();
+      var q2 = 'WARNING: Are you sure you want to remove the task "' + t.name + '" (Y/N)? ', w2 = function (x) { x = low(x.trim()); if (x === 'y' || x === 'yes') return del(); if (x === 'n' || x === 'no') return 'INFO: The scheduled task "' + t.name + '" was not deleted.'; me.pending = w2; return q2; };
+      this.pending = w2; return q2;
+    }
+    return this.fail('ERROR: Invalid argument/option - \'' + args[0] + '\'.\nType "SCHTASKS /?" for usage.');
+  };
+  /* A task run now: PhotoSync's updater restarts the PC, as it does at three every morning. */
+  PC.prototype.runTask = function (t, said) {
+    t.last = TODAY + ' ' + NOW + ':05'; t.result = 0;
+    if (/\/restart/.test(t.args) && t.state !== 'Disabled') return said + '\n' + this.restart();
+    return said;
+  };
+  PC.prototype.taskLines = function (t, verbose) {
+    var r = function (k, v) { return (pad(k + ':', verbose ? 38 : 15) + v).replace(/\s+$/, ''); };
+    var base = [r('HostName', HOST), r('TaskName', t.path + t.name), r('Next Run Time', t.state === 'Disabled' ? 'N/A' : t.next), r('Status', t.state), r('Logon Mode', t.mode)];
+    if (!verbose) return base.join('\n');
+    return base.concat([r('Last Run Time', t.last || 'N/A'), r('Last Result', String(t.result)), r('Author', t.author), r('Task To Run', (/\s/.test(t.exe) ? '"' + t.exe + '"' : t.exe) + (t.args ? ' ' + t.args : '')), r('Start In', 'N/A'), r('Comment', t.desc || 'N/A'),
+      r('Scheduled Task State', t.state === 'Disabled' ? 'Disabled' : 'Enabled'), r('Idle Time', 'Disabled'), r('Power Management', 'Stop On Battery Mode, No Start On Batteries'), r('Run As User', t.user), r('Delete Task If Not Rescheduled', 'Disabled'), r('Stop Task If Runs X Hours and X Mins', '72:00:00'),
+      r('Schedule', 'Scheduling data is not available in this format.'), r('Schedule Type', t.type), r('Start Time', t.start), r('Start Date', t.sdate), r('End Date', 'N/A'), r('Days', t.days), r('Months', 'N/A'), r('Repeat: Every', 'Disabled'), r('Repeat: Until: Time', 'Disabled'), r('Repeat: Until: Duration', 'Disabled'), r('Repeat: Stop If Still Running', 'Disabled')]).join('\n');
+  };
+
+  /* ── event logs ── [when, Id, level (1 Critical, 2 Error, 3 Warning, 4 Information, 0 the Security log's), provider, message] newest first */
+  var LEVELS = { 0: 'Information', 1: 'Critical', 2: 'Error', 3: 'Warning', 4: 'Information', 5: 'Verbose' };
+  var FAIL4625 = function (t) { return [t, 4625, 0, 'Microsoft-Windows-Security-Auditing', 'An account failed to log on.\n\nSubject:\n\tSecurity ID:\t\tS-1-5-18\n\tAccount Name:\t\tOFFICE-PC14$\n\tAccount Domain:\t\tWORKGROUP\n\tLogon ID:\t\t0x3E7\n\nLogon Type:\t\t\t2\n\nAccount For Which Logon Failed:\n\tSecurity ID:\t\tS-1-0-0\n\tAccount Name:\t\tJo\n\tAccount Domain:\t\tOFFICE-PC14\n\nFailure Information:\n\tFailure Reason:\t\tUnknown user name or bad password.\n\tStatus:\t\t\t0xC000006D\n\tSub Status:\t\t0xC000006A']; };
+  function eventLogs() {
+    var sec = [['08/12/2026 09:02:14', 4740, 0, 'Microsoft-Windows-Security-Auditing', 'A user account was locked out.\n\nSubject:\n\tSecurity ID:\t\tS-1-5-18\n\tAccount Name:\t\tOFFICE-PC14$\n\tAccount Domain:\t\tWORKGROUP\n\tLogon ID:\t\t0x3E7\n\nAccount That Was Locked Out:\n\tSecurity ID:\t\tS-1-5-21-3518846052-1873923170-2648521037-1002\n\tAccount Name:\t\tJo\n\nAdditional Information:\n\tCaller Computer Name:\tOFFICE-PC14']];
+    ['09:02:13', '09:02:09', '09:02:05', '09:02:01', '09:01:57', '09:01:53', '09:01:49', '09:01:45', '09:01:41', '09:01:37'].forEach(function (t) { sec.push(FAIL4625('08/12/2026 ' + t)); });
+    sec.push(['08/12/2026 08:57:02', 4624, 0, 'Microsoft-Windows-Security-Auditing', 'An account was successfully logged on.\n\nSubject:\n\tSecurity ID:\t\tS-1-5-18\n\tAccount Name:\t\tOFFICE-PC14$\n\tAccount Domain:\t\tWORKGROUP\n\tLogon ID:\t\t0x3E7\n\nLogon Information:\n\tLogon Type:\t\t2\n\nNew Logon:\n\tAccount Name:\t\tSam\n\tAccount Domain:\t\tOFFICE-PC14']);
+    return {
+      System: [['09/12/2026 08:59:41', 7036, 4, 'Service Control Manager', 'The Windows Update service entered the running state.'],
+        ['08/12/2026 14:22:07', 19, 4, 'Microsoft-Windows-WindowsUpdateClient', 'Installation Successful: Windows successfully installed the following update: Security Intelligence Update for Microsoft Defender Antivirus - KB2267602 (Version 1.441.212.0) - Current Channel (Broad)'],
+        ['05/12/2026 10:31:44', 1014, 3, 'Microsoft-Windows-DNS-Client', 'Name resolution for the name wpad timed out after none of the configured DNS servers responded.'],
+        ['02/12/2026 11:52:41', 6008, 2, 'EventLog', 'The previous system shutdown at 11:47:03 on 02/12/2026 was unexpected.'],
+        ['02/12/2026 11:52:30', 41, 1, 'Microsoft-Windows-Kernel-Power', 'The system has rebooted without cleanly shutting down first. This error could be caused if the system stopped responding, crashed, or lost power unexpectedly.']],
+      Application: [['09/12/2026 08:58:31', 16384, 4, 'Microsoft-Windows-Security-SPP', 'Successfully scheduled Software Protection service for re-start at 2026-12-10T08:58:31Z. Reason: RulesEngine.'],
+        ['07/12/2026 16:05:55', 11707, 4, 'MsiInstaller', 'Product: PhotoSync -- Installation completed successfully.'],
+        ['04/12/2026 15:40:12', 1002, 2, 'Application Hang', 'The program EXCEL.EXE version 16.0.19328.20190 stopped interacting with Windows and was closed. To see if more information about the problem is available, check the problem history in the Security and Maintenance control panel.\nProcess ID: 2a14\nStart Time: 01db2e5c8f6a1b20\nTermination Time: 4294967295\nApplication Path: C:\\Program Files\\Microsoft Office\\root\\Office16\\EXCEL.EXE']],
+      Security: sec,
+      Setup: [['08/12/2026 14:21:50', 2, 4, 'Microsoft-Windows-Servicing', 'Package KB5072033 was successfully changed to the Installed state.']]
+    };
+  }
+  /* @overnight: PhotoSync's updater restarted the PC at three in the morning, as its task says. */
+  PC.prototype.overnight = function () {
+    this.logs.System = [['09/12/2026 03:01:12', 6005, 4, 'EventLog', 'The Event log service was started.'], ['09/12/2026 03:00:09', 6006, 4, 'EventLog', 'The Event log service was stopped.'],
+      ['09/12/2026 03:00:04', 1074, 4, 'User32', 'The process C:\\Users\\Sam\\AppData\\Local\\PhotoSync\\PhotoSyncUpdate.exe (OFFICE-PC14) has initiated the restart of computer OFFICE-PC14 on behalf of user OFFICE-PC14\\Sam for the following reason: Other (Unplanned)\n Reason Code: 0x0\n Shutdown Type: restart\n Comment: ']].concat(this.logs.System.slice(1));
+    this.logs.System.unshift(['09/12/2026 08:59:41', 7036, 4, 'Service Control Manager', 'The Windows Update service entered the running state.']);
+    this.sys.boot = '09/12/2026, 03:01:02';
+  };
+  var EV_T = 'System.Diagnostics.Eventing.Reader.EventLogRecord', MSGW = 119 - 26 - 1 - 8 - 1 - 16 - 1;
+  PC.prototype.evObj = function (e, log) {
+    var o = obj(EV_T, { Message: e[4], Id: e[1], Version: 0, Qualifiers: null, Level: e[2], Task: 0, Opcode: 0, Keywords: null, RecordId: 1000 + e[1], ProviderName: e[3], LogName: log, ProcessId: 4, ThreadId: 96, MachineName: HOST, UserId: null, TimeCreated: dt(e[0]), LevelDisplayName: LEVELS[e[2]], OpcodeDisplayName: 'Info', TaskDisplayName: null, KeywordsDisplayNames: log === 'Security' ? [/^46|^47/.test(String(e[1])) && e[1] !== 4624 ? 'Audit Failure' : 'Audit Success'] : [] });
+    o.str = EV_T; o.wrap = true; return o;
+  };
+  var msgCell = function (o) { var m = String(o.p.Message || ''), nl = m.indexOf('\n'); if (nl >= 0) m = m.slice(0, nl) + '...'; return m.length > MSGW ? m.slice(0, MSGW - 3) + '...' : m; };
+  var EVCOLS = [['TimeCreated', 26, '', 'TimeCreated'], ['Id', 8, 'R', 'Id'], ['LevelDisplayName', 16, '', 'LevelDisplayName'], ['Message', null, '', msgCell]];
+
+  /* ── updates and restore points ── */
+  var HOTFIXES = [['Update', 'KB5054979', '14/03/2025'], ['Update', 'KB5066131', '14/10/2026'], ['Security Update', 'KB5068861', '11/11/2026'], ['Security Update', 'KB5072033', '08/12/2026']];
+  var HF_T = 'System.Management.ManagementObject#root\\cimv2\\Win32_QuickFixEngineering', RP_T = 'System.Management.ManagementObject#root\\default\\SystemRestore', FH_T = 'Microsoft.Powershell.Utility.FileHash';
+  function restorePoints() { return [['18/11/2026 03:12:41', 'Windows Update', 11, 17], ['07/12/2026 16:04:58', 'Installed PhotoSync', 12, 0]]; }
+  var RPTYPE = { 0: 'APPLICATION_INSTALL', 1: 'APPLICATION_UNINSTALL', 10: 'DEVICE_DRIVER_INSTALL', 12: 'MODIFY_SETTINGS', 13: 'CANCELLED_OPERATION' };
+  var wmiTime = function (s) { var m = /^(\d\d)\/(\d\d)\/(\d{4}) (\d\d):(\d\d):(\d\d)$/.exec(s); return m[3] + m[2] + m[1] + m[4] + m[5] + m[6] + '.000000-000'; };
+
+  /* ── backups: robocopy, and hashes to prove a copy ── */
+  var rcSize = function (b) { return b < 1024 ? String(b) : b < 1048576 ? (b / 1024).toFixed(1) + ' k' : b < 1073741824 ? (b / 1048576).toFixed(1) + ' m' : (b / 1073741824).toFixed(3) + ' g'; };
+  var tkey = function (t) { var m = /^(\d\d)\/(\d\d)\/(\d{4})\s+(\d\d):(\d\d)/.exec(t || '') || []; return m.slice(3, 4).concat(m.slice(2, 3), m.slice(1, 2), m.slice(4)).join(''); };
+  var LONGNOW = '09 December 2026 ' + NOW + ':22';
+  PC.prototype.ensureDir = function (parts) {
+    var n = this.root(parts), i, made = false;
+    for (i = 1; i < parts.length && n; i++) { var k = low(parts[i]); if (!n.k[k]) { n.k[k] = D(parts[i], [], { t: TODAY + '  ' + NOW }); made = true; } n = n.k[k]; if (!n.d) return null; }
+    return n ? { n: n, made: made } : null;
+  };
+  PC.prototype.robocopy = function (args) {
+    var me = this, sw = args.filter(function (x) { return /^\//.test(x); }).map(low), plain = args.filter(function (x) { return !/^\//.test(x); });
+    this.key('robocopy');
+    var D79 = new Array(80).join('-'), D78 = new Array(79).join('-');
+    var banner = '\n' + D79 + '\n   ROBOCOPY     ::     Robust File Copy for Windows                              \n' + D79 + '\n';
+    if (!plain.length || sw.indexOf('/?') >= 0) return banner + '\n  Started : ' + LONGNOW + '\n              Usage :: ROBOCOPY source destination [file [file]...] [options]\n\n             source :: Source Directory (drive:\\path or \\\\server\\share\\path).\n        destination :: Destination Dir  (drive:\\path or \\\\server\\share\\path).\n               file :: File(s) to copy  (names/wildcards: default is "*.*").\n\n(The practice PC shows the start of the help. A real PC goes on to list about 80 options.)';
+    var bad = sw.filter(function (x) { return !/^\/(e|s|mir|purge|l|np|nfl|ndl|njh|njs|z|r:\d+|w:\d+|mt(:\d+)?|copy:\w+|dcopy:\w+|xo|v|tee|log\+?:.+)$/.test(x); })[0];
+    if (bad) return this.fail(banner + '\n  Started : ' + LONGNOW + '\n   Source - ' + (plain[0] || '') + '\n     Dest - ' + (plain[1] || '') + '\n\n    Files :\n  Options : *.* /DCOPY:DA /COPY:DAT /R:1000000 /W:30\n\n' + 'ERROR : Invalid Parameter #' + (args.map(low).indexOf(bad) + 1) + ' : "' + args[args.map(low).indexOf(bad)] + '"\n\n       Simple Usage :: ROBOCOPY source destination /MIR');
+    if (sw.some(function (x) { return /^\/(log|tee|mt|z|xo|v)/.test(x); })) return MISSING;
+    var sp = this.parts(plain[0]), sn = sp && this.node(sp), dp = this.parts(plain[1] || '.'), pats = plain.slice(2);
+    var mir = sw.indexOf('/mir') >= 0, deep = mir || sw.indexOf('/e') >= 0 || sw.indexOf('/s') >= 0, purge = mir || sw.indexOf('/purge') >= 0, listOnly = sw.indexOf('/l') >= 0, np = sw.indexOf('/np') >= 0;
+    var srcText = sp ? this.here(sp.length > 1 ? this.canon(sp) : sp) + (sp.length > 1 ? '\\' : '') : plain[0], dstText = dp ? this.here(dp) + (dp.length > 1 ? '\\' : '') : plain[1];
+    var opts = '*.* ' + (listOnly ? '/L ' : '') + (deep ? '/S /E ' : '') + '/DCOPY:DA /COPY:DAT ' + (purge ? '/PURGE ' : '') + (mir ? '/MIR ' : '') + (np ? '/NP ' : '') + '/R:1000000 /W:30 ';
+    var head = banner + '\n  Started : ' + LONGNOW + '\n   Source : ' + srcText + '\n     Dest : ' + dstText + '\n\n    Files : ' + (pats.length ? pats.join(' \n\t    ') : '*.*') + '\n\t    \n  Options : ' + opts + '\n\n' + D78 + '\n';
+    if (!sn || !sn.d) return this.fail(head + '\n' + TODAY.split('/').reverse().join('/') + ' ' + NOW + ':22 ERROR 2 (0x00000002) Accessing Source Directory ' + srcText + '\nThe system cannot find the file specified.\n');
+    if (this.locked(sp)) return this.fail(head + '\n' + TODAY.split('/').reverse().join('/') + ' ' + NOW + ':22 ERROR 5 (0x00000005) Accessing Source Directory ' + srcText + '\nAccess is denied.\n');
+    if (!dp || !this.root(dp) || this.guarded(dp) || this.locked(dp)) return this.fail(head + '\n' + TODAY.split('/').reverse().join('/') + ' ' + NOW + ':22 ERROR ' + (dp && this.root(dp) ? '5 (0x00000005) Accessing Destination Directory ' + dstText + '\nAccess is denied.' : '53 (0x00000035) Accessing Destination Directory ' + dstText + '\nThe network path was not found.') + '\n');
+    var st = { dirs: [0, 0, 0, 0], files: [0, 0, 0, 0], bytes: [0, 0, 0, 0] }, lines = [];
+    var match = function (f) { return !pats.length || pats.some(function (p) { return wild(p).test(f.n); }); };
+    var walk = function (src, dParts, srcParts) {
+      var dn = me.node(dParts), exists = !!(dn && dn.d), files = keys(src.k).map(function (k) { return src.k[k]; }).filter(function (f) { return !f.d && !f.h && match(f); }).sort(sortNames);
+      st.dirs[0]++; if (exists) st.dirs[2]++; else st.dirs[1]++;
+      lines.push('\t' + (exists ? lpad(files.length, 20) : '  New Dir  ' + lpad(files.length, 9)) + '\t' + me.here(me.canon(srcParts)) + '\\');
+      if (!exists && !listOnly) dn = me.ensureDir(dParts).n;
+      files.forEach(function (f) {
+        var there = exists && dn.k[low(f.n)], same = there && !there.d && there.size === f.size && there.t === f.t && there.text === f.text;
+        st.files[0]++; st.bytes[0] += f.size;
+        if (same) { st.files[2]++; st.bytes[2] += f.size; return; }
+        lines.push('\t    ' + (there ? (tkey(there.t) < tkey(f.t) ? 'Newer     ' : tkey(there.t) > tkey(f.t) ? 'Older     ' : 'Changed   ') : 'New File  ') + '\t\t' + lpad(rcSize(f.size), 8) + '\t' + f.n + (np || listOnly ? '' : '\n100%'));
+        st.files[1]++; st.bytes[1] += f.size;
+        if (!listOnly) { var c = copy(f); delete c.acl; delete c.prot; delete c.custom; dn.k[low(f.n)] = c; }
+      });
+      if (exists && purge) keys(dn.k).map(function (k) { return dn.k[k]; }).filter(function (f) { return !src.k[low(f.n)] && (f.d ? deep : match(f)); }).sort(sortNames).forEach(function (f) {
+        lines.push(f.d ? '\t  *EXTRA Dir  ' + lpad(-1, 8) + '\t' + me.here(dParts.concat([f.n])) + '\\' : '\t    *EXTRA File \t\t' + lpad(rcSize(f.size), 8) + '\t' + f.n);
+        if (f.d) st.dirs[3]++; else { st.files[3]++; st.bytes[3] += f.size; }
+        if (!listOnly) delete dn.k[low(f.n)];
+      });
+      else if (exists) keys(dn.k).map(function (k) { return dn.k[k]; }).filter(function (f) { return !src.k[low(f.n)] && !f.d && match(f); }).forEach(function (f) { st.files[3]++; st.bytes[3] += f.size; });
+      if (deep) keys(src.k).map(function (k) { return src.k[k]; }).filter(function (f) { return f.d && !f.h && !(f.a && !me.admin); }).sort(sortNames).forEach(function (d) { walk(d, dParts.concat([d.n]), srcParts.concat([d.n])); });
+    };
+    walk(sn, dp, sp);
+    var col = function (v) { return v.map(function (x) { return lpad(x, 10); }).join(''); };
+    var row = function (label, v) { return lpad(label, 8) + ' :' + col([v[0], v[1], v[2], 0, 0, v[3]]); };
+    var copied = st.bytes[1], speed = copied ? '\n   Speed :' + lpad(comma(copied * 37), 21) + ' Bytes/sec.\n   Speed :' + lpad((copied * 37 * 60 / 1048576).toFixed(3), 21) + ' MegaBytes/min.' : '';
+    return head + '\n' + lines.join('\n') + '\n\n' + D78 + '\n\n               Total    Copied   Skipped  Mismatch    FAILED    Extras\n' + row('Dirs', st.dirs) + '\n' + row('Files', st.files) + '\n' + row('Bytes', st.bytes.map(rcSize)) + '\n   Times :   0:00:00   0:00:00                       0:00:00   0:00:00\n' + (speed ? '\n' + speed + '\n' : '\n') + '   Ended : ' + LONGNOW + '\n';
+  };
+  /* SHA-256, for Get-FileHash: the real hash of a text file's bytes (lines ending CR LF, as on a Windows disk); a file the practice PC
+     only knows by name and size gets the hash of those, so a true copy, kept with its content, always has the same hash. */
+  var sha256 = function (str) {
+    var utf = unescape(encodeURIComponent(str)), bytes_ = [], i; for (i = 0; i < utf.length; i++) bytes_.push(utf.charCodeAt(i));
+    var K = [], H = [], p = 2, n = 0, isP = function (x) { for (var d = 2; d * d <= x; d++) if (x % d === 0) return false; return true; }, fr = function (x) { return ((x - Math.floor(x)) * 4294967296) | 0; };
+    while (n < 64) { if (isP(p)) { if (n < 8) H[n] = fr(Math.pow(p, 1 / 2)); K[n] = fr(Math.pow(p, 1 / 3)); n++; } p++; }
+    var l = bytes_.length * 8; bytes_.push(128); while (bytes_.length % 64 !== 56) bytes_.push(0);
+    for (i = 7; i >= 0; i--) bytes_.push(i > 3 ? 0 : (l >>> (i * 8)) & 255);
+    var rot = function (x, r) { return (x >>> r) | (x << (32 - r)); };
+    for (var o = 0; o < bytes_.length; o += 64) {
+      var w = [], a = H.slice(), j;
+      for (j = 0; j < 64; j++) {
+        if (j < 16) w[j] = (bytes_[o + j * 4] << 24) | (bytes_[o + j * 4 + 1] << 16) | (bytes_[o + j * 4 + 2] << 8) | bytes_[o + j * 4 + 3];
+        else { var s0 = rot(w[j - 15], 7) ^ rot(w[j - 15], 18) ^ (w[j - 15] >>> 3), s1 = rot(w[j - 2], 17) ^ rot(w[j - 2], 19) ^ (w[j - 2] >>> 10); w[j] = (w[j - 16] + s0 + w[j - 7] + s1) | 0; }
+        var S1 = rot(a[4], 6) ^ rot(a[4], 11) ^ rot(a[4], 25), ch = (a[4] & a[5]) ^ (~a[4] & a[6]), t1 = (a[7] + S1 + ch + K[j] + w[j]) | 0, S0 = rot(a[0], 2) ^ rot(a[0], 13) ^ rot(a[0], 22), mj = (a[0] & a[1]) ^ (a[0] & a[2]) ^ (a[1] & a[2]), t2 = (S0 + mj) | 0;
+        a = [(t1 + t2) | 0, a[0], a[1], a[2], (a[3] + t1) | 0, a[4], a[5], a[6]];
+      }
+      for (j = 0; j < 8; j++) H[j] = (H[j] + a[j]) | 0;
+    }
+    return H.map(function (x) { return ('0000000' + (x >>> 0).toString(16)).slice(-8); }).join('').toUpperCase();
+  };
+  var fileHash = function (f) { return sha256(f.text !== null ? f.text.replace(/\r?\n/g, '\r\n') : 'loop:' + (f.hid || f.n + ':' + f.size)); };
+
+  /* ── Level 3's cmdlets ── */
+  var ST_T = 'Microsoft.Management.Infrastructure.CimInstance#Root/Microsoft/Windows/TaskScheduler/MSFT_ScheduledTask', STI_T = 'Microsoft.Management.Infrastructure.CimInstance#Root/Microsoft/Windows/TaskScheduler/MSFT_TaskDynamicInfo';
+  var ACT_T = 'Microsoft.Management.Infrastructure.CimInstance#Root/Microsoft/Windows/TaskScheduler/MSFT_TaskExecAction';
+  TYPES[ST_T] = { table: [['TaskPath', 46, '', 'TaskPath'], ['TaskName', 33, '', 'TaskName'], ['State', null, '', 'State']] };
+  TYPES[EV_T] = { custom: function (objs) {
+    var groups = []; objs.forEach(function (o) { var g = groups[groups.length - 1]; if (!g || g.p !== o.p.ProviderName) groups.push(g = { p: o.p.ProviderName, rows: [] }); g.rows.push(o); });
+    return groups.map(function (g) { return '\n   ProviderName: ' + g.p + '\n\n' + table(g.rows, viewCols(EVCOLS), false); }).join('\n') + '\n\n';
+  }, table: EVCOLS, list: ['TimeCreated', 'ProviderName', 'Id', 'Message'] };
+  TYPES[HF_T] = { table: [['Source', 13, '', 'Source'], ['Description', 16, '', 'Description'], ['HotFixID', 13, '', 'HotFixID'], ['InstalledBy', 20, '', 'InstalledBy'], ['InstalledOn', 26, '', 'InstalledOn']] };
+  TYPES[RP_T] = { table: [['CreationTime', 22, '', function (o) { var m = /^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)/.exec(o.p.CreationTime); return m[3] + '/' + m[2] + '/' + m[1] + ' ' + m[4] + ':' + m[5] + ':' + m[6]; }], ['Description', 30, '', 'Description'], ['SequenceNumber', 17, '', function (o) { return String(o.p.SequenceNumber); }],
+    ['EventType', 17, '', function (o) { return o.p.EventType === 100 ? 'BEGIN_SYSTEM_CHANGE' : String(o.p.EventType); }], ['RestorePointType', null, '', function (o) { return RPTYPE[o.p.RestorePointType] || String(o.p.RestorePointType); }]] };
+  TYPES[FH_T] = { table: [['Algorithm', 15, '', 'Algorithm'], ['Hash', 70, '', 'Hash'], ['Path', null, '', 'Path']] };
+  var STATE = { Disabled: 1, Queued: 2, Ready: 3, Running: 4 };
+  PC.prototype.taskObj = function (t) {
+    var act = obj(ACT_T, { Id: null, Arguments: t.args || null, Execute: t.exe, WorkingDirectory: null, PSComputerName: '' }); act.str = 'MSFT_TaskExecAction';
+    var o = obj(ST_T, { Actions: [act], Author: t.author, Date: null, Description: t.desc || null, Documentation: null, Principal: 'MSFT_TaskPrincipal2', SecurityDescriptor: null, Settings: 'MSFT_TaskSettings3', Source: null, State: en(t.state, STATE[t.state]), TaskName: t.name, TaskPath: t.path, Triggers: [], URI: t.path + t.name, Version: null, PSComputerName: '' });
+    o.str = 'MSFT_ScheduledTask (TaskName = "' + t.name + '", TaskPath = "' + t.path + '")'; o.task = t; return o;
+  };
+  var taskErr = function (ctx, el, name) { ctx.error(el, 'No MSFT_ScheduledTask objects found with property \'TaskName\' equal to \'' + name + '\'.  Verify the value of the property and retry.', 'ObjectNotFound: (' + name + ':String) [' + el.who + '], CimJobException', 'CmdletizationQuery_NotFound_TaskName,' + el.who); };
+  /* The tasks named, or handed down the pipeline. */
+  var taskTargets = function (el, ctx, b, input) {
+    var pc = ctx.pc, out = [];
+    input.forEach(function (x) { if (x && x.task) out.push(x.task); });
+    if (b.TaskName !== undefined) names(b.TaskName).forEach(function (n) {
+      var hits = pc.tasks.filter(function (t) { return wildRe(n).test(t.name) && (b.TaskPath === undefined || wildRe(cell(b.TaskPath)).test(t.path)); });
+      if (!hits.length) taskErr(ctx, el, n); out = out.concat(hits);
+    });
+    return out;
+  };
+  def('Get-ScheduledTask', 'sched', { pos: ['TaskName', 'TaskPath'], named: ['CimSession'], sw: [], type: { TaskName: 'System.String[]' } }, function (el, ctx) {
+    var b = bind(el, this.spec, ctx), pc = ctx.pc;
+    pc.key('Get-ScheduledTask');
+    if (b.TaskName === undefined) { var list = pc.tasks.filter(function (t) { return b.TaskPath === undefined || wildRe(cell(b.TaskPath)).test(t.path); }); if (!list.length) taskErr(ctx, el, '*'); return list.map(function (t) { return pc.taskObj(t); }).concat(b.TaskPath === undefined ? [TASKNOTE] : []); }
+    return taskTargets(el, ctx, b, []).map(function (t) { return pc.taskObj(t); });
+  });
+  def('Get-ScheduledTaskInfo', 'sched', { pos: ['TaskName', 'TaskPath'], named: ['InputObject', 'CimSession'], sw: [] }, function (el, ctx, input) {
+    var b = bind(el, this.spec, ctx), pc = ctx.pc;
+    pc.key('Get-ScheduledTaskInfo');
+    if (b.TaskName === undefined && !input.length) ctx.stop(el, 'Cannot process command because of one or more missing mandatory parameters: TaskName.', 'InvalidArgument: (:) [Get-ScheduledTaskInfo], ParameterBindingException', 'MissingMandatoryParameter,Get-ScheduledTaskInfo');
+    return taskTargets(el, ctx, b, input).map(function (t) {
+      var o = obj(STI_T, { LastRunTime: t.last ? dt(t.last) : null, LastTaskResult: t.result, NextRunTime: t.state === 'Disabled' || t.next === 'N/A' ? null : dt(t.next), NumberOfMissedRuns: 0, TaskName: t.name, TaskPath: t.path, PSComputerName: '' });
+      o.str = 'MSFT_TaskDynamicInfo'; return o;
+    });
+  });
+  var taskSet = function (state) {
+    return function (el, ctx, input) {
+      var b = bind(el, this.spec, ctx), pc = ctx.pc, out = [];
+      taskTargets(el, ctx, b, input).forEach(function (t) {
+        if (!pc.mayRunTasks(t)) return ctx.error(el, 'Access is denied.', 'PermissionDenied: (MSFT_ScheduledTask:Root/Microsoft/...T_ScheduledTask) [' + el.who + '], CimException', 'HRESULT 0x80070005,' + el.who);
+        if (state === 'run') { var said = pc.runTask(t, ''); if (said) out.push({ _host: said.replace(/^\n/, '') }); return; }
+        t.state = state; out.push(pc.taskObj(t));
+      });
+      return out;
+    };
+  };
+  def('Disable-ScheduledTask', 'sched', { pos: ['TaskName', 'TaskPath'], named: ['InputObject', 'CimSession'], sw: [] }, taskSet('Disabled'));
+  def('Enable-ScheduledTask', 'sched', { pos: ['TaskName', 'TaskPath'], named: ['InputObject', 'CimSession'], sw: [] }, taskSet('Ready'));
+  def('Start-ScheduledTask', 'sched', { pos: ['TaskName', 'TaskPath'], named: ['InputObject', 'CimSession'], sw: [] }, taskSet('run'));
+  ['Register-ScheduledTask', 'Unregister-ScheduledTask', 'New-ScheduledTaskAction', 'New-ScheduledTaskTrigger', 'Set-ScheduledTask'].forEach(function (n) { def(n, 'sched', {}, 'missing'); });
+
+  /* Get-WinEvent: a log, newest first, or a filter of LogName, Id, Level and ProviderName. */
+  var LOGS = ['Application', 'Security', 'Setup', 'System'];
+  def('Get-WinEvent', 'diag', { pos: ['LogName'], named: ['MaxEvents', 'FilterHashtable', 'ListLog', 'ProviderName', 'ComputerName', 'FilterXPath', 'Path'], sw: ['Oldest', 'Force'], type: { LogName: 'System.String[]', MaxEvents: 'System.Int64' } }, function (el, ctx) {
+    var b = bind(el, this.spec, ctx), pc = ctx.pc, h = b.FilterHashtable, out = [], logs, ids = null, lv = null, prov = null;
+    pc.key('Get-WinEvent');
+    if (b.FilterXPath !== undefined || b.Path !== undefined) return [MISSING];
+    if (b.ListLog !== undefined) {
+      var LT = 'System.Diagnostics.Eventing.Reader.EventLogConfiguration';
+      if (!TYPES[LT]) TYPES[LT] = { table: [['LogMode', 9, '', 'LogMode'], ['MaximumSizeInBytes', 18, 'R', 'MaximumSizeInBytes'], ['RecordCount', 11, 'R', 'RecordCount'], ['LogName', null, '', 'LogName']] };
+      return LOGS.filter(function (n) { return names(b.ListLog).some(function (w) { return wildRe(w).test(n); }); }).map(function (n) { return obj(LT, { LogMode: 'Circular', MaximumSizeInBytes: n === 'Setup' ? 1052672 : 20971520, RecordCount: n === 'Security' && !pc.admin ? null : pc.logs[n].length, LogName: n }); });
+    }
+    if (h !== undefined) {
+      if (!h || !h._hash) ctx.stop(el, 'Cannot bind parameter \'FilterHashtable\'. Cannot convert the "' + cell(h) + '" value of type "' + typeName(h) + '" to type "System.Collections.Hashtable".', 'InvalidArgument: (:) [Get-WinEvent], ParameterBindingException', 'CannotConvertArgumentNoMessage,Microsoft.PowerShell.Commands.GetWinEventCommand');
+      logs = h.logname === undefined ? null : names(h.logname); ids = h.id === undefined ? null : flat(h.id).map(num); lv = h.level === undefined ? null : flat(h.level).map(num); prov = h.providername === undefined ? null : names(h.providername);
+      if (!logs && !prov) ctx.stop(el, 'No events were found that match the specified selection criteria.', 'ObjectNotFound: (:) [Get-WinEvent], Exception', 'NoMatchingEventsFound,Microsoft.PowerShell.Commands.GetWinEventCommand');
+      if (!logs) logs = LOGS;
+    } else {
+      if (b.LogName === undefined && b.ProviderName === undefined) ctx.stop(el, 'Cannot process command because of one or more missing mandatory parameters: LogName.', 'InvalidArgument: (:) [Get-WinEvent], ParameterBindingException', 'MissingMandatoryParameter,Microsoft.PowerShell.Commands.GetWinEventCommand');
+      logs = b.LogName === undefined ? LOGS : names(b.LogName); prov = b.ProviderName === undefined ? null : names(b.ProviderName);
+    }
+    var known = [];
+    logs.forEach(function (n) {
+      var real = LOGS.filter(function (x) { return wildRe(n).test(x); });
+      if (!real.length) ctx.stop(el, 'There is not an event log on the localhost computer that matches "' + n + '".', 'ObjectNotFound: (' + n + ':String) [Get-WinEvent], Exception', 'NoMatchingLogsFound,Microsoft.PowerShell.Commands.GetWinEventCommand');
+      real.forEach(function (r) { if (known.indexOf(r) < 0) known.push(r); });
+    });
+    if (known.indexOf('Security') >= 0 && !pc.admin) ctx.stop(el, 'Attempted to perform an unauthorized operation.', 'NotSpecified: (:) [Get-WinEvent], UnauthorizedAccessException', 'System.UnauthorizedAccessException,Microsoft.PowerShell.Commands.GetWinEventCommand');
+    known.forEach(function (log) { pc.logs[log].forEach(function (e) { if ((!ids || ids.indexOf(e[1]) >= 0) && (!lv || lv.indexOf(e[2]) >= 0) && (!prov || prov.some(function (p) { return wildRe(p).test(e[3]); }))) out.push(pc.evObj(e, log)); }); });
+    out.sort(function (x, y) { var a = dkey(x.p.TimeCreated), c = dkey(y.p.TimeCreated); return a < c ? 1 : a > c ? -1 : 0; });
+    if (b.Oldest) out.reverse();
+    if (b.MaxEvents !== undefined) out = out.slice(0, num(b.MaxEvents));
+    if (!out.length) ctx.stop(el, 'No events were found that match the specified selection criteria.', 'ObjectNotFound: (:) [Get-WinEvent], Exception', 'NoMatchingEventsFound,Microsoft.PowerShell.Commands.GetWinEventCommand');
+    if (b.MaxEvents === undefined && h === undefined && out.length > 3) out.push('(The practice PC keeps only a few events in each log. A real PC keeps thousands, so -MaxEvents or a filter is the usual way in.)');
+    return out;
+  });
+  ['Get-EventLog', 'Clear-EventLog', 'Write-EventLog', 'New-EventLog', 'Show-EventLog'].forEach(function (n) { def(n, 'm', {}, 'missing'); });
+
+  /* Get-HotFix, and restore points */
+  def('Get-HotFix', 'm', { pos: ['Id'], named: ['Description', 'ComputerName', 'Credential'], sw: [], type: { Id: 'System.String[]' } }, function (el, ctx) {
+    var b = bind(el, this.spec, ctx), pc = ctx.pc, list = pc.hotfixes;
+    pc.key('Get-HotFix');
+    if (b.Description !== undefined) list = list.filter(function (h) { return names(b.Description).some(function (d) { return wildRe(d).test(h[0]); }); });
+    if (b.Id !== undefined) { list = list.filter(function (h) { return names(b.Id).some(function (d) { return low(d) === low(h[1]); }); }); if (!list.length) { ctx.error(el, 'Cannot find the requested hotfix on the \'localhost\' computer. Verify the input and run the command again.', 'ObjectNotFound: (:) [Get-HotFix], ArgumentException', 'GetHotFixNoEntriesFound,Microsoft.PowerShell.Commands.GetHotFixCommand'); return []; } }
+    return list.map(function (h) { var o = obj(HF_T, { Source: HOST, Description: h[0], HotFixID: h[1], InstalledBy: 'NT AUTHORITY\\SYSTEM', InstalledOn: dt(h[2] + ' 00:00:00'), Caption: 'https://support.microsoft.com/help/' + h[1].slice(2), CSName: HOST }); o.str = '\\\\' + HOST + '\\root\\cimv2:Win32_QuickFixEngineering.HotFixID="' + h[1] + '",ServicePackInEffect=""'; return o; });
+  });
+  var adminOnly = function (ctx, el) { if (ctx.pc.admin) return false; ctx.error(el, 'Access denied ', 'PermissionDenied: (:) [' + el.who + '], ManagementException', 'GetWMIManagementException,' + CLASS(el.who)); return true; };
+  def('Get-ComputerRestorePoint', 'm', { pos: ['RestorePoint'], named: [], sw: ['LastStatus'] }, function (el, ctx) {
+    var b = bind(el, this.spec, ctx), pc = ctx.pc;
+    pc.key('Get-ComputerRestorePoint');
+    if (b.LastStatus) return [MISSING];
+    if (adminOnly(ctx, el)) return [];
+    var want = b.RestorePoint === undefined ? null : flat(b.RestorePoint).map(num);
+    return pc.rps.filter(function (r) { return !want || want.indexOf(r[2]) >= 0; }).map(function (r) { var o = obj(RP_T, { CreationTime: wmiTime(r[0]), Description: r[1], EventType: 100, RestorePointType: r[3], SequenceNumber: r[2] }); o.str = 'SystemRestore'; return o; });
+  });
+  def('Checkpoint-Computer', 'm', { pos: ['Description', 'RestorePointType'], named: [], sw: [] }, function (el, ctx) {
+    var b = bind(el, this.spec, ctx), pc = ctx.pc, T = { application_install: 0, application_uninstall: 1, device_driver_install: 10, modify_settings: 12, cancelled_operation: 13 };
+    pc.key('Checkpoint-Computer');
+    if (b.Description === undefined) ctx.stop(el, 'Cannot process command because of one or more missing mandatory parameters: Description.', 'InvalidArgument: (:) [Checkpoint-Computer], ParameterBindingException', 'MissingMandatoryParameter,' + CLASS('Checkpoint-Computer'));
+    var type = b.RestorePointType === undefined ? 0 : T[low(cell(b.RestorePointType))];
+    if (type === undefined) ctx.stop(el, 'Cannot validate argument on parameter \'RestorePointType\'. The argument "' + cell(b.RestorePointType) + '" does not belong to the set "APPLICATION_INSTALL,APPLICATION_UNINSTALL,DEVICE_DRIVER_INSTALL,MODIFY_SETTINGS,CANCELLED_OPERATION" specified by the ValidateSet attribute. Supply an argument that is in the set and then try the command again.', 'InvalidData: (:) [Checkpoint-Computer], ParameterBindingValidationException', 'ParameterArgumentValidationError,' + CLASS('Checkpoint-Computer'));
+    if (adminOnly(ctx, el)) return [];
+    var last = pc.rps[pc.rps.length - 1], hrs = function (s) { var m = /^(\d\d)\/(\d\d)\/(\d{4}) (\d\d):(\d\d)/.exec(s); return Date.UTC(+m[3], +m[2] - 1, +m[1], +m[4], +m[5]) / 3600000; };
+    if (last && hrs(TODAY + ' ' + NOW) - hrs(last[0]) < 24) return [{ _host: 'WARNING: A new system restore point cannot be created because one has already been created within the past 24 hours. Please try again later.' }];
+    pc.rps.push([TODAY + ' ' + NOW + ':31', cell(b.Description), last ? last[2] + 1 : 1, type]);
+    return [];
+  });
+  def('Restore-Computer', 'm', {}, function () { return ['(The practice PC can’t go back to a restore point. On a real PC, `rstrui` opens System Restore, which lists them and says what each would undo.)']; });
+  def('Enable-ComputerRestore', 'm', {}, 'missing'); def('Disable-ComputerRestore', 'm', {}, 'missing');
+  def('Get-FileHash', 'u', { pos: ['Path'], named: ['Algorithm', 'LiteralPath', 'InputStream'], sw: [], type: { Path: 'System.String[]' } }, function (el, ctx) {
+    var b = bind(el, this.spec, ctx), pc = ctx.pc, out = [], alg = b.Algorithm === undefined ? 'SHA256' : cell(b.Algorithm).toUpperCase();
+    pc.key('Get-FileHash');
+    if (alg !== 'SHA256') return [MISSING];
+    if (b.Path === undefined) ctx.stop(el, 'Cannot process command because of one or more missing mandatory parameters: Path.', 'InvalidArgument: (:) [Get-FileHash], ParameterBindingException', 'MissingMandatoryParameter,Get-FileHash');
+    names(b.Path).forEach(function (p) {
+      var parts = pc.psParts(p), n = parts && pc.node(parts);
+      if (!n) return pathErr(ctx, el, parts ? pc.here(parts) : p);
+      if (n.d || pc.locked(parts)) return;
+      var o = obj(FH_T, { Algorithm: 'SHA256', Hash: fileHash(n), Path: pc.here(pc.canon(parts)) }); o.str = '@{Algorithm=SHA256; Hash=' + o.p.Hash + '; Path=' + o.p.Path + '}'; out.push(o);
+    });
+    return out;
+  });
+  /* The registry from PowerShell: HKCU: and HKLM: are drives, and a key's values are its item's properties. */
+  PC.prototype.psReg = function (p) { var m = /^(HKCU|HKLM):\\?(.*)$/i.exec(String(p)) || /^(?:Microsoft\.PowerShell\.Core\\)?Registry::(HKEY_[A-Z_]+)\\?(.*)$/i.exec(String(p)); return m ? this.regKey(m[1] + (m[2] ? '\\' + m[2].replace(/\\+$/, '') : '')) : null; };
+  def('Get-ItemProperty', 'm', { pos: ['Path', 'Name'], named: ['LiteralPath'], sw: [] }, function (el, ctx) {
+    var b = bind(el, this.spec, ctx), pc = ctx.pc, out = [];
+    pc.key('Get-ItemProperty');
+    names(b.Path).forEach(function (path) {
+      var k = pc.psReg(path), g = k && pc.regGet(k);
+      if (!k) { var parts = pc.psParts(path), n = parts && pc.node(parts); if (!n) return pathErr(ctx, el, parts ? pc.here(parts) : path); out.push(pc.itemObj(n, parts.slice(0, -1))); return; }
+      if (!g) return pathErr(ctx, el, path.replace(/^HKCU:/i, 'HKEY_CURRENT_USER').replace(/^HKLM:/i, 'HKEY_LOCAL_MACHINE'));
+      var want = b.Name === undefined ? null : names(b.Name), p = {}, any = false;
+      g.v.forEach(function (v) { if (!want || want.some(function (w) { return wildRe(w).test(v.n); })) { p[v.n] = v.t === 'REG_DWORD' ? Number(v.d) : v.d; any = true; } });
+      if (want && !any) { want.forEach(function (w) { ctx.error(el, 'Property ' + w + ' does not exist at path ' + g.n + '.', 'InvalidArgument: (' + w + ':String) [Get-ItemProperty], PSArgumentException', 'System.Management.Automation.PSArgumentException,Microsoft.PowerShell.Commands.GetItemPropertyCommand'); }); return; }
+      var leaf = g.n.split('\\').pop(), parent = g.n.split('\\').slice(0, -1).join('\\');
+      p.PSPath = 'Microsoft.PowerShell.Core\\Registry::' + g.n; p.PSParentPath = 'Microsoft.PowerShell.Core\\Registry::' + parent; p.PSChildName = leaf; p.PSDrive = k.hive === 'HKEY_CURRENT_USER' ? 'HKCU' : 'HKLM'; p.PSProvider = 'Microsoft.PowerShell.Core\\Registry';
+      var o = obj('System.Management.Automation.PSCustomObject', p); o.str = '@{...}'; out.push(o);
+    });
+    return out;
+  });
+  def('Remove-ItemProperty', 'm', { pos: ['Path', 'Name'], named: ['LiteralPath'], sw: ['Force'] }, function (el, ctx) {
+    var b = bind(el, this.spec, ctx), pc = ctx.pc, k = pc.psReg(cell(b.Path)), g = k && pc.regGet(k);
+    pc.key('Remove-ItemProperty');
+    if (!g) return pathErr(ctx, el, cell(b.Path)), [];
+    if (k.store === 'm' && !pc.admin) { ctx.error(el, 'Requested registry access is not allowed.', 'PermissionDenied: (' + g.n + ':String) [Remove-ItemProperty], SecurityException', 'System.Security.SecurityException,Microsoft.PowerShell.Commands.RemoveItemPropertyCommand'); return []; }
+    var cur = pc.reg[g.at];
+    names(b.Name).forEach(function (w) { var hit = cur && cur.v.filter(function (v) { return low(v.n) === low(w); })[0]; if (!hit) return ctx.error(el, 'Property ' + w + ' does not exist at path ' + g.n + '.', 'InvalidArgument: (' + w + ':String) [Remove-ItemProperty], PSArgumentException', 'System.Management.Automation.PSArgumentException,Microsoft.PowerShell.Commands.RemoveItemPropertyCommand'); cur.v = cur.v.filter(function (v) { return v !== hit; }); });
+    pc.syncPolicy(); return [];
+  });
+  def('Format-Custom', 'u', {}, 'missing'); ALIAS.fc = 'Format-Custom';
+  MODS.sched = ['Function', 'ScheduledTasks', '1.0.0.0']; MODS.diag = ['Cmdlet', 'Microsoft.PowerShell.Diagnostics', '3.0.0.0'];
+  SYN['Get-ScheduledTask'] = 'Gets the task definition object of a scheduled task that is registered on the local computer.'; SYN['Get-ScheduledTaskInfo'] = 'Gets run-time information for a scheduled task.';
+  SYN['Disable-ScheduledTask'] = 'Disables a scheduled task.'; SYN['Enable-ScheduledTask'] = 'Enables a scheduled task.'; SYN['Start-ScheduledTask'] = 'Starts one or more instances of a scheduled task.';
+  SYN['Get-WinEvent'] = 'Gets events from event logs and event tracing log files on local and remote computers.'; SYN['Get-HotFix'] = 'Gets the hotfixes that are installed on local or remote computers.';
+  SYN['Get-ComputerRestorePoint'] = 'Gets the restore points on the local computer.'; SYN['Checkpoint-Computer'] = 'Creates a system restore point on the local computer.'; SYN['Get-FileHash'] = 'Computes the hash value for a file by using a specified hash algorithm.';
+  SYN['Get-ItemProperty'] = 'Gets the properties of a specified item.'; SYN['Remove-ItemProperty'] = 'Deletes the property and its value from an item.';
+  var PSMAN3 = {
+    'Get-ScheduledTask': 'Get-ScheduledTask: the scheduled tasks, and whether each is Ready or Disabled\n-TaskName "PhotoSync Updater"  one task', 'Get-ScheduledTaskInfo': 'Get-ScheduledTaskInfo -TaskName "PhotoSync Updater": when it last ran, how that went, and when it runs next',
+    'Disable-ScheduledTask': 'Disable-ScheduledTask -TaskName "PhotoSync Updater": stop a task running, keeping it', 'Enable-ScheduledTask': 'Enable-ScheduledTask: let a disabled task run again', 'Start-ScheduledTask': 'Start-ScheduledTask: run a task now',
+    'Get-WinEvent': 'Get-WinEvent -LogName System -MaxEvents 5: the newest events in a log\n-FilterHashtable @{LogName="System"; Level=2}  only the errors', 'Get-HotFix': 'Get-HotFix: the updates installed, and when',
+    'Get-ComputerRestorePoint': 'Get-ComputerRestorePoint: the restore points. Needs an administrator', 'Checkpoint-Computer': 'Checkpoint-Computer -Description "Before the driver": make a restore point. Needs an administrator',
+    'Get-FileHash': 'Get-FileHash: a file’s fingerprint. Two files with the same hash hold the same bytes', 'Get-ItemProperty': 'Get-ItemProperty HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run: a registry key’s values', 'Remove-ItemProperty': 'Remove-ItemProperty: delete a registry value',
+    icacls: 'icacls C:\\Finance: who may do what in a folder\n/grant Accounts:(OI)(CI)M  give a group Modify, passed down\n/remove Users  take away entries set on the folder itself\n/inheritance:d  stop taking permissions from the folder above, keeping a copy',
+    'net share': 'net share: the folders this PC shares\nnet share Finance=C:\\Finance /grant:Accounts,CHANGE  share one\nnet share Finance  its details', 'net localgroup /group': 'net localgroup Accounts /add: make a local group\nnet localgroup Accounts Jo /add  put someone in it',
+    reg: 'reg: read the registry', 'reg query': 'reg query KEY: a registry key’s values\n/v NAME  just one value', 'reg export': 'reg export KEY file.reg: a backup of a key, to put back with reg import', 'reg import': 'reg import file.reg: put back a key saved with reg export',
+    'reg delete': 'reg delete KEY /v NAME: delete a value, after asking', 'reg add': 'reg add KEY /v NAME /d DATA: add a value', gpresult: 'gpresult /r: which Group Policy applies to this PC and this person. The computer’s part needs an administrator',
+    gpupdate: 'gpupdate /force: fetch and apply Group Policy again now', schtasks: 'schtasks: the scheduled tasks\nschtasks /query /tn NAME /v /fo list  everything about one', 'schtasks /query': 'schtasks /query: every task, its next run and its status',
+    'schtasks /create': 'schtasks /create /tn NAME /tr PROGRAM /sc daily /st 18:30: run a program every day', 'schtasks /change': 'schtasks /change /tn NAME /disable: stop a task running, keeping it\n/enable  let it run again',
+    'schtasks /run': 'schtasks /run /tn NAME: run a task now', 'schtasks /delete': 'schtasks /delete /tn NAME: remove a task, after asking', robocopy: 'robocopy SOURCE DEST /e: copy a folder and everything in it, only what has changed\n/l  list what it would do, changing nothing\n/mir  make DEST the same, deleting what SOURCE no longer has'
+  };
+  keys(PSMAN3).forEach(function (k) { PSMAN[k] = PSMAN3[k]; });
+
+  /* What Level 3 adds to where the PC ends up: local groups, permissions changed with icacls (and those of folders made since), shares,
+     the registry, scheduled tasks, restore points and the backups on the file server. Levels 1 and 2 never change these. */
+  var shape3 = function (sim) {
+    var acls = {}, back = {};
+    (function walk(n, path, shown) { keys(n.k).forEach(function (k) { var f = n.k[k], p = path.concat([f.n]); if (f.custom || f.owner && !/^C:\\Users\\[^\\]+$/i.test(sim.here(p))) acls[low(sim.here(p))] = { p: sim.here(p), t: sim.aclOf(p).map(aceText), prot: !!f.prot, c: !!f.custom }; if (f.d) walk(f, p); }); })(sim.c, ['C:']);
+    (function walk(n, path) { keys(n.k).forEach(function (k) { var f = n.k[k], p = path + '\\' + f.n; if (f.d) walk(f, p); else back[low(p)] = { p: p, size: f.size, text: f.text, hid: f.hid || null }; }); })(sim.shares.backups, '\\\\files\\Backups');
+    var reg = {}; keys(sim.reg).forEach(function (k) { reg[k] = { n: sim.reg[k].n, v: sim.reg[k].v.map(function (v) { return v.n + '=' + v.t + ':' + v.d; }) }; });
+    return { lgroups: keys(sim.lgroups).sort().map(function (k) { return sim.lgroups[k].n; }), acls: acls, shares: sim.netShares.map(function (s) { return { n: s.n, path: s.path, perms: s.perms.map(function (x) { return x.join(', '); }).join('; ') }; }),
+      reg: reg, tasks: sim.tasks.map(function (t) { return { k: low(t.path + t.name), n: t.name, state: t.state, run: t.exe + ' ' + t.args, start: t.start }; }), rps: sim.rps.length, back: back };
+  };
+  var differ3 = function (got, want, start, ps) {
+    var k, i, w, g, low_ = low;
+    var gl = got.lgroups.map(low_), wl = want.lgroups.map(low_);
+    for (i = 0; i < want.lgroups.length; i++) if (gl.indexOf(wl[i]) < 0) return 'There should be a local group called ' + want.lgroups[i] + ': `net localgroup ' + want.lgroups[i] + ' /add` makes it.';
+    for (i = 0; i < got.lgroups.length; i++) if (wl.indexOf(gl[i]) < 0) return 'There’s a local group called ' + got.lgroups[i] + ' that shouldn’t be there.';
+    /* permissions */
+    var short = function (who) { var s = who.split('\\').pop(); return /\s/.test(s) ? '"' + s + '"' : s; }, parse = function (l) { var m = /^(.*):((?:\((?:I|OI|CI|IO|NP)\))*)\(([^)]*)\)$/.exec(l); return m ? { who: m[1], f: m[2].replace('(I)', ''), perm: m[3] } : { who: l, f: '', perm: '' }; };
+    for (k in want.acls) {
+      w = want.acls[k]; g = got.acls[k];
+      if (!g || !(w.c || g.c) || same(w.t, g.t) && w.prot === g.prot) continue;
+      if (w.prot && !g.prot) return w.p + ' still takes its permissions from the folder above. `icacls ' + w.p + ' /inheritance:d` stops that, and keeps a copy of them to change.';
+      var gw = g.t.map(parse), ww = w.t.map(parse);
+      var extra = gw.filter(function (x) { return !ww.some(function (y) { return y.who === x.who; }); })[0];
+      if (extra) return extra.who + ' still has access to ' + w.p + '. `icacls ' + w.p + ' /remove ' + short(extra.who) + '` takes it away.';
+      var lack = ww.filter(function (x) { return !gw.some(function (y) { return y.who === x.who; }); })[0];
+      if (lack) return lack.who + ' should have ' + lack.f + '(' + lack.perm + ') on ' + w.p + ': `icacls ' + w.p + ' /grant ' + short(lack.who) + ':' + lack.f + lack.perm + '`.';
+      var diff = ww.filter(function (x) { return !gw.some(function (y) { return y.who === x.who && y.f === x.f && y.perm === x.perm; }); })[0];
+      if (diff) { var had = gw.filter(function (y) { return y.who === diff.who; })[0]; return diff.who + ' has ' + had.f + '(' + had.perm + ') on ' + w.p + ', and should have ' + diff.f + '(' + diff.perm + ')' + (had.perm === 'F' && diff.perm === 'M' ? ': Modify, and no more.' : '.'); }
+      if (!w.prot && g.prot) return w.p + ' should still take its permissions from the folder above.';
+    }
+    /* shares */
+    for (i = 0; i < want.shares.length; i++) {
+      w = want.shares[i]; g = got.shares.filter(function (x) { return low(x.n) === low(w.n); })[0];
+      if (!g) return 'There should be a share called ' + w.n + ', of ' + w.path + '. `net share ' + w.n + '=' + w.path + '` makes it.';
+      if (low(g.path) !== low(w.path)) return 'The share ' + w.n + ' is of ' + g.path + ', and should be of ' + w.path + '.';
+      if (g.perms !== w.perms) return 'The share ' + w.n + ' gives ' + g.perms + ', and it should give ' + w.perms + '. `/grant:` sets who may use it, and how.';
+    }
+    for (i = 0; i < got.shares.length; i++) if (!want.shares.some(function (x) { return low(x.n) === low(got.shares[i].n); })) return 'There’s a share called ' + got.shares[i].n + ' that shouldn’t be there. `net share ' + got.shares[i].n + ' /delete` removes it.';
+    /* the registry */
+    var vname = function (s) { return s.split('=')[0]; };
+    for (k in want.reg) {
+      w = want.reg[k]; g = got.reg[k] || { n: w.n, v: [] };
+      var gone = w.v.filter(function (x) { return !g.v.some(function (y) { return vname(y) === vname(x); }); })[0];
+      if (gone) return vname(gone) + ' has gone from ' + w.n + ', and it should still be there. `reg import` puts back a key saved with `reg export`.';
+      var still = g.v.filter(function (x) { return !w.v.some(function (y) { return vname(y) === vname(x); }); })[0];
+      if (still) return /\\Run$/i.test(w.n) ? vname(still) + ' is still in the Run key, so it still starts at sign-in. `reg delete` with `/v ' + vname(still) + '` removes it.' : vname(still) + ' is still in ' + w.n + '.';
+      var changed = w.v.filter(function (x) { return g.v.indexOf(x) < 0; })[0];
+      if (changed) return 'The value ' + vname(changed) + ' in ' + w.n + ' isn’t what it should be.';
+    }
+    for (k in got.reg) if (!want.reg[k] && got.reg[k].v.length) return 'There’s a key ' + got.reg[k].n + ' that shouldn’t be there.';
+    /* scheduled tasks */
+    for (i = 0; i < want.tasks.length; i++) {
+      w = want.tasks[i]; g = got.tasks.filter(function (x) { return x.k === w.k; })[0];
+      if (!g) return start.tasks.some(function (x) { return x.k === w.k; }) ? 'The task "' + w.n + '" has been deleted. Disabling it would have kept it, in case it’s needed again.' : 'There should be a scheduled task called "' + w.n + '".';
+      if (g.state !== w.state) return w.state === 'Disabled' ? 'The task "' + w.n + '" is still ' + g.state + ', so it will run again. ' + (ps ? '`Disable-ScheduledTask -TaskName "' + w.n + '"`' : '`schtasks /change /tn "' + w.n + '" /disable`') + ' stops it, and keeps it.' : 'The task "' + w.n + '" is ' + g.state + ', and it should be ' + w.state + '.';
+      if (g.run !== w.run) return 'The task "' + w.n + '" runs ' + g.run.trim() + ', and should run ' + w.run.trim() + '.';
+      if (g.start !== w.start) return 'The task "' + w.n + '" starts at ' + g.start + ', and should start at ' + w.start + '.';
+    }
+    for (i = 0; i < got.tasks.length; i++) if (!want.tasks.some(function (x) { return x.k === got.tasks[i].k; })) return 'There’s a scheduled task called "' + got.tasks[i].n + '" that shouldn’t be there.';
+    /* restore points */
+    if (got.rps < want.rps) return 'There’s no new restore point yet. `Checkpoint-Computer -Description "..."`, from an administrator’s PowerShell, makes one.';
+    if (got.rps > want.rps) return 'A restore point was made that wasn’t asked for.';
+    /* the backups on the file server */
+    for (k in want.back) {
+      w = want.back[k]; g = got.back[k];
+      if (!g) return 'The backup has no copy of ' + w.p.split('\\').pop() + ' in ' + w.p.split('\\').slice(0, -1).join('\\') + ' yet.';
+      if (g.size !== w.size || g.text !== w.text || g.hid !== w.hid) return 'The copy of ' + w.p.split('\\').pop() + ' in the backup isn’t the same as the original.';
+    }
+    for (k in got.back) if (!want.back[k]) return start.back[k] ? 'The backup’s copy of ' + got.back[k].p.split('\\').pop() + ' should have gone.' : 'The backup has ' + got.back[k].p + ', which shouldn’t be there.';
+    return '';
+  };
+
   /* ── setting up a step's PC ── */
   PC.prototype.prepare = function (setup) {
     var s = this, lines = String(setup || '').split('\n'), i, line, m, admin = false, cd = null, ps = false;
@@ -2342,6 +3204,8 @@ var LOOP_WIN = (function () {
       if (line === '@nic off') { this.nic = false; continue; }
       if ((m = /^@map\s+([A-Za-z]):?\s+(\\\\\S+)$/.exec(line))) { this.maps[m[1].toUpperCase()] = { root: m[2].replace(/\\$/, ''), how: 'net' }; continue; }
       if ((m = /^@policy\s+(\w+)$/.exec(line))) { this.policy.CurrentUser = m[1]; continue; }
+      if ((m = /^@gpo\s+(\w+)$/.exec(line))) { this.setGpo(m[1]); continue; }
+      if (line === '@overnight') { this.overnight(); continue; }
       if (line === '@apipa') { this.net.mode = 'apipa'; continue; }
       if (line === '@dhcp down') { this.net.dhcp = false; continue; }
       if (line === '@dns down') { this.net.dnsUp = false; continue; }
@@ -2423,10 +3287,11 @@ var LOOP_WIN = (function () {
     var users = {}; keys(sim.users).forEach(function (k) { var u = sim.users[k]; users[k] = { n: u.n, active: u.active, locked: u.locked, groups: u.groups.slice().sort(), pw: u.pw, must: u.must }; });
     var svc = {}; keys(sim.svc).forEach(function (k) { svc[k] = sim.svc[k].on; });
     var stale = keys(sim.cache).filter(function (k) { return NAMES[k] !== sim.cache[k].ip; }).sort();
-    return { files: files, procs: sim.procs.map(function (p) { return { n: p.n, pid: p.pid, hung: p.hung }; }), svc: svc, queue: sim.queue(), stuck: sim.stuck && sim.queue() > 0, users: users,
+    var out = { files: files, procs: sim.procs.map(function (p) { return { n: p.n, pid: p.pid, hung: p.hung }; }), svc: svc, queue: sim.queue(), stuck: sim.stuck && sim.queue() > 0, users: users,
       net: { mode: sim.net.cable ? sim.net.mode : 'unplugged' }, stale: stale, sys: { corrupt: sim.sys.corrupt, store: sim.sys.store, dirty: sim.sys.dirty, chk: sim.sys.chk, boots: sim.sys.boots, offs: sim.sys.offs },
       cwd: low(sim.here(sim.canon(sim.cwd))), admin: sim.admin, closed: sim.closed,
       shell: sim.shells[sim.shells.length - 1].sh, nic: sim.nic, policy: sim.policy.CurrentUser + ' ' + sim.policy.LocalMachine, maps: (function () { var o = {}; keys(sim.maps).sort().forEach(function (L) { o[L] = low(sim.maps[L].root); }); return o; })() };
+    var s3 = shape3(sim); keys(s3).forEach(function (x) { out[x] = s3[x]; }); return out;
   }
   var same = function (a, b) { return JSON.stringify(a) === JSON.stringify(b); };
   var pidKey = function (p) { return p.n + '#' + p.pid; };
@@ -2469,6 +3334,7 @@ var LOOP_WIN = (function () {
     if (got.sys.corrupt !== want.sys.corrupt) return got.sys.corrupt ? 'Windows’ own files haven’t been repaired yet. `sfc /scannow` finds and repairs them.' : 'Something was repaired that wasn’t asked for.';
     if (got.sys.chk !== want.sys.chk) return want.sys.chk ? 'The disk check isn’t booked yet: `chkdsk C: /f`, then answer `Y`.' : 'A disk check was booked that wasn’t asked for.';
     if (got.sys.dirty !== want.sys.dirty) return got.sys.dirty ? 'The disk still has errors. Book a check with `chkdsk C: /f`, and restart.' : 'The disk was checked when it shouldn’t have been.';
+    var m3 = differ3(got, want, start, ps); if (m3) return m3;
     /* files */
     var touched = !same(want.files, start.files), name = function (p, f) { return p.replace(/\\$/, '').split('\\').slice(0, -1).join('\\') + '\\' + f.n; }, show = function (p) { return 'C:' + p.slice(2).replace(/\\$/, ''); };
     var proper = function (p, set) { var bits = p.replace(/\\$/, '').split('\\'), out = ['C:'], acc = 'c:', j; for (j = 1; j < bits.length; j++) { acc += '\\' + bits[j]; var f = set[acc] || set[acc + '\\']; out.push(f ? f.n : bits[j]); } return out.join('\\'); };
@@ -2569,6 +3435,17 @@ var LOOP_WIN = (function () {
     [/ParserError/, 'PowerShell couldn’t read the line. Check that brackets and quotes come in pairs.'],
     [/already exists/, 'There’s one already, by that name.']
   ];
+  TIPS.unshift([/^ERROR: The system cannot find the file specified\.$/m, 'No scheduled task has that name. `schtasks /query` lists them, and a name with a space in it needs quotes.'],
+    [/No mapping between account names/, 'Windows knows nobody by that name. `net user` lists the accounts, and `net localgroup` the groups.'],
+    [/unable to find the specified registry key or value/, 'No key or value has that name there. Check the spelling, and query the key above it to see what’s there.'],
+    [/Invalid key name/, 'A key’s name starts with its hive: HKLM for the whole PC, or HKCU for whoever is signed in.'],
+    [/^Invalid parameter "/m, 'icacls didn’t understand that part. A permission is a name, a colon, then letters, such as `Accounts:(OI)(CI)M`.'],
+    [/share name entered is already in use|shared resource does not exist/, '`net share` on its own lists the shares there are.']);
+  PSTIPS.unshift([/No events were found that match/, 'Nothing in that log matches. Check the log’s name, and the Id or Level asked for.'],
+    [/unauthorized operation/, 'The Security log needs PowerShell opened with Run as administrator.'],
+    [/There is not an event log/, 'No log has that name. The ones in Event Viewer’s Windows Logs are Application, Security, Setup and System.'],
+    [/MSFT_ScheduledTask objects found/, 'No task has that name. `Get-ScheduledTask` lists them, and a name with a space in it needs quotes.'],
+    [/overridden by a policy defined/, 'Group Policy sets this, and it wins. `Get-ExecutionPolicy -List` shows it as MachinePolicy: that’s for whoever looks after the policy to change.']);
   function friendly(err) {
     var m = String(err), i, lines = m.split('\n').filter(function (l) { return l.trim(); }), detail = lines[lines.length - 1] || m;
     if (/\+ FullyQualifiedErrorId|Suggestion \[3,General\]/.test(m)) {
