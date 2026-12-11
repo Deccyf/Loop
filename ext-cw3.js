@@ -46,7 +46,7 @@ COURSE_CW.units.push(
             opts: ['`LOAD B` puts 21, and `LOAD (B)` puts 9', '`LOAD B` puts 9, and `LOAD (B)` puts 21', 'Both of them put 9 in A', 'Both of them put 21 in A'], a: 0,
             why: '`LOAD B` copies the register itself, which is an address. `LOAD (B)` follows the address to the cell, and copies what’s there.' },
           { t: 'learn', h: 'The fourth way to find a number',
-            md: 'Level 2 split the opcode into what to do and where the number comes from: 0 for a cell, 16 for the instruction itself, 32 for register B. It kept 48 for this. `LOAD (B)` is 1 + 48, which is 49.\n\nReal CPUs write it in their own ways. x86 puts the register in square brackets, `[rbx]`, and so does Arm, `[x1]`. The Motorola 68000 used round ones, `(a0)`, as the workbench does.',
+            md: 'Level 2 split the opcode into what to do and where the number comes from: 0 for a cell, 16 for the instruction itself, 32 for register B. It kept 48 for this. `LOAD (B)` is 1 + 48, which is 49.\n\nReal CPUs write it in their own ways. x86 puts the register in square brackets, `[rbx]`, and so does Arm, `[x1]`. The Motorola 68000 used round ones, `(a0)`, as the workbench does, and so does the GNU tools’ usual way of writing x86, `(%rbx)`.',
             code: 'listing\nLOADI x\nSTORE B\nLOAD x\nLOADI 5\nLOAD B\nLOAD (B)\nHALT\nx: DATA 7' },
           { t: 'learn', h: 'Counting from 0',
             md: 'An address is a number, so a program can work one out. The first number in `list` is at `list`, the next at `list` + 1, and the one after at `list` + 2. So the number in position i is at `list` + i, if the first is position 0.\n\nThat’s why programmers count from 0. In C, Python and JavaScript, the first item of a list is item 0: the number says how far it is from the start. This loads item 2, the 4.',
@@ -164,7 +164,7 @@ COURSE_CW.units.push(
         id: 'cw10l2', title: 'The screen and the keyboard', blurb: 'Devices at memory addresses',
         steps: [
           { t: 'learn', h: 'A device at an address',
-            md: '`OUT` is the workbench’s own shortcut for printing a number. A real computer talks to its screen, keyboard and every other device the way it talks to memory: some addresses lead to a device instead of a cell. Storing to one of them sends the byte to the device. This is called memory-mapped input and output.\n\nOn the workbench, address 255 is wired to a screen, and the name `screen` stands for it. Each byte stored there appears as a character.',
+            md: '`OUT` is the workbench’s own shortcut for printing a number. A real computer mostly talks to its screen, keyboard and other devices the way it talks to memory: some addresses lead to a device instead of a cell. Storing to one of them sends the byte to the device. This is called memory-mapped input and output.\n\nOn the workbench, address 255 is wired to a screen, and the name `screen` stands for it. Each byte stored there appears as a character.',
             code: 'LOADI "H"\nSTORE screen\nLOADI "i"\nSTORE screen\nHALT' },
           { t: 'choice', q: 'A program stores 72 at the screen’s address. What happens?',
             opts: ['An H appears, and no cell keeps the 72', 'Cell 255 keeps 72 until the screen asks', '72 appears on the screen, as a number', 'Nothing, until the program ends'], a: 0,

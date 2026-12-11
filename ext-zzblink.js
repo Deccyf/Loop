@@ -274,11 +274,11 @@ var LOOP_BLINK = {
       'The device said exactly what it wanted. That’s half the fix.']
   },
   cw: {
-    first: 'Every computer is billions of tiny switches, and you’re about to see how they add up.',
+    first: 'A modern computer is billions of tiny switches, and you’re about to see how they add up.',
     early: ['Two values, 0 and 1. Everything else is built from those.',
       'Count the places from the right: 1, 2, 4, 8. The rest is adding.'],
     go: ['A truth table never lies. Read it row by row.',
-      'Every chip you have ever used is gates like these, by the billion.',
+      'The chips in your phone are gates like these, by the billion.',
       'When a circuit misbehaves, find the first row that’s wrong.',
       'A loop of gates that holds its value is all that memory is.',
       'Step through a program, and watch PC move. That’s the CPU thinking.',

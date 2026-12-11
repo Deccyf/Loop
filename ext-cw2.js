@@ -317,7 +317,7 @@ COURSE_CW.units.push(
             opts: ['`LOADI 7` loads the number 7, and `LOAD 7` loads what’s in cell 7', '`LOADI 7` loads cell 7, and `LOAD 7` loads the number 7', '`LOADI 7` is quicker to type, and they do the same', '`LOADI 7` loads into B, and `LOAD 7` loads into A'], a: 0,
             why: 'The I stands for immediate: the number is right there in the instruction. Without it, the number is an address, and the CPU goes to memory for what’s kept there.' },
           { t: 'learn', h: 'Shorter, and quicker',
-            md: 'Here’s Level 1’s countdown again, with `SUBI 1` in place of `SUB one`. The cell `one` has gone, and so has a trip to memory on every pass, which is the slowest thing a CPU does.\n\nEvery instruction that takes a cell has a twin with an I: `ADDI`, `SUBI`, `ANDI`, `ORI` and `XORI`. Real CPUs name theirs the same way: RISC-V has `addi`, `andi` and `ori`.',
+            md: 'Here’s Level 1’s countdown again, with `SUBI 1` in place of `SUB one`. The cell `one` has gone, and so has a trip to memory on every pass, which is one of the slowest things a CPU does.\n\nEvery instruction that takes a cell has a twin with an I: `ADDI`, `SUBI`, `ANDI`, `ORI` and `XORI`. Real CPUs name theirs the same way: RISC-V has `addi`, `andi` and `ori`.',
             code: 'loop: LOAD n\nJUMPZ done\nOUT\nSUBI 1\nSTORE n\nJUMP loop\ndone: HALT\nn: DATA 3' },
           { t: 'learn', h: 'A number too big',
             md: 'An immediate has to fit in the instruction’s second byte, so it can’t be more than 255. The workbench says so.\n\nReal CPUs have the same kind of limit, because the number shares the instruction with the opcode. A bigger number has to be built up in steps, or fetched from memory after all.',

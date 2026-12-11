@@ -342,7 +342,7 @@ COURSE_CW.units.push(
           { t: 'learn', h: 'Hard disks',
             md: 'A hard disk keeps data as magnetic patches on spinning platters, read and written by heads on an arm. Most spin at 5,400 or 7,200 turns a minute.\n\nTo reach a new spot, the arm has to swing across, and then wait for the platter to bring the spot round. That takes several milliseconds, which is an age to a CPU. Reading on from there, along the track, is much quicker.' },
           { t: 'learn', h: 'SSDs',
-            md: 'An SSD keeps data in flash memory chips, with no moving parts, so it reaches any spot in tens of microseconds, about a hundred times sooner than a hard disk.\n\nFlash has odd rules. It’s written a page of a few KiB at a time, but can only be wiped in much bigger blocks, and each cell wears out after a limited number of writes, often a few thousand. A controller inside the SSD spreads the writes about, and the operating system tells it which blocks are free with a command called TRIM.' },
+            md: 'An SSD keeps data in flash memory chips, with no moving parts, so it reaches any spot in tens of microseconds, about a hundred times sooner than a hard disk.\n\nFlash has odd rules. It’s written a page of a few KiB at a time, but can only be wiped in much bigger blocks, and each cell wears out after a limited number of writes, often between one and a few thousand. A controller inside the SSD spreads the writes about, and the operating system tells it which blocks are free with a command called TRIM.' },
           { t: 'choice', q: 'Why does a hard disk take so long to reach a spot it wasn’t reading?',
             opts: ['The arm must swing over, and the platter turn round to it', 'Its flash cells must be wiped before they can be read', 'It has to copy the data into memory one bit at a time', 'Its controller must spread the reads about to save wear'], a: 0,
             why: 'Moving parts are slow next to electronics. An SSD has none, which is why it’s so much quicker at jumping about.' },
@@ -412,7 +412,7 @@ COURSE_CW.units.push(
             nudge: 'Count `size` down as each byte is shown, and have `block` stop early when it reaches 0. Its count is on the stack at that point, so pop it before `RET`.',
             hint: 'In `block`, after `show: PUSH`: `LOAD size`, `JUMPZ stop`, `SUBI 1` and `STORE size`. At the end, add `stop: POP` and `RET`.',
             sol: CW4_F3,
-            why: 'That completes Level 4. A compiler’s jumps and frames, floats and UTF-8, the kernel and its system calls, virtual memory, and a file found block by block: that’s the road from a line of code to the machine, and back out to the disk. Real file systems follow their chains the same way, with blocks of 4 KiB and numbers of 32 or 64 bits.' }
+            why: 'That completes Level 4. A compiler’s jumps and frames, floats and UTF-8, the kernel and its system calls, virtual memory, and a file found block by block: that’s the road from a line of code to the machine, and back out to the disk. FAT32 and exFAT follow their chains the same way, with numbers of 32 bits, while ext4 and NTFS keep a list of runs of blocks in a file’s record instead.' }
         ]
       }
     ]
