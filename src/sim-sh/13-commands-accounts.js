@@ -66,7 +66,7 @@
       if (this.node(file)) throw new Fail(full + ' already exists.\nOverwrite (y/n)? Nobody can answer on this practice machine, so the key was left as it is.');
       if (!dir && full.indexOf(HOME + '/.ssh/') === 0) { home.kids['.ssh'] = sd({}, oct('700')); home.kids['.ssh'].mt = NOW; }
       this.write(file, '-----BEGIN OPENSSH PRIVATE KEY-----\n(the private half of the key: it never leaves this machine)\n-----END OPENSSH PRIVATE KEY-----\n', false, 'ssh-keygen'); this.node(file).mode = oct('600');
-      this.write(file + '.pub', 'ssh-' + type + ' AAAAC3NzaC1lZDI1NTE5AAAAIL' + sha256(full + type).slice(0, 38) + ' ' + (o.f.C || USER + '@' + HOST) + '\n', false, 'ssh-keygen');
+      this.write(file + '.pub', 'ssh-' + type + ' AAAAC3NzaC1lZDI1NTE5AAAAI' + sha256(full + type).slice(0, 43) + ' ' + (o.f.C || USER + '@' + HOST) + '\n', false, 'ssh-keygen');
       return o.f.q ? '' : 'Generating public/private ' + type + ' key pair.\nYour identification has been saved in ' + full + '\nYour public key has been saved in ' + full + '.pub\nThe key fingerprint is:\nSHA256:' + b64enc(sha256(full)).slice(0, 43) + ' ' + (o.f.C || USER + '@' + HOST) + '\n';
     },
     'ssh-copy-id': function (args) {

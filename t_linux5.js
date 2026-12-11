@@ -80,7 +80,7 @@ has('restart: start-limit-hit in the journal', `sudo mkdir ${U}/site.service.d\n
 t('journalctl: since and until', 'journalctl --since 10:00 --until 10:06 -o cat', 'Started Daily apt download activities.\nwlan0: associated\n<info> device (wlan0): state change: connected');
 t('journalctl: -g, case-insensitive when lower case', 'journalctl -g "cleanup" -o cat', 'Starting Cleanup of Temporary Directories...\nFinished Cleanup of Temporary Directories.');
 t('journalctl: -g with a capital is exact', 'journalctl -g "CLEANUP"', '-- No entries --');
-t('journalctl: -k is the kernel', 'journalctl -k', 'Dec  6 10:05:40 loop kernel: wlan0: associated');
+t('journalctl: -k is the kernel', 'journalctl -k', 'Dec 06 10:05:40 loop kernel: wlan0: associated');
 e('journalctl: a bad time', 'journalctl --since soon', 'Failed to parse timestamp: soon');
 t('journalctl: an hour ago', 'journalctl --since "1 hour ago" --until 10:00 -o cat', 'pam_unix(sshd:session): session closed for user sam\n(root) CMD (run-parts /etc/cron.hourly)');
 /* ── umask ── */
@@ -92,7 +92,7 @@ t('umask: a script’s own stays in the script', `printf '#!/bin/bash\\numask 07
 /* ── set-group-ID folders and sudo -u ── */
 const TEAM = 'groupadd editors\nuseradd -m kim\nusermod -aG editors kim\nmkdir /srv/team\nchgrp editors /srv/team';
 t('setgid: ls shows s', 'sudo chmod 2775 /srv/team\nls -ld /srv/team', 'drwxrwsr-x 2 root editors 4096 Nov 28 09:15 /srv/team', TEAM);
-t('setgid: new files take the folder’s group', 'sudo chmod 2775 /srv/team\nsudo -u kim touch /srv/team/a\nsudo -u kim mkdir /srv/team/d\nls -l /srv/team', 'total 8\n-rw-r--r-- 1 kim editors    0 Dec  6 10:30 a\ndrwxr-sr-x 2 kim editors 4096 Dec  6 10:30 d', TEAM);
+t('setgid: new files take the folder’s group', 'sudo chmod 2775 /srv/team\nsudo -u kim touch /srv/team/a\nsudo -u kim mkdir /srv/team/d\nls -l /srv/team', 'total 4\n-rw-r--r-- 1 kim editors    0 Dec  6 10:30 a\ndrwxr-sr-x 2 kim editors 4096 Dec  6 10:30 d', TEAM);
 t('sudo -u: whoami and id', 'sudo -u kim whoami\nsudo -u kim id', 'kim\nuid=1002(kim) gid=1002(kim) groups=1002(kim),1001(editors)', TEAM);
 e('sudo -u: permissions are kim’s', 'sudo -u kim cat /etc/shadow', 'cat: /etc/shadow: Permission denied', TEAM);
 e('sudo -u: unknown user', 'sudo -u nobody9 whoami', 'sudo: unknown user nobody9');
@@ -109,7 +109,7 @@ e('acl: a default needs a folder', 'setfacl -d -m u:kim:r notes.txt', 'setfacl: 
 has('getfacl: leading / taken off, said on the side', 'getfacl /home/sam/notes.txt', "getfacl: Removing leading '/' from absolute path names");
 has('getfacl -p keeps it', 'getfacl -p /home/sam/notes.txt', '# file: /home/sam/notes.txt');
 has('getfacl: flags for set-group-ID', 'sudo chmod 2775 /srv/team\ngetfacl -p /srv/team', '# group: editors\n# flags: -s-\n', TEAM);
-t('acl: a default reaches new files, past the umask', 'sudo chmod 2775 /srv/team\nsudo setfacl -d -m g:editors:rwX /srv/team\nsudo -u kim touch /srv/team/a\nls -l /srv/team\ngetfacl /srv/team/a 2>/dev/null | grep "^group:editors"', 'total 4\n-rw-rw-r--+ 1 kim editors 0 Dec  6 10:30 a\ngroup:editors:rwx\t#effective:rw-', TEAM);
+t('acl: a default reaches new files, past the umask', 'sudo chmod 2775 /srv/team\nsudo setfacl -d -m g:editors:rwX /srv/team\nsudo -u kim touch /srv/team/a\nls -l /srv/team\ngetfacl /srv/team/a 2>/dev/null | grep "^group:editors"', 'total 0\n-rw-rw-r--+ 1 kim editors 0 Dec  6 10:30 a\ngroup:editors:rwx\t#effective:rw-', TEAM);
 has('acl: a new folder inherits the default as its own', 'sudo chmod 2775 /srv/team\nsudo setfacl -d -m g:editors:rwX /srv/team\nsudo -u kim mkdir /srv/team/d\ngetfacl -p /srv/team/d', 'default:group:editors:rwx\ndefault:mask::rwx', TEAM);
 /* ── sudo rules and visudo ── */
 const RULE = 'echo "%web ALL=(root) /usr/bin/systemctl reload nginx"';
@@ -157,7 +157,7 @@ t('ps -o: no heading with =', 'ps -o pid=,ni= -p 2650', '   2650   0', BUSY);
 t('ps -p: the usual columns', 'ps -p 2650', '    PID TTY          TIME CMD\n   2650 ?        00:12:41 python3', BUSY);
 has('ps aux is as before', 'ps aux', 'USER         PID %CPU %MEM COMMAND');
 e('ps -o: an unknown column', 'ps -o pid,bogus', 'error: unknown user-defined format specifier "bogus"');
-t('nice: a background job', `printf '#!/bin/bash\\nsleep 9\\n' > j.sh\nchmod +x j.sh\nnice -n 10 ./j.sh &\nps -o pid,ni,cmd`, '[1] 2301\n    PID  NI CMD\n   1201   0 bash\n   2301  10 ./j.sh');
+t('nice: a background job', `printf '#!/bin/bash\\nsleep 9\\n' > j.sh\nchmod +x j.sh\nnice -n 10 ./j.sh &\nps -o pid,ni,cmd`, '[1] 2301\n    PID  NI CMD\n   1201   0 bash\n   2301  10 ./j.sh\n   2468   0 ps -o pid,ni,cmd');
 t('nice: on its own', 'nice', '0');
 e('nice: less kind needs root', 'nice -n -5 true', 'nice: cannot set niceness: Permission denied');
 t('renice: kinder is allowed', 'renice -n 15 -p 2650', '2650 (process ID) old priority 0, new priority 15', BUSY);
@@ -167,7 +167,7 @@ t('renice: with sudo', 'sudo renice -n -5 -p 412', '412 (process ID) old priorit
 e('renice: no such process', 'renice -n 1 -p 99999', 'renice: failed to get priority for 99999 (process ID): No such process');
 has('top: niceness shows in PR and NI', 'top -bn1', '   2650 sam       30  10 ', BUSY + '\nsim nice 2650 10');
 has('top: niced time is ni, not us', 'top -bn1', '%Cpu(s):  0.0 us,  0.4 sy, 24.4 ni,', BUSY + '\nsim nice 2650 10');
-t('journalctl -k -g: the killer', 'journalctl -k -g "out of memory" | cut -c1-80', 'Dec  6 09:41:07 loop kernel: Out of memory: Killed process 2611 (python3) total-', BUSY);
+t('journalctl -k -g: the killer', 'journalctl -k -g "out of memory" | cut -c1-80', 'Dec 06 09:41:07 loop kernel: Out of memory: Killed process 2611 (python3) total-', BUSY);
 /* ── judging ── */
 const ACLTASK = { t: 'code', setup: 'useradd -m kim\nchmod 600 /home/sam/notes.txt', sol: 'setfacl -m u:kim:r notes.txt' };
 k('acl judged: the same entry', ACLTASK, 'setfacl -m kim:r notes.txt', true);

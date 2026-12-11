@@ -44,6 +44,7 @@
     }
     return { toks: toks, next: j };
   }
+  var xq = function (w) { return w === '' ? "''" : /[\s'"\\|&;()<>!{}*?\[\]^$`]|^[~#]/.test(w) ? "'" + w.replace(/'/g, "'\\''") + "'" : w; };
   var KEY = { 'if': 1, then: 1, 'else': 1, elif: 1, fi: 1, 'for': 1, 'while': 1, until: 1, 'do': 1, done: 1, 'case': 1, esac: 1, 'function': 1, '{': 1, '}': 1 };
   var plain = function (t) { return t && !t.op && t.w.length === 1 && t.w[0].q === 0 ? t.w[0].s : null; };       // an unquoted word, as typed
   var FNHEAD = /^[A-Za-z_][\w-]*\(\)$/;
@@ -80,7 +81,7 @@
         depth += nest(r.toks); i = r.next;
       } while (depth > 0 && i < all.length);
       if (depth > 0 && !cut && i >= all.length) out.open = true;
-      out.push(all.slice(start, i));
+      r = all.slice(start, i); r.at = start; out.push(r);      // at: the line it starts on, for a script's error messages
     }
     return out;
   }
@@ -193,12 +194,12 @@
     if (i < toks.length) throw unexpected(toks[i]);
     return all;
   }
-  P.exec = function (text) {
+  P.exec = function (text, base) {      // base: the line of a script this text starts on, so that its errors can say which line
     var all = String(text).split('\n'), toks = [], i = 0, r, tree, out;
     this.hist.push(all[0]);
     if (this.depth === 0) this.flow = null;
     try {
-      while (i < all.length) { r = lexLines(all, i); if (toks.length && r.toks.length) toks.push({ op: ';' }); toks = toks.concat(r.toks); i = r.next; }
+      while (i < all.length) { r = lexLines(all, i); if (base !== undefined) r.toks.forEach(function (t) { t.ln = base + i; }); if (toks.length && r.toks.length) toks.push({ op: ';' }); toks = toks.concat(r.toks); i = r.next; }
       tree = parseAll(toks);
     } catch (e) {
       if (!(e instanceof Fail)) throw e;
@@ -355,6 +356,9 @@
   };
   P.simple = function (tokens, stdin, piped) {
     var self = this, words = [], redirs = [], i, t, argv = [], res = { out: '', err: [], code: 0, piped: piped }, m, errText, ran = false, blocked = false, doc = null, bg = false, set = [];
+    // in a script, the shell's own messages name the script and the line, as bash's do: ./tidy.sh: line 2: cd: …
+    var where = this.inScript && tokens.length && typeof tokens[0].ln === 'number' ? this.env[0] + ': line ' + (tokens[0].ln + 1) + ': ' : null;
+    var said = function (msg) { return !where ? msg : /^bash: /.test(msg) ? where + msg.slice(6) : /^[^\s:]+: command not found$/.test(msg) ? where + msg : msg; };
     this.subCode = null;
     try {
       for (i = 0; i < tokens.length; i++) {
@@ -376,7 +380,8 @@
         if (t.some(function (x) { return x.op; })) throw new Fail('bash: on this practice machine an alias stands for one command and its options, with no pipes or redirects');
         m = []; t.forEach(function (x) { m = m.concat(self.word(x)); }); argv = m.concat(argv.slice(1));
       }
-      if (this.opts.x) this.pend.push('+ ' + (argv.length ? argv : set).join(' '));
+      // bash -x: + before each command (one more inside $( )), with any word that needs them in single quotes, as bash shows them
+      if (this.opts.x) this.pend.push(new Array((this.subs || 0) + 2).join('+') + ' ' + (argv.length ? argv.map(xq) : set.map(function (a) { var k = a.indexOf('='); return a.slice(0, k + 1) + xq(a.slice(k + 1)); })).join(' '));
       if (bg && argv.length) { this.pend.push(this.background(argv)); argv = []; }      // the job's number and process ID go to the screen, never down a pipe
       redirs.forEach(function (r) { if (r.op === '<') stdin = self.read(r.to, 'bash'); else if (r.op === '>&2') res.piped = true; else if (r.op !== '2>&1') { self.writable(r.to, 'bash'); if (r.op !== '2>' && r.op !== '2>>') res.piped = true; if (r.op !== '>' && r.op !== '>>') res.errTo = true; } });
       if (doc) stdin = doc.raw ? (doc.doc || '') : self.vars((doc.doc || '').replace(/\\\$/g, DOLLAR)).split(DOLLAR).join('$');
@@ -387,7 +392,7 @@
       else if (this.subCode !== null) res.code = this.subCode;                 // x=$(cmd): the assignment fails if the command did
     } catch (e) {
       if (!(e instanceof Fail)) throw e;
-      if (e.msg) res.err.push(e.msg);
+      if (e.msg) res.err.push(said(e.msg));
       res.code = e.code; res.out = res.out || ''; blocked = !ran;
       if (e.stop && this.inScript) this.flow = { t: 'stop', code: 1 };      // ${name:?message}: a script goes no further without it
     }
@@ -401,7 +406,7 @@
         else if (r.op === '>' || r.op === '>>') { self.write(r.to, res.out, r.op === '>>', 'bash'); res.out = ''; }
         else if (r.op === '2>' || r.op === '2>>') { self.write(r.to, errText ? errText + '\n' : '', r.op === '2>>', 'bash'); errText = ''; }
         else if (r.op === '&>') { self.write(r.to, (errText ? errText + '\n' : '') + res.out, false, 'bash'); res.out = ''; errText = ''; }
-      } catch (e) { if (!(e instanceof Fail)) throw e; errText = (errText ? errText + '\n' : '') + e.msg; }
+      } catch (e) { if (!(e instanceof Fail)) throw e; errText = (errText ? errText + '\n' : '') + said(e.msg); }
     });
     if (errText && !(res.info && !res.code)) this.err = errText;     // a tool that reports its progress on stderr (gpg) hasn't failed
     return { out: res.out, err: errText, code: res.code };
@@ -488,7 +493,7 @@
     was.sink = this.errSink; if (res && (res.piped || res.errTo)) this.errSink = errs;      // sent somewhere else: its errors are kept apart from what it prints
     try {
       chunks(lines(n.data)).some(function (c) {
-        var o = self.exec(c.join('\n')); self.hist.pop(); if (o !== '') out.push(o);
+        var o = self.exec(c.join('\n'), c.at); self.hist.pop(); if (o !== '') out.push(o);
         if (self.flow) { code = self.flow.code === undefined ? self.status : self.flow.code; self.flow = null; return true; }
         return false;
       });

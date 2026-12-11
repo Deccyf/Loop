@@ -161,7 +161,8 @@
       if (o.f.n !== undefined) { n = parseInt(o.f.n, 10); if (isNaN(n)) throw new Fail('journalctl: -n needs a number of lines'); ls = n > 0 ? ls.slice(-n) : []; }
       if (o.f.r) ls.reverse();
       ls = ls.map(bare);
-      if (fmt === 'cat') ls = ls.map(msg); else if (fmt !== 'short') throw new Fail('journalctl: on this practice machine, the ways of showing entries are -o short (the usual) and -o cat (the messages alone)', 1);
+      // journalctl writes the day with a nought in front (Dec 06), where the old log files have a space (Dec  6)
+      if (fmt === 'cat') ls = ls.map(msg); else if (fmt === 'short') ls = ls.map(function (l) { return l.replace(/^(\w{3}) +(\d) /, '$1 0$2 '); }); else throw new Fail('journalctl: on this practice machine, the ways of showing entries are -o short (the usual) and -o cat (the messages alone)', 1);
       return ls.length ? unlines(ls) : '-- No entries --\n';
     },
   });

@@ -619,14 +619,14 @@
   "step": 6,
   "name": "a basic pattern",
   "want": "ok",
-  "code": "systemctl --failed | grep -o '^[a-z-]*\\.service'"
+  "code": "systemctl --failed | grep -o '[a-z-]*\\.service'"
  },
  {
   "lesson": "lx16l2",
   "step": 6,
   "name": "awk",
   "want": "ok",
-  "code": "systemctl --failed | awk '/failed/ {print $1}'"
+  "code": "systemctl --failed | awk '/failed/ {print $2}'"
  },
  {
   "lesson": "lx16l2",
@@ -634,6 +634,20 @@
   "name": "the whole list",
   "want": "no",
   "code": "systemctl --failed"
+ },
+ {
+  "lesson": "lx16l2",
+  "step": 6,
+  "name": "anchored at the start, where the dot is",
+  "want": "no",
+  "code": "systemctl --failed | grep -oE '^[a-z-]+\\.service'"
+ },
+ {
+  "lesson": "lx16l2",
+  "step": 6,
+  "name": "plain, for a script",
+  "want": "ok",
+  "code": "systemctl --failed --plain --no-legend | awk '{print $1}'"
  },
  {
   "lesson": "lx16l2",
@@ -675,8 +689,8 @@
   "want": "no",
   "sub": [
    [
-    "failed=($(systemctl --failed | grep -oE '^[a-z-]+\\.service'))\nif [ ${#failed[@]} -eq 0 ]; then\n  echo \"services ok\"\nelse\n  for s in \"${failed[@]}\"; do\n    echo \"service $s FAILED\"\n  done\nfi",
-    "for s in $(systemctl --failed | grep -oE '^[a-z-]+\\.service'); do\n  echo \"service $s FAILED\"\ndone"
+    "failed=($(systemctl --failed | grep -oE '[a-z-]+\\.service'))\nif [ ${#failed[@]} -eq 0 ]; then\n  echo \"services ok\"\nelse\n  for s in \"${failed[@]}\"; do\n    echo \"service $s FAILED\"\n  done\nfi",
+    "for s in $(systemctl --failed | grep -oE '[a-z-]+\\.service'); do\n  echo \"service $s FAILED\"\ndone"
    ]
   ],
   "has": "failed=("

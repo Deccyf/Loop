@@ -221,7 +221,8 @@
     if (v === '@' || v === '*') return this.args.join(' ');
     if (has(this.env, v)) return this.env[v];
     if (has(this.arrays, v)) return this.at(v, '0');
-    if (this.opts.u && !/^\d+$/.test(v)) throw new Fail('bash: ' + v + ': unbound variable');
+    // set -u: a name never set is an error, and so is an argument that wasn't given ($1 with nothing after the script's name); a script stops there
+    if (this.opts.u && v !== '0') { var k = new Fail('bash: ' + (/^\d+$/.test(v) ? '$' : '') + v + ': unbound variable'); k.stop = true; throw k; }
     return '';
   };
   /* ${ } with something after the name: a fallback value, a length, or a piece trimmed off either end. */
@@ -232,7 +233,7 @@
     if ((m = /^#([A-Za-z_]\w*)\[([^\]]+)\]$/.exec(inner))) return String(this.at(m[1], m[2]).length);
     if ((m = /^!([A-Za-z_]\w*)\[[@*]\]$/.exec(inner))) { val = has(this.arrays, m[1]) ? this.arrays[m[1]] : this.items(m[1]); return val.map(function (x, k) { return x === undefined ? null : String(k); }).filter(function (x) { return x !== null; }).join(' '); }
     if ((m = /^([A-Za-z_]\w*)\[[@*]\](?::([^:]+)(?::(.+))?)?$/.exec(inner))) return this.slice(m[1], m[2], m[3]).join(' ');
-    if ((m = /^([A-Za-z_]\w*)\[([^\]]+)\]$/.exec(inner))) { if (this.opts.u && !this.isSet(m[1])) throw new Fail('bash: ' + m[1] + ': unbound variable'); return this.at(m[1], m[2]); }
+    if ((m = /^([A-Za-z_]\w*)\[([^\]]+)\]$/.exec(inner))) { if (this.opts.u && !this.isSet(m[1])) { k = new Fail('bash: ' + m[1] + ': unbound variable'); k.stop = true; throw k; } return this.at(m[1], m[2]); }
     if ((m = /^#(\w+|[@*])$/.exec(inner))) return String(m[1] === '@' || m[1] === '*' ? this.args.length : this.value(m[1]).length);
     if (!(m = /^(\w+|[?#@*])([\s\S]*)$/.exec(inner))) throw new Fail('bash: ${' + inner + '}: bad substitution');
     name = m[1]; pat = m[2];
@@ -267,8 +268,8 @@
   P.capture = function (cmd) {                           // $( ): run a command, and hand back what it printed
     var sink = [], was = this.errSink, pendWas = this.pend, flowWas = this.flow, out;
     if (++this.depth > 6) { this.depth--; throw new Fail('bash: commands are nested too deeply'); }
-    this.errSink = sink; this.pend = [];
-    try { out = this.exec(cmd); this.hist.pop(); } finally { this.depth--; this.errSink = was; this.pend = pendWas; }
+    this.errSink = sink; this.pend = []; this.subs = (this.subs || 0) + 1;      // how deep in $( ) it is, which bash -x shows with one more + each
+    try { out = this.exec(cmd); this.hist.pop(); } finally { this.depth--; this.subs--; this.errSink = was; this.pend = pendWas; }
     // $( ) runs in a shell of its own: an exit, or set -e stopping, ends only that. Its exit code is kept for an assignment such as x=$(cmd)
     if (this.flow !== flowWas) { if (this.flow && this.flow.code !== undefined && this.flow.t === 'exit') this.status = this.flow.code; this.flow = flowWas; }
     this.subCode = this.status;

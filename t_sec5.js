@@ -42,7 +42,7 @@ t('gzip -k keeps the original', 'cp notes.txt n.txt\ngzip -k n.txt\nls -1 n.*', 
 e('gzip: already compressed', 'cp notes.txt n.txt\ngzip n.txt\ngzip n.txt.gz', 'gzip: n.txt.gz already has .gz suffix -- unchanged');
 has('gzip keeps the permissions', 'cp notes.txt n.txt\nchmod 600 n.txt\ngzip n.txt\nls -l n.txt.gz', '-rw------- 1 sam sam');
 /* ── logger, journalctl -t, date -u ── */
-t('logger and journalctl -t', 'logger -t authwatch "ALERT 192.0.2.77 17"\njournalctl -t authwatch', 'Dec  6 10:30:00 loop authwatch: ALERT 192.0.2.77 17');
+t('logger and journalctl -t', 'logger -t authwatch "ALERT 192.0.2.77 17"\njournalctl -t authwatch', 'Dec 06 10:30:00 loop authwatch: ALERT 192.0.2.77 17');
 t('logger: in syslog too', 'logger -t authwatch "x y"\ntail -1 /var/log/syslog', 'Dec  6 10:30:00 loop authwatch: x y');
 t('logger: the user’s name by default', 'logger hello\njournalctl -t sam -o cat', 'hello');
 t('journalctl -t: nothing yet', 'journalctl -t authwatch', '-- No entries --');

@@ -385,6 +385,7 @@
       var DEF = { pid: ['PID', 'r'], ppid: ['PPID', 'r'], user: ['USER', 'l'], uid: ['UID', 'r'], ni: ['NI', 'r'], nice: ['NI', 'r'], pri: ['PRI', 'r'], '%cpu': ['%CPU', 'r'], pcpu: ['%CPU', 'r'], '%mem': ['%MEM', 'r'], pmem: ['%MEM', 'r'], rss: ['RSS', 'r'], vsz: ['VSZ', 'r'], stat: ['STAT', 'l'], tty: ['TT', 'l'], time: ['TIME', 'r'], comm: ['COMMAND', 'l'], cmd: ['CMD', 'l'], args: ['COMMAND', 'l'], command: ['COMMAND', 'l'] };
       cols = cols.map(function (c) { var named = /^([^=]+)(=(.*))?$/.exec(c), k = named[1]; if (!DEF[k]) throw new Fail('error: unknown user-defined format specifier "' + k + '"\n\nUsage:\n ps [options]\n\n Try \'ps --help <simple|list|output|threads|misc|all>\'\n  or \'ps --help <s|l|o|t|m|a>\'\n for additional help text.\n\nFor more details see ps(1).'); return { k: k, head: named[2] ? named[3] : DEF[k][0], al: DEF[k][1] }; });
       list = this.procs.filter(function (p) { return pids ? pids.indexOf(p.pid) >= 0 : user ? p.user === user : sel === 'all' || p.user === self.me(); });
+      if (!pids && !user && sel !== 'all') list = list.concat([{ pid: PS_PID, user: self.me(), cpu: 0, mem: 0.1, cmd: 'ps ' + args.join(' ') }]);      // ps lists itself among this terminal's programs
       var val = function (p, k) {
         var x = procExtra(p);
         if (k === 'pid') return String(p.pid); if (k === 'ppid') return p.pid === 1 ? '0' : p.job ? '1201' : '1'; if (k === 'user') return p.user; if (k === 'uid') return p.user === 'root' ? '0' : '1000';

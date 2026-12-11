@@ -15,16 +15,19 @@
       var mark = function (name, n) { return !res.piped && !f['1'] && !f.l && n.t === 'd' ? name + '/' : name; };
       // columns are as wide as their widest entry, as on a real machine
       var longAll = function (pairs) {
-        var size = function (n) { return String(f.h ? human(sizeOf(n)) : sizeOf(n)); }, w = [0, 0, 0], kind = function (n) { return n.t === 'd' ? 'd' : n.t === 'l' ? 'l' : '-'; };
+        var size = function (n) { return String(f.h ? human(sizeOf(n)) : sizeOf(n)); }, w = [0, 0, 0, 0], kind = function (n) { return n.t === 'd' ? 'd' : n.t === 'l' ? 'l' : '-'; };
+        // the number of links: 1 for a file, and for a folder 2 (its name, and its own .) and one more for each folder inside it, whose .. points back
+        var links = function (n) { return n.t === 'd' ? 2 + keys(n.kids).filter(function (k) { return n.kids[k].t === 'd'; }).length : 1; };
         var plus = pairs.some(function (x) { return !!x[1].acl; });      // a + after the permissions: this one has an access list. The others get a space, to keep the columns
-        pairs.forEach(function (x) { w[0] = Math.max(w[0], x[1].own.length); w[1] = Math.max(w[1], x[1].grp.length); w[2] = Math.max(w[2], size(x[1]).length); });
-        return pairs.map(function (x) { var n = x[1]; return kind(n) + rwx(n.mode) + (plus ? (n.acl ? '+' : ' ') : '') + ' ' + (n.t === 'd' ? 2 : 1) + ' ' + padR(n.own, w[0]) + ' ' + padR(n.grp, w[1]) + ' ' + pad(size(n), w[2]) + ' ' + when(n) + ' ' + x[0] + (n.t === 'l' ? ' -> ' + n.to : ''); });
+        pairs.forEach(function (x) { w[0] = Math.max(w[0], x[1].own.length); w[1] = Math.max(w[1], x[1].grp.length); w[2] = Math.max(w[2], size(x[1]).length); w[3] = Math.max(w[3], String(links(x[1])).length); });
+        return pairs.map(function (x) { var n = x[1]; return kind(n) + rwx(n.mode) + (plus ? (n.acl ? '+' : ' ') : '') + ' ' + pad(links(n), w[3]) + ' ' + padR(n.own, w[0]) + ' ' + padR(n.grp, w[1]) + ' ' + pad(size(n), w[2]) + ' ' + when(n) + ' ' + x[0] + (n.t === 'l' ? ' -> ' + n.to : ''); });
       };
       var order = function (names, kids) { names = names.slice().sort(function (a, b) { var x = a.replace(/^\./, '').toLowerCase(), y = b.replace(/^\./, '').toLowerCase(); return x < y ? -1 : x > y ? 1 : a < b ? -1 : a > b ? 1 : 0; }); if (f.S) names.sort(function (a, b) { return sizeOf(kids[b]) - sizeOf(kids[a]); }); if (f.t) names.sort(function (a, b) { return ageOf(kids[a]) - ageOf(kids[b]); }); if (f.r) names.reverse(); return names; };
       var list = function (d, path) {
         var names = order(keys(d.kids).filter(function (k) { return f.a || f.A || k.charAt(0) !== '.'; }), d.kids), rows;
         if (!self.can(d, 'r')) throw new Fail("ls: cannot open directory '" + path + "': Permission denied");
-        if (f.l) return ['total ' + names.length * 4].concat(longAll((f.a ? [['.', d], ['..', d]] : []).concat(names.map(function (k) { return [k, d.kids[k]]; }))));
+        // total: the disk space the entries take, in blocks of 1 KiB, as a real ls -l counts it (with -h, in sizes people can read)
+        if (f.l) { rows = (f.a ? [['.', d], ['..', self.node(self.abs(path) + '/..') || d]] : []).concat(names.map(function (k) { return [k, d.kids[k]]; })); return ['total ' + (function (b) { return f.h ? human(b) : b / 1024; })(rows.reduce(function (t, x) { return t + blocksOf(x[1]); }, 0))].concat(longAll(rows)); }
         rows = (f.a ? ['.', '..'] : []).concat(names.map(function (k) { return mark(k, d.kids[k]); }));
         return res.piped || f['1'] ? rows : cols(rows);
       };
@@ -48,8 +51,18 @@
       o.rest.forEach(function (p) { try { text += self.read(p, 'cat'); } catch (e) { if (!(e instanceof Fail)) throw e; res.err.push(e.msg); res.code = 1; } });
       return o.f.n ? unlines(lines(text).map(function (l, i) { return pad(i + 1, 6) + '  ' + l; })) : text;
     },
-    less: function (args, stdin, res) { return CMDS.cat.call(this, args.filter(function (a) { return a.charAt(0) !== '-'; }), stdin, res); },
-    more: function (args, stdin, res) { return CMDS.cat.call(this, args, stdin, res); },
+    // less and more show a file a page at a time on a real machine; here the whole of it. Their errors are in their own words.
+    less: function (args, stdin, res, name) {
+      var self = this, files = args.filter(function (a) { return a.charAt(0) !== '-'; }), text = '', more = name === 'more';
+      if (!files.length) return this.input([], stdin, name || 'less');
+      files.forEach(function (p) {
+        var n = self.node(p);
+        if (n && n.t === 'd') { res.err.push(more ? '\n*** ' + p + ': directory ***\n' : p + ' is a directory'); res.code = 1; return; }
+        try { text += self.read(p, name || 'less'); } catch (e) { if (!(e instanceof Fail)) throw e; res.err.push((more ? 'more: cannot open ' : '') + e.msg.replace(/^[a-z]+: /, '')); res.code = 1; }
+      });
+      return text;
+    },
+    more: function (args, stdin, res) { return CMDS.less.call(this, args, stdin, res, 'more'); },
     echo: function (args) {
       var n = false, e = false, text;
       while (args.length && /^-[neE]+$/.test(args[0])) { if (args[0].indexOf('n') > 0) n = true; if (args[0].indexOf('e') > 0) e = true; args = args.slice(1); }

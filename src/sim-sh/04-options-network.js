@@ -34,6 +34,16 @@
     return v >= 1024 && i < 3 ? '1.0' + u.charAt(i + 1) : v + u.charAt(i);
   };
   var sizeOf = function (n) { return n.t === 'd' ? 4096 : n.t === 'l' ? n.to.length : n.size !== undefined ? n.size : utf8(n.data).length; };
+  /* What a file takes up on the disk, in bytes, as du and the total of ls -l count it: whole blocks of 4 KiB, as on ext4. An empty file takes none,
+     a folder takes one, and a short symbolic link is kept inside its own entry and takes none. */
+  var blocksOf = function (n) { var z; if (n.t === 'd') return 4096; if (n.t === 'l') return 0; z = sizeOf(n); return Math.ceil(z / 4096) * 4096; };
+  /* The time diff -u shows beside a file's name, as 2026-11-28 09:15:00.000000000 +0000 (this machine keeps GMT). */
+  var stampOf = function (n) {
+    var d, m;
+    if (n.age !== undefined) { d = new Date(Date.UTC(2026, 11, 6 - n.age)); return d.getUTCFullYear() + '-' + ('0' + (d.getUTCMonth() + 1)).slice(-2) + '-' + ('0' + d.getUTCDate()).slice(-2) + ' 09:15:00.000000000 +0000'; }
+    m = /^(\w{3}) +(\d+) (\d\d):(\d\d)$/.exec(n.mt || NOW) || [0, 'Dec', '6', '10', '30'];
+    return '2026-' + ('0' + (MONTHS.indexOf(m[1]) + 1)).slice(-2) + '-' + ('0' + m[2]).slice(-2) + ' ' + m[3] + ':' + m[4] + ':00.000000000 +0000';
+  };
   /* How many days ago something was last changed. A lesson can set this; otherwise what came with the machine is 8 days old, and anything made since is new. */
   var ageOf = function (n) { return n.age !== undefined ? n.age : n.mt === NOW ? 0 : 8; };
   var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];

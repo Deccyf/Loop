@@ -2702,3 +2702,40 @@ Next: Level 5 (it17 to it20), many PCs and the desk itself. The engine has a sta
 place to run across PCs (RECEPTION-PC is named in DC01's log, and could be a second machine to reach), Defender, the firewall and
 BitLocker are objects a report can gather with Export-Csv, and the domain's accounts make a new starter's account and groups a natural
 script; winget and Autopilot have no engine yet.
+
+## Fact-check of Linux and Git & GitHub (11 December 2026, on a branch, not yet published)
+Linux, all five levels: 453 steps read (64 lessons, with the bug hunt, the tidy-up, the project and Now for real), and its 20 project
+stages, 16 Try it for real cards, Blink's 15 lines and 10 diagrams. Every example was also run in real bash 5.2 and GNU coreutils 9.4
+on Ubuntu 24.04 (a copy of the practice machine's home folder, user sam, host loop, en_GB.UTF-8), and its output compared with the
+practice machine's. The systemd parts were checked against systemd 255's source (Ubuntu 24.04's version) and man pages, the services'
+descriptions against Ubuntu 24.04's own unit files, cron against its source, sudo against `visudo` 1.9.15 and the sudoers manual.
+Corrections, 22 in all. The model answers: the health check (lx16l2#6, lx16l3) pulled failed services out with
+`grep -oE '^[a-z-]+\.service'`, which finds nothing on a real machine, where a failed unit's line starts with a dot, so a real health
+check would always have said "services ok"; it now matches anywhere on the line. Claims: systemd has looked up a bare `ExecStart=`
+name in the system's own folders since version 239, so `ExecStart=python3 …` works and the spot-the-bug card (lx12l2#6) now has a
+script named without its path; cron starts jobs in your home folder and only searches /usr/bin:/bin (lx7l3, two cards); plain `grep`
+patterns are regular expressions too, `-E` only extends them (lx13l1); in awk `$5 == /^4/` doesn't compare with the text of the
+pattern (lx13l2); 2 isn't the usual exit code for a wrong option (most coreutils give 1; lx14l2, lx20l1); systemd restarts a service
+only when told to (lx12l2); `rwX` also gives x to a file that already has one (lx18l1); swap in use only usually means memory ran
+short (lx19l1); Linux does have a rename command, so the card no longer says it hasn't (lx2l2); "most Linux machines are servers"
+became "most Linux servers have no screen" (lx8l2), and ssh accepts 400 as well as 600 for a key; leaving out scp's colon copies on
+this machine, which with a slash on the end is an error, not an oddly named file; a Mac runs the everyday commands, but has no `apt`
+and no systemd (lx4lr). Disclosures where the practice machine shows less than the real tool: `ps aux`'s columns, apt's progress,
+and `systemctl status`'s start time and log lines. The ls -l diagram now has the link count it skipped.
+The practice machine, made to print what the real tools print (tests in t_sh5.js, 49, and the older tests brought up to date):
+head and tail ("cannot open 'x' for reading", and a heading for each of several files), wc (carries on past a missing file, and
+pads its columns as GNU's does), sort, less and more in their own words; ls -l counts a folder's links and its total in disk blocks;
+du counts 4 KiB blocks, lists the folders inside without -s, and takes -a and -c; `df -h` writes 9.0G; tree 2.1.1 counts the folder
+it started from; mktemp makes files only their maker can read; jobs marks the job before the newest with -; plain ps names each
+program without its arguments and lists itself; bash -x shows ++ inside `$( )` and quotes words with spaces; a script's own errors
+name the script and the line (`./tidy.sh: line 2: cd: …`); `set -u` stops a script, and catches `$1` when nothing was given;
+`diff -u` puts each file's time beside its name; systemctl list-units and --failed have systemd 255's columns, dot, legend and
+count, with --plain and --no-legend, and leave stopped services out without --all; `status` names the unit file and its preset;
+journalctl writes "Dec 06"; ssh-keygen's public key is the length of a real one. The Networking and Ethical hacking courses run on
+the same machine: their checks, cases and walks pass as before, with three tests' dates and one test's columns brought up to date.
+Not changed, and noted: Ubuntu 24.04's rsyslog writes /var/log/syslog and auth.log with ISO 8601 times (Debian's rsyslog changelog,
+since bookworm), where the practice files have the traditional "Dec  6 09:58:01" (changing it would reach into all three courses'
+logs and tasks); `ss -tln` shows fewer columns than the real one (Networking's part of the machine); `cat -n` puts two spaces where
+GNU puts a tab (they look the same); a script's syntax errors still say bash rather than the script's name and line; the private key
+file holds a sentence, not a real key, and so is smaller than a real one. From web search alone: Linux on about 62% of the websites
+whose system W3Techs can see, with Unix-like systems as a whole on about 92% (so "most of the world's web servers" stands).

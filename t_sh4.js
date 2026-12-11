@@ -72,10 +72,11 @@ t('sort -h with a name after', 'printf "49\\ttodo.txt\\n8.1K\\tprojects\\n" | so
 t('df as it was', 'df -h', 'Filesystem      Size  Used Avail Use% Mounted on\n/dev/sda1        98G   41G   52G  45% /\ntmpfs           3.9G     0  3.9G   0% /tmp');
 t('df for one disk', 'df -h /', 'Filesystem      Size  Used Avail Use% Mounted on\n/dev/sda1        98G   41G   52G  45% /');
 t('a disk filled up', "df -h / | awk 'NR == 2 {print $5}'", '92%', 'sim disk 92');
-t('no failed services', 'systemctl --failed', '0 loaded units listed.');
-t('a failed service', 'systemctl --failed\nsystemctl is-active backup', 'UNIT            ACTIVE\nbackup.service  failed\n\n1 loaded units listed.\nfailed', 'sim failed backup');
-t('its log', 'journalctl -u backup | tail -1', "Dec  6 06:00:03 loop systemd[1]: backup.service: Failed with result 'exit-code'.", 'sim failed backup');
-t('its status', 'systemctl status backup | head -1', '× backup.service', 'sim failed backup');
+t('no failed services', 'systemctl --failed', '  UNIT LOAD ACTIVE SUB DESCRIPTION\n\n0 loaded units listed.');
+t('a failed service', 'systemctl --failed\nsystemctl is-active backup', '  UNIT           LOAD   ACTIVE SUB    DESCRIPTION\n\u25cf backup.service loaded failed failed Back up the documents\n\nLegend: LOAD   \u2192 Reflects whether the unit definition was properly loaded.\n        ACTIVE \u2192 The high-level unit activation state, i.e. generalization of SUB.\n        SUB    \u2192 The low-level unit activation state, values depend on unit type.\n\n1 loaded units listed.\nfailed', 'sim failed backup');
+t('failed, for a script', 'systemctl --failed --plain --no-legend', 'backup.service loaded failed failed Back up the documents', 'sim failed backup');
+t('its log', 'journalctl -u backup | tail -1', "Dec 06 06:00:03 loop systemd[1]: backup.service: Failed with result 'exit-code'.", 'sim failed backup');
+t('its status', 'systemctl status backup | head -1', '× backup.service - Back up the documents', 'sim failed backup');
 t('sed -i.bak', 'echo "old" > f.txt\nsed -i.bak "s/old/new/" f.txt\ncat f.txt f.txt.bak', 'new\nold');
 t('man for getopts', 'man getopts | head -1', 'getopts: read a script’s options one at a time, in a while loop');
 

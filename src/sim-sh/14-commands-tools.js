@@ -15,7 +15,9 @@
     return pairs;
   };
   var SIGNALS = { HUP: 1, INT: 2, KILL: 9, TERM: 15, STOP: 19, CONT: 18 };
-  var jobLine = function (j, state, last) { return '[' + j.id + ']' + (last ? '+' : '-') + '  ' + padR(state, 24) + j.cmd + (state === 'Running' ? ' &' : ''); };
+  // a job's line: + marks the current job (the newest), - the one before it, and a space any older one, as bash marks them
+  var jobMark = function (k, n) { return k === n - 1 ? '+' : k === n - 2 ? '-' : ' '; };
+  var jobLine = function (j, state, mark) { return '[' + j.id + ']' + mark + '  ' + padR(state, 24) + j.cmd + (state === 'Running' ? ' &' : ''); };
   Object.assign(CMDS, {
     local: function (args) {
       var self = this;
@@ -94,6 +96,7 @@
       if (!/XXX$/.test(tpl)) throw new Fail("mktemp: too few X's in template ‘" + tpl + "’");
       path = tpl.replace(/X+$/, function (m) { var s = ''; for (x = 0; x < m.length; x++) s += ABC.charAt((n * 11 + x * 7 + x * x * 3) % ABC.length); return s; });
       if (dir) CMDS.mkdir.call(this, [path], null, res); else this.write(path, '', false, 'mktemp');
+      this.node(path).mode = dir ? oct('700') : oct('600');      // for its maker alone, whatever the umask: a scratch file can hold anything
       return path + '\n';
     },
     shift: function (args) {
@@ -207,7 +210,7 @@
       if (o.f.q) return 'Files ' + o.rest[0] + ' and ' + o.rest[1] + ' differ\n';
       pairs = common(a, b).concat([[a.length, b.length]]);
       if (o.f.u) {                                        // one block, the whole of both files, as git shows changes
-        out.push('--- ' + o.rest[0], '+++ ' + o.rest[1], '@@ -' + (a.length ? 1 : 0) + ',' + a.length + ' +' + (b.length ? 1 : 0) + ',' + b.length + ' @@');
+        out.push('--- ' + o.rest[0] + '\t' + stampOf(this.node(o.rest[0])), '+++ ' + o.rest[1] + '\t' + stampOf(this.node(o.rest[1])), '@@ -' + (a.length ? 1 : 0) + ',' + a.length + ' +' + (b.length ? 1 : 0) + ',' + b.length + ' @@');
         pairs.forEach(function (p) { while (i < p[0]) out.push('-' + a[i++]); while (j < p[1]) out.push('+' + b[j++]); if (i < a.length) { out.push(' ' + a[i]); i++; j++; } });
         return unlines(out);
       }
@@ -227,10 +230,10 @@
     },
     jobs: function () {
       var self = this;
-      return unlines(this.jobs.map(function (j, k) { return jobLine(j, 'Running', k === self.jobs.length - 1); }));
+      return unlines(this.jobs.map(function (j, k) { return jobLine(j, 'Running', jobMark(k, self.jobs.length)); }));
     },
     wait: function () {
-      var self = this, out = this.jobs.map(function (j, k) { return jobLine(j, 'Done', k === self.jobs.length - 1); });
+      var self = this, out = this.jobs.map(function (j, k) { return jobLine(j, 'Done', jobMark(k, self.jobs.length)); });
       this.procs = this.procs.filter(function (p) { return !p.job; }); this.jobs = [];
       return unlines(out);
     },

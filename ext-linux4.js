@@ -23,8 +23,8 @@ var L4_D2 = `cat > daily.sh << 'EOF'\n#!/bin/bash\nset -euo pipefail\ntmp=$(mkte
 var L4_D3 = `cat > daily.sh << 'EOF'\n#!/bin/bash\nset -euo pipefail\nif [ ! -d logs ]; then\n  echo "daily.sh: no logs folder" >&2\n  exit 1\nfi\ntmp=$(mktemp)\ntrap 'rm -f "$tmp"' EXIT\nlines=$(cat logs/*.log | wc -l)\necho "Lines: $lines" > "$tmp"\ngrep -h ERROR logs/*.log >> "$tmp" || true\nerrors=$(grep -c ERROR "$tmp" || true)\nmv "$tmp" report.txt\necho "Report written: $errors errors"\nEOF\nchmod +x daily.sh\n./daily.sh\ncat report.txt`;
 
 var L4_H1 = `cat > health.sh << 'EOF'\n#!/bin/bash\nlimit=90\nused=$(df -h / | awk 'NR == 2 {print $5}' | tr -d %)\nif [ "$used" -gt "$limit" ]; then\n  echo "disk \${used}% WARNING"\nelse\n  echo "disk \${used}% ok"\nfi\nEOF\nchmod +x health.sh\n./health.sh`;
-var L4_H2 = `cat > health.sh << 'EOF'\n#!/bin/bash\nlimit=90\nused=$(df -h / | awk 'NR == 2 {print $5}' | tr -d %)\nif [ "$used" -gt "$limit" ]; then\n  echo "disk \${used}% WARNING"\nelse\n  echo "disk \${used}% ok"\nfi\nfailed=($(systemctl --failed | grep -oE '^[a-z-]+\\.service'))\nif [ \${#failed[@]} -eq 0 ]; then\n  echo "services ok"\nelse\n  for s in "\${failed[@]}"; do\n    echo "service $s FAILED"\n  done\nfi\nEOF\nchmod +x health.sh\n./health.sh`;
-var L4_H3 = `cat > health.sh << 'EOF'\n#!/bin/bash\nlimit=90\nwhile getopts "l:" opt; do\n  case $opt in\n    l) limit=$OPTARG ;;\n  esac\ndone\nproblems=0\nused=$(df -h / | awk 'NR == 2 {print $5}' | tr -d %)\nif [ "$used" -gt "$limit" ]; then\n  echo "disk \${used}% WARNING"\n  problems=$((problems + 1))\nelse\n  echo "disk \${used}% ok"\nfi\nfailed=($(systemctl --failed | grep -oE '^[a-z-]+\\.service'))\nif [ \${#failed[@]} -eq 0 ]; then\n  echo "services ok"\nelse\n  for s in "\${failed[@]}"; do\n    echo "service $s FAILED"\n  done\n  problems=$((problems + \${#failed[@]}))\nfi\nif [ "$problems" -gt 0 ]; then\n  exit 1\nfi\nEOF\nchmod +x health.sh\n./health.sh\necho "0 * * * * /home/sam/health.sh" > jobs.txt\ncrontab jobs.txt`;
+var L4_H2 = `cat > health.sh << 'EOF'\n#!/bin/bash\nlimit=90\nused=$(df -h / | awk 'NR == 2 {print $5}' | tr -d %)\nif [ "$used" -gt "$limit" ]; then\n  echo "disk \${used}% WARNING"\nelse\n  echo "disk \${used}% ok"\nfi\nfailed=($(systemctl --failed | grep -oE '[a-z-]+\\.service'))\nif [ \${#failed[@]} -eq 0 ]; then\n  echo "services ok"\nelse\n  for s in "\${failed[@]}"; do\n    echo "service $s FAILED"\n  done\nfi\nEOF\nchmod +x health.sh\n./health.sh`;
+var L4_H3 = `cat > health.sh << 'EOF'\n#!/bin/bash\nlimit=90\nwhile getopts "l:" opt; do\n  case $opt in\n    l) limit=$OPTARG ;;\n  esac\ndone\nproblems=0\nused=$(df -h / | awk 'NR == 2 {print $5}' | tr -d %)\nif [ "$used" -gt "$limit" ]; then\n  echo "disk \${used}% WARNING"\n  problems=$((problems + 1))\nelse\n  echo "disk \${used}% ok"\nfi\nfailed=($(systemctl --failed | grep -oE '[a-z-]+\\.service'))\nif [ \${#failed[@]} -eq 0 ]; then\n  echo "services ok"\nelse\n  for s in "\${failed[@]}"; do\n    echo "service $s FAILED"\n  done\n  problems=$((problems + \${#failed[@]}))\nfi\nif [ "$problems" -gt 0 ]; then\n  exit 1\nfi\nEOF\nchmod +x health.sh\n./health.sh\necho "0 * * * * /home/sam/health.sh" > jobs.txt\ncrontab jobs.txt`;
 
 COURSE_LINUX.units.push(
   /* ───────────────────────── Unit 13 ───────────────────────── */
@@ -35,7 +35,7 @@ COURSE_LINUX.units.push(
         id: 'lx13l1', title: 'Regular expressions', blurb: 'Describe the text you want, instead of spelling it out',
         steps: [
           { t: 'learn', h: 'A pattern, not a word',
-            md: '`grep` has found fixed words since Level 1. With `-E`, what it’s given is a pattern, called a regular expression, and a few characters take on special meanings.\n\nA dot stands for any one character. `[0-9]` is any one digit, and `[a-z]` any small letter. This finds every request whose status is 40 and then any digit: 403 and 404 here.',
+            md: '`grep` has found plain words since Level 1, but what it’s given is always a pattern, called a regular expression, in which a few characters take on special meanings. `-E` turns on the fuller set of them used here.\n\nA dot stands for any one character. `[0-9]` is any one digit, and `[a-z]` any small letter. This finds every request whose status is 40 and then any digit: 403 and 404 here.',
             setup: L4_WEB, code: `cat access.log\ngrep -E ' 40[0-9] ' access.log` },
           { t: 'learn', h: 'The start and the end',
             md: '`^` pins a pattern to the start of a line, and `$` to the end. Without them, a pattern can match anywhere in the line.\n\nThe first command finds the lines that end in a space and a 0, which here means nothing was sent back. The second finds the requests made in the minutes 09:00 to 09:04.',
@@ -97,7 +97,7 @@ COURSE_LINUX.units.push(
             setup: L4_WEB, code: `awk '$4 ~ /^\\/shop/ {print $4, $6}' access.log\nawk '$4 ~ /^\\/shop/ {s += $6} END {print s}' access.log` },
           { t: 'blank', q: 'Show the requests whose status starts with 4', setup: L4_WEB, code: `awk '$5 ___ /^4/ {print $5, $4}' access.log`, gaps: ['~'],
             opts: ['~', '==', '=', '!~'],
-            why: '`~` compares with a pattern. `==` would compare with the text `/^4/` itself, and `!~` would show everything else.' },
+            why: '`~` compares with a pattern. `==` wants exactly the same text, so it’s no use with a pattern, and `!~` would show everything else.' },
           { t: 'code', q: 'Print each person’s name the other way round, as surname, a comma and first name, such as `Lovelace, Ada`, for everyone in contacts.csv.', starter: ``, setup: L4_WEB,
             alt: `echo "Dorothy Vaughan,dv@example.com,07700 900111" >> contacts.csv`,
             must: [[/\\[12]/, 'Swap the names round with groups, and `\\1` and `\\2` in the new text.']],
@@ -201,7 +201,7 @@ COURSE_LINUX.units.push(
             opts: ['To move past the options, so that $1 is the first file name', 'To reset getopts, ready for the next script', 'To count how many options the user typed', 'To skip the first file name, which is the script'], a: 0,
             why: 'After reading `-v`, `OPTIND` is 2, the next argument still to be read. Shifting away one argument leaves only the files.' },
           { t: 'learn', h: 'An option it doesn’t know',
-            md: 'Given an option it doesn’t know, `getopts` complains and sets the variable to a question mark. A `\\?)` choice in the `case` can then say how the command should be used, and stop.\n\nThat message goes to the error stream, with `>&2`, and 2 is the usual exit code for a command used wrongly. More on both in the next unit.',
+            md: 'Given an option it doesn’t know, `getopts` complains and sets the variable to a question mark. A `\\?)` choice in the `case` can then say how the command should be used, and stop.\n\nThat message goes to the error stream, with `>&2`, and 2 is a common exit code for a command used wrongly, as `ls` and `grep` use it. More on both in the next unit.',
             code: L4_GREET2 + `\n./greet.sh -x\necho "exit code $?"` },
           { t: 'blank', q: 'Make -o take a value', code: `cat > save.sh << 'EOF'\n#!/bin/bash\nwhile getopts "o___" opt; do\n  case $opt in\n    o) echo "Saving to $OPTARG" ;;\n  esac\ndone\nEOF\nchmod +x save.sh\n./save.sh -o report.txt`, gaps: [':'],
             opts: [':', '=', '+', '?'],
@@ -418,9 +418,9 @@ COURSE_LINUX.units.push(
             why: '`systemctl --failed` is short for `systemctl list-units --state=failed`.' },
           { t: 'code', q: 'Show just the names of the failed services, one to a line, such as `backup.service`.', starter: ``, setup: L4_SVC,
             alt: `sim failed printer`,
-            nudge: 'Each failed service’s line starts with its name. `grep -oE` with a pattern for letters, then `.service`, pulls out just that part.',
-            hint: '`systemctl --failed | grep -oE \'^[a-z-]+\\.service\'`',
-            sol: `systemctl --failed | grep -oE '^[a-z-]+\\.service'` },
+            nudge: 'Each failed service’s line has its name in it, ending in `.service`. `grep -oE` with a pattern for letters, then `.service`, pulls out just that part.',
+            hint: '`systemctl --failed | grep -oE \'[a-z-]+\\.service\'`',
+            sol: `systemctl --failed | grep -oE '[a-z-]+\\.service'` },
           { t: 'code', q: 'Show the last line that the mailer service wrote in the system’s log.', starter: ``, setup: L4_SVC,
             nudge: '`journalctl -u` with the service’s name, and `-n` for how many lines from the end.',
             hint: '`journalctl -u mailer -n 1`',
@@ -442,7 +442,7 @@ COURSE_LINUX.units.push(
             starter: L4_H1 + `\n`, setup: L4_DISK + `\n` + L4_SVC, hideGoal: true, verify: './health.sh', alt: `mkdir -p /mnt/nas\nsystemctl restart backup\nsystemctl restart mailer`,
             must: [[/failed=\(\s*\$\(/, 'Fill the array from a command: `failed=($( … ))`.']],
             nudge: 'Fill the array with the command from the last lesson, inside `$( )`. `${#failed[@]}` says whether it’s empty.',
-            hint: '`failed=($(systemctl --failed | grep -oE \'^[a-z-]+\\.service\'))`, then `if [ ${#failed[@]} -eq 0 ]; then echo "services ok"; else for s in "${failed[@]}"; do echo "service $s FAILED"; done; fi`.',
+            hint: '`failed=($(systemctl --failed | grep -oE \'[a-z-]+\\.service\'))`, then `if [ ${#failed[@]} -eq 0 ]; then echo "services ok"; else for s in "${failed[@]}"; do echo "service $s FAILED"; done; fi`.',
             sol: L4_H2 },
           { t: 'code', carry: true, q: 'Stage 3. Take the disk limit from `-l LIMIT`, 90 if it isn’t given. Count the problems, and finish with exit code 1 if there were any. Then load a crontab that runs `/home/sam/health.sh` every hour, on the hour.',
             starter: L4_H2 + `\n`, setup: L4_DISK + `\n` + L4_SVC, hideGoal: true,

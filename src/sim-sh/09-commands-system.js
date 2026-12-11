@@ -72,15 +72,26 @@
     lsb_release: function () { return 'Distributor ID: Ubuntu\nDescription:    Ubuntu 24.04 LTS\nRelease:        24.04\nCodename:       noble\n'; },
     df: function (args) {                                  // the main disk's use is 45% unless a lesson has set it, with sim disk 92
       var pct = this.disk || 45, used = this.disk ? Math.round(98 * pct / 100) : 41, rest = args.filter(function (a) { return a.charAt(0) !== '-'; });
-      var rows = [['/dev/sda1', '98G', used + 'G', (this.disk ? 98 - used : 52) + 'G', pct + '%', '/'], ['tmpfs', '3.9G', '0', '3.9G', '0%', '/tmp']];
+      var g = function (v) { return (v < 10 ? v.toFixed(1) : String(v)) + 'G'; };      // as df -h writes sizes: one decimal place below 10, so 9.0G
+      var rows = [['/dev/sda1', '98G', g(used), g(this.disk ? 98 - used : 52), pct + '%', '/'], ['tmpfs', '3.9G', '0', '3.9G', '0%', '/tmp']];
       if (rest.length) rows = rows.filter(function (r) { return rest.some(function (p) { return p === r[5] || p === r[0] || (r[5] === '/' && p.charAt(0) === '/' && p.indexOf('/tmp') !== 0) || (r[5] === '/' && p.charAt(0) !== '/'); }); });
       return 'Filesystem      Size  Used Avail Use% Mounted on\n' + unlines(rows.map(function (r) { return padR(r[0], 16) + pad(r[1], 4) + pad(r[2], 6) + pad(r[3], 6) + pad(r[4], 5) + ' ' + r[5]; }));
     },
     free: function () { return '               total        used        free\nMem:           7.7Gi       2.1Gi       4.9Gi\nSwap:          2.0Gi          0B       2.0Gi\n'; },
-    du: function (args) {
-      var self = this, o = parse(args, 'du', 'shac'), t = o.rest.length ? o.rest : ['.'];
-      var total = function (n) { return n.t === 'd' ? 4096 + keys(n.kids).reduce(function (s, k) { return s + total(n.kids[k]); }, 0) : sizeOf(n); };
-      return unlines(t.map(function (p) { var n = self.get(p, 'du', "cannot access '" + p + "'"); return (o.f.h ? human(total(n)) : Math.ceil(total(n) / 1024)) + '\t' + p; }));
+    du: function (args, stdin, res) {
+      var self = this, o = parse(args, 'du', 'shac'), t = o.rest.length ? o.rest : ['.'], out = [], grand = 0;
+      // the space on the disk, counted in whole blocks of 4 KiB as on ext4, so a small file takes 4.0K; without -s, every folder inside is listed too, and with -a every file
+      var show = function (b, p) { out.push((o.f.h ? human(b) : b / 1024) + '\t' + p); };
+      var walk = function (n, p, top) {
+        var sum;
+        if (n.t !== 'd') { sum = blocksOf(n); if (top || (o.f.a && !o.f.s)) show(sum, p); return sum; }
+        sum = 4096 + keys(n.kids).reduce(function (s, k) { return s + walk(n.kids[k], p.replace(/\/$/, '') + '/' + k, false); }, 0);
+        if (top || !o.f.s) show(sum, p);
+        return sum;
+      };
+      t.forEach(function (p) { try { grand += walk(self.get(p, 'du', "cannot access '" + p + "'"), p, true); } catch (e) { if (!(e instanceof Fail)) throw e; res.err.push(e.msg); res.code = 1; } });
+      if (o.f.c) show(grand, 'total');
+      return unlines(out);
     },
     file: function (args) {
       var self = this;
@@ -135,6 +146,7 @@
     tree: function (args) {
       var self = this, start = args.filter(function (a) { return a.charAt(0) !== '-'; })[0] || '.', n = this.get(start, 'tree', start), out = [start], nd = 0, nf = 0;
       (function walk(d, prefix) { var ks = keys(d.kids).filter(function (k) { return k.charAt(0) !== '.'; }); ks.forEach(function (k, i) { var last = i === ks.length - 1, c = d.kids[k]; out.push(prefix + (last ? '└── ' : '├── ') + k); if (c.t === 'd') { nd++; walk(c, prefix + (last ? '    ' : '│   ')); } else nf++; }); })(n, '');
+      if (out.length > 1) nd++;      // tree 2.1.1, as on Ubuntu 24.04, counts the folder it started from too, unless that folder is empty
       out.push(''); out.push(nd + (nd === 1 ? ' directory, ' : ' directories, ') + nf + (nf === 1 ? ' file' : ' files'));
       return unlines(out);
     },

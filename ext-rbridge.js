@@ -210,7 +210,7 @@
   add(COURSE_LINUX, { id: 'lx4lr', title: 'Now for real: a real Linux', blurb: 'A Linux machine of your own', steps: [
     { t: 'learn', h: 'Out of the app', md: OUT + '\n\nLoop’s practice machine knows about a hundred commands. A real one has thousands, and everything you’ve learnt works on it unchanged.' },
     { t: 'do', h: 'On Windows: install Linux inside it',
-      md: 'Windows can run a complete Ubuntu system alongside itself. Open PowerShell as an administrator: right-click it and choose Run as administrator. Run this command, then restart the computer.\n\nOn a Mac you can skip this step. Its Terminal is a close relative of Linux, and nearly every command in this course works there.',
+      md: 'Windows can run a complete Ubuntu system alongside itself. Open PowerShell as an administrator: right-click it and choose Run as administrator. Run this command, then restart the computer.\n\nOn a Mac you can skip this step. Its Terminal is a close relative of Linux, and the everyday commands in this course work there, though a Mac has no `apt`, and systemd doesn’t run its services.',
       code: 'wsl --install',
       items: ['Ran the command in PowerShell as an administrator', 'Restarted the computer'] },
     { t: 'do', h: 'First log-in',

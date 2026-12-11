@@ -1,6 +1,23 @@
   /* ── commands: processes, packages and services ── */
   /* A service of your own is a small file in /etc/systemd/system that says what to run. systemd reads those files only when told to: daemon-reload. */
   var UNITDIR = '/etc/systemd/system';
+  var PS_PID = 2468;
+  /* What systemd says about the services this machine came with, from their unit files on Ubuntu 24.04; a scene's failed services have their own. */
+  var DESC = { ssh: 'OpenBSD Secure Shell server', cron: 'Regular background program processing daemon', cups: 'CUPS Scheduler', nginx: 'A high performance web server and a reverse proxy server', dnsmasq: 'dnsmasq - A lightweight DHCP and caching DNS server', backup: 'Back up the documents', mailer: 'Send the morning mail' };
+  // a unit file with no Description= is described by its own name, as systemd does; a service a scene makes up gets a plain description of its own
+  var descOf = function (name, s) { return (s.unit && s.unit.desc) || DESC[name] || (s.unit ? name + '.service' : 'The ' + name + ' service'); };
+  /* systemctl list-units, as systemd 255 lays it out: a column for the dot of a failed unit, then UNIT, LOAD, ACTIVE, SUB and DESCRIPTION,
+     each as wide as its widest entry, a legend, and a count. --plain leaves out the dot's column, and --no-legend everything but the rows. */
+  function unitTable(sim, names, opt) {
+    var rows = names.map(function (k) { var s = sim.svc[k], one = s.unit && (s.unit.timer || s.unit.set['Service.Type'] === 'oneshot'); return [s.failed && !s.active ? '\u25cf' : ' ', k + '.service', 'loaded', s.active ? 'active' : s.failed ? 'failed' : 'inactive', s.active ? (one ? 'exited' : 'running') : s.failed ? 'failed' : 'dead', descOf(k, s)]; });
+    var head = ['', 'UNIT', 'LOAD', 'ACTIVE', 'SUB', 'DESCRIPTION'], all = (opt.legend ? [head] : []).concat(rows), w = head.map(function (h, i) { return Math.max.apply(null, all.map(function (r) { return r[i].length; }).concat([1])); }), out;      // every column is at least one wide, the dot's too
+    out = all.map(function (r) { return r.map(function (c, i) { return i === r.length - 1 ? c : padR(c, w[i]); }).filter(function (c, i) { return !opt.plain || i > 0; }).join(' ').replace(/\s+$/, ''); });
+    if (!opt.legend) return unlines(out);
+    if (rows.length) out.push('', 'Legend: LOAD   \u2192 Reflects whether the unit definition was properly loaded.', '        ACTIVE \u2192 The high-level unit activation state, i.e. generalization of SUB.', '        SUB    \u2192 The low-level unit activation state, values depend on unit type.');
+    out.push('');
+    out.push(opt.failed ? rows.length + ' loaded units listed.' : opt.all ? rows.length + ' loaded units listed.\nTo show all installed unit files use \'systemctl list-unit-files\'.' : rows.length + ' loaded units listed. Pass --all to see loaded but inactive units, too.\nTo show all installed unit files use \'systemctl list-unit-files\'.');
+    return unlines(out);
+  }      // the process ID ps itself is given when it lists this terminal's programs
   var note = function (sim, text) { sim.journal.push('Dec  6 10:30:00 loop ' + text); };      // kept apart from the log files, so that the route taken to an answer doesn't change what the answer is judged on
   var unitPid = function (name, again) { var h = 0, i; for (i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) % 400; return 3100 + h * 2 + (again || 0); };
   function loadUnits(sim) {
@@ -29,7 +46,12 @@
   function unitFault(sim, u) {                           // why a service of your own can't start, in systemd's words; null if it can
     var prog = u.exec.split(/\s+/)[0], n;
     if (!u.exec) return 'Service has no ExecStart= setting, which is the one line a service must have. Refusing.';
-    if (prog.charAt(0) !== '/') return 'Executable path is not absolute: ' + prog + '. ExecStart needs the full path, such as /usr/bin/' + prog;
+    if (prog.charAt(0) !== '/') {      // systemd 239 and later look for a bare name in a fixed list of folders (/usr/local/bin, /usr/bin and their sbin), never in PATH
+      if (prog.indexOf('/') >= 0) return 'Neither a valid executable name nor an absolute path: ' + prog;
+      if (CMDS[prog] || /^(python3|node)$/.test(prog)) prog = '/usr/bin/' + prog;
+      else if (sim.node('/usr/local/bin/' + prog) && sim.node('/usr/local/bin/' + prog).t === 'f') prog = '/usr/local/bin/' + prog;
+      else return 'Failed to locate executable ' + prog + ': No such file or directory';
+    }
     if (u.dir && !(sim.node(u.dir) && sim.node(u.dir).t === 'd')) return 'Changing to the requested working directory failed: ' + u.dir + ': No such file or directory';
     if (prog.indexOf('/usr/bin/') === 0 || prog.indexOf('/bin/') === 0) return CMDS[prog.replace(/^.*\//, '')] || /^\/usr\/bin\/(python3|node)$/.test(prog) ? null : 'Failed to locate executable ' + prog + ': No such file or directory';
     n = sim.node(prog);
@@ -50,7 +72,8 @@
     ps: function (args) {
       var all = /[aexA]/.test(args.join('')), list = this.procs.filter(function (p) { return all || p.user === USER; });
       if (all) return 'USER         PID %CPU %MEM COMMAND\n' + unlines(list.map(function (p) { return padR(p.user, 8) + pad(p.pid, 8) + pad(p.cpu.toFixed(1), 5) + pad(p.mem.toFixed(1), 5) + ' ' + p.cmd; }));
-      return '    PID TTY          TIME CMD\n' + unlines(list.map(function (p) { return pad(p.pid, 7) + ' pts/0    ' + (p.cpu > 50 ? '00:12:41' : '00:00:00') + ' ' + p.cmd.replace(/^.*\//, ''); }));
+      // plain ps: this terminal's programs, each by its own name without its arguments (as ps shows them, at most 15 letters), and ps itself, which is running too
+      return '    PID TTY          TIME CMD\n' + unlines(list.concat([{ pid: PS_PID, cpu: 0, cmd: 'ps' }]).map(function (p) { return pad(p.pid, 7) + ' pts/0    ' + (p.cpu > 50 ? '00:12:41' : '00:00:00') + ' ' + p.cmd.split(' ')[0].replace(/^.*\//, '').slice(0, 15); }));
     },
     top: function () {
       var list = this.procs.slice().sort(function (a, b) { return b.cpu - a.cpu; });
@@ -89,7 +112,7 @@
             }
             return;
           }
-          if (j) { self.jobs = self.jobs.filter(function (x) { if (x.id !== j) return true; self.pend.push(jobLine(x, sig === 9 ? 'Killed' : 'Terminated', true)); return false; }); }
+          if (j) { self.jobs = self.jobs.filter(function (x, k, all) { if (x.id !== j) return true; self.pend.push(jobLine(x, sig === 9 ? 'Killed' : 'Terminated', jobMark(k, all.length))); return false; }); }
           self.procs.splice(i, 1);
         }
       });
@@ -146,22 +169,24 @@
     systemctl: function (args, stdin, res) {
       var now = args.indexOf('--now') >= 0, quiet = args.indexOf('--quiet') >= 0 || args.indexOf('-q') >= 0, sub, name, s, self = this, u, fault, pid;
       var failedOnly = args.indexOf('--failed') >= 0 || args.indexOf('--state=failed') >= 0;
-      args = args.filter(function (a) { return !/^--/.test(a) && a !== '-q'; }); sub = args[0]; name = (args[1] || '').replace(/\.service$/, ''); s = this.svc[name];
+      var tbl = { plain: args.indexOf('--plain') >= 0, legend: args.indexOf('--no-legend') < 0 && !quiet, all: args.indexOf('--all') >= 0 || args.indexOf('-a') >= 0, failed: failedOnly };
+      args = args.filter(function (a) { return !/^--/.test(a) && a !== '-q' && a !== '-a'; }); sub = args[0]; name = (args[1] || '').replace(/\.service$/, ''); s = this.svc[name];
       if (failedOnly && (sub === undefined || sub === 'list-units')) {      // systemctl --failed: only the services that stopped with an error
         u = keys(this.svc).filter(function (k) { return self.svc[k].failed && !self.svc[k].active && !/\.timer$/.test(k); });
-        return (u.length ? 'UNIT            ACTIVE\n' + unlines(u.map(function (k) { return padR(k + '.service', 16) + 'failed'; })) + '\n' : '') + u.length + ' loaded units listed.\n';
+        return unitTable(this, u, tbl);
       }
       if (sub === 'daemon-reload') { needRoot(this, 'Failed to reload daemon: Access denied'); loadUnits(this); return ''; }
-      if (sub === 'list-units' || sub === undefined) return 'UNIT            ACTIVE\n' + unlines(keys(this.svc).filter(function (k) { return !/\.timer$/.test(k); }).map(function (k) { return padR(k + '.service', 16) + (self.svc[k].active ? 'active' : self.svc[k].failed ? 'failed' : 'inactive'); }));
+      // without --all, only what's running or has failed: a stopped service isn't listed
+      if (sub === 'list-units' || sub === undefined) return unitTable(this, keys(this.svc).filter(function (k) { return !/\.timer$/.test(k) && (tbl.all || self.svc[k].active || self.svc[k].failed); }), tbl);
       if (!name) throw new Fail('systemctl: give the name of a service');
       if (!s && sub === 'is-active') { res.code = 3; return quiet ? '' : 'inactive\n'; }      // a unit nobody knows is simply not running
       if (!s) throw new Fail('Unit ' + name + '.service could not be found.' + (this.node(UNITDIR + '/' + name + '.service') ? '\nThere’s a file for it, but systemd hasn’t read it yet: sudo systemctl daemon-reload' : ''), 4);
       u = s.unit;
       if (u && sub === 'status') {
         pid = this.procs.filter(function (p) { return p.unit === name; })[0];
-        return (s.active ? '● ' : s.failed ? '× ' : '○ ') + name + '.service' + (u.desc ? ' - ' + u.desc : '') + '\n     Loaded: loaded (' + UNITDIR + '/' + name + '.service; ' + (s.enabled ? 'enabled' : 'disabled') + ')\n     Active: ' + (s.active ? 'active (running)' : s.failed ? 'failed (Result: ' + (s.result || 'exit-code') + ')' : 'inactive (dead)') + '\n' + (pid ? '   Main PID: ' + pid.pid + ' (' + pid.cmd.split(' ')[0].replace(/^.*\//, '') + ')\n' : '');
+        return (s.active ? '● ' : s.failed ? '× ' : '○ ') + name + '.service' + (u.desc ? ' - ' + u.desc : '') + '\n     Loaded: loaded (' + UNITDIR + '/' + name + '.service; ' + (s.enabled ? 'enabled' : 'disabled') + '; preset: enabled)\n     Active: ' + (s.active ? 'active (running)' : s.failed ? 'failed (Result: ' + (s.result || 'exit-code') + ')' : 'inactive (dead)') + '\n' + (pid ? '   Main PID: ' + pid.pid + ' (' + pid.cmd.split(' ')[0].replace(/^.*\//, '') + ')\n' : '');
       }
-      if (sub === 'status') return (s.active ? '● ' : s.failed ? '× ' : '○ ') + name + '.service\n     Loaded: loaded (' + (s.enabled ? 'enabled' : 'disabled') + ')\n     Active: ' + (s.active ? 'active (running)' : s.failed ? 'failed (Result: ' + (s.result || 'exit-code') + ')' : 'inactive (dead)') + '\n';
+      if (sub === 'status') return (s.active ? '● ' : s.failed ? '× ' : '○ ') + name + '.service - ' + descOf(name, s) + '\n     Loaded: loaded (' + (/^(ssh|cron|cups|nginx|dnsmasq)$/.test(name) ? '/usr/lib/systemd/system/' : UNITDIR + '/') + name + '.service; ' + (s.enabled ? 'enabled' : 'disabled') + '; preset: enabled)\n     Active: ' + (s.active ? 'active (running)' : s.failed ? 'failed (Result: ' + (s.result || 'exit-code') + ')' : 'inactive (dead)') + '\n';
       // the answer is printed like any other output, and the exit code says the same thing, so both work after if
       if (sub === 'is-active') { if (!s.active) res.code = 3; return quiet ? '' : (s.active ? 'active' : s.failed ? 'failed' : 'inactive') + '\n'; }
       if (sub === 'is-enabled') { if (!s.enabled) res.code = 1; return quiet ? '' : (s.enabled ? 'enabled' : 'disabled') + '\n'; }

@@ -53,14 +53,14 @@ t('without it the script carries on', script('e.sh', 'echo one\nls nothing-here\
 t('set -e leaves an if alone', script('e.sh', 'set -e\nif [ -f nope ]; then echo yes; fi\necho after') + './e.sh', 'after');
 t('set -e leaves || alone', script('e.sh', 'set -e\nls nope 2> /dev/null || echo "not there"\necho after') + './e.sh', 'not there\nafter');
 t('set -e leaves && alone', script('e.sh', 'set -e\n[ -f nope ] && echo yes\necho after') + './e.sh', 'after');
-t('set -u catches a misspelt name', script('u.sh', 'set -u\nname=Ada\necho "Hello $nmae"\necho after') + './u.sh', 'bash: nmae: unbound variable\nafter');
+t('set -u catches a misspelt name', script('u.sh', 'set -u\nname=Ada\necho "Hello $nmae"\necho after') + './u.sh', './u.sh: line 3: nmae: unbound variable');      // a script stops there, as bash's does
 t('pipefail', 'false | true; echo $?\nset -o pipefail\nfalse | true; echo $?', '0\n1');
 t('the usual first line', script('h.sh', 'set -euo pipefail\necho fine') + './h.sh', 'fine');
-t('bash -x shows each command', script('x.sh', 'n=2\necho "n is $n"') + 'bash -x x.sh', '+ n=2\n+ echo n is 2\nn is 2');
+t('bash -x shows each command', script('x.sh', 'n=2\necho "n is $n"') + 'bash -x x.sh', "+ n=2\n+ echo 'n is 2'\nn is 2");
 t('set -x inside a script', script('x.sh', 'echo quiet\nset -x\necho loud') + './x.sh', 'quiet\n+ echo loud\nloud');
 t('a fallback value', 'echo "${name:-nobody}"\nname=Ada\necho "${name:-nobody}"', 'nobody\nAda');
 t('a fallback for an argument', script('d.sh', 'dir=${1:-documents}\nls "$dir" | wc -l') + './d.sh\n./d.sh pictures', '3\n2');
-t('stop with a message when missing', script('m.sh', 'file=${1:?give a file name}\necho "using $file"') + './m.sh\n./m.sh a.txt', 'bash: 1: give a file name\nusing a.txt');
+t('stop with a message when missing', script('m.sh', 'file=${1:?give a file name}\necho "using $file"') + './m.sh\n./m.sh a.txt', './m.sh: line 1: 1: give a file name\nusing a.txt');
 t('length', 'w=hello\necho ${#w}', '5');
 t('trim an ending', 'f=report.txt\necho "${f%.txt}.bak"', 'report.bak');
 t('trim a start', 'p=/var/log/app.log\necho "${p##*/}"', 'app.log');
@@ -90,7 +90,7 @@ t('touch makes a file new again', 'touch logs/old/app.1.log\nfind logs -mtime +7
 t('writing makes a file new again', 'echo more >> logs/old/app.1.log\nfind logs -mtime +7', 'logs/old/app.2.log', AGES);
 
 /* ── xargs ── */
-t('xargs hands names to a command', 'ls *.txt | xargs wc -l', '3 notes.txt\n3 todo.txt\n6 total');
+t('xargs hands names to a command', 'ls *.txt | xargs wc -l', ' 3 notes.txt\n 3 todo.txt\n 6 total');
 t('xargs one at a time', 'ls *.txt | xargs -n 1 echo file:', 'file: notes.txt\nfile: todo.txt');
 t('xargs with a placeholder', 'ls *.txt | xargs -I {} cp {} {}.bak\nls -1 *.bak', 'notes.txt.bak\ntodo.txt.bak');
 t('find into xargs', 'find documents -name "*.txt" | xargs grep -l Jo', 'documents/letter.txt');
@@ -111,13 +111,13 @@ t('swap a link with -sfn', 'mkdir -p rel/v1 rel/v2\necho one > rel/v1/app\necho 
 t('find links', 'ln -s notes.txt n2\nfind . -maxdepth 1 -type l', './n2');
 t('links round in a circle', 'ln -s b a\nln -s a b\ncat a', 'cat: a: Too many levels of symbolic links');
 t('a hard link is the same file', 'ln notes.txt same\necho more >> same\ntail -1 notes.txt\nrm notes.txt\ntail -1 same', 'more\nmore');
-t('cp -r keeps a link a link', 'mkdir d\nln -s ../notes.txt d/n\ncp -r d e\nls -l e', 'total 4\nlrwxrwxrwx 1 sam sam 12 Dec  6 10:30 n -> ../notes.txt');
+t('cp -r keeps a link a link', 'mkdir d\nln -s ../notes.txt d/n\ncp -r d e\nls -l e', 'total 0\nlrwxrwxrwx 1 sam sam 12 Dec  6 10:30 n -> ../notes.txt');
 t('mv moves the link itself', 'ln -s notes.txt n2\nmv n2 n3\nreadlink n3\nls notes.txt', 'notes.txt\nnotes.txt');
 
 /* ── diff ── */
 const TWO = "printf 'a\\nb\\nc\\n' > one\nprintf 'a\\nB\\nc\\nd\\n' > two";
 t('diff', 'diff one two\necho "code $?"', '2c2\n< b\n---\n> B\n3a4\n> d\ncode 1', TWO);
-t('diff -u', 'diff -u one two', '--- one\n+++ two\n@@ -1,3 +1,4 @@\n a\n-b\n+B\n c\n+d', TWO);
+t('diff -u', 'diff -u one two', '--- one\t2026-11-28 09:15:00.000000000 +0000\n+++ two\t2026-11-28 09:15:00.000000000 +0000\n@@ -1,3 +1,4 @@\n a\n-b\n+B\n c\n+d', TWO);
 t('diff -q', 'diff -q one two', 'Files one and two differ', TWO);
 t('diff of the same', 'diff one one\necho "code $?"', 'code 0', TWO);
 t('diff with a line gone', 'diff two one', '2c2\n< B\n---\n> b\n4d3\n< d', TWO);
@@ -154,7 +154,9 @@ t('reload, start, serve', 'sudo systemctl daemon-reload\nsudo systemctl enable -
 t('it listens', 'sudo systemctl daemon-reload\nsudo systemctl start site\nss -tln | grep -c 8080', '1', UNIT);
 t('Restart=always brings it back', 'sudo systemctl daemon-reload\nsudo systemctl start site\nsudo kill 3434\nsystemctl is-active site\njournalctl -u site | grep -c "Scheduled restart"', 'active\n1', UNIT);
 t('stopping it', 'sudo systemctl daemon-reload\nsudo systemctl start site\nsudo systemctl stop site\ncurl -s localhost:8080\necho "code $?"', 'code 7', UNIT);
-t('a path that is not absolute', "printf '[Service]\\nExecStart=python3 app.py\\n' | sudo tee /etc/systemd/system/bad.service > /dev/null\nsudo systemctl daemon-reload\nsudo systemctl start bad\njournalctl -u bad | head -1", 'Job for bad.service failed because the control process exited with error code.\nSee "systemctl status bad.service" and "journalctl -u bad" for details.\nDec  6 10:30:00 loop systemd[1]: bad.service: Executable path is not absolute: python3. ExecStart needs the full path, such as /usr/bin/python3');
+t('a bare program name is found in the system’s own folders', "printf '[Service]\\nExecStart=python3 app.py\\n' | sudo tee /etc/systemd/system/ok.service > /dev/null\nsudo systemctl daemon-reload\nsudo systemctl start ok\nsystemctl is-active ok", 'active');
+t('a path that is neither a name nor absolute', "printf '[Service]\\nExecStart=./app.py\\n' | sudo tee /etc/systemd/system/bad.service > /dev/null\nsudo systemctl daemon-reload\nsudo systemctl start bad\njournalctl -u bad | head -1", 'Job for bad.service failed because the control process exited with error code.\nSee "systemctl status bad.service" and "journalctl -u bad" for details.\nDec 06 10:30:00 loop systemd[1]: bad.service: Neither a valid executable name nor an absolute path: ./app.py');
+t('a bare name that isn’t anywhere', "printf '[Service]\\nExecStart=report.sh\\n' | sudo tee /etc/systemd/system/rep.service > /dev/null\nsudo systemctl daemon-reload\nsudo systemctl start rep 2>/dev/null\njournalctl -u rep | head -1", 'Dec 06 10:30:00 loop systemd[1]: rep.service: Failed to locate executable report.sh: No such file or directory');
 t('enable needs an [Install] section', "printf '[Service]\\nExecStart=/usr/bin/sleep 600\\n' | sudo tee /etc/systemd/system/nap.service > /dev/null\nsudo systemctl daemon-reload\nsudo systemctl enable nap", 'The unit files have no installation config (WantedBy=, RequiredBy=, Also=).\nAdd an [Install] section with WantedBy=multi-user.target, then reload.');
 t('a script of your own as a service', "printf '#!/bin/bash\\necho run\\n' > job.sh\nchmod +x job.sh\nprintf '[Service]\\nExecStart=/home/sam/job.sh\\n' | sudo tee /etc/systemd/system/job.service > /dev/null\nsudo systemctl daemon-reload\nsudo systemctl start job\nsystemctl is-active job", 'active');
 

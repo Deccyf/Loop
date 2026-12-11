@@ -32,9 +32,9 @@ var LOOP_FIGS = (function () {
     T(28, 68, 'type', 'b s') + T(97, 68, 'owner', 'b s') + T(185, 68, 'group', 'b s') + T(273, 68, 'everyone else', 'b s') +
     T(28, 84, '- file', 'm s') + T(28, 97, 'd folder', 'm s') + T(97, 84, 'read, write', 'm s') + T(185, 84, 'read only', 'm s') + T(273, 84, 'read only', 'm s') +
     T(160, 120, 'r read  ·  w write  ·  x run it  ·  - not allowed', 'm s'));
-  F['ls-l'] = fig(320, 176, 'One line of ls -l output, taken apart. The permissions come first, then the owner, the group, the size in bytes, the date it last changed, and the name.',
+  F['ls-l'] = fig(320, 204, 'One line of ls -l output, taken apart. The permissions come first, then the number of links, which is 1 for an ordinary file, then the owner, the group, the size in bytes, the date it last changed, and the name.',
     'What each part of a line from ls -l means.',
-    [['-rw-r--r--', 'who may do what'], ['sam', 'the owner'], ['sam', 'the group'], ['45', 'size, in bytes'], ['Nov 28 09:15', 'last changed'], ['notes.txt', 'the name']].map(function (r, i) {
+    [['-rw-r--r--', 'who may do what'], ['1', 'links: 1 for a file'], ['sam', 'the owner'], ['sam', 'the group'], ['45', 'size, in bytes'], ['Nov 28 09:15', 'last changed'], ['notes.txt', 'the name']].map(function (r, i) {
       return B(10, 8 + i * 28, 112, 22, '', i === 0 ? 'k' : 'r') + T(66, 19 + i * 28, r[0], 'mono b' + (i === 0 ? ' on' : '')) + A(128, 19 + i * 28, 148, 19 + i * 28) + T(156, 19 + i * 28, r[1], 'l');
     }).join(''));
   F.pipe = fig(320, 116, 'Three commands in a row, joined by pipes. cat app.log sends every line to grep ERROR, which passes on only the error lines to wc -l, which counts them and prints 2.',

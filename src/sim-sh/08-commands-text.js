@@ -13,15 +13,28 @@
         else if (a.charAt(0) === '-' && a.length > 1) throw new Fail(name + ": invalid option -- '" + a.charAt(1) + "'", 2);
         else files.push(a);
       }
-      all = lines(this.input(files, stdin, name));
-      return unlines(from ? all.slice(Math.max(0, n - 1)) : but ? all.slice(0, Math.max(0, all.length - n)) : tail ? all.slice(Math.max(0, all.length - n)) : all.slice(0, n));
+      var self = this, out = [], heads = 0, pick = function (all) { return from ? all.slice(Math.max(0, n - 1)) : but ? all.slice(0, Math.max(0, all.length - n)) : tail ? all.slice(Math.max(0, all.length - n)) : all.slice(0, n); };
+      if (!files.length) return unlines(pick(lines(this.input(files, stdin, name))));
+      // more than one file: each gets a heading, ==> name <==, with a blank line before every heading but the first, as GNU head and tail do
+      files.forEach(function (p) {
+        var nd = self.node(p), text;
+        if (nd && nd.t === 'd') { if (files.length > 1) { if (heads++) out.push(''); out.push('==> ' + p + ' <=='); } res.err.push(name + ": error reading '" + p + "': Is a directory"); res.code = 1; return; }
+        try { text = self.read(p, name); } catch (e) { if (!(e instanceof Fail)) throw e; res.err.push(name + ": cannot open '" + p + "' for reading: " + e.msg.replace(/^.*: /, '')); res.code = 1; return; }
+        if (files.length > 1) { if (heads++) out.push(''); out.push('==> ' + p + ' <=='); }
+        out = out.concat(pick(lines(text)));
+      });
+      return unlines(out);
     },
-    wc: function (args, stdin) {
-      var self = this, o = parse(args, 'wc', 'lwcm'), f = o.f, any = f.l || f.w || f.c || f.m, rows = [], tot = [0, 0, 0];
-      var count = function (text, label) { var c = [lines(text).length, text.split(/\s+/).filter(Boolean).length, utf8(text).length], show = []; tot = tot.map(function (t, i) { return t + c[i]; }); return c; };
-      var fmt = function (c, label) { var show = []; if (!any || f.l) show.push(c[0]); if (!any || f.w) show.push(c[1]); if (!any || f.c || f.m) show.push(c[2]); return (show.length > 1 ? show.map(function (x) { return pad(x, 3); }).join(' ') : String(show[0])) + (label ? ' ' + label : ''); };
-      if (!o.rest.length) return fmt(count(this.input([], stdin, 'wc'), '')) + '\n';
-      o.rest.forEach(function (p) { rows.push(fmt(count(self.read(p, 'wc')), p)); });
+    wc: function (args, stdin, res) {
+      var self = this, o = parse(args, 'wc', 'lwcm'), f = o.f, any = f.l || f.w || f.c || f.m, rows = [], tot = [0, 0, 0], got = [], bytes = 0, width;
+      var count = function (text) { var c = [(String(text).match(/\n/g) || []).length, text.split(/\s+/).filter(Boolean).length, utf8(text).length]; tot = tot.map(function (t, i) { return t + c[i]; }); return c; };
+      var many = ((!any || f.l) ? 1 : 0) + ((!any || f.w) ? 1 : 0) + ((!any || f.c || f.m) ? 1 : 0);
+      // GNU wc's columns: as wide as the total size of the files it read has digits, at least 7 for input from a pipe, and no padding at all for one count of one thing
+      var fmt = function (c, label) { var show = []; if (!any || f.l) show.push(c[0]); if (!any || f.w) show.push(c[1]); if (!any || f.c || f.m) show.push(c[2]); return show.map(function (x) { return pad(x, width); }).join(' ') + (label ? ' ' + label : ''); };
+      if (!o.rest.length) { width = many > 1 ? 7 : 1; return fmt(count(this.input([], stdin, 'wc')), '') + '\n'; }
+      o.rest.forEach(function (p) { try { var text = self.read(p, 'wc'); got.push([count(text), p]); bytes += utf8(text).length; } catch (e) { if (!(e instanceof Fail)) throw e; res.err.push(e.msg); res.code = 1; } });      // a file that can't be read is reported, and the rest are still counted
+      width = o.rest.length === 1 && many === 1 ? 1 : String(bytes).length;
+      got.forEach(function (g) { rows.push(fmt(g[0], g[1])); });
       if (o.rest.length > 1) rows.push(fmt(tot, 'total'));
       return unlines(rows);
     },
@@ -53,7 +66,7 @@
       return unlines(out);
     },
     sort: function (args, stdin) {
-      var o = parse(args, 'sort', 'rnufh', 'kt', { '--reverse': 'r', '--numeric-sort': 'n', '--unique': 'u', '--human-numeric-sort': 'h' }), f = o.f, all = lines(this.input(o.rest, stdin, 'sort')), k = f.k ? parseInt(f.k, 10) - 1 : -1, sep = f.t;
+      var o = parse(args, 'sort', 'rnufh', 'kt', { '--reverse': 'r', '--numeric-sort': 'n', '--unique': 'u', '--human-numeric-sort': 'h' }), f = o.f, all = lines((function (sim) { try { return sim.input(o.rest, stdin, 'sort'); } catch (e) { if (e instanceof Fail && /^sort: /.test(e.msg)) e.msg = e.msg.replace(/^sort: (.*): (Is a directory)$/, 'sort: read failed: $1: $2').replace(/^sort: (?!read failed)(.*): ([^:]+)$/, 'sort: cannot read: $1: $2'); throw e; } })(this)), k = f.k ? parseInt(f.k, 10) - 1 : -1, sep = f.t;
       var size = function (x) { var m = /^\s*(-?[\d.]+)([kKMGT]?)/.exec(x); return m ? parseFloat(m[1]) * Math.pow(1024, ' KMGT'.indexOf((m[2] || ' ').toUpperCase())) : 0; };      // -h: 4.0K before 1.2M
       var key = function (l) { if (k < 0) return l; var p = sep ? l.split(sep) : l.trim().split(/\s+/); return p[k] === undefined ? '' : p[k]; };
       all = all.map(function (l, i) { return [l, i]; }).sort(function (a, b) {
