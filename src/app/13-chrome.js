@@ -46,7 +46,9 @@
   document.addEventListener('focusout', () => setTimeout(fit, 80));
   function go(v, arg) {
     if (SP && v !== 'speed') { clearInterval(SP.timer); SP = null; }                 // a speed round that's left by any route stops its clock
+    const moved = v !== view;                // a new screen eases in (see #main.enter in the styles); the same one drawn again doesn't
     view = v; app.dataset.view = v; if (v !== 'lesson') app.dataset.two = '0'; app.dataset.calm = S.calm ? '1' : '0'; main.scrollTop = 0; foot.className = ''; foot.innerHTML = '';
+    main.classList.toggle('enter', moved); nav.classList.toggle('moved', moved);
     VIEWS[v](arg); fit(); reach();
     const C0 = cur(), pz0 = todaysPuzzle(C0), due = dueCount(C0), dot = due ? due + ' due' : pz0 && !puzzleSolved(C0, pz0) ? 'Today’s puzzle is waiting' : '';
     nav.innerHTML = [['dash', 'Home', ICON.home], ['home', 'Learn', ICON.learn], ['practice', 'Practise', ICON.review], ['play', 'Playground', ICON.code]].map(n =>
