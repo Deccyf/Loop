@@ -2512,3 +2512,46 @@ here don't say), LÖVE's macOS builds using LuaJIT (its CMake file turns it off 
 array, which the lessons now leave unsaid. In all: 1,096 steps read in the three courses, plus their 48 Try it for real cards, 60
 project stages, Blink's lines and the words of 33 diagrams; 41 corrections (16 JavaScript, 14 TypeScript, 11 Lua), 29 of them in
 lessons and 12 in the extras: Now for real, Try it for real, Blink and a diagram.
+
+## Fact-check of SQL, SQL Server and Excel (11 December 2026)
+Read: every step of all five levels of the three courses (SQL 65 lessons and 388 steps, SQL Server 64 and 447, Excel 63 and 441: 1,276
+steps), with their project stages (60), Try it for real cards (48), Blink's lines, the Now for real and project lessons, and the words
+of the 25 diagrams they use. Every SQL example and model answer was run again in Python's sqlite3 (SQLite 3.53): all 233 give what the
+lessons show, apart from EXPLAIN QUERY PLAN's notused column, which newer SQLite fills in and sql.js leaves at 0 (no lesson reads it).
+Every Excel date, serial number, PMT, IPMT/PPMT, FV, NPER, NPV and IRR figure was worked out again in Python, and all agree.
+Corrections, 37 in all. Out of date (4): SQL Server 2025 has `||` (s2l3, s6l2) and a `json` type (t14l2); SQL Server 2025 calls its full
+free edition Enterprise Developer (t4lr). Wrong (7): inside a transaction a failed statement isn't undone by itself in SQLite or SQL
+Server, so a ROLLBACK does it (s12l1); SQL Server's CHECK error names the rule, table and column, not the test (t11l1); x7l1's
+`SORT(…, 1, -1)` was called alphabetical and gives Z to A; Level 1 of Excel taught LEFT, RIGHT and LEN, not MID and FIND (x9l2); SSMS 20
+and later connect to a new local server only with Trust server certificate ticked (t4lr); the Excel Now for real card said every
+formula works in any Excel, where XLOOKUP needs 2021 or later (x4lr); NOT NULL refuses a missing value, not empty text (s8l2).
+Too general (14): MySQL's `/` gives 3.5 (s13l2); SQLite, not just this database, leaves foreign keys off (s17l2); XACT_ABORT acts on
+run-time errors, not compile errors (t6l2, t17l1 twice); locks make others wait on SQL Server's usual settings (t6l1); NTILE's bands are
+only as equal as the rows allow (s20l1 twice); a second-column index is usually no help (s18l1); `+` fails between text and a number
+unless the text is a number (t1l2); a BIT can be NULL (t3l1); built-in functions by name in BYROW in Microsoft 365 (x14l2); #NAME? is
+often, not nearly always, a misspelt function (x7l3); Excel keeps a value without `=` as a number or text (x1l1); "inside every phone"
+became every smartphone (s4lr). Superlatives softened (8): "the commonest", "the fastest" and "the most common" in s18l3 (twice),
+t7l2, t13l1, x12l1, x8l2, and "an instant and a minute" (t7l2). Excel's PivotTable Auto Refresh, which Microsoft 365 Insiders have,
+is mentioned beside "it needs refreshing" (x8l2 twice, x15l1). x20l2 now says no error value appears, since Excel's "Formulas which
+omit cells in a region" rule can put a green triangle on such a total.
+Engine (src/core/09-sql-server.js): broken rules now give SQL Server's own words, as ERROR_MESSAGE() does: Msg 547 with the rule's name
+(or one in SQL Server's pattern, CK__orders__qty__F0A21F42, its hex worked out from the names so that it stays the same), the database,
+table and column, for CHECK, FOREIGN KEY and REFERENCE; Msg 2627 PRIMARY KEY or UNIQUE KEY with the duplicate value when it can be read
+off an INSERT … VALUES; Msg 2601 for a unique index; Msg 515 with "INSERT fails.". An UPDATE through an alias names the real table. An
+engine message that began with SQL Server's words and then explained them (Incorrect syntax near 'LIMIT'. SQL Server uses TOP…; 'LENGTH'
+is not a recognized built-in function name. In T-SQL it's LEN.) keeps SQL Server's words as the message, and the explanation becomes
+the tip under it. Tests: 18 more in t_tsql5.js (102 pass). The outputs of t6l2 #1 and the error examples of t11l1 and t11l2 changed.
+Left as they are, and said where it matters: the SQL and SQL Server practice screens show decimals to two places (s13l2, t12l2 now say
+so) and show 19.0 as 19; the SQL screen's "1 row added" is Loop's own; the practice SQL Server leaves out "The statement has been
+terminated.". `node check-xl.js --all` reports 6 Level 1 and 2 examples that show a deliberate error without `oops: true` (as before;
+the default run, Levels 3 to 5, is clean).
+Sources: sqlite3 itself; learn.microsoft.com for T-SQL (||, json, SET XACT_ABORT, GENERATE_SERIES and WINDOW at compatibility 160,
+MAXRECURSION, the error lists 0 to 13999 for every message the engine copies, SSMS's connection defaults); support.microsoft.com for
+Excel (each function's versions, the alphabetical list's "(2013)" for ISFORMULA and FORMULATEXT, PivotTable Auto Refresh). By web
+search alone: MySQL's division (dev.mysql.com), SQLite on every Android phone and iPhone (sqlite.org), SQL Server 2025's editions and
+Basic install, SSMS's certificate error on a new server, Google Sheets' XLOOKUP (2022), GROUPBY on Excel for the web (Microsoft's
+October 2024 blog), BYROW with a function's name (Exceljet), and the omitted-cells rule.
+Not confirmed: whether Excel 2024 takes a built-in function by name in BYROW (so the lesson says Microsoft 365); GROUPBY and PIVOTBY on
+Excel for the web (their support pages list Microsoft 365 only; left as the lesson had it); SQL Server's exact rule for the letters
+and hex of a system-made constraint name (the engine follows published examples: table to 9 letters, column to 5); whether Excel's
+omitted-cells rule flags the x20l2 example.
