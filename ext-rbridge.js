@@ -54,7 +54,7 @@
   add(COURSE_SQL, { id: 's4lr', title: 'Now for real: a database', blurb: 'Run SQL on your own computer', steps: [
     { t: 'learn', h: 'Out of the app', md: OUT.replace('with the tools professionals use', 'on databases that you make and keep') },
     { t: 'do', h: 'Install a database tool',
-      md: 'Loop’s practice database is SQLite, the most widely used database in the world. It’s inside every phone. A free program called DB Browser for SQLite lets you make and query SQLite databases with no setting up. Get it from sqlitebrowser.org.',
+      md: 'Loop’s practice database is SQLite, the most widely used database in the world. It’s inside every smartphone. A free program called DB Browser for SQLite lets you make and query SQLite databases with no setting up. Get it from sqlitebrowser.org.',
       items: ['Installed DB Browser for SQLite', 'Opened it'] },
     { t: 'do', h: 'Make a database',
       md: 'Choose New Database and save it as practice.db. Close the table window that pops up. Then open the Execute SQL tab, paste this in, and press the run button. Choose Write Changes to save.',
