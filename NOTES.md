@@ -2220,7 +2220,8 @@ answers in rscases.json, 43 of them new: 9 right and 34 wrong, each wrong one na
 and check-blink clean; t_term.py 124 (six new: a named list's prompt and the task waiting until the list is used, a standard named list
 with a numbered line, channel-group's Port-channel coming up and the task completing at the summary). Walked: the 12 new lessons in the
 terminal, right and wrong (64 wrong answers), and the same in the script view; Levels 1 and 2's 27 lessons right and wrong (144 wrong
-answers) in the terminal and right in the script view, as before; console clean each time.
+answers) in the terminal and right in the script view, as before; console clean each time. layout.py 320 clean (1,112 screens); sweep.py axe
+0 problems.
 Next: Level 4 (rs13 to rs16), routing that looks after itself. OSPF wants a link-state database on each router and an SPF over the
 routers' interfaces (route() already takes a list of routes; O routes would sit beside S and C, with [110/cost], and travel() needs
 nothing new); IPv6 wants a second address family on interfaces and a separate route(); a first-hop redundancy protocol can ride on two
