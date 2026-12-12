@@ -8,27 +8,31 @@
   const $$ = (s, r) => Array.prototype.slice.call((r || document).querySelectorAll(s));
   const app = $('#app'), topEl = $('#top'), main = $('#main'), foot = $('#foot'), nav = $('#nav');
 
+  /* Loop's own icons: one set, drawn on a 24-unit grid with a 2-unit stroke, round ends and round corners, outlines only (Run's
+     triangle is the one solid). The four in 23-yours.js (search, project, real tool, certificate) are drawn the same way. */
+  const ico = (body, size, cls) => '<svg' + (cls ? ' class="' + cls + '"' : '') + ' viewBox="0 0 24 24" width="' + size + '" height="' + size + '" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + body + '</svg>';
   const ICON = {
-    home: '<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M2.8 9.4 10 3l7.2 6.4V17h-4.7v-4.8h-5V17H2.8z" fill="currentColor"/></svg>',
-    tune: '<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M3 6h6.5m5 0H17M3 14h2.5m5 0H17" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"/><circle cx="12" cy="6" r="2.4" fill="currentColor"/><circle cx="8" cy="14" r="2.4" fill="currentColor"/></svg>',
-    chev: '<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="m7.5 4.5 5.5 5.5-5.5 5.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-    brain: '<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M10 4.2a3 3 0 0 0-5.4 1.3A3 3 0 0 0 3.5 11 3.2 3.2 0 0 0 7 15.6c1.3.6 2.4.1 3-1m0-10.4a3 3 0 0 1 5.4 1.3 3 3 0 0 1 1.1 5.5 3.2 3.2 0 0 1-3.5 4.6c-1.3.6-2.4.1-3-1m0-10.4v10.4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-    puzzle: '<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M4 7h3.2a1.8 1.8 0 1 1 3.6 0H14v3.2a1.8 1.8 0 1 1 0 3.6V17H4z" fill="currentColor"/></svg>',
-    play: '<svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true"><path d="M6 3.5v13l11-6.5z" fill="currentColor"/></svg>',
-    check: '<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M4 10.5l4.2 4.2L16.5 5.5" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-    lock: '<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><rect x="4" y="9" width="12" height="8.5" rx="2.2" fill="currentColor"/><path d="M7 9V6.6a3 3 0 0 1 6 0V9" fill="none" stroke="currentColor" stroke-width="2"/></svg>',
-    arrow: '<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M2.5 7.5h8V3.6L18 10l-7.5 6.4v-3.9h-8z" fill="currentColor"/></svg>',
-    flame: '<svg class="fl" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M10.6 1.8c.5 3 3.9 4.6 3.9 8.9a4.5 4.5 0 0 1-9 0c0-1.7.7-3 1.6-4 .3 1.3.9 2 1.7 2.3-.3-2.7.3-5.3 1.8-7.2z" fill="currentColor"/></svg>',
-    bolt: '<svg viewBox="0 0 20 20" width="17" height="17" aria-hidden="true"><path d="M11.5 1.5 4 11.2h4.3l-.8 7.3L16 8.3h-4.6z" fill="currentColor"/></svg>',
-    x: '<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>',
-    back: '<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M12.5 4.5 7 10l5.5 5.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-    fwd: '<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M7.5 4.5 13 10l-5.5 5.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-    steps: '<svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true"><path d="M4 4.5v11l7.5-5.5z" fill="currentColor"/><path d="M14.5 4.5v11" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>',
-    flag: '<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M5 17.5v-14M5 4h9.5l-2.2 3.2 2.2 3.3H5" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-    learn: '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M9 6.5h11M9 12h11M9 17.5h7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><circle cx="4.5" cy="6.5" r="1.6" fill="currentColor"/><circle cx="4.5" cy="12" r="1.6" fill="currentColor"/><circle cx="4.5" cy="17.5" r="1.6" fill="currentColor"/></svg>',
-    review: '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M19 12a7 7 0 1 1-2.2-5.1" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M19.5 3.5v4.2h-4.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-    code: '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M5 7l5.5 5L5 17M13 17.5h6.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-    stats: '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M6 19v-6M12 19V5M18 19v-9" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/></svg>'
+    home: ico('<path d="M3.5 10.8 12 4l8.5 6.8"/><path d="M5.8 9.2v10a1.3 1.3 0 0 0 1.3 1.3H10v-5.3h4v5.3h2.9a1.3 1.3 0 0 0 1.3-1.3v-10"/>', 20),
+    tune: ico('<path d="M4 7.5h8.5M18.5 7.5H20M4 16.5h1.5M11.5 16.5H20"/><circle cx="15.5" cy="7.5" r="2.7"/><circle cx="8.5" cy="16.5" r="2.7"/>', 20),
+    chev: ico('<path d="m9.5 6 6 6-6 6"/>', 16),
+    brain: ico('<path d="M12 5.6a3.1 3.1 0 0 0-5.9 1 3.1 3.1 0 0 0-1.9 5.4 3.3 3.3 0 0 0 3.5 5.6A2.7 2.7 0 0 0 12 18.8"/><path d="M12 5.6a3.1 3.1 0 0 1 5.9 1 3.1 3.1 0 0 1 1.9 5.4 3.3 3.3 0 0 1-3.5 5.6 2.7 2.7 0 0 1-4.3 1.2"/><path d="M12 5.6v13.2M9 10.5c1 0 1.8.5 2.2 1.3M15 10.5c-1 0-1.8.5-2.2 1.3"/>', 20),
+    puzzle: ico('<path d="M5 9h3.3a2.3 2.3 0 1 1 4.4 0H16v3.3a2.3 2.3 0 1 1 0 4.4V20H5z"/>', 20),
+    play: ico('<path d="M8 5.6v12.8a.9.9 0 0 0 1.4.8l10-6.4a.9.9 0 0 0 0-1.6l-10-6.4A.9.9 0 0 0 8 5.6z" fill="currentColor"/>', 16),
+    check: ico('<path d="M5 12.5l4.5 4.5L19 7.5"/>', 20),
+    lock: ico('<rect x="5" y="10.5" width="14" height="10" rx="2.6"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/><path d="M12 14.5v2"/>', 18),
+    arrow: ico('<path d="M5 12h14M13 6l6 6-6 6"/>', 20),
+    flame: ico('<path d="M12 21c3.8 0 6.6-2.6 6.6-6.4 0-4.4-3.2-6.3-4.9-10.6-1.8 1.5-2.9 3.6-2.9 6.1-1.2-.5-2-1.6-2.2-2.9-1.7 1.6-3.2 3.8-3.2 7.4C5.4 18.4 8.2 21 12 21z"/><path d="M12 21c-1.7 0-2.9-1.2-2.9-2.9 0-1.8 1.4-2.7 2.9-4.6 1.5 1.9 2.9 2.8 2.9 4.6 0 1.7-1.2 2.9-2.9 2.9z"/>', 18, 'fl'),
+    bolt: ico('<path d="M13.2 2.8 5 13.3h6.3L10.8 21.2 19 10.7h-6.3z"/>', 18),
+    x: ico('<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>', 20),
+    back: ico('<path d="M14.5 6l-6 6 6 6"/>', 16),
+    fwd: ico('<path d="m9.5 6 6 6-6 6"/>', 16),
+    steps: ico('<path d="M5.5 6.3v11.4a.8.8 0 0 0 1.2.7l8.3-5.7a.8.8 0 0 0 0-1.4L6.7 5.6a.8.8 0 0 0-1.2.7z"/><path d="M19 6v12"/>', 16),
+    flag: ico('<path d="M5.5 21V4"/><path d="M5.5 4.5h11.8l-2.8 4.2 2.8 4.3H5.5"/>', 18),
+    learn: ico('<path d="M12 6.6C10.2 5.2 7.6 4.6 4 4.9v13.7c3.6-.3 6.2.3 8 1.7 1.8-1.4 4.4-2 8-1.7V4.9c-3.6-.3-6.2.3-8 1.7z"/><path d="M12 6.6v13.7"/>', 24),
+    review: ico('<path d="M19.6 10.6A7.8 7.8 0 0 0 5.4 7.4"/><path d="M4.4 13.4a7.8 7.8 0 0 0 14.2 3.2"/><path d="M5 3.6v4.2h4.2M19 20.4v-4.2h-4.2"/>', 24),
+    code: ico('<rect x="3" y="4.5" width="18" height="15" rx="3"/><path d="m7.5 9.5 3 2.5-3 2.5M12.5 15h4"/>', 24),
+    stats: ico('<path d="M6 20v-6.5M12 20V5M18 20v-9.5"/>', 24),
+    tab: ico('<path d="M4 12h11.5M11.5 8l4 4-4 4M20 6.5v11"/>', 18)
   };
 
   /* ───────── helpers ───────── */
@@ -64,6 +68,41 @@
     clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 2400);
   }
 
+  /* ───────── course illustrations ─────────
+     A small picture for each course, drawn for Loop on a 64-unit grid: navy line work (2.5 units, round ends), white and yellow fills, on a
+     tile of the course's own tint. They are the same in light and dark, like an app's icon. artTile(course) gives the tile; a course with no
+     picture of its own gets the brackets. The tile is decoration (aria-hidden): the course's name is always written beside it. */
+  const ART_INK = '#1B2154';
+  const ART_TINT = { sky: ['#D6EDFF', '#8FCBFF'], violet: ['#E7E0FF', '#B4A3FF'], coral: ['#FFE1D6', '#FFA88A'], mint: ['#D3F5E5', '#86DDB5'],
+    sun: ['#FFF2C9', '#FFCF5C'], rose: ['#FFDDE9', '#FFA3C4'], slate: ['#DCE0F7', '#9AA4E6'] };
+  const ART = {
+    python: ['sky', '<path d="M18 46c0-7 6-9 14-9s14-3 14-9-5-9-11-9" stroke="#1B2154" stroke-width="10"/><path d="M18 46c0-7 6-9 14-9s14-3 14-9-5-9-11-9" stroke="#FFC83D" stroke-width="5.5"/><circle cx="31" cy="19" r="7.5" fill="#FFC83D" stroke="#1B2154" stroke-width="2.5"/><circle cx="29" cy="17.5" r="1.8" fill="#1B2154" stroke="none"/><path d="M24 20.5h-5M19 20.5l-2.5-2M19 20.5l-2.5 2" stroke-width="2"/><circle cx="18" cy="46" r="2.4" fill="#1B2154" stroke="none"/>'],
+    js: ['sun', '<path d="M24 14c-5 0-6 3-6 7v4c0 3-2 5-5 5 3 0 5 2 5 5v4c0 4 1 7 6 7M40 14c5 0 6 3 6 7v4c0 3 2 5 5 5-3 0-5 2-5 5v4c0 4-1 7-6 7" stroke-width="3.2"/><path d="M32 22l2.4 5.6L40 30l-5.6 2.4L32 38l-2.4-5.6L24 30l5.6-2.4z" fill="#fff"/>'],
+    sql: ['violet', '<ellipse cx="32" cy="17" rx="15" ry="6" fill="#fff"/><path d="M17 17v30c0 3.3 6.7 6 15 6s15-2.7 15-6V17" fill="#fff"/><path d="M17 27c0 3.3 6.7 6 15 6s15-2.7 15-6M17 37c0 3.3 6.7 6 15 6s15-2.7 15-6"/><path d="M17 37c0 3.3 6.7 6 15 6s15-2.7 15-6v-10c0 3.3-6.7 6-15 6s-15-2.7-15-6z" fill="#FFC83D"/><ellipse cx="32" cy="17" rx="15" ry="6"/>'],
+    tsql: ['slate', '<ellipse cx="27" cy="18" rx="13" ry="5.5" fill="#fff"/><path d="M14 18v26c0 3 5.8 5.5 13 5.5S40 47 40 44V18" fill="#fff"/><path d="M14 27c0 3 5.8 5.5 13 5.5S40 30 40 27M14 36c0 3 5.8 5.5 13 5.5"/><ellipse cx="27" cy="18" rx="13" ry="5.5"/><circle cx="44" cy="43" r="9.5" fill="#FFC83D"/><circle cx="44" cy="43" r="3.4" fill="#fff"/><path d="M44 30.5v3M44 52.5v3M31.5 43h3M53.5 43h3M35.2 34.2l2.1 2.1M50.7 49.7l2.1 2.1M35.2 51.8l2.1-2.1M50.7 36.3l2.1-2.1"/>'],
+    web: ['coral', '<rect x="10" y="14" width="44" height="36" rx="6" fill="#fff"/><path d="M10 23h44"/><circle cx="16" cy="18.5" r="1.4" fill="#1B2154" stroke="none"/><circle cx="21" cy="18.5" r="1.4" fill="#1B2154" stroke="none"/><circle cx="26" cy="18.5" r="1.4" fill="#1B2154" stroke="none"/><rect x="16" y="28" width="32" height="8" rx="2.5" fill="#FFC83D"/><path d="M17 42h12M17 46h8"/><rect x="35" y="40" width="13" height="7" rx="2" fill="#1B2154" stroke="none"/>'],
+    react: ['sky', '<rect x="22" y="9" width="20" height="13" rx="4" fill="#FFC83D"/><rect x="9" y="41" width="18" height="13" rx="4" fill="#fff"/><rect x="37" y="41" width="18" height="13" rx="4" fill="#fff"/><path d="M32 22v8M18 41v-5c0-3 2-6 5-6h18c3 0 5 3 5 6v5"/><path d="M14 47.5h8M42 47.5h8M27 15.5h10" stroke-width="2"/>'],
+    next: ['slate', '<rect x="9" y="14" width="22" height="30" rx="4" fill="#fff"/><rect x="33" y="20" width="22" height="30" rx="4" fill="#FFC83D"/><path d="M14 22h12M14 27h9M14 32h11M38 28h12M38 33h8M38 38h10" stroke-width="2"/><path d="M20 50c4 5 10 6 15 3" stroke-width="2.5"/><path d="M33 49.5l2.5 3.5-4 1.5" stroke-width="2.5"/>'],
+    cf: ['sun', '<path d="M18 44h28a9 9 0 0 0 1-18 12 12 0 0 0-23-2 10 10 0 0 0-6 20z" fill="#fff"/><path d="M34 24l-7 11h6l-3 9 9-12h-6l3-8z" fill="#FFC83D"/><path d="M13 52h38" stroke-width="2" stroke-dasharray="1 5"/>'],
+    excel: ['mint', '<rect x="10" y="12" width="44" height="40" rx="5" fill="#fff"/><path d="M10 22h44M10 32h44M10 42h44M24 12v40M39 12v40"/><rect x="24" y="32" width="15" height="10" fill="#FFC83D"/><rect x="24" y="32" width="15" height="10" stroke-width="3"/><path d="M14.5 17h5M28.5 17h6M43.5 17h6" stroke-width="2"/>'],
+    git: ['coral', '<path d="M20 12v40M20 24c0 9 24 4 24 14v2M44 40c0 6-24 2-24 10"/><circle cx="20" cy="14" r="5" fill="#fff"/><circle cx="20" cy="32" r="5" fill="#fff"/><circle cx="44" cy="37" r="5.5" fill="#FFC83D"/><circle cx="20" cy="50" r="5" fill="#fff"/>'],
+    linux: ['slate', '<rect x="9" y="13" width="46" height="38" rx="6" fill="#1B2154"/><path d="M9 21h46" stroke="#3B4384"/><circle cx="15" cy="17" r="1.4" fill="#FFC83D" stroke="none"/><circle cx="20" cy="17" r="1.4" fill="#fff" stroke="none"/><circle cx="25" cy="17" r="1.4" fill="#fff" stroke="none"/><path d="M17 29l7 5-7 5" stroke="#FFC83D" stroke-width="3"/><path d="M28 41h12" stroke="#fff" stroke-width="3"/>'],
+    net: ['sky', '<path d="M32 22v14M18 44l14-8 14 8"/><circle cx="32" cy="36" r="5.5" fill="#FFC83D"/><circle cx="18" cy="45" r="5.5" fill="#fff"/><circle cx="46" cy="45" r="5.5" fill="#fff"/><rect x="25" y="13" width="14" height="10" rx="3" fill="#fff"/><path d="M23 9.5a13 13 0 0 1 18 0M27 12.5a7 7 0 0 1 10 0" stroke-width="2"/>'],
+    sec: ['violet', '<path d="M32 9l18 6v13c0 12-8 20-18 25-10-5-18-13-18-25V15z" fill="#fff"/><path d="M32 9v44" stroke="none"/><path d="M32 14.5l13.5 4.5v9c0 9-6 15.5-13.5 19.5z" fill="#FFC83D" stroke="none"/><path d="M32 9l18 6v13c0 12-8 20-18 25-10-5-18-13-18-25V15z"/><circle cx="32" cy="29" r="4.2" fill="#1B2154" stroke="none"/><path d="M32 31v8" stroke-width="3.5"/>'],
+    pc: ['mint', '<path d="M24 12v6M32 12v6M40 12v6M24 46v6M32 46v6M40 46v6M12 24h6M12 32h6M12 40h6M46 24h6M46 32h6M46 40h6"/><rect x="18" y="18" width="28" height="28" rx="5" fill="#fff"/><rect x="25" y="25" width="14" height="14" rx="3" fill="#FFC83D"/><circle cx="22.5" cy="22.5" r="1.3" fill="#1B2154" stroke="none"/>'],
+    ai: ['violet', '<path d="M14 22l18-6M14 22l18 10M14 42l18-10M14 42l18 10M32 16l18 16M32 32l18 0M32 48l18-16M14 22l18 26M14 42l18-26" stroke-width="1.8"/><circle cx="14" cy="22" r="4.5" fill="#fff"/><circle cx="14" cy="42" r="4.5" fill="#fff"/><circle cx="32" cy="16" r="4.5" fill="#fff"/><circle cx="32" cy="32" r="4.5" fill="#fff"/><circle cx="32" cy="48" r="4.5" fill="#fff"/><circle cx="50" cy="32" r="5.5" fill="#FFC83D"/><path d="M50 9l1.6 3.4L55 14l-3.4 1.6L50 19l-1.6-3.4L45 14l3.4-1.6z" fill="#fff" stroke-width="1.8"/>'],
+    ts: ['sky', '<path d="M12 20h22l12 12-12 12H12z" fill="#fff"/><circle cx="20" cy="32" r="3" fill="#FFC83D"/><path d="M28 30h8M28 35h5" stroke-width="2"/><circle cx="47" cy="20" r="8" fill="#FFC83D"/><path d="M43.3 20.2l2.6 2.6 4.8-5" stroke-width="2.5"/>'],
+    lua: ['slate', '<circle cx="28" cy="34" r="16" fill="#fff"/><path d="M38 21.5a12 12 0 1 1-13.5 19.4A14 14 0 0 0 38 21.5z" fill="#FFC83D" stroke="none"/><circle cx="28" cy="34" r="16"/><circle cx="49" cy="15" r="5" fill="#FFC83D"/><path d="M14 12l1 2.2 2.2 1-2.2 1-1 2.2-1-2.2-2.2-1 2.2-1zM52 44l.8 1.8 1.8.8-1.8.8-.8 1.8-.8-1.8-1.8-.8 1.8-.8z" fill="#fff" stroke-width="1.6"/>'],
+    rs: ['coral', '<path d="M20 30l-4-14M44 30l4-14"/><rect x="9" y="30" width="46" height="18" rx="5" fill="#fff"/><circle cx="17" cy="39" r="2.4" fill="#FFC83D" stroke="none"/><circle cx="24" cy="39" r="2.4" fill="#3CCB8A" stroke="none"/><rect x="31" y="35.5" width="6" height="7" rx="1" fill="#1B2154" stroke="none"/><rect x="40" y="35.5" width="6" height="7" rx="1" fill="#1B2154" stroke="none"/><path d="M11 12.5a8 8 0 0 1 10-2M53 12.5a8 8 0 0 0-10-2" stroke-width="2"/>'],
+    cw: ['sun', '<path d="M8 25h12M8 39h12M44 32h12"/><path d="M20 18h12a14 14 0 0 1 0 28H20z" fill="#fff"/><circle cx="56" cy="32" r="3.5" fill="#FFC83D"/><path d="M11 20v-4M11 44v-4" stroke-width="2"/><path d="M27 27v10" stroke-width="2.5"/><circle cx="33" cy="32" r="4.5" stroke-width="2.5"/>'],
+    el: ['mint', '<path d="M24 41v13M34 41v8h8M42 49l2-3 3 6 3-6 3 6 2-3h4"/><path d="M19 41V27a10 10 0 0 1 20 0v14z" fill="#FFC83D"/><path d="M16 41h26" stroke-width="3"/><path d="M29 18a8 8 0 0 0-5 4" stroke="#fff" stroke-width="2.5"/><path d="M11 18l-4-3M9 30H4M48 18l4-3M50 30h5" stroke-width="2"/>'],
+    it: ['rose', '<rect x="9" y="12" width="34" height="26" rx="4" fill="#fff"/><path d="M19 46h14M26 38v8"/><path d="M15 21h12M15 26h8" stroke-width="2"/><path d="M50.5 24.5a7 7 0 0 1-9.4 8.6L32 42.2a3 3 0 0 1-4.2-4.2l9.1-9.1a7 7 0 0 1 8.6-9.4l-4.3 4.3 1.2 3.3 3.3 1.2z" fill="#FFC83D"/>'],
+    _: ['slate', '<path d="M24 16c-5 0-6 3-6 7v3c0 3-2 6-5 6 3 0 5 3 5 6v3c0 4 1 7 6 7M40 16c5 0 6 3 6 7v3c0 3 2 6 5 6-3 0-5 3-5 6v3c0 4-1 7-6 7" stroke-width="3.2"/><circle cx="32" cy="32" r="4" fill="#FFC83D"/>']
+  };
+  const artTile = c => {
+    const a = ART[c && c.id] || ART._, t = ART_TINT[a[0]];
+    return '<span class="art" style="--a1:' + t[0] + ';--a2:' + t[1] + '" aria-hidden="true"><svg viewBox="0 0 64 64" fill="none" stroke="' + ART_INK + '" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">' + a[1] + '</svg></span>';
+  };
   /* ───────── courses ───────── */
   const BY = {}, ALL = [];
   /* Help for a first miss, kept apart from the lessons: LOOP_BACK names the teaching card a task leans on (gen_back.js works it out),
@@ -1833,7 +1872,7 @@
       '<textarea class="ed-ta" wrap="' + (WRAP ? 'soft' : 'off') + '" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" aria-label="Code editor"></textarea>' +
       (WRAP ? '<textarea class="ed-probe" wrap="soft" aria-hidden="true" tabindex="-1" readonly></textarea>' : '') + '</div></div>' +
       '<div class="keys" role="toolbar" aria-label="Code symbols">' + KEYS[o.lang].map(k =>
-        '<button type="button" tabindex="-1" data-k="' + esc(k) + '"' + (k === '⇥' ? ' class="tabk" aria-label="Indent"' : '') + '>' + esc(k) + '</button>').join('') + '</div></div>';
+        '<button type="button" tabindex="-1" data-k="' + esc(k) + '"' + (k === '⇥' ? ' class="tabk" aria-label="Indent"' : '') + '>' + (k === '⇥' ? ICON.tab : esc(k)) + '</button>').join('') + '</div></div>';
     const ta = $('.ed-ta', host), probe = $('.ed-probe', host), pre = $('.ed-hl', host), gut = $('.ed-gut div', host), runBtn = $('[data-run]', host), stepBtn = $('[data-step]', host), mark = $('.ed-mark', host);
     const kb = $('.keys', host); kb.addEventListener('scroll', () => keysEdge(kb), { passive: true }); requestAnimationFrame(() => keysEdge(kb));
     let prevLen = 0, markLine = 0, tops = [0], hts = [LH], lastW = 0;
@@ -2563,7 +2602,9 @@
   document.addEventListener('focusout', () => setTimeout(fit, 80));
   function go(v, arg) {
     if (SP && v !== 'speed') { clearInterval(SP.timer); SP = null; }                 // a speed round that's left by any route stops its clock
+    const moved = v !== view;                // a new screen eases in (see #main.enter in the styles); the same one drawn again doesn't
     view = v; app.dataset.view = v; if (v !== 'lesson') app.dataset.two = '0'; app.dataset.calm = S.calm ? '1' : '0'; main.scrollTop = 0; foot.className = ''; foot.innerHTML = '';
+    main.classList.toggle('enter', moved); nav.classList.toggle('moved', moved);
     VIEWS[v](arg); fit(); reach();
     const C0 = cur(), pz0 = todaysPuzzle(C0), due = dueCount(C0), dot = due ? due + ' due' : pz0 && !puzzleSolved(C0, pz0) ? 'Today’s puzzle is waiting' : '';
     nav.innerHTML = [['dash', 'Home', ICON.home], ['home', 'Learn', ICON.learn], ['practice', 'Practise', ICON.review], ['play', 'Playground', ICON.code]].map(n =>
@@ -2668,7 +2709,7 @@
       rows += '<li class="row sp"><span class="ln">' + (++n) + '</span></li><li class="row cmt"><span class="ln">' + (++n) + '</span><span class="txt">' + esc(cmt('Level ' + (C.levels.length + 1) + ', ' + LEVEL_NAMES[C.levels.length] + ', is being written')) + '</span></li>';
     }
     const extra = q.ids.filter(id => id !== 'xp');
-    main.innerHTML = '<h1 class="sr">Learn ' + esc(C.name) + '</h1><section class="today"><div class="say"><button type="button" class="blink-btn" data-blink aria-label="Another word from Blink">' + blink(msg[0]) + '</button><p aria-live="polite">' + esc(msg[1]) + '</p></div>' +
+    main.innerHTML = '<h1 class="sr">Learn ' + esc(C.name) + '</h1><section class="today hero"><div class="say"><button type="button" class="blink-btn" data-blink aria-label="Another word from Blink">' + blink(msg[0]) + '</button><p aria-live="polite">' + esc(msg[1]) + '</p></div>' +
       '<div class="goal-top"><span class="goal-h">' + (tx >= S.goal ? 'Today’s goal reached' : 'Today’s goal') + '</span><span class="goal-n">' + tx + ' / ' + S.goal + ' XP</span></div>' +
       '<div class="bar"><i style="width:' + Math.min(100, tx / S.goal * 100) + '%"></i></div>' +
       '<ul class="quests" aria-label="Today’s quests">' + extra.map(id => {
@@ -2839,7 +2880,7 @@
     o = o || {};
     const now = o.sel || S.course;
     const sh = openSheet('<h3>' + (o.title || 'Courses') + '</h3><div class="sh-t"><p>' + (o.lead || 'Switch whenever you like. Your progress in each one is kept.') + '</p></div><div class="ideas">' +
-      grouped().map(g => [g[0], g[1].filter(c => !o.langs || canon(c.lang) === c)]).filter(g => g[1].length).map(g => '<p class="nu grp"># ' + esc(g[0]) + '</p>' + g[1].map(c => { const n = doneCount(c); return '<button type="button" class="nrow' + (c.id === now ? ' on' : '') + '" data-pick="' + c.id + '"' + (c.id === now ? ' aria-current="true"' : '') + '><b>' + esc(c.name) + '</b><small>' + esc(c.says || COURSE_SAYS[c.id] || '') + (n ? ' · ' + n + ' of ' + c.lessons.length + ' done' : ' · ' + c.lessons.length + ' lessons' + (PRE[c.id] ? ' · best after ' + PRE[c.id] : '')) + '</small>' + (n ? '<i class="nbar"><i style="width:' + Math.round(n / c.lessons.length * 100) + '%"></i></i>' : '') + '</button>'; }).join('')).join('') +
+      grouped().map(g => [g[0], g[1].filter(c => !o.langs || canon(c.lang) === c)]).filter(g => g[1].length).map(g => '<p class="nu grp"># ' + esc(g[0]) + '</p>' + g[1].map(c => { const n = doneCount(c); return '<button type="button" class="nrow crs' + (c.id === now ? ' on' : '') + '" data-pick="' + c.id + '"' + (c.id === now ? ' aria-current="true"' : '') + '>' + artTile(c) + '<b>' + esc(c.name) + '</b><small>' + esc(c.says || COURSE_SAYS[c.id] || '') + (n ? ' · ' + n + ' of ' + c.lessons.length + ' done' : ' · ' + c.lessons.length + ' lessons' + (PRE[c.id] ? ' · best after ' + PRE[c.id] : '')) + '</small>' + (n ? '<i class="nbar"><i style="width:' + Math.round(n / c.lessons.length * 100) + '%"></i></i>' : '') + '</button>'; }).join('')).join('') +
       '</div><div class="acts"><button type="button" class="key k2 wide" data-close>Close</button></div>');
     sh.el.onclick = e => { const b = e.target.closest('[data-pick]'); if (!b) return; sh.close(); if (o.pick) { o.pick(BY[b.dataset.pick]); return; } if (b.dataset.pick !== S.course) { S.course = b.dataset.pick; save(true); } go('home'); };
   }
@@ -2952,7 +2993,7 @@
   }
   function footFb(ok, title, html, buttons) {
     foot.className = 'fb ' + (ok ? 'ok' : 'bad');
-    foot.innerHTML = '<div class="fb-h">' + (ok ? ICON.check : '') + esc(title) + fbBlink(ok) + '</div>' + (html ? '<div class="fb-t">' + html + '</div>' : '') + '<div class="fb-acts"></div>';
+    foot.innerHTML = '<div class="fb-h">' + (ok ? ICON.check : ICON.x) + esc(title) + fbBlink(ok) + '</div>' + (html ? '<div class="fb-t">' + html + '</div>' : '') + '<div class="fb-acts"></div>';
     const acts = $('.fb-acts', foot);
     buttons.forEach(b => {
       const e = document.createElement('button'); e.type = 'button'; e.className = 'key ' + (b.cls || ''); e.innerHTML = '<span>' + b.label + '</span>';
@@ -3669,7 +3710,7 @@
     let bits = '';
     if (party) for (let i = 0; i < 18; i++) bits += '<i style="left:' + (4 + (i * 53) % 92) + '%;background:' + hues[i % 5] + ';animation-delay:' + ((i * 37) % 60) / 100 + 's"></i>';
     main.innerHTML = '<div class="res">' + (party ? '<div class="confetti" aria-hidden="true">' + bits + '</div>' : '') +
-      '<div class="res-top">' + blink(fail ? 'sad droop' : lu || r.weekWon ? 'happy spin' : r.perfect ? 'happy cheer' : 'happy') + '<h1 class="res-h">' + head + '</h1></div><p class="res-sub">' + sub + '</p>' +
+      '<div class="res-hero hero"><div class="res-top">' + blink(fail ? 'sad droop' : lu || r.weekWon ? 'happy spin' : r.perfect ? 'happy cheer' : 'happy') + '<h1 class="res-h">' + head + '</h1></div><p class="res-sub">' + sub + '</p></div>' +
       '<div class="con res-con"><div class="con-head"><span>Console</span></div><div class="con-body">' +
       '<div class="rl"><span class="t-c">' + (js ? '&gt;' : '&gt;&gt;&gt;') + '</span> <span class="t-b">' + fn + '</span>(<span class="t-s">"' + esc(r.title) + '"</span>)' + (js ? ';' : '') + '</div>' +
       (r.rows ? r.rows.map(x => row(x[0], esc(String(x[1])))).join('') : '') +
@@ -3983,7 +4024,7 @@
     const eta = last14 > 0 && left > 0 ? Math.max(1, Math.round(left * perLesson / (last14 / 14))) : 0;
     const course = c => {
       const n = doneCount(c), lv = curLevel(c), p = Math.round(n / c.lessons.length * 100);
-      return '<button type="button" class="d-course' + (c === C ? ' on' : '') + '" data-course="' + c.id + '"><span class="d-cn"><b>' + esc(c.name) + '</b><small>Level ' + (c.levels.indexOf(lv) + 1) + ' · ' + esc(lv.name) + '</small></span><span class="d-pct">' + p + '%</span>' +
+      return '<button type="button" class="d-course crs' + (c === C ? ' on' : '') + '" data-course="' + c.id + '">' + artTile(c) + '<span class="d-cn"><b>' + esc(c.name) + '</b><small>Level ' + (c.levels.indexOf(lv) + 1) + ' · ' + esc(lv.name) + '</small></span><span class="d-pct">' + p + '%</span>' +
         '<span class="bar" role="img" aria-label="' + n + ' of ' + c.lessons.length + ' lessons done"><i style="width:' + Math.max(n ? 3 : 0, p) + '%"></i></span>' +
         '<small class="d-cm">' + n + ' of ' + c.lessons.length + ' lessons' + (c === C && eta ? ' · about ' + eta + (eta === 1 ? ' day' : ' days') + ' to finish this level at your pace' : '') + '</small></button>';
     };
@@ -3997,7 +4038,7 @@
     for (let i = 0; i < 84; i++) { const k = dkey(addDays(start, i)), v = S.days[k] || 0; cells += '<i class="cell' + (k > today ? ' off' : v >= S.goal ? ' l2' : v > 0 ? ' l1' : '') + '"></i>'; }
     main.innerHTML = '<div class="page dash">' +
       '<div class="d-hello"><div><h1 class="d-hi">' + hello + '</h1><p class="d-rank">Level ' + lvl + ' · ' + titleOf(lvl) + '</p></div><button type="button" class="d-gear" data-set aria-label="Profile and settings">' + ICON.tune + '</button></div>' +
-      '<section class="d-hero" aria-label="Today"><div class="d-top"><div class="d-ring' + (pct >= 1 ? ' full' : '') + '" role="img" aria-label="' + xpToday + ' of ' + goal + ' XP earned today"><svg viewBox="0 0 100 100" aria-hidden="true"><circle class="t" cx="50" cy="50" r="' + R + '"/>' + (pct > 0 ? '<circle class="v" cx="50" cy="50" r="' + R + '" stroke-dasharray="' + (pct * circ).toFixed(1) + ' ' + circ.toFixed(1) + '"/>' : '') + '</svg><div class="d-in"><b>' + xpToday + '</b><span>of ' + goal + ' XP</span></div></div>' +
+      '<section class="d-hero hero" aria-label="Today"><div class="d-top"><div class="d-ring' + (pct >= 1 ? ' full' : '') + '" role="img" aria-label="' + xpToday + ' of ' + goal + ' XP earned today"><svg viewBox="0 0 100 100" aria-hidden="true"><circle class="t" cx="50" cy="50" r="' + R + '"/>' + (pct > 0 ? '<circle class="v" cx="50" cy="50" r="' + R + '" stroke-dasharray="' + (pct * circ).toFixed(1) + ' ' + circ.toFixed(1) + '"/>' : '') + '</svg><div class="d-in"><b>' + xpToday + '</b><span>of ' + goal + ' XP</span></div></div>' +
       '<div class="d-side"><p class="d-streak' + (S.days[today] ? ' lit' : '') + '">' + ICON.flame + '<b>' + st + '</b> day streak</p><p class="d-sub">' + sub + '</p>' +
       '<div class="d-lvl"><span class="bar" role="img" aria-label="' + (xp - lo) + ' of ' + (hi - lo) + ' XP towards Level ' + (lvl + 1) + '"><i style="width:' + Math.round((xp - lo) / (hi - lo) * 100) + '%"></i></span><small>' + (hi - xp) + ' XP to Level ' + (lvl + 1) + '</small></div></div></div>' +
       (nxt ? '<button type="button" class="key wide d-go" data-cont><span>' + (total ? 'Continue: ' : 'Start: ') + esc(nxt.title) + '</span><small>' + esc(C.name) + ' · ' + esc(nxt.unit.title) + '</small></button>'
@@ -4201,10 +4242,10 @@
      A running project (one stage for each unit) and a "Try it for real" card (one for each unit from Level 2 upwards), both ticked off by the learner;
      a search across every lesson and teaching card; a challenge for the week; outfits for Blink; text size and contrast; and a certificate for each level.
      The words for the projects and cards are in ext-zzyours.js and ext-zzyours2.js. */
-  ICON.find = '<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><circle cx="8.7" cy="8.7" r="5.2" fill="none" stroke="currentColor" stroke-width="2.3"/><path d="m12.8 12.8 4.2 4.2" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>';
-  ICON.proj = '<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M3 5.8 10 2.3l7 3.5v8.4l-7 3.5-7-3.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M3 5.8 10 9.3l7-3.5M10 9.3v8.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
-  ICON.real = '<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="10" rx="1.8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M7 17h6M10 13.5V17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
-  ICON.cert = '<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><circle cx="10" cy="7.5" r="5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M7.2 11.8 6 18l4-2.2 4 2.2-1.2-6.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
+  ICON.find = ico('<circle cx="10.5" cy="10.5" r="6.2"/><path d="m15.2 15.2 4.8 4.8"/>', 18);
+  ICON.proj = ico('<path d="M12 3.2 19.8 7.4v9.2L12 20.8l-7.8-4.2V7.4z"/><path d="M4.2 7.4 12 11.6l7.8-4.2M12 11.6v9.2"/>', 18);
+  ICON.real = ico('<rect x="3" y="4.5" width="18" height="12" rx="2.4"/><path d="M8.5 20.3h7M12 16.5v3.8"/>', 18);
+  ICON.cert = ico('<circle cx="12" cy="9.2" r="5.6"/><path d="M8.8 13.8 7.6 21l4.4-2.4 4.4 2.4-1.2-7.2"/>', 18);
 
   const PJ = typeof LOOP_PROJECT === 'object' && LOOP_PROJECT ? LOOP_PROJECT : {}, REAL = typeof LOOP_REAL === 'object' && LOOP_REAL ? LOOP_REAL : {};
   const REAL_FIG = { excel: 'xl-window', tsql: 'ssms-window', g8: 'gh-pr' };          // the drawn map of the real tool, where there is one
@@ -4378,7 +4419,7 @@
     const w = weekly(), when = monday().toLocaleDateString('en-GB', { day: 'numeric', month: 'long' }), st = streak(), share = PWA && typeof navigator.share === 'function';
     const text = 'Loop, week of ' + when + ': challenge done (' + w.say.replace(' this week', '').toLowerCase() + '). ' + w.xp + ' XP across ' + plural(w.days, 'day') + (w.n ? ', ' + plural(w.n, 'lesson') + ' finished' : '') + (st > 1 ? ', and a ' + st + '-day streak' : '') + '.';
     const fact = (n, word) => '<div><b>' + n + '</b><span>' + word + '</span></div>';
-    const sh = openSheet('<h3 class="sr">Your result card</h3><div class="wcard"><div class="wc-top"><span class="brand" aria-hidden="true">loop<i></i></span><span class="wc-when">Week of ' + when + '</span></div>' +
+    const sh = openSheet('<h3 class="sr">Your result card</h3><div class="wcard hero"><div class="wc-top"><span class="brand" aria-hidden="true">loop<i></i></span><span class="wc-when">Week of ' + when + '</span></div>' +
       '<div class="wc-mid">' + blink('happy') + '<div><p class="wc-h">Challenge done</p><p class="wc-say">' + w.say.replace(' this week', '') + '</p></div></div>' +
       '<div class="wc-facts">' + fact(w.xp, 'XP') + fact(w.days, w.days === 1 ? 'day' : 'days') + fact(w.n, w.n === 1 ? 'lesson' : 'lessons') + fact(st, 'day streak') + '</div></div>' +
       '<p class="muted wc-note">Copy it as a line of text to send to someone' + (share ? ', or share it' : '') + '.</p>' +
@@ -4560,7 +4601,7 @@
     const steps = [
       () => '<div class="stk-top">' + blink('happy') + '<div><h3>Welcome to Loop</h3><p>I’m Blink. A few minutes a day is all this takes.</p></div></div>' +
         '<div class="ob-q"><b>What would you like to learn first?</b><small>You can switch course whenever you like.</small></div>' +
-        '<div class="ob-list long" data-pick="course">' + grouped().map(g => '<p class="nu grp"># ' + esc(g[0]) + '</p>' + g[1].map(c => '<button type="button" class="key k2" data-v="' + c.id + '" aria-pressed="' + (c.id === pick.course) + '"><b>' + esc(c.name) + '</b><small>' + esc((c.says || COURSE_SAYS[c.id] || '') + (PRE[c.id] ? '. Best after ' + PRE[c.id] : '')) + '</small></button>').join('')).join('') + '</div>',
+        '<div class="ob-list long" data-pick="course">' + grouped().map(g => '<p class="nu grp"># ' + esc(g[0]) + '</p>' + g[1].map(c => '<button type="button" class="key k2 crs" data-v="' + c.id + '" aria-pressed="' + (c.id === pick.course) + '">' + artTile(c) + '<b>' + esc(c.name) + '</b><small>' + esc((c.says || COURSE_SAYS[c.id] || '') + (PRE[c.id] ? '. Best after ' + PRE[c.id] : '')) + '</small></button>').join('')).join('') + '</div>',
       () => '<div class="ob-q"><b>How much each day?</b><small>Little and often beats cramming. You can change this later in settings.</small></div>' +
         seg('goal', [[10, 'Easy', '1 lesson'], [20, 'Regular', '2 lessons'], [40, 'Keen', '4 lessons']]),
       () => '<div class="ob-q"><b>Have you done this before?</b><small>This only decides where you start. You can skip ahead later with the checkpoint at the end of each unit.</small></div>' +
