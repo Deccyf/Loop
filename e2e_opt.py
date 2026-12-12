@@ -73,7 +73,7 @@ with sync_playwright() as p:
     got = ev("window.__loop.speed().score"); pg.screenshot(path='o_08_speed.png')
     ok(got == 6, f'six quick questions answered correctly score six (score {got})'); pg.locator('#top .x').tap(); pg.wait_for_timeout(200)
     on = ev("(() => { const b = document.querySelector('.seg2.wrap [aria-pressed=\"true\"]'); if (!b) return null; const r = b.getBoundingClientRect(); return { left: Math.round(r.left), right: Math.round(r.right), name: b.textContent }; })()")
-    ok(on and on['left'] >= 0 and on['right'] <= 390, f'on Practise the chosen course’s chip is in view: {on}')
+    ok(on and on['left'] >= 0 and on['right'] <= 390, f'on Practice the chosen course’s chip is in view: {on}')
     cut = ev("(() => [...document.querySelectorAll('.seg2.wrap .key')].filter(b => { const r = b.getBoundingClientRect(); return r.left < 0 || r.right > innerWidth + 0.5; }).length)()")
     ok(cut == 0 and pg.locator('.seg2.wrap [data-more]').count() == 1, f'no course chip runs off the side of the screen, and More offers the rest ({cut} cut off)')
     pg.locator('.seg2.wrap [data-more]').tap(); pg.wait_for_timeout(250)

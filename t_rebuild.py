@@ -14,7 +14,7 @@ with sync_playwright() as p:
     day = pg.evaluate("(() => { const d = new Date(); return Math.floor((d.getTime() - d.getTimezoneOffset() * 60000) / 864e5); })()")
     # nothing finished yet
     pg.evaluate("window.__loop.go('practice')"); pg.wait_for_timeout(300)
-    ok('Finish a Build lesson' in pg.evaluate("document.querySelector('#main').textContent"), 'before any build is finished, Practise says what will come')
+    ok('Finish a Build lesson' in pg.evaluate("document.querySelector('#main').textContent"), 'before any build is finished, Practice says what will come')
     # a build finished two days ago waits; one finished eight days ago is ready
     pg.evaluate("(d) => { const S = window.__loop.state(); S.done['u7l3'] = { n: 1, best: 100, d: d - 2 }; }", day)
     pg.evaluate("window.__loop.go('practice')"); pg.wait_for_timeout(300)
@@ -24,7 +24,7 @@ with sync_playwright() as p:
     pg.evaluate("window.__loop.go('dash')"); pg.wait_for_timeout(300)
     ok('Rebuild ' in pg.evaluate("document.querySelector('.d-acts').textContent"), 'after a week it is on the dashboard under Next up')
     pg.evaluate("window.__loop.go('practice')"); pg.wait_for_timeout(300)
-    ok(pg.evaluate("document.querySelector('[data-rebuild]').textContent") == 'Rebuild it', 'and Practise offers it')
+    ok(pg.evaluate("document.querySelector('[data-rebuild]').textContent") == 'Rebuild it', 'and Practice offers it')
     pg.evaluate("document.querySelector('[data-rebuild]').click()"); pg.wait_for_timeout(600)
     info = pg.evaluate("({ q: document.querySelector('.q').textContent, tag: (document.querySelector('.tag') || {}).textContent, brief: document.querySelector('.op-fold .prose').textContent, start: document.querySelector('.ed-ta').value, sol: window.__loop.L().steps[0].sol, first: window.__loop.L().lesson.src.steps.filter(s => s.t === 'code')[0].starter || '' })")
     ok(info['q'].startswith('Rebuild ') and info['tag'] == 'From a blank page' and '1. ' in info['brief'] and '3. ' in info['brief'], 'the task is one brief listing every stage: ' + info['q'])
@@ -40,7 +40,7 @@ with sync_playwright() as p:
     r = pg.evaluate("({ head: (document.querySelector('.res-h') || {}).textContent, rb: window.__loop.state().rb['u7l3'], proj: typeof window.__loop.state().proj['u7l3'] })")
     ok(r['head'] == 'Rebuilt from a blank page' and r['rb'] == day and r['proj'] == 'string', 'the result screen says so, and the rebuild is recorded: ' + str(r))
     pg.evaluate("document.querySelector('#foot .key').click()"); pg.wait_for_timeout(500)
-    ok('Every build you’ve finished has been rebuilt' in pg.evaluate("document.querySelector('#main').textContent"), 'Practise no longer offers it')
+    ok('Every build you’ve finished has been rebuilt' in pg.evaluate("document.querySelector('#main').textContent"), 'Practice no longer offers it')
     pg.reload(); pg.wait_for_timeout(900)
     ok(pg.evaluate("window.__loop.state().rb['u7l3']") == day, 'and that survives a reload')
     if len(sys.argv) > 1 and sys.argv[1] == 'all':

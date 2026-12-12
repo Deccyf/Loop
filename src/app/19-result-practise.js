@@ -74,7 +74,7 @@
     };
     const notes = !known.length ? '<p class="muted">The notes from each lesson you finish are kept here to look back on.</p>'
       : (known.length > 3 ? '<input class="tin find" type="search" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="Search your notes" aria-label="Search your notes">' : '') + '<div class="nlist">' + notesList('') + '</div>';
-    main.innerHTML = '<div class="page"><h1 class="vh">Practise</h1>' + langSeg(C.id, 'data-c') + puzzle +
+    main.innerHTML = '<div class="page"><h1 class="vh">Practice</h1>' + langSeg(C.id, 'data-c') + puzzle +
       '<section class="card"><h2>Review</h2>' + review + '<button type="button" class="key wide" data-review' + (known.length ? '' : ' disabled') + '><span>' + (due || !known.length ? 'Start review' : 'Practise anyway') + '</span></button>' +
       (weak ? '<button type="button" class="key k2 wide" data-weak><span>Fix ' + plural(weak, 'weak spot') + '</span></button>' : '') + '</section>' + rebuild + speed +
       (SAMPLE && C.lang !== 'html' ? '<section class="card"><h2>Fresh challenge</h2><p>A new coding task, written on the spot to fit what you’ve covered so far. Claude writes it, so it counts towards your Claude usage.</p>' +

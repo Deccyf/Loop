@@ -2607,7 +2607,7 @@
     main.classList.toggle('enter', moved); nav.classList.toggle('moved', moved);
     VIEWS[v](arg); fit(); reach();
     const C0 = cur(), pz0 = todaysPuzzle(C0), due = dueCount(C0), dot = due ? due + ' due' : pz0 && !puzzleSolved(C0, pz0) ? 'Today’s puzzle is waiting' : '';
-    nav.innerHTML = [['dash', 'Home', ICON.home], ['home', 'Learn', ICON.learn], ['practice', 'Practise', ICON.review], ['play', 'Playground', ICON.code]].map(n =>
+    nav.innerHTML = [['dash', 'Home', ICON.home], ['home', 'Learn', ICON.learn], ['practice', 'Practice', ICON.review], ['play', 'Playground', ICON.code]].map(n =>
       '<button type="button" data-go="' + n[0] + '"' + (n[0] === v || (n[0] === 'dash' && (v === 'stats' || v === 'can')) ? ' aria-current="page"' : '') + '>' + n[2] + n[1] +
       (n[0] === 'practice' && dot ? '<i class="dot" role="img" aria-label="' + dot + '"></i>' : '') + '</button>').join('');
   }
@@ -2647,7 +2647,7 @@
     }
     return h;
   }
-  /* The row of courses on Practise and of languages in the Playground. It shows the ones in use, wrapped so that none is hidden, and a More
+  /* The row of courses on Practice and of languages in the Playground. It shows the ones in use, wrapped so that none is hidden, and a More
      button that opens the Courses sheet, where every one is listed. (It used to be one long row that scrolled sideways, which looked cut off and couldn't be scrolled with a mouse.) */
   const canon = lang => COURSES.find(c => c.lang === lang);          // two courses can share a language (AI from scratch is written in Python): the Playground has one editor for each language
   const segVal = (c, attr) => (attr === 'data-pl' ? c.lang : c.id);
@@ -2874,7 +2874,7 @@
   const GROUPS = [['Programming', ['python', 'js', 'ts', 'lua']], ['Web', ['web', 'react', 'next', 'cf']], ['Data', ['sql', 'tsql', 'excel']], ['AI', ['ai']], ['Systems and security', ['git', 'linux', 'net', 'sec']], ['Hardware', ['pc', 'rs', 'it', 'cw', 'el']]];
   const grouped = () => { const seen = {}, out = GROUPS.map(g => [g[0], g[1].filter(id => BY[id]).map(id => (seen[id] = 1, BY[id]))]).filter(g => g[1].length), rest = COURSES.filter(c => !seen[c.id]); if (rest.length) out.push(['More', rest]); return out; };
   function firstThing() { const l = cur().lang; return l === 'pc' ? 'we’ll look inside a PC' : l === 'cw' ? 'we’ll switch on your first bits' : isTerm(l) ? 'we’ll type your first command' : l === 'xl' ? 'we’ll write your first formula' : 'we’ll write your first line of code'; }
-  /* Every course, grouped. From the home screen it switches course. Practise and the Playground pass `pick`, to choose what they are showing
+  /* Every course, grouped. From the home screen it switches course. Practice and the Playground pass `pick`, to choose what they are showing
      without leaving, and the Playground passes its own heading and the course whose language is in the editor. */
   function courseSheet(o) {
     o = o || {};
@@ -3760,7 +3760,7 @@
     };
     const notes = !known.length ? '<p class="muted">The notes from each lesson you finish are kept here to look back on.</p>'
       : (known.length > 3 ? '<input class="tin find" type="search" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="Search your notes" aria-label="Search your notes">' : '') + '<div class="nlist">' + notesList('') + '</div>';
-    main.innerHTML = '<div class="page"><h1 class="vh">Practise</h1>' + langSeg(C.id, 'data-c') + puzzle +
+    main.innerHTML = '<div class="page"><h1 class="vh">Practice</h1>' + langSeg(C.id, 'data-c') + puzzle +
       '<section class="card"><h2>Review</h2>' + review + '<button type="button" class="key wide" data-review' + (known.length ? '' : ' disabled') + '><span>' + (due || !known.length ? 'Start review' : 'Practise anyway') + '</span></button>' +
       (weak ? '<button type="button" class="key k2 wide" data-weak><span>Fix ' + plural(weak, 'weak spot') + '</span></button>' : '') + '</section>' + rebuild + speed +
       (SAMPLE && C.lang !== 'html' ? '<section class="card"><h2>Fresh challenge</h2><p>A new coding task, written on the spot to fit what you’ve covered so far. Claude writes it, so it counts towards your Claude usage.</p>' +

@@ -51,7 +51,7 @@
     main.classList.toggle('enter', moved); nav.classList.toggle('moved', moved);
     VIEWS[v](arg); fit(); reach();
     const C0 = cur(), pz0 = todaysPuzzle(C0), due = dueCount(C0), dot = due ? due + ' due' : pz0 && !puzzleSolved(C0, pz0) ? 'Today’s puzzle is waiting' : '';
-    nav.innerHTML = [['dash', 'Home', ICON.home], ['home', 'Learn', ICON.learn], ['practice', 'Practise', ICON.review], ['play', 'Playground', ICON.code]].map(n =>
+    nav.innerHTML = [['dash', 'Home', ICON.home], ['home', 'Learn', ICON.learn], ['practice', 'Practice', ICON.review], ['play', 'Playground', ICON.code]].map(n =>
       '<button type="button" data-go="' + n[0] + '"' + (n[0] === v || (n[0] === 'dash' && (v === 'stats' || v === 'can')) ? ' aria-current="page"' : '') + '>' + n[2] + n[1] +
       (n[0] === 'practice' && dot ? '<i class="dot" role="img" aria-label="' + dot + '"></i>' : '') + '</button>').join('');
   }
@@ -91,7 +91,7 @@
     }
     return h;
   }
-  /* The row of courses on Practise and of languages in the Playground. It shows the ones in use, wrapped so that none is hidden, and a More
+  /* The row of courses on Practice and of languages in the Playground. It shows the ones in use, wrapped so that none is hidden, and a More
      button that opens the Courses sheet, where every one is listed. (It used to be one long row that scrolled sideways, which looked cut off and couldn't be scrolled with a mouse.) */
   const canon = lang => COURSES.find(c => c.lang === lang);          // two courses can share a language (AI from scratch is written in Python): the Playground has one editor for each language
   const segVal = (c, attr) => (attr === 'data-pl' ? c.lang : c.id);

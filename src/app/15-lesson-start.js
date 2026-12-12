@@ -119,7 +119,7 @@
   const GROUPS = [['Programming', ['python', 'js', 'ts', 'lua']], ['Web', ['web', 'react', 'next', 'cf']], ['Data', ['sql', 'tsql', 'excel']], ['AI', ['ai']], ['Systems and security', ['git', 'linux', 'net', 'sec']], ['Hardware', ['pc', 'rs', 'it', 'cw', 'el']]];
   const grouped = () => { const seen = {}, out = GROUPS.map(g => [g[0], g[1].filter(id => BY[id]).map(id => (seen[id] = 1, BY[id]))]).filter(g => g[1].length), rest = COURSES.filter(c => !seen[c.id]); if (rest.length) out.push(['More', rest]); return out; };
   function firstThing() { const l = cur().lang; return l === 'pc' ? 'we’ll look inside a PC' : l === 'cw' ? 'we’ll switch on your first bits' : isTerm(l) ? 'we’ll type your first command' : l === 'xl' ? 'we’ll write your first formula' : 'we’ll write your first line of code'; }
-  /* Every course, grouped. From the home screen it switches course. Practise and the Playground pass `pick`, to choose what they are showing
+  /* Every course, grouped. From the home screen it switches course. Practice and the Playground pass `pick`, to choose what they are showing
      without leaving, and the Playground passes its own heading and the course whose language is in the editor. */
   function courseSheet(o) {
     o = o || {};

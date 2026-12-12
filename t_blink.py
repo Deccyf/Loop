@@ -1,4 +1,4 @@
-# Tests what Blink says in each course, and the row of courses on Practise and in the Playground.   python3 t_blink.py
+# Tests what Blink says in each course, and the row of courses on Practice and in the Playground.   python3 t_blink.py
 import sys, re
 from playwright.sync_api import sync_playwright
 from shot import new, URL, QUIET, term
