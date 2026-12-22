@@ -1,12 +1,12 @@
 # Loop: status and roadmap (as of 22 December 2026)
 
-Loop is the learn-to-code app built in this Project. The live version is 68, on `main`: GitHub Pages builds and publishes it as the
+Loop is the learn-to-code app built in this Project. The live version is 69, on `main`: GitHub Pages builds and publishes it as the
 installable version at https://deccyf.github.io/Loop/, and the same commit is published inside Claude.
 NOTES.md has the full history.
 
 ## What exists
 - 22 courses, 1,384 lessons, 9,148 steps, 2,460 tasks where code really runs (code, fix and open briefs), 337 guided builds.
-- Every course has five levels, up to expert, apart from PowerShell, which has Levels 1 to 4 (Levels 2 to 4 are on the working branch, not yet live).
+- Every course has five levels, up to expert, apart from PowerShell, which has Levels 1 to 4 so far.
 - Every course has a running project of the learner's own, a "Now for real" lesson at the end of Level 1, "Try it for real" cards from
   Level 2 up, a certificate for each level, its own illustration, Blink's lines, and search.
 - Every lesson of every course has been checked against sources, with about 300 corrections. NOTES.md lists what could not be confirmed.
@@ -29,13 +29,13 @@ NOTES.md has the full history.
 - Lists inside a card are drawn as lists. Ten cards had theirs run together.
 
 - **PowerShell, Level 1**: a 22nd course, for people who want Windows to do the boring jobs. Fourteen lessons.
-- **PowerShell, Level 2** (on the working branch, not yet live): functions, CSV and JSON files, patterns, and scripts that cope when
+- **PowerShell, Level 2**: functions, CSV and JSON files, patterns, and scripts that cope when
   something fails. Twelve lessons. PowerShell's errors now show in red and its warnings in yellow, as on a real PC.
-- **PowerShell, Level 3** (on the working branch, not yet live): tools fit to share, with rules, help and a rehearsal; jobs that Windows runs
+- **PowerShell, Level 3**: tools fit to share, with rules, help and a rehearsal; jobs that Windows runs
   by itself; and modules. Twelve lessons. Long lines in PowerShell's example and goal boxes now wrap, so nothing runs off the side of a phone.
-- **PowerShell, Level 4** (on the working branch, not yet live): data from websites, the registry, other PCs, jobs side by side, and scripts
+- **PowerShell, Level 4**: data from websites, the registry, other PCs, jobs side by side, and scripts
   that can be left alone without giving away a key. Twelve lessons.
-- **Bold text** (on the working branch, not yet live): eleven cards in four courses showed asterisks round words that should have been bold.
+- **Bold text**: eleven cards in four courses showed asterisks round words that should have been bold.
 
 ## Proposed order of next work
 1. A trial with a real learner, on a real phone. Only the owner can do it, and it remains the most useful next step: the first friend to

@@ -3157,7 +3157,7 @@ The full suite passed on cf4672b but for one check in `t_sync.py`, which expecte
 **Next, if wanted:** Levels 2 to 5. Functions, `try` and `catch`, CSV files and
 `Invoke-Command` are in the engine already, from IT support Level 5. Modules, regular expressions' own cmdlets (`Select-String`) and JSON are not.
 
-## PowerShell, Level 2 (22 December 2026, on the branch, not yet on main)
+## PowerShell, Level 2 (22 December 2026, live since Version 69)
 Twelve lessons, four of them builds, in `ext-ps2.js`: scripts worth keeping. Same PC and same version (5.1) as Level 1.
 - **ps5 Commands of your own**: functions, settings with types and defaults, what a function hands back; the build is a file of three tools.
 - **ps6 Data in files**: Import- and Export-Csv, objects of your own, JSON; the build finds where the money went.
@@ -3180,7 +3180,7 @@ the learner hasn't seen) and `only: true` (the answer must be exactly that outpu
 Tests: `t_ps2.js` (65), `check-ps.js` (198 steps, 53 tasks) with 275 other answers, colours in `t_term.py`; all twelve lessons walked right and
 wrong, and the whole course in the script view.
 
-## PowerShell, Level 3 (22 December 2026, on the branch, not yet on main)
+## PowerShell, Level 3 (22 December 2026, live since Version 69)
 Twelve lessons, four of them builds, in `ext-ps3.js`: tools that somebody else could use, and that run without you.
 - **ps9 Hard to get wrong**: Mandatory, ValidateSet, ValidateRange and switches; -Verbose, Write-Error and help of its own; the build makes a
   function fit to share.
@@ -3210,7 +3210,7 @@ Tests: `t_ps3.js` (104), `t_colour.js`, `check-ps.js` (286 steps, 79 tasks) with
 the script view.
 **Next:** Level 4, below.
 
-## PowerShell, Level 4 (22 December 2026, on the branch, not yet on main)
+## PowerShell, Level 4 (22 December 2026, live since Version 69)
 Twelve lessons, four of them builds, in `ext-ps4.js`: scripts that reach beyond this window, and can be left alone.
 - **ps13 Ask the web**: Invoke-RestMethod, questions in -Body, Post and JSON, what the numbers mean, Invoke-WebRequest; the build is a morning note
   of weather, bins and buses that copes when the site's down.
