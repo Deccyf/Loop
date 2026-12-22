@@ -314,7 +314,7 @@ file `ext-<course>3.js`, every task has `nudge:` in the lesson. Levels are count
   random tapping x3, store, e2e 42 and 25, pwa 35, editor 15, rebuild 12, wrap, back 42, can 42, strict-policy walks 13 and 12, layout clean at 320/360/412.
   The build before it walked all 189 lessons of the five shell-style courses right and wrong (1,124 wrong answers).
 
-## After V35 (not yet published)
+## After V35 (since published)
 
 - Excel engine (`src/core/06-excel.js`): LET, IFNA, SWITCH, TEXTBEFORE/TEXTAFTER/TEXTSPLIT, SORTBY, TAKE, DROP, SEQUENCE, CHOOSECOLS, HSTACK, VSTACK, TRANSPOSE,
   ROWS, COLUMNS, XMATCH, RANK, EXACT, MROUND, CEILING, FLOOR, PMT, FV, PV, the `E2#` spill reference, any formula can now spill, functions work across a list
@@ -332,7 +332,7 @@ wrong 79/79 (462 wrong answers), sample 105/105, accessibility 0, rebuild-all 70
 saves, e2e 42 and 25, PWA 35, editor 15, rebuild 12, wrap 6, back 42, can 42, strict-policy walks 14 and
 12, layout clean at 320, 360 and 412, all node tests. Release copy in /home/claude/rel36.
 
-## After V36 (not yet published)
+## After V36 (since published)
 
 Workers engine (src/core/08-cloudflare.js): crypto (randomUUID, subtle digest/importKey/sign/verify,
 HMAC-SHA-256 only), a practice clock in place of Date (starts 2026-12-07T08:00Z, moved on by `wait`),
@@ -759,7 +759,7 @@ taken out. build.js now falls back to dist/ when /mnt/user-data/outputs isn't th
 says seventeen courses. Checked: a fresh copy of the repository builds an installable folder identical to the tested one, and served
 from a sub-folder (as Pages does) it registers its worker, installs, and opens offline. Send loop-repo.zip with each release from now on.
 
-## After Version 58: Routers and switches, Level 1 (8 December 2026, in the repository, not yet published)
+## After Version 58: Routers and switches, Level 1 (8 December 2026, live since Version 59)
 A new course, id rs, lang rs, in the Hardware group beside PC hardware: setting up routers and switches at a Cisco-style command line.
 Its topics follow the start of Cisco's CCNA exam topics (v2.0 replaces v1.1 on 3 February 2027); the course says it isn't connected to Cisco.
 What went in: course-rs.js (units rs1 to rs4, 13 lessons): the command line (user and privileged mode, ?, configuration mode, hostname,
@@ -790,7 +790,7 @@ Python's Playwright wasn't installed in this workspace: pip install playwright==
 LOOP_URL=file:///home/user/Loop/test.html, as the tests default to the Claude project's folder.
 Next: Level 2 (trunks and a router between VLANs, static routes, DHCP, ACLs).
 
-## After Version 58: eleven more photographs (9 December 2026, in the repository, not yet published)
+## After Version 58: eleven more photographs (9 December 2026, live since Version 59)
 The workspace could reach Wikimedia Commons on 9 December (a personal environment, "Loop", allows commons.wikimedia.org and
 upload.wikimedia.org). Commons limits its API by address, and the workspace's address is shared, so the search used the ordinary
 pages instead: Special:MediaSearch for candidates, each file's ?action=raw for its author and licence (CC0, public domain, CC BY and
@@ -801,7 +801,7 @@ ph-cmos (pc13l1#4) and ph-mesh (nw3l4#5). Credits now carry the author (`who`), 
 Commons, licence") and in the credits sheet, whose count is no longer fixed. Licences added: CC BY 4.0, CC BY-SA 3.0, CC BY 2.0.
 docs/pictures-wanted.md says what is still wanted. Checked: check-all, check-spell, the ten lessons walked right, console clean.
 
-## After Version 58: TypeScript Level 5 (9 December 2026, in the repository, not yet published)
+## After Version 58: TypeScript Level 5 (9 December 2026, live since Version 59)
 What went in: ext-ts5.js, units ts17 to ts20, Expert. Types that can’t be mixed up (brands with `number & { readonly brand }`, functions
 that check before they brand, assertion functions with `asserts x is T`; build: money that adds up, in whole pence); types that go all
 the way down (types that name themselves: folders, JSON; DeepReadonly and DeepPartial; build: a menu tree, printed and searched);
@@ -814,7 +814,7 @@ Checks: check-py ts (61 lessons, 345 steps, 127 tasks, 0 failures), cases-ts5 al
 Walked: the 12 lessons right and wrong (52 wrong answers), console clean.
 Note: a task's must patterns run on the code with comments taken out, so a pattern can't look for // @ts-expect-error.
 
-## After Version 58: Lua Level 5 (9 December 2026, in the repository, not yet published)
+## After Version 58: Lua Level 5 (9 December 2026, live since Version 59)
 What went in: ext-lua5.js, units lu17 to lu20, Expert. Data with a shape (sets as tables of trues, with keys sorted before printing because
 pairs promises no order; a queue with first and last, so nothing shifts; a binary heap with children at i * 2 and i * 2 + 1, and a count
 of its swaps; build: a waiting room, most urgent first and then in order of arrival, with before() deciding); iterators of your own
@@ -830,7 +830,7 @@ Walked: the 12 lessons right and wrong (50 wrong answers), console clean.
 Note: Fengari's assert adds the line number to its message, as real Lua 5.3 does, so expected output avoids printing assert messages;
 eq() uses error(msg, 0) to leave the line number out.
 
-## After Version 58: AI from scratch Level 5 (9 December 2026, in the repository, not yet published)
+## After Version 58: AI from scratch Level 5 (9 December 2026, live since Version 59)
 What went in: ext-ai5.js, units a17 to a20, Expert. Smaller models (8-bit storage by scale and rounding, 4 and 2 bits with the worst
 error measured, pruning the smallest weights and how far is too far; build: a smaller classifier, counted right at 8, 4 and 2 bits and
 after pruning, where dropping even -0.06 cost a borderline answer); teaching a small model (soft labels and what hard labels throw
@@ -845,7 +845,7 @@ Checks: check-py ai (61 lessons, 355 steps, 116 tasks, 0 failures), cases-ai5 al
 Walked: the 12 lessons right and wrong (51 wrong answers), console clean. Both levels were written by helpers in their own working
 copies and brought in here; the 24 lessons were walked again together after the merge.
 
-## After Version 58: PC hardware Level 5 (9 December 2026, in the repository, not yet published)
+## After Version 58: PC hardware Level 5 (9 December 2026, live since Version 59)
 What went in: ext-pc5.js, units pc17 to pc20, Expert: servers and a home lab. Pools of disks (RAID 0, 1, 5, 6 and 10 worked out: usable
 space and how many disks may fail; desktop disks refused in a pool, NAS disks; mixed sizes counted as the smallest; long rebuilds and
 why big disks go in RAID 6; build: a family NAS that grows from RAID 5 of three to RAID 6 of six, which needs the server board's SATA
@@ -863,7 +863,7 @@ Checks: check-all, check-spell, check-choice and check-new clean; t_pc4 and pcca
 wrong (58 wrong answers), and eight older PC lessons right, console clean.
 Also: check-new.js asks every build stage for a first step of help; Routers and switches' nine build stages now have a nudge each.
 
-## After Version 58: Excel Level 5 (9 December 2026, in the repository, not yet published)
+## After Version 58: Excel Level 5 (9 December 2026, live since Version 59)
 What went in: ext-excel5.js, units x17 to x20, Expert. Lists in any shape (VSTACK with one row of headings, CHOOSECOLS and CHOOSEROWS,
 TOCOL with blanks left out, WRAPROWS with its gaps padded, TEXTSPLIT across and down; build: one list from two fairs, stacked, totalled
 with GROUPBY from G2#, and badges from J2#); money over time in full (NPV with today's amount outside, IRR, IPMT and PPMT over A6#, what's
@@ -886,7 +886,7 @@ Walked: the 12 lessons right and wrong (71 wrong answers), and 34 older Excel le
 Facts checked through search snippets only (Microsoft's support site was blocked from that workspace): that ISFORMULA takes a whole range
 in Excel 2021 and Microsoft 365, and that Excel 2024 has all fourteen of the newer text and array functions.
 
-## After Version 58: Cloudflare Level 5 (9 December 2026, in the repository, not yet published)
+## After Version 58: Cloudflare Level 5 (9 December 2026, live since Version 59)
 What went in: ext-cf5.js, units c17 to c20, Expert. D1 at scale (EXPLAIN QUERY PLAN, SCAN against SEARCH USING INDEX, an index made in a
 migration and one that lower(email) can't use, the leftmost-column rule; upserts with ON CONFLICT, excluded and RETURNING, a sale that
 checks and changes in one statement; build: a scoreboard, with the best score kept by one upsert, every game in one batch whose count sees
@@ -914,7 +914,7 @@ Checks: check-cf --all 0 failures, cfcases-cf4 and cfcases-cf5 as expected, chec
 Walked: the 12 lessons right and wrong (71 wrong answers), every third Cloudflare lesson of Levels 1 to 4, and after the merge the 12 new
 lessons again with lessons from Routers and switches and PC hardware that share the merged 17-steps.js, console clean.
 
-## After Version 58: SQL Server Level 5 (9 December 2026, in the repository, not yet published)
+## After Version 58: SQL Server Level 5 (9 December 2026, live since Version 59)
 What went in: ext-tsql5.js, units t17 to t20, Expert. Transactions in depth (by default a failed statement leaves the transaction
 going, shown not run, since the practice server stops at the first error; XACT_STATE() at 1 and at -1, SET XACT_ABORT ON, a doomed
 transaction refusing COMMIT, the pattern with IF XACT_STATE() <> 0 ROLLBACK; nested BEGIN TRAN only counting, SAVE TRANSACTION and
@@ -941,7 +941,7 @@ Checks: check-tsql --all 0 failures, tsqlcases-tsql4 73 and tsqlcases-tsql5 60 a
 check-new. Walked: the 12 lessons right and wrong (69 wrong answers), and 21 older ones right, console clean; after the merge, the 12
 again with older SQL Server, Routers and switches, Cloudflare and Python lessons.
 
-## After Version 58: Git & GitHub Level 5 (9 December 2026, in the repository, not yet published)
+## After Version 58: Git & GitHub Level 5 (9 December 2026, live since Version 59)
 What went in: ext-git5.js, units g17 to g20, Expert. Rewriting history precisely (rebase --onto for a branch started in the wrong
 place and for dropping a commit, commit --fixup and rebase --autosquash, which works without -i from Git 2.44, and the to-do list of
 an interactive rebase; build: a branch made ready for review, moved, mended and pushed with a lease); several things at once (switching
@@ -966,7 +966,7 @@ Checks: check-git (48 lessons, 342 steps, 101 tasks, 0 failures), t_git, t_git4,
 check-all, check-spell, check-choice. Walked: the 12 lessons right and wrong (77 wrong answers), and 23 older Git lessons right, console
 clean; after the merge, the 12 again with four older ones.
 
-## After Version 58: React Level 5 (9 December 2026, in the repository, not yet published)
+## After Version 58: React Level 5 (9 December 2026, live since Version 59)
 What went in: ext-react5.js, units r17 to r20, Expert. Hooks you can trust (Vitest's test and expect with React Testing Library's
 renderHook and act; a copy taken from result.current too early and a change made without act; tests that must catch a broken copy
 of the hook; rerender with props, fake timers, spies, a returned function that must stay the same; build: a quiz hook with a score,
@@ -986,7 +986,7 @@ cleanup; a test times out after 5000 ms. A task can carry `probe` (the checker's
 Note: the app turns … into ... in learners' code, so expected text with an ellipsis has to accept both.
 Stages and real cards for r17 to r20 in ext-zzyours2.js. rxcases-react5.json (45 other answers).
 
-## After Version 58: Next.js Level 5 (9 December 2026, in the repository, not yet published)
+## After Version 58: Next.js Level 5 (9 December 2026, live since Version 59)
 What went in: ext-next5.js, units n17 to n20, Expert. Safe on the server (a Client Component's props are sent to the browser, so
 send only what it shows; import "server-only"; Server Functions that check every value and who owns what an id names, since a
 hidden field can be changed; return values travel too; build: a kit cupboard with rows that carry `mine`, borrowing with checks,
@@ -1009,7 +1009,7 @@ be reached from that workspace). Stages and real cards for n17 to n20 in ext-zzy
 Checks for both: check-rx react and next (36 lessons each, 0 failures), cases react4 56, next4 33, react5 45 and next5 54 all as
 expected, check-all, check-spell, check-choice, check-new. Walked: the 24 lessons right and wrong (135 wrong answers), every third older
 React and Next.js lesson right (35 of 35), and after the merge the 24 again with lessons from seven other courses, console clean.
-## After Version 58: How computers work, Level 1 (9 December 2026, in the repository, not yet published)
+## After Version 58: How computers work, Level 1 (9 December 2026, live since Version 59)
 A new course, id cw, lang cw, in the Hardware group beside PC hardware and Routers and switches: from switches and binary to logic gates,
 an adder, memory and a tiny CPU that runs its own machine code. It's the foundation under every other course, so it's kept plain and exact.
 What went in: course-cw.js (units cw1 to cw4, 12 lessons): binary (bits as switches, place values, bytes and 255, kilobytes and kibibytes,
@@ -1041,7 +1041,7 @@ Checks: t_cw.js (177 tests) and check-cw.js (94 steps, 26 examples, 21 tasks, an
 Next: Level 2 (a bigger CPU with more registers and indirect addressing, an ALU built from gates, and how a compiler turns code into these
 instructions).
 
-## After Version 58: Linux Level 5 (9 December 2026, in the repository, not yet published)
+## After Version 58: Linux Level 5 (9 December 2026, live since Version 59)
 What went in: ext-linux5.js, units lx17 to lx20, Expert. systemd further (a timer instead of cron, Type=oneshot, Persistent=, OnCalendar= checked
 with systemd-analyze calendar; drop-in files, Restart=on-failure and why a plain kill is a clean stop, StartLimitBurst, MemoryMax= and CPUQuota=;
 build: a morning report, as a job, a timer and limits); who may do what (umask, set-group-ID folders, access lists with setfacl and getfacl and
@@ -1055,7 +1055,7 @@ checks, sudo -u and -l, visudo -c, stat -c, install, mkdir -m, free with every c
 Restart=on-failure no longer restarts after a plain kill, as in systemd. Output checked against procps 4.0.4, systemd 255 and sudo 1.9.15.
 Stages and real cards for lx17 to lx20 in ext-zzyours2.js. t_linux5.js (125 tests, in suite.sh), shcases-linux5.json (87 cases).
 
-## After Version 58: Networking Level 5 (9 December 2026, in the repository, not yet published)
+## After Version 58: Networking Level 5 (9 December 2026, live since Version 59)
 What went in: ext-net5.js, units nw17 to nw20, Expert. One front door (nginx as a reverse proxy, proxy_pass and the trailing slash, X-Real-IP,
 502 and the error log; certificates and their chains with openssl s_client and x509, the missing intermediate that browsers hide, -checkend;
 build: notes.home behind nginx with HTTPS from a home certificate authority trusted with update-ca-certificates); faults that hide (MTU, ping
@@ -1070,7 +1070,7 @@ authority; ping -M do and -6; ip -6 route and neigh; sysctl; resolvectl; dnsmasq
 dnsmasq doesn't model Ubuntu's port 53 clash with systemd-resolved; a card names bind-interfaces and listen-address instead.
 Stages and real cards for nw17 to nw20 in ext-zzyours2.js. t_net5.js (104 tests, in suite.sh), shcases-net5.json (66 cases).
 
-## After Version 58: Ethical hacking Level 5 (9 December 2026, in the repository, not yet published)
+## After Version 58: Ethical hacking Level 5 (9 December 2026, live since Version 59)
 What went in: ext-sec5.js, units sc17 to sc20, Expert, defensive throughout. TLS hardened (four versions and RFC 8996, each tested on its own,
 Ubuntu's client refusing TLS 1.0 and 1.1 until -cipher DEFAULT@SECLEVEL=0 for one test of your own device; ssl_protocols on your own nginx,
 intermediate and modern, HSTS, a private key kept 600; build: tlscheck.sh); logs at scale (logrotate's weeks, zcat and zgrep, counts by day
@@ -1089,7 +1089,7 @@ before (check-new --show, 158 lessons), t_sh to t_sh4, t_net4, t_sec4, the new t
 check-spell, check-choice; and Git's tests, whose hooks run on the same practice machine. Walked: the 36 lessons right and wrong (236 wrong
 answers), every third older lesson of the three courses right (54 of 54), and after the merge the 36 again with five older terminal lessons.
 That completes Level 5 in every course that had four levels: all seventeen of the courses from before Routers and switches now have five.
-## Electronics, Level 1 (9 December 2026, in the repository, not yet published)
+## Electronics, Level 1 (9 December 2026, live since Version 59)
 A new course, id el, lang mpy (MicroPython), in the Hardware group beside PC hardware and Routers and switches: electricity in a circuit, then
 a Raspberry Pi Pico programmed in MicroPython. Lesson ids el1l1 and on.
 What went in: course-el.js (units el1 to el4, 12 lessons): a complete circuit, voltage, current and resistance, milli and kilo, safety (3.3 V and
@@ -1132,7 +1132,7 @@ Next: Level 2 (motors through a driver board, servos, I2C sensors, a display, Wi
 Merging Electronics after How computers work: both courses add entries in the same places (the course list, project and real-world
 cards, blink's lines, the Playground's examples, the lesson screen's output box). Where the two sides met, a closing bracket was lost four
 times; each is back. Every check passes, both courses play through right and wrong, and a sample of every other course plays through.
-## After Version 58: IT support, Level 1 (9 December 2026, in the repository, not yet published)
+## After Version 58: IT support, Level 1 (9 December 2026, live since Version 59)
 A new course, id it, lang win, in the Hardware group beside PC hardware and Routers and switches: looking after Windows PCs, and the
 people who use them, from Command Prompt and with a method. Its ground is that of CompTIA A+ (V15, exams 220-1201 and 220-1202, launched
 25 March 2025); the course says it isn't connected to CompTIA, and copies no exam questions.
@@ -1235,7 +1235,7 @@ check-all and check-spell clean; timings measured with and without reduced motio
   into LOG at the end. LOOP_URL defaults to this folder's test.html, and the strict-policy walks use this folder too (they named
   /home/claude/app before).
 
-## A backup inside Claude (10 December 2026, on the branch)
+## A backup inside Claude (10 December 2026, now live)
 A correction first: the note above said saving progress to a file "has never worked inside Claude". In fact it was never offered there: the
 Backup section belongs to the installed version (pwaHtml), and inside Claude progress is kept with the learner's account (the db capability).
 Claude's warning was about the download link in the code, which only the installed version reaches.
@@ -1245,7 +1245,7 @@ backupNow() saves through DL.save({ filename, data }), which asks the learner fi
 couldn't be saved here". Restoring uses the same file input as the installed version. To do at the next publish: declare downloads beside db,
 sample and user (declare first, then publish). t_hello.py: 54 checks (four new, with a stand-in for the capability); pwa_test 35 on this build.
 
-## The pointers back to a card, checked by hand (10 December 2026, on the branch)
+## The pointers back to a card, checked by hand (10 December 2026, now live)
 All 500 were read against the task's question, model answer and the lesson's cards (497 pointers, and the three capture-the-flag steps kept
 at null). 34 corrected in back-overrides.json (28 new, 6 earlier ones changed; the file now holds 93): python 4, js 3, sql 5, web 9, react 3,
 excel 3, git 2, net 1, sec 1, cw 2, el 1. Typical faults: a match on an incidental name (the class Dog) rather than the idea (overriding a
@@ -1257,7 +1257,7 @@ wipes the CSS inside <style> (keeping it fixed 5 choices and broke 5, so it stay
 and toString score NaN (two tasks, both acceptable as they stand). t_back 42, check-all and check-new clean.
 
 
-## After Version 59: How computers work, Level 2 (10 December 2026, on a branch, not yet published)
+## After Version 59: How computers work, Level 2 (10 December 2026, now live)
 Level 2, Improver: numbers, and the parts of a real CPU. The learner arrives from Level 1 with gates, an adder, latches and a CPU of nine
 instructions, and leaves having met two's complement, the multiplexer and the decoder, an ALU with its flags, and a CPU with a second
 register, immediate values and a jump for every flag.
@@ -1323,7 +1323,7 @@ then `STORE B` to hold an address, the cell B points at (the 48 group), `INC B` 
 largest of a list and a string's length. Then a stack pointer with PUSH, POP, CALL and RET, input and output through chosen addresses, and
 the two passes of an assembler, which `listing` already half shows.
 
-## Electronics, Level 2 (10 December 2026, on its own branch, not yet merged or published)
+## Electronics, Level 2 (10 December 2026, now live)
 Units el5 to el8, Improver: sensors, a screen and movement, on the same practice Pico.
 What went in: ext-el2.js (12 lessons, 98 steps, 27 tasks). I2C (two wires, addresses in hexadecimal, `machine.I2C` on GP4 and GP5, `scan()`,
 `OSError: [Errno 5] EIO`, the pins a bus can reach, pull-ups, 400 kHz); a real sensor read from its data sheet, the MCP9808 (registers,
@@ -1397,7 +1397,7 @@ batteries and regulators; UART with a GPS's sentences, SPI in outline, addressab
 board will want a second serial device to talk to, a strip of addressable LEDs, and a load switched through a transistor. Worth knowing:
 this Skulpt has no `struct` and no `int.from_bytes`, which UART and SPI code will reach for; interrupts fire only on the button's pin;
 the display, servo and motor are judged through `deg`, `speed`, `px` and `near`.
-## Terminal tasks work like a terminal (10 December 2026, on a branch of its own, not yet published)
+## Terminal tasks work like a terminal (10 December 2026, now live)
 Why: a learner on the Linux course said "the fact that it doesn't actually work like a terminal is a bit of a friction point for me. Like
 having to enter the sequential commands one per line and then run to check the solution is odd." A task in the six terminal courses (Linux,
 Networking, Ethical hacking, Git & GitHub, Routers and switches, IT support: sh, net, sec, git, rs, win) was an editor: every command on a
@@ -1483,7 +1483,7 @@ scan 0 problems; random tapping and old saved data clean; check-all, check-spell
 files and every node test of the engines clean. (t_blink.py borrows e2e_opt.py's lesson-solving script, so it fills in the shared
 terminal helper too; look.py, the picture tool, enters a terminal task's answer through the terminal.)
 Ideas not done: taking back the last command (a real terminal has none, but a phone might want it); finishing a path a folder at a time.
-## After Version 59: How computers work, Level 3 (10 December 2026, on a branch, not yet published)
+## After Version 59: How computers work, Level 3 (10 December 2026, now live)
 Level 3, Intermediate: programming the machine properly. The learner arrives from Level 2 with a CPU of two registers, four flags and a
 jump for every flag, and leaves able to walk lists and strings through a pointer, talk to a screen and a keyboard at memory addresses,
 write subroutines on a stack, and say what an assembler's two passes do.
@@ -1553,7 +1553,7 @@ stack, such as `LOAD (SP+2)`, and saving B in a function wants `PUSH B` and `POP
 132 are free. UTF-8 can use `DATA` strings and the screen, which shows a byte it can't draw as a replacement character. A system call can
 be shown as a CALL to a fixed address that the program doesn't own.
 
-## Electronics, Level 3 (10 and 11 December 2026, on its own branch, not yet merged or published)
+## Electronics, Level 3 (10 and 11 December 2026, now live)
 Units el9 to el12, Intermediate: the parts round the Pico, on the same practice board.
 What went in: ext-el3.js (12 lessons, 98 steps, 27 tasks). Switching bigger things: an NPN transistor as a low-side switch (collector,
 base and emitter, gain from the data sheet, three times the base current for fully on, the base resistor from 2.6 V, rounding down,
@@ -1630,7 +1630,7 @@ Next: Level 4 (the Pico W and Pico 2 W on Wi-Fi with `network.WLAN`, fetching a 
 Pico, logging to CSV, `main.py` and `boot.py`; `RTC` and NTP; `lightsleep` and `deepsleep` with the battery sums from el12l1).
 Worth knowing: the board has no network and no file system yet, and only sleeps and reads move its clock, so a pretend `network` and
 a small file store will be the next engine work; the GPS, the capacitor and the battery are ready to log from; there is still no `struct`.
-## After Version 59: How computers work, Level 4 (11 December 2026, on a branch, not yet published)
+## After Version 59: How computers work, Level 4 (11 December 2026, now live)
 Level 4, Advanced: from the code people write down to the machine. The learner arrives from Level 3 with pointers, strings, devices,
 a stack with subroutines and an assembler's two passes, and leaves having compiled expressions, ifs, loops and recursive functions by
 hand, met floating point and UTF-8 bit by bit, run programs as a user under a kernel, translated a virtual address, and read a file
@@ -1706,7 +1706,7 @@ Next: Level 5 (cw17 to cw20), why modern computers are fast. The workbench could
 memory costing more than one from a register), so that a pipeline, a taken branch and a cache can be measured on programs the
 learner already has: the bubble sort, Fibonacci and the file reader. A small cache in front of memory, shown in the trace as hits and
 misses, would let the order of accesses be counted. Opcodes 135 to 159, 162 to 191 and 208 up are free.
-## After Version 59: IT support, Level 2 (11 December 2026, on a branch, not yet published)
+## After Version 59: IT support, Level 2 (11 December 2026, now live)
 Level 2, Improver: PowerShell, on the same practice PC. The learner arrives knowing Command Prompt, and leaves able to tell the two apart
 at a glance, use cmdlets that hand objects down a pipeline, and look after the PC, the network, shared folders and printers from
 PowerShell, with a first script.
@@ -1778,7 +1778,7 @@ layout.py clean at 320 px; sweep.py axe 0 problems.
 Next: Level 3 (it9 to it12), looking after Windows. The engine has what it needs to start: PowerShell for `Get-ScheduledTask` and
 `Get-WinEvent` (objects with a default table each), `icacls` and `reg query` in Command Prompt, the file server's shares for share and
 NTFS permissions (Accounts is already refused to Sam), and `@policy` for a PC whose policy is set by Group Policy (`gpresult /r`).
-## After Version 59: Routers and switches, Level 2 (11 December 2026, on a branch, not yet published)
+## After Version 59: Routers and switches, Level 2 (11 December 2026, now live)
 Level 2, Improver: one network out of several devices. The learner arrives from Level 1 with modes, interfaces, VLANs on one switch,
 passwords and SSH set up, and leaves able to join switches with trunks, route between VLANs and to other networks, hand out addresses,
 and work on every device from one console.
@@ -1858,7 +1858,7 @@ rewrite on the way out; port security fits beside the MAC table, which now knows
 its first behaviour already (a native mismatch blocks VLANs), and a second cable between S1 and S2 beside the trunk (@cable S1 fa0/8 S2
 fa0/8) would be the loop to teach on, once flood() is told which port spanning tree blocks; EtherChannel is two such cables treated as one.
 
-## After Version 59: How computers work, Level 5 (11 December 2026, on a branch, not yet published)
+## After Version 59: How computers work, Level 5 (11 December 2026, now live)
 Level 5, Expert: why modern computers are fast, and their limits. The learner arrives from Level 4 with a CPU of two registers, a stack,
 system calls and a file system, and leaves able to count where a program's time goes: clock ticks, trips to memory, a pipeline and
 what a jump costs, a cache and the order of reads, several cores sharing memory, and the instruction sets of real chips. The course
@@ -1945,7 +1945,7 @@ walked right, console clean; layout.py clean at 320 px (1,106 screens); sweep.py
 Next: the course is complete. Ideas for more, if it grows: a superscalar CPU that runs two instructions a tick when they don't
 depend on each other, and out-of-order running, on the same report; a cache with sets, to show conflict misses beside capacity ones;
 a 2-bit guesser beside the 1-bit one; and the TLB from Level 4 on the workbench, as a cache of page-table entries.
-## Electronics, Level 4 (11 December 2026, on its own branch, not yet merged or published)
+## Electronics, Level 4 (11 December 2026, now live)
 Units el13 to el16, Advanced: a Pico that's connected and remembers, on the same practice board, now a Pico W on a home network.
 What went in: ext-el4.js (12 lessons, 107 steps, 28 tasks). Files on the Pico: RAM and flash, the drive's size (about 1.4 MB on a
 Pico, 3 MB on a Pico 2, 848 KB on a Pico W), `open()` with `"w"`, `"r"` and `"a"`, `write()` and `\n`, `read()`, `with` and why closing
@@ -2037,7 +2037,7 @@ and the second core; from breadboard to something permanent; a last build that l
 reset is ready for a watchdog (reboot() sets WDT_RESET), but there is no `machine.WDT`, no `asyncio` (Skulpt has none: one would run
 over the pretend clock, as the timers do), no `gc`, no `_thread` and no `rp2`; the drive, the Wi-Fi (`wifi: false`), NTP failures and
 the broker are scriptable for a gadget that has to recover; there is still no `struct`.
-## After Version 59: IT support, Level 3 (11 December 2026, on a branch, not yet published)
+## After Version 59: IT support, Level 3 (11 December 2026, now live)
 Level 3, Intermediate: looking after Windows. The learner arrives from Level 2 able to work in Command Prompt and PowerShell, and leaves
 able to read and change who may do what in a folder and a share, read the registry and Group Policy without breaking anything, find
 and stop a scheduled task from what the event logs say, and back a PC up, make a restore point, and prove that a backup restores.
@@ -2136,7 +2136,7 @@ sign-ins and a lock-out (4625, 4740) for Jo, so Defender's own log and Get-MpCom
 a profile per network (the office's is Private, from NetProfile); manage-bde -status and BitLocker's recovery key want a new part of the
 PC; dsregcmd /status, and a domain, would change systeminfo's WORKGROUP, so a step direction (@domain) is the safe way in, with
 gpresult /r then naming the domain's policies; Quick Assist and Remote Desktop are windows, and TermService is already a stopped service.
-## After Version 59: Routers and switches, Level 3 (11 December 2026, on a branch, not yet published)
+## After Version 59: Routers and switches, Level 3 (11 December 2026, now live)
 Level 3, Intermediate: keeping the network safe and standing. The learner arrives from Level 2 with trunks, a router on a stick, routes,
 DHCP and SSH from one console, and leaves able to say who may go where, take an office out to the internet, lock a switch's ports, and
 give two switches a spare link without a loop.
@@ -2320,7 +2320,7 @@ Checks: check-all, check-spell, check-choice, check-blink and check-new clean; p
 t_pc5 93; t_rs 88, t_rs2 124, check-rs 185 steps, 40 tasks, 95 other answers; t_it 191 (one new), t_it2 179, check-it 199 steps, 39
 tasks, 106 other answers; t_term.py 120. Walked right and wrong, console clean: the 26 changed PC lessons (152 wrong answers), the 8
 changed Routers and switches lessons (43), and all 26 IT support lessons (141).
-## Electronics, Level 5 (11 December 2026, on its own branch, not yet merged or published)
+## Electronics, Level 5 (11 December 2026, now live)
 Units el17 to el20, Expert: gadgets that don't fall over, on the same practice Pico W. The course's last level.
 What went in: ext-el5.js (12 lessons, 94 steps, 25 tasks). Several jobs at once: `asyncio` (built in, and `uasyncio` still works),
 `async def`, `await asyncio.sleep()` and `sleep_ms()`, `asyncio.run()`, tasks with `create_task()` and why `main()` has to keep
@@ -2556,7 +2556,7 @@ Excel for the web (their support pages list Microsoft 365 only; left as the less
 and hex of a system-made constraint name (the engine follows published examples: table to 9 letters, column to 5); whether Excel's
 omitted-cells rule flags the x20l2 example.
 
-## Fact-check of HTML & CSS, React, Next.js and Cloudflare (11 December 2026, on its own branch, not yet merged or published)
+## Fact-check of HTML & CSS, React, Next.js and Cloudflare (11 December 2026, now live)
 Every step of the four courses read, all five levels: 1,600 steps (HTML & CSS 378, React 415, Next.js 384, Cloudflare 423), with their
 project stages, Try it for real cards, Now for real lessons, bug hunts, tidy-ups, open projects, nudges, Blink's lines and the words of
 their diagrams. 49 corrections, made in 60 places (HTML & CSS 16, React 11, Next.js 11, Cloudflare 11), by kind: wrong about what a tool
@@ -2595,7 +2595,7 @@ Checks: check-all, check-spell, check-choice, check-blink clean; check-rx.py rea
 showing only the old structural notes on the bridge and open lessons and n3l3's deliberate error; rxcases react4 56, react5 45, next4
 35, next5 54, all as expected; check-cf.js --all 0 failures; cfcases cf4 29 and cf5 53 as expected; t_cf5.js 63 passed; check-new.js
 0 failures. Walked right and wrong, console clean: the 13 HTML & CSS lessons, 10 React, 9 Next.js and 10 Cloudflare lessons changed.
-## After Version 59: IT support, Level 4 (11 December 2026, on a branch, not yet published)
+## After Version 59: IT support, Level 4 (11 December 2026, now live)
 Level 4, Advanced: security, sign-in and support at a distance. The learner arrives from Level 3 able to look after Windows, and leaves
 able to read Microsoft Defender's state and remove malware in a safe order, check the firewall and BitLocker, tell how a PC is joined,
 deal with a domain lock-out properly, and let people in, or help them, from a distance.
@@ -2703,7 +2703,7 @@ place to run across PCs (RECEPTION-PC is named in DC01's log, and could be a sec
 BitLocker are objects a report can gather with Export-Csv, and the domain's accounts make a new starter's account and groups a natural
 script; winget and Autopilot have no engine yet.
 
-## Fact-check of Linux and Git & GitHub (11 December 2026, on a branch, not yet published)
+## Fact-check of Linux and Git & GitHub (11 December 2026, now live)
 Linux, all five levels: 453 steps read (64 lessons, with the bug hunt, the tidy-up, the project and Now for real), and its 20 project
 stages, 16 Try it for real cards, Blink's 15 lines and 10 diagrams. Every example was also run in real bash 5.2 and GNU coreutils 9.4
 on Ubuntu 24.04 (a copy of the practice machine's home folder, user sam, host loop, en_GB.UTF-8), and its output compared with the
@@ -2765,7 +2765,7 @@ IDs (said in the first lesson); a pull that needs a merge merges without `pull.r
 times. From web search alone: Git 2.44's date, 23 February 2024 (the change itself is in its release notes); keys in public commits
 being found and used within minutes (Comparitech's and Palo Alto Networks' experiments).
 
-## Fact-check of Networking and Ethical hacking (11 December 2026, on a branch)
+## Fact-check of Networking and Ethical hacking (11 December 2026, now live)
 
 Every step of both courses read, all five levels: Networking's 65 lessons and 459 steps, and Ethical hacking's 65 lessons and 433
 steps, with what each example and model answer shows on the practice machine, their "Try it for real" cards, project stages, Now
@@ -2812,7 +2812,7 @@ cut down; the practice SSH keys are 130 and 86 bytes, not about 399 and 90.
 Checks: check-all, check-spell, check-choice, check-blink and check-new clean; t_net4 (115), t_net5 (124), t_sec4 (65), t_sec5
 (54), t_sh to t_sh4 and t_linux5 passing; shcases for net4, net5, sec4, sec5, linux4 and linux5 all as expected. The Linux course's
 examples and answers show exactly what they did before. Walked: the 51 lessons whose text or output changed, right and wrong.
-## After Version 59: Routers and switches, Level 4 (11 December 2026, on a branch, not yet published)
+## After Version 59: Routers and switches, Level 4 (11 December 2026, now live)
 Level 4, Advanced: routing that looks after itself, and the services around it. The learner arrives from Level 3 with access lists,
 NAT, port security, spanning tree and EtherChannel, and leaves able to let routers share their routes, run IPv6 beside IPv4, give PCs a
 gateway that survives a router failing, set every clock from one source, keep and send log messages, and find a fault from the cable up.
@@ -2911,7 +2911,7 @@ every device keeps its own log. AAA wants aaa new-model with login authenticatio
 which answers or doesn't; backups want a TFTP server the same way (copy running-config tftp:, and back), show flash: and boot system for
 an upgrade; automation can be read and reasoned about from JSON that the engine writes from a device's settings (shape() is most of it).
 
-## Polished and premium: a design system for Loop (11 December 2026, on a branch, not yet merged or published)
+## Polished and premium: a design system for Loop (11 December 2026, now live)
 Why: the owner said Loop "looks a bit cheap", and chose this direction: keep the navy, the yellow and Blink, but grown up, with soft
 layered shadows instead of hard 3D edges, deeper colour with subtle gradients, a custom icon set, bigger type and more space,
 illustrated course cards, and smooth transitions between screens. What made it look cheap, from screenshots of every kind of screen at
@@ -3098,3 +3098,7 @@ Every screen pictured in both themes and compared. Changed:
   if the daily goal had been reached.
 - On a sheet, empty days and course rows have an edge or a tint of their own: they were white on white.
 Tests: `t_screens.py` (21).
+## Documents and the gallery card (22 December 2026, on the branch, not yet on main)
+README, docs/loop-status-and-roadmap.md and the headings here brought up to date. `gen_card.py` now draws docs/gallery-card.png and icons/share.jpg
+from the app's own screens (the dashboard in light, a Linux task in the terminal in dark), so a new look needs one command. The clock in it says ten
+in the morning, whenever it is run. thumb.jpg in the Claude version is a copy of share.jpg.

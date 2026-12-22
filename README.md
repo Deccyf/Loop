@@ -12,14 +12,15 @@ This file is the map. `NOTES.md` is the history: what was added in each version,
 | --- | --- |
 | Build the app | `node build.js` |
 | Check that what was built matches the sources, without writing | `node build.js --check` |
-| Run every test before a release (about an hour, several browsers at once) | `./suite.sh LOG "lesson,ids"` |
+| Run every test before a release (about an hour, several browsers at once) | `./suite.sh LOG` in a separate copy (see below) |
+| Remake the gallery and link-preview picture | `python3 gen_card.py`, after a build |
 | Keep a copy of the sources | `./save.sh` |
 | Make the Git repository folder, with GitHub Pages set up (`loop-repo.zip`) | `./make-repo.sh` |
 
 The build writes to `/mnt/user-data/outputs` inside Claude, and to `dist/` in this folder anywhere else, unless `LOOP_OUT` names another folder.
 Never build while the suite is running: a build rewrites `test.html`, which the tests are reading.
-To keep working during a suite run, copy this folder, set `LOOP_OUT`, and point the tests at the copy
-with `LOOP_URL=file:///path/to/copy/test.html`.
+So run it in a copy: `git worktree add --detach ../loop-suite`, then in that folder `LOOP_OUT=$PWD/dist node build.js`,
+`npm install --no-save axe-core` (for the accessibility scan) and `./suite.sh LOG`. Work goes on in this one meanwhile.
 
 
 ## On GitHub, and on your phone
@@ -57,7 +58,7 @@ To update: unzip the newest loop-repo.zip over this folder, then commit and push
 | `sim-rs.js` | The practice routers, switches and PCs for the Routers and switches course: a Cisco-style command line, and pings that really travel |
 | `sim-cw.js` | The workbench for the How computers work course: circuits written one gate to a line (truth tables, drawings, latches), and a tiny CPU with its own machine code |
 | `src/core/12-micropython.js` | The practice Pico for the Electronics course: MicroPython's `machine` and `time` on top of the Python engine, a pretend clock, and the board drawn and played back |
-| `sim-win.js` | The practice Windows PC for the IT support course: Command Prompt, with its files, network tools, programs, services, repairs and accounts, and faults a lesson can put on it |
+| `sim-win.js` | The practice Windows PC for the IT support course: Command Prompt and PowerShell, with its files, network tools, programs, services, repairs and accounts, and faults a lesson can put on it |
 | `sval.patched.js` | The JavaScript interpreter used where the host forbids `eval` |
 | `app.js`, `core.js`, `sim-sh.js` | Joined from the parts in `src/` by `join.js`. Change the parts, never these |
 | `pwa/`, `icons/`, `vendor/` | What the installable version needs: manifest, service worker, icons, the engines to work offline |
@@ -101,12 +102,12 @@ Three of them are written by scripts and never by hand: `ext-zzback.js` (`gen_ba
 
 | File | What it checks |
 | --- | --- |
-| `suite.sh` | Runs everything below, four browsers at once for the walks and three groups at once for the rest; its log gathers them in order and ends with `finished` |
+| `suite.sh` | Runs everything below in three rounds, each with several parts at once; its log gathers them in order and ends with `finished`. New `t_*.js` and `check-*.js` files are picked up by themselves, and a new `t_*.py` is added to its list |
 | `walk.py` | Plays lessons through the real interface in a phone-sized browser, answering right, or wrong first. Terminal tasks are typed a command at a time; add `script` to play them in the script view |
 | `sweep.py` | Accessibility scan (`axe`), random tapping (`monkey`), old saved data (`store`) |
 | `layout.py` | Every screen at 320, 360 and 412 pixels wide, for text cut short or spilling over |
 | `e2e_sets.py`, `e2e_opt.py`, `pwa_test.py` | Reviews and checkpoints (`everycp` takes every checkpoint and level test of a course), first-run choices, the installable version |
-| `t_*.py` | One feature each: the editor, the terminal (`t_term.py`), rebuilds, wrapping, Blink (`t_blink.py`, `t_hello.py`), the back button and terminal help (`t_help.py`), the learner’s own things (`t_yours.py`, `t_project.py`), the first step of help (`t_back.py`), the record of proof (`t_can.py`) |
+| `t_*.py` | One feature each: the editor, the terminal (`t_term.py`), rebuilds, wrapping, Blink (`t_blink.py`, `t_hello.py`), the back button and terminal help (`t_help.py`), the learner’s own things (`t_yours.py`, `t_project.py`), the first step of help (`t_back.py`), the record of proof (`t_can.py`), two devices sharing an account and answers that arrive late (`t_sync.py`), the result, Practice and the settings (`t_screens.py`) |
 | `t_*.js` | The rules and simulators, without a browser: `t_logic.js`, `t_sh*.js`, `t_git.js`, `t_xl2.js`, `t_rs.js`, `t_it.js`, `t_cw.js`, `t_el.js`, and the Python engine against CPython's own output, `t_py.js` |
 | `check-all.js` | The shape of every step of every course: nothing missing, answers that point at something real, unique ids |
 | `check-<course>.js`, `check-py.py`, `check-rx.py` | Every step of a course in its engine: examples run, model answers pass, starters and wrong answers fail. `check-rs.js` also tries the other answers in `rscases.json`, `check-it.js` those in `itcases.json`, `check-cw.js` those in `cwcases.json`, and `check-el.js` those in `elcases.json` |
@@ -126,6 +127,7 @@ Each prints how to use it in its first line.
 | `ttry.js`, `xtry.js`, `gtry.js`, `cftry.js`, `shtry.js`, `pctry.js`, `shrun.js` | The same, without a browser, for the simulators |
 | `look.py`, `look2.py`, `views.py`, `views2.py`, `uishots.py`, `figshots.py`, `figs_preview.py`, `montage.py` | Screenshots for looking over |
 | `gen_back.js`, `gen_hard.py`, `gen_projects.py`, `gen_photos.py` | The scripts that write lesson files |
+| `gen_card.py` | Draws `docs/gallery-card.png` and `icons/share.jpg` from the app's own screens |
 
 ## Other folders
 
@@ -138,5 +140,6 @@ Each prints how to use it in its first line.
 
 1. Build, then run the quick checks for what changed (`check-py.py ai`, `walk.py - "=ids" right`, and so on).
 2. Run `./suite.sh` in the background. Do not build until it ends with `finished` and nothing has failed.
-3. Publish the `loop.html` that was tested, as it stands.
-4. Zip `loop-app/`, run `./save.sh`, and add a few lines to `NOTES.md`.
+3. Move `main` to the tested commit: GitHub Pages publishes the installable version within a few minutes.
+4. Publish the `loop.html` built from the same commit inside Claude, with `icons/share.jpg` as `thumb.jpg` if the picture changed.
+5. Add a few lines to `NOTES.md`.
