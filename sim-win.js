@@ -2265,7 +2265,7 @@ var LOOP_WIN = (function () {
         if (ALIAS[l] && !/[*?]/.test(n)) { var t = CMDLETS[low(ALIAS[l])]; out.push(obj(T, { CommandType: 'Alias', Name: n, Shown: l + ' -> ' + (t ? t.name : ALIAS[l]), Version: t ? MODS[t.mod][2] : '', Source: t ? MODS[t.mod][1] : '' })); return; }
         var h = list.filter(function (c) { return wildRe(n).test(c.name); });
         if (!h.length && NATIVE.test(n)) { var exe = l.replace(/\.exe$/, '') + '.exe'; out.push(obj(T, { CommandType: 'Application', Name: exe, Version: '10.0.26100.1', Source: 'C:\\WINDOWS\\system32\\' + exe })); return; }
-        if (!h.length && !/[*?]/.test(n)) ctx.error(el, 'The term \'' + n + '\' is not recognized as the name of a cmdlet, function, script file, or operable program. Check the spelling of the name, or if a path was included, verify that the path is correct and try again.', 'ObjectNotFound: (' + n + ':String) [Get-Command], CommandNotFoundException', 'CommandNotFoundException,Microsoft.PowerShell.Commands.GetCommandCommand');
+        if (!h.length && !/[*?]/.test(n) && !ctx.scope.get('function:' + low(n))) ctx.error(el, 'The term \'' + n + '\' is not recognized as the name of a cmdlet, function, script file, or operable program. Check the spelling of the name, or if a path was included, verify that the path is correct and try again.', 'ObjectNotFound: (' + n + ':String) [Get-Command], CommandNotFoundException', 'CommandNotFoundException,Microsoft.PowerShell.Commands.GetCommandCommand');
         out = out.concat(h.sort(function (x, y) { return x.name < y.name ? -1 : 1; }).map(info));
       });
       return out;
@@ -4918,6 +4918,7 @@ var LOOP_WIN = (function () {
       if (n === 'isnullorempty') return raw[0] === null || str(raw[0]) === ''; if (n === 'isnullorwhitespace') return raw[0] === null || str(raw[0]).trim() === '';
       if (n === 'format') return text5('f', str(raw[0]), raw.slice(1)); if (n === 'empty') return '';
     }
+    if (t === 'timespan' && /^from(days|hours|minutes|seconds)$/.test(n)) return span6(num(raw[0]) * { d: 86400, h: 3600, m: 60, s: 1 }[n.charAt(4)]);
     if (t === 'datetime') { if (n === 'now') return dt(TODAY + ' ' + NOW + ':22'); if (n === 'today') return dt(TODAY + ' 00:00:00'); if (n === 'daysinmonth') return new Date(Date.UTC(num(raw[0]), num(raw[1]), 0)).getUTCDate(); }
     if (/^int(32)?$/.test(t)) { if (n === 'maxvalue') return 2147483647; if (n === 'minvalue') return -2147483648; if (n === 'parse') return num6(raw[0], ctx); }
     return MISSING;
@@ -5274,7 +5275,7 @@ var LOOP_WIN = (function () {
   if (!SYN['Write-Warning']) SYN['Write-Warning'] = 'Writes a warning message.'; if (!SYN['Write-Host']) SYN['Write-Host'] = 'Writes customized output to a host.';
   var helpWas6 = CMDLETS['get-help'].run, NOTE6 = '(Shortened. The practice PC has its help already. A new PC shows only how a cmdlet is typed, until Update-Help, run as an administrator, downloads the rest.)';
   CMDLETS['get-help'].run = CMDLETS.help.run = function (el, ctx) {
-    var b = bind(el, { pos: ['Name'], named: ['Parameter', 'Category'], sw: ['Examples', 'Full', 'Detailed', 'Online', 'ShowWindow'] }, ctx), n = b.Name === undefined ? '' : cell(b.Name), c = CMDLETS[low(ALIAS[low(n)] || n)], h = c && HELP6[c.name], out;
+    var b = bind(el, { pos: ['Name'], named: ['Parameter', 'Category'], sw: ['Examples', 'Full', 'Detailed', 'Online', 'ShowWindow'] }, ctx), n = b.Name === undefined ? '' : cell(b.Name), c = CMDLETS[low(ALIAS[low(n)] || n)] || ctx.pc.lang6 && PEST9[low(n)] && pest9(low(n), ctx), h = c && HELP6[c.name], out;
     if (!h || !ctx.pc.lang6) return helpWas6(el, ctx);
     if (b.Online || b.ShowWindow || b.Parameter !== undefined) return ['(The practice PC can’t open windows. `Get-Help ' + c.name + ' -Examples` shows examples here.)'];
     ctx.pc.key('Get-Help'); out = ['', 'NAME', '    ' + c.name, '', 'SYNOPSIS', '    ' + SYN[c.name], ''];
@@ -5469,9 +5470,9 @@ var LOOP_WIN = (function () {
     if (!some && !all) out = out.concat(['REMARKS'], h.example.length ? ['    To see the examples, type: "get-help ' + name + ' -examples".'] : [], ['    For more information, type: "get-help ' + name + ' -detailed".', '    For technical information, type: "get-help ' + name + ' -full".', '']);
     return out;
   }
-  var helpWas7 = CMDLETS['get-help'].run;
+  var helpWas7 = CMDLETS['get-help'].run, psName9 = function (el, ctx) { var b = bind(el, { pos: ['Name'], named: ['Parameter', 'Category'], sw: ['Examples', 'Full', 'Detailed', 'Online', 'ShowWindow'] }, ctx); return b.Name === undefined ? '' : cell(b.Name); };
   CMDLETS['get-help'].run = CMDLETS.help.run = function (el, ctx) {
-    if (!ctx.pc.lang6) return helpWas7(el, ctx);
+    if (!ctx.pc.lang6 || ctx.pc.lang6 && PEST9[low(psName9(el, ctx))] && HELP6[PEST9[low(psName9(el, ctx))].name] && pest9(low(psName9(el, ctx)), ctx)) return helpWas7(el, ctx);
     var b = bind(el, { pos: ['Name'], named: ['Parameter', 'Category'], sw: ['Examples', 'Full', 'Detailed', 'Online', 'ShowWindow'] }, ctx), n = b.Name === undefined ? '' : cell(b.Name), fn = n && (ctx.scope.get('function:' + low(n)) || !CMDLETS[low(ALIAS[low(n)] || n)] && auto6(low(n), ctx, el)), parts, f;
     if (!fn && /\.ps1$/i.test(n) && (parts = ctx.pc.psParts(n)) && (f = ctx.pc.node(parts)) && f.text) try { fn = { src: f.text, body: psParse(f.text), name: ctx.pc.here(ctx.pc.canon(parts)) }; } catch (e) { fn = null; }
     if (!fn) return helpWas7(el, ctx);
@@ -6561,7 +6562,15 @@ var LOOP_WIN = (function () {
     });
   });
   /* A hidden check can change the conditions first: '@web down', a new line, then the command. */
-  var probeWas7 = PC.prototype.probe; PC.prototype.probe = function (cmd) { var ls = String(cmd).split('\n'); while (/^@/.test(ls[0]) && this.lang6 && this.dir6(ls[0])) ls.shift(); return probeWas7.call(this, ls.join('\n')); };
+  var twin9 = function (o) { var r; if (!o || typeof o !== 'object') return o; if (Array.isArray(o)) return o.map(twin9); r = Object.create(Object.getPrototypeOf(o)); keys(o).forEach(function (k) { r[k] = twin9(o[k]); }); return r; };
+  var probeWas7 = PC.prototype.probe; PC.prototype.probe = function (cmd) {
+    var ls = String(cmd).split('\n'), was, w, out; if (!this.lang6 || !/^@/.test(ls[0])) return probeWas7.call(this, cmd);
+    was = [this.c, twin9(this.shares)]; this.c = twin9(this.c); w = this.web7 && [this.web7.down, this.web7.busy, this.web7.slow];      // and puts them back afterwards, so that each check starts from the learner's own PC
+    while (/^@/.test(ls[0]) && this.dir6(ls[0])) ls.shift();
+    out = probeWas7.call(this, ls.join('\n')); this.c = was[0]; this.shares = was[1];
+    if (this.web7) { this.web7.down = w ? w[0] : false; this.web7.busy = w ? w[1] : 0; this.web7.slow = w ? w[2] : 0; }
+    return out;
+  };
   /* A web page is judged by its title and what's in its tables. */
   function page7(t) { var out = [], m, re = /<(title|t[hd])>([\s\S]*?)<\/\1>/gi; while ((m = re.exec(t))) out.push(low(m[1]) + ' ' + m[2]); return out.join('\n'); }
   /* ── where it's all ended up ── what the town and the board were sent, and what was left running */
@@ -6594,7 +6603,7 @@ var LOOP_WIN = (function () {
     return '';
   };
 
-/*L5*/  /* ════════════ Trust it (the PowerShell course's Level 5) ════════════
+  /* ════════════ Trust it (the PowerShell course's Level 5) ════════════
      Classes and enums of your own, and lists that grow; tests with Pester; how long things take, from the work a script does; and
      what a script needs before it's shared: PSScriptAnalyzer's advice, a signature, and a repository in a shared folder. What Pester
      shows is what Pester 6.2.0 shows, and the errors about classes are PowerShell's own. */
@@ -6825,7 +6834,7 @@ var LOOP_WIN = (function () {
   };
   function csv9(l) { var ks = keys(l[0]); return ks.join(',') + '\n' + l.map(function (x) { return ks.map(function (k) { return x[k]; }).join(','); }).join('\n') + '\n'; }
 
-/*L5B*/  /* ── tests: Pester 6.2.0 ── Its commands are there once the module is in one of the usual folders. As in the real one, a test file is
+  /* ── tests: Pester 6.2.0 ── Its commands are there once the module is in one of the usual folders. As in the real one, a test file is
      read twice: first to find the tests (what's straight inside a Describe runs then), and then to run them, each in a scope of its own
      inside its block's. Times come from the tests' names and from what they do, so they're the same for everybody. */
   var PEST9 = {}, PESTV9 = '6.2.0', TEST9 = /\.Tests\.ps1$/i;
@@ -7314,7 +7323,7 @@ var LOOP_WIN = (function () {
 
   /* What signing and publishing add to where the PC ends up: who has signed what, what's on the shelf, and which places modules come from. */
   var shapeWas9s = shape; shape = function (sim) {
-    var o = shapeWas9s(sim), sh; if (!sim.lang6) return o; o.sigs9 = {}; keys(o.files).forEach(function (p) { var f = o.files[p], st; if (typeof f.text !== 'string' || f.text.indexOf(SIGMARK9) < 0) return; st = sigOf9(sim, { n: f.n, text: f.text }, p).s; o.files[p] = {}; keys(f).forEach(function (k) { o.files[p][k] = f[k]; }); o.files[p].text = bare9s(f.text); o.files[p].size = 0; o.sigs9[p] = { n: f.n, s: st }; });
+    var o = shapeWas9s(sim), sh; if (!sim.lang6) return o; o.sigs9 = {}; keys(o.files).forEach(function (p) { var f = o.files[p], st, n = /\.psd1$/.test(p) && sim.node(sim.parts(p) || []); if (n && typeof n.text === 'string' && n.text.indexOf(SIGMARK9) >= 0) o.sigs9[p] = { n: n.n, s: sigOf9(sim, n, p).s }; if (typeof f.text !== 'string' || f.text.indexOf(SIGMARK9) < 0) return; st = sigOf9(sim, { n: f.n, text: f.text }, p).s; o.files[p] = {}; keys(f).forEach(function (k) { o.files[p][k] = f[k]; }); o.files[p].text = bare9s(f.text); o.files[p].size = 0; o.sigs9[p] = { n: f.n, s: st }; });
     sh = sim.shares.shared.k.modules; o.shelf9 = sh ? keys(sh.k).map(function (k) { return sh.k[k].pkg9 ? sh.k[k].pkg9[0] + ' ' + sh.k[k].pkg9[1] : sh.k[k].n; }).sort() : []; o.repos9 = repos9(sim).map(function (r) { return r.name + ' (' + r.policy + '): ' + low(r.src); }); return o;
   };
   var differWas9s = differ; differ = function (got, want, start, where) {
@@ -7330,7 +7339,7 @@ var LOOP_WIN = (function () {
     return '';
   };
 
-/*L5END*/  /* What Level 4's cmdlets are for, and how they're typed. */
+  /* What Level 4's cmdlets are for, and how they're typed. */
   var SYN7 = { 'Invoke-RestMethod': 'Sends an HTTP or HTTPS request to a RESTful web service.', 'Invoke-WebRequest': 'Gets content from a web page on the Internet.', 'Measure-Command': 'Measures the time it takes to run script blocks and cmdlets.', 'Get-ItemPropertyValue': 'Gets the value for one or more properties of a specified item.', 'Set-ItemProperty': 'Creates or changes the value of a property of an item.',
     'New-ItemProperty': 'Creates a new property for an item and sets its value.', 'New-PSSession': 'Creates a persistent connection to a local or remote computer.', 'Get-PSSession': 'Gets the PowerShell sessions on local and remote computers.', 'Remove-PSSession': 'Closes one or more PowerShell sessions (PSSessions).', 'Start-Job': 'Starts a PowerShell background job.', 'Get-Job': 'Gets PowerShell background jobs that are running in the current session.',
     'Wait-Job': 'Waits until one or all of the PowerShell jobs running in the session are in a terminating state.', 'Receive-Job': 'Gets the results of the PowerShell background jobs in the current session.', 'Stop-Job': 'Stops a PowerShell background job.', 'Remove-Job': 'Deletes a PowerShell background job.', 'Read-Host': 'Reads a line of input from the console.', 'Get-Credential': 'Gets a credential object based on a user name and password.',
@@ -7340,6 +7349,28 @@ var LOOP_WIN = (function () {
   SYN7['Compare-Object'] = 'Compares two sets of objects.'; SYN7['Out-Host'] = 'Sends output to the command line.'; SYN7['Out-Default'] = 'Sends the output to the default formatter and to the default output cmdlet.'; SYN7['New-Object'] = 'Creates an instance of a Microsoft .NET Framework or COM object.';
   HELP6['Compare-Object'] = ['[-ReferenceObject] <PSObject[]> [-DifferenceObject] <PSObject[]> [-Property <Object[]>] [-IncludeEqual] [-ExcludeDifferent] [-PassThru]', ['What’s changed?', 'Compare-Object $before $after -Property Name, Length', '=> is only in the second list, and <= only in the first. Nothing at all means that they’re the same.']];
   HELP6['Out-Host'] = ['[-InputObject <PSObject>] [-Paging]', ['Show it, and time it', 'Measure-Command { .\\report.ps1 | Out-Host }', '']]; HELP6['New-Object'] = ['[-TypeName] <String> [[-ArgumentList] <Object[]>] [-Property <IDictionary>]', ['One of your own', 'New-Object Laptop -ArgumentList "LAP-01"', 'The same as [Laptop]::new("LAP-01").']];
+  /* … and Level 5's. A module's commands have their help with them, so theirs goes straight into SYN. */
+  [['Set-AuthenticodeSignature', 'Adds an Authenticode signature to a PowerShell script or other file.', '[-FilePath] <String[]> [-Certificate] <X509Certificate2> [-TimestampServer <String>] [-IncludeChain <String>]', ['Sign a script', '$cert = Get-ChildItem Cert:\\CurrentUser\\My -CodeSigningCert; Set-AuthenticodeSignature .\\sweep.ps1 -Certificate $cert', 'Sign it last. Any change afterwards means signing it again.']],
+    ['Get-AuthenticodeSignature', 'Gets information about the Authenticode signature for a file.', '[-FilePath] <String[]>', ['Is it as its maker left it?', 'Get-AuthenticodeSignature .\\setup.exe | Format-List Status, StatusMessage', 'Valid, NotSigned and HashMismatch are the ones you’ll see most.']],
+    ['New-SelfSignedCertificate', 'Creates a new self-signed certificate for testing purposes.', '[-Subject <String>] [-Type <CertificateType>] [-CertStoreLocation <String>] [-NotAfter <DateTime>]', ['A certificate to practise with', 'New-SelfSignedCertificate -Subject "CN=Sam" -Type CodeSigningCert -CertStoreLocation Cert:\\CurrentUser\\My', 'No other PC trusts it, because you vouched for yourself.']],
+    ['Publish-Module', 'Publishes a specified module from the local computer to an online gallery.', '-Name <String> | -Path <String> [-Repository <String>] [-NuGetApiKey <String>] [-WhatIf]', ['Put it on the office’s shelf', 'Publish-Module -Path C:\\Tools\\SamTools -Repository Office', 'Each version can only be published once.']],
+    ['Find-Module', 'Finds modules in a repository that match specified criteria.', '[[-Name] <String[]>] [-Repository <String[]>] [-AllVersions] [-RequiredVersion <String>]', ['What’s on the office’s shelf?', 'Find-Module -Repository Office', '']],
+    ['Update-Module', 'Downloads and installs the newest version of specified modules from an online gallery to the local computer.', '[[-Name] <String[]>] [-RequiredVersion <String>] [-Force]', ['The newest one there is', 'Update-Module SamTools', 'It has to have been put on with Install-Module.']],
+    ['Get-InstalledModule', 'Gets installed modules on a computer.', '[[-Name] <String[]>]', ['What came from a repository?', 'Get-InstalledModule', '']],
+    ['Update-ModuleManifest', 'Updates a module manifest file.', '[-Path] <String> [-ModuleVersion <Version>] [-FunctionsToExport <String[]>] [-Description <String>]', ['A new version', 'Update-ModuleManifest .\\SamTools\\SamTools.psd1 -ModuleVersion 1.1.0', 'Do it before you sign the file: it writes the whole of it again.']],
+    ['Register-PSRepository', 'Registers a PowerShell repository.', '[-Name] <String> [-SourceLocation] <Uri> [-InstallationPolicy <String>]', ['A shared folder as a shelf', 'Register-PSRepository Office -SourceLocation \\\\files\\Shared\\Modules -InstallationPolicy Trusted', '']],
+    ['Get-PSRepository', 'Gets PowerShell repositories.', '[[-Name] <String[]>]', ['Where do modules come from?', 'Get-PSRepository', '']],
+    ['Set-PSRepository', 'Sets values for a registered repository.', '[-Name] <String> [-SourceLocation <Uri>] [-InstallationPolicy <String>]', ['Stop asking every time', 'Set-PSRepository Office -InstallationPolicy Trusted', 'Only for a shelf that you’d trust with your eyes shut.']],
+    ['Unregister-PSRepository', 'Unregisters a repository.', '[-Name] <String[]>', ['Forget one', 'Unregister-PSRepository Office', 'What’s in the folder stays there.']],
+    ['Invoke-Pester', 'Runs Pester tests', '[[-Path] <String[]>] [-Output <String>] [-TagFilter <String[]>] [-ExcludeTagFilter <String[]>] [-PassThru]', ['Every test in this folder', 'Invoke-Pester', 'It looks for files that end .Tests.ps1.'], ['One line for each', 'Invoke-Pester .\\hire.Tests.ps1 -Output Detailed', '']],
+    ['Describe', 'Creates a logical group of tests.', '[-Name] <String> [-Fixture] <ScriptBlock> [-ForEach <Object>] [-Tag <String[]>]', ['One command’s tests', 'Describe "Get-Cost" { It "is free for nothing" { Get-Cost 0 | Should -Be 0 } }', '']],
+    ['Context', 'Provides logical grouping of It blocks within a single Describe block.', '[-Name] <String> [-Fixture] <ScriptBlock>', ['When things are different', 'Context "with no bikes" { }', '']],
+    ['It', 'Validates the results of a test inside of a Describe block.', '[-Name] <String> [[-Test] <ScriptBlock>] [-ForEach <Object>] [-Skip]', ['One test', 'It "is free for nothing" { Get-Cost 0 | Should -Be 0 }', '']],
+    ['Should', 'Should is a keyword that is used to define an assertion inside an It block.', '[-Be <Object>] [-BeExactly <Object>] [-BeTrue] [-BeNullOrEmpty] [-Match <String>] [-HaveCount <Int32>] [-Throw <String>] [-Not]', ['Exactly this', 'Get-Cost 0 | Should -Be 0', ''], ['An error, please', '{ Get-Cost -5 } | Should -Throw', 'The curly brackets matter: without them the error comes before Should does.']],
+    ['Mock', 'Mocks the behavior of an existing command with an alternate implementation.', '[-CommandName] <String> [[-MockWith] <ScriptBlock>] [-ParameterFilter <ScriptBlock>]', ['Instead of a website', 'Mock Invoke-RestMethod { [PSCustomObject]@{ bikes = 3 } }', '']],
+    ['Invoke-ScriptAnalyzer', 'Evaluates a script or module based on selected best practice rules', '[-Path] <String> [-Severity <String[]>] [-IncludeRule <String[]>] [-ExcludeRule <String[]>] [-Recurse] [-Fix]', ['Advice about a script', 'Invoke-ScriptAnalyzer .\\sweep.ps1', 'Nothing at all means it has no advice.'], ['Only what matters most', 'Invoke-ScriptAnalyzer .\\Scripts -Severity Error, Warning', '']],
+    ['Get-ScriptAnalyzerRule', 'Gets the script analyzer rules on the local computer.', '[[-Name] <String[]>] [-Severity <String[]>]', ['Every rule about aliases', 'Get-ScriptAnalyzerRule *Alias*', '']]
+  ].forEach(function (x) { SYN7[x[0]] = SYN[x[0]] = x[1]; HELP6[x[0]] = [x[2]].concat(x.slice(3)); });
   NEW7.forEach(function (n) { if (SYN7[n]) SYN[n] = SYN7[n]; CMDLETS[low(n)].only6 = true; });
   HELP6['Invoke-RestMethod'] = ['[-Uri] <Uri> [-Method <WebRequestMethod>] [-Body <Object>] [-Headers <IDictionary>] [-ContentType <String>] [-OutFile <String>] [-TimeoutSec <Int32>]', ['Ask a site for data', 'Invoke-RestMethod https://api.town.example/weather', 'JSON comes back as objects.'], ['Send some', 'Invoke-RestMethod $url -Method Post -Body $json -ContentType "application/json"', '']];
   HELP6['Invoke-WebRequest'] = ['[-Uri] <Uri> [-UseBasicParsing] [-Method <WebRequestMethod>] [-Body <Object>] [-Headers <IDictionary>] [-OutFile <String>] [-TimeoutSec <Int32>]', ['Download a file', 'Invoke-WebRequest https://api.town.example/map.pdf -OutFile map.pdf -UseBasicParsing', 'Without -UseBasicParsing, it stops and asks first.']];
@@ -7397,7 +7428,7 @@ var LOOP_WIN = (function () {
   };
   var LANG6 = [[/^\s*\$\w+\s*=/m, '$name = "Sam": keep a value under a name\n$name  show it'], [/"[^"\n]*\$\w/, '"Hello, $name": double quotes fill in a variable'], [/"[^"\n]*\$\(/, '"Size: $($file.Length)": work out a part of the text first'], [/[)\w\]]\.(?!ps1|txt|jpg|pdf|xlsx|docx|exe|iso)[A-Za-z]+/, 'A dot: one fact about an object\n$file.Length\n(Get-Date).Year'],
     [/=\s*("[^"\n]*"|\d+)\s*,/, '$list = "a", "b", "c": several values in one variable\n$list.Count  how many\n$list[0]  the first\n$list[-1]  the last'], [/\[math\]::round/i, '[math]::Round($n, 1): round to one decimal place'], [/\d[KMGT]B\b/i, '1KB, 1MB, 1GB: sizes, in bytes\n$bytes / 1GB  bytes as gigabytes'], [/\bif\s*\(/i, 'if ( ) { }: do something only when it’s true\nif ($n -eq 0) { "None" }'],
-    [/\bforeach\s*\(/i, 'foreach ( ) { }: do it once for each one\nforeach ($f in $files) { $f.Name }'], [/-not\b/i, '-not: turn an answer round'], [/(^|[^->])>(?!>)\s*\S/m, '> file.txt: send what’s shown into a file']];
+    [/\bforeach\s*\(/i, 'foreach ( ) { }: do it once for each one\nforeach ($f in $files) { $f.Name }'], [/-not\b/i, '-not: turn an answer round'], [/(^|[^->\w])>(?!>)\s*[^\s)]/m, '> file.txt: send what’s shown into a file']];
   var MORE6 = {
     'Import-Csv': 'Import-Csv: read a CSV file, one object for each row\nImport-Csv spending.csv', 'Export-Csv': 'Export-Csv: save objects as a CSV file\nExport-Csv shops.csv -NoTypeInformation', 'Group-Object': 'Group-Object: put the ones that share a value together\nGroup-Object Shop  each has a Name, a Count and a Group',
     'Select-String': 'Select-String: find lines in a file\nSelect-String log.txt -Pattern "ERROR"', 'ConvertFrom-Json': 'ConvertFrom-Json: turn JSON into an object\nGet-Content settings.json -Raw | ConvertFrom-Json', 'ConvertTo-Json': 'ConvertTo-Json: turn an object into JSON',
@@ -7447,9 +7478,30 @@ var LOOP_WIN = (function () {
     [/Deserialized\./, 'That’s a copy, sent back from another PC or a job. It has the facts, and it can’t do anything. Call the method where the real one is, inside the block.'], [/job is not finished/, 'It’s still running. `Wait-Job` waits for it, and `Stop-Job` stops it.'], [/cannot find the job/, 'There’s no job of that number or name in this window. `Get-Job` lists them.'],
     [/Key not valid for use in specified state/, 'That file was saved by somebody else, or on another PC. Only the person who saved it can read it, on the PC where they did.'], [/cannot protect plain text input/, '`-AsPlainText` needs `-Force` too, to say that you know the text is there to be seen.'], [/user name or password is incorrect/, 'The other PC didn’t accept that name and password.'],
     [/not currently transcribing/, 'There’s no transcript running to stop. `Start-Transcript` starts one.']);
+  /* The help sheet and the error tips for Level 5. */
+  var MORE9 = {
+    'Invoke-Pester': 'Invoke-Pester: run the tests in every file that ends .Tests.ps1\nInvoke-Pester .\\hire.Tests.ps1  just one file\n-Output Detailed  a line for each test\n-PassThru  hand the results back, with .FailedCount', 'Describe': 'Describe "Get-Cost" { }: the tests for one command', 'Context': 'Context "with no bikes" { }: tests that share something',
+    'It': 'It "is free for nothing" { }: one test. The name says what should be true', 'Should': 'Should: what the answer has to be\nShould -Be 0  the same\nShould -HaveCount 3  that many\nShould -Match "word"  has that in it\n{ } | Should -Throw  an error, and it needs the curly brackets',
+    'BeforeAll': 'BeforeAll { }: done once, before the tests in this block', 'BeforeEach': 'BeforeEach { }: done again before every test', 'AfterEach': 'AfterEach { }: done after every test, even one that fails', 'AfterAll': 'AfterAll { }: done once, at the end', 'BeforeDiscovery': 'BeforeDiscovery { }: done first of all, to make the list for -ForEach',
+    'Mock': 'Mock Invoke-RestMethod { }: while the tests run, do this instead', 'Should-Invoke': 'Should-Invoke Name -Times 1 -Exactly: was it used, and how often?', 'Invoke-ScriptAnalyzer': 'Invoke-ScriptAnalyzer .\\sweep.ps1: advice about a script, or a whole folder\n-Severity Error, Warning  only what matters most\n-ExcludeRule PSAvoidUsingWriteHost  leave a rule out\n-Fix  put right what it can', 'Get-ScriptAnalyzerRule': 'Get-ScriptAnalyzerRule: the rules it knows',
+    'Get-AuthenticodeSignature': 'Get-AuthenticodeSignature file: who signed it, and has it changed since?\n.Status  Valid, NotSigned or HashMismatch', 'Set-AuthenticodeSignature': 'Set-AuthenticodeSignature file -Certificate $cert: sign it. Do this last', 'New-SelfSignedCertificate': 'New-SelfSignedCertificate: a certificate to practise with',
+    'Register-PSRepository': 'Register-PSRepository Name -SourceLocation \\\\server\\folder: a shelf for modules\n-InstallationPolicy Trusted  don’t ask each time', 'Get-PSRepository': 'Get-PSRepository: where modules can come from', 'Publish-Module': 'Publish-Module -Path .\\SamTools -Repository Office: put a module on the shelf',
+    'Update-Module': 'Update-Module SamTools: the newest version there is', 'Update-ModuleManifest': 'Update-ModuleManifest .\\SamTools.psd1 -ModuleVersion 1.1.0: change what the manifest says', 'Get-InstalledModule': 'Get-InstalledModule: the ones that came from a repository', 'Compare-Object': 'Compare-Object $old $new: what’s different?\n=>  only in the second\n<=  only in the first'
+  };
+  keys(MORE9).forEach(function (k) { MAN6[k] = MORE9[k]; });
+  LANG6.push([/^\s*class\s+\w+/im, 'class Laptop { [string]$Name }: a kind of object of your own\n[Laptop]::new()  make one'], [/^\s*enum\s+\w+/im, 'enum Grade { Good; Poor }: a short list of words\n[Grade]::Good  one of them'], [/\$this\b/i, '$this: inside a class, the object itself'],
+    [/list\[\w+\]/i, '$list = [Collections.Generic.List[string]]::new()\n$list.Add("one"): a list that can grow without being copied'], [/hashset\[/i, '[Collections.Generic.HashSet[string]]: quick at .Contains(), and never holds the same thing twice'], [/-parallel\b/i, 'ForEach-Object -Parallel is PowerShell 7 only'],
+    [/-foreach\s+@?\(|-foreach\s+\$/i, '-ForEach @( @{ N = 1 }, @{ N = 2 } ): the same test, once for each\n<N>  in the name shows which'], [/testdrive:/i, 'TestDrive:  a folder for tests, empty at the start and gone at the end'], [/\[version\]/i, '[version]"1.10.0": a version number, so that 1.10 is more than 1.9']);
+  PSTIPS.unshift([/Expected .* but got|Expected .* to be thrown/, 'That’s a test doing its job. Read it as: this is what the test wanted, and this is what came back. Then decide which of the two is wrong.'], [/Unable to find type \[/, 'PowerShell doesn’t know that kind of object. Check the spelling, and check that the class is above the line that uses it.'],
+    [/property '.*' cannot be found on this object/, 'The object has no property of that name to change. A class only has the ones that were written in it, which is how it catches a spelling mistake.'], [/Unable to match the identifier name/, 'That isn’t one of the words in the list. The message gives the ones that are.'],
+    [/is not digitally signed/, 'The policy here only runs signed scripts. If it’s yours, and you’ve read it, sign it with `Set-AuthenticodeSignature`.'], [/contents of file .* might have been changed/, 'The script has changed since it was signed. Find out what changed, and only then sign it again.'],
+    [/No match was found for the specified search criteria/, 'Nothing by that name is in the places PowerShell looked. `Get-PSRepository` lists them, and `Find-Module` with a `*` in the name looks wider.'], [/(is already available in the repository|current version .* is already)/, 'That version’s on the shelf already, and a version never changes once it’s out. Give this one a higher number.'],
+    [/Module Repository '.*' exists/, 'There’s a repository of that name already. `Set-PSRepository` changes it.']);
   function help(sol, setup) {
     var r = run(sol, { setup: setup }), out = [], own = r.sim.lang6;
-    r.sim.keys.forEach(function (k) { var t = own && MAN6[k] || MAN[k]; if (t) out.push(t); });
+    /* a script's own file isn't the only thing that ran: its tests and modules have commands of their own, which aren't part of the answer */
+    var said = function (k) { return !/^[A-Z]\w*(-\w+)?$/.test(k) || low(sol).indexOf(low(k)) >= 0 || keys(ALIAS).some(function (a) { return ALIAS[a] === k && new RegExp('(^|[^\\w$.-])' + a.replace(/[?%]/g, '\\$&') + '(?![\\w-])', 'i').test(sol); }); };
+    r.sim.keys.forEach(function (k) { var t = own && MAN6[k] || MAN[k]; if (t && (!own || said(k))) out.push(t); });
     if (own) LANG6.forEach(function (x) { if (x[0].test(sol)) out.push(x[1]); });
     return out;
   }

@@ -1328,6 +1328,29 @@ var LOOP_FIGS = (function () {
     'The file only opens for the person who saved it, on the PC where they did.',
     B(200, 44, 114, 72, 'board.xml', 'k', 'the key, locked') + B(6, 6, 136, 44, 'Sam, on this PC', 'ok', 'it opens') + B(6, 60, 136, 44, 'IT, on this PC', 'bad', 'it won’t open') + B(6, 114, 136, 44, 'Sam, elsewhere', 'bad', 'it won’t open') +
     A(142, 28, 198, 62) + A(142, 82, 198, 82) + A(142, 136, 198, 100));
+  F['ps-test'] = fig(320, 196, 'Two files side by side in one folder. hire.ps1 has the function Get-HireCost in it. hire.Tests.ps1 loads that script, and calls the function with 20 minutes: 0 should come back. Invoke-Pester runs the test file, and shows a plus sign for each test that passes.',
+    'The test file loads the script, tries it, and checks what comes back.',
+    B(6, 6, 130, 62, 'hire.ps1', 'r', 'Get-HireCost') + B(184, 6, 130, 62, 'hire.Tests.ps1', 'k', 'the tests') + A(182, 24, 138, 24) + T(160, 14, 'try 20', 's') + A(138, 52, 182, 52) + T(160, 64, '0', 'mono s') +
+    A(249, 68, 249, 88) + B(184, 90, 130, 34, 'Invoke-Pester', '') + A(249, 124, 249, 144) + B(40, 146, 274, 40, '[+] is free for 20 minutes', 'ok', 'one line for each test'));
+  F['ps-mock'] = fig(320, 200, 'What Invoke-RestMethod does, normally and in a test. Normally it asks the town’s site, whose answer changes all day. While the tests run, a mock stands in its place and always hands back the same three bikes, so the function’s answer can be checked. Get-DockCount can’t tell the difference.',
+    'The function asks as it always does. In a test, something of yours answers.',
+    B(6, 66, 118, 62, 'Get-DockCount', 'k', 'asks for the bikes') + A(124, 82, 186, 44) + A(124, 112, 186, 150) + T(146, 40, 'most days', 's') + T(144, 158, 'in a test', 's') +
+    B(188, 10, 126, 62, 'the site', 'dash', 'changes all day') + B(188, 122, 126, 62, 'your Mock', 'ok', 'always 3 bikes'));
+  F['ps-class'] = fig(320, 206, 'The class Laptop is a plan. It says that a laptop has a Name, which is text, and some Memory, which is a whole number. Laptop::new() makes an object from the plan, and it can be used again and again: here are two laptops, LAP-01 with 16 and LAP-02 with 8.',
+    'The class is the plan. Each ::new() makes one more from it.',
+    B(50, 6, 220, 74, '') + T(160, 22, 'class Laptop', 'mono b') + T(160, 44, '[string]$Name', 'mono s') + T(160, 62, '[int]$Memory', 'mono s') + A(110, 80, 82, 118) + A(210, 80, 238, 118) + T(160, 100, '::new()', 'mono s') +
+    B(6, 120, 148, 44, 'LAP-01', 'ok', 'Memory 16') + B(166, 120, 148, 44, 'LAP-02', 'ok', 'Memory 8') + T(160, 188, 'the same two parts, with values of their own', 's'));
+  F['ps-grow'] = fig(320, 214, 'What += does to an array, twice over. An array of three is copied into a new one with four places, and the old one is thrown away. Then the four are copied into one with five places. So every item is copied again each time one is added.',
+    'Each += copies everything there is, to add one more.',
+    [[4, 3], [82, 4], [160, 5]].map(function (r, j) {
+      var out = '', i; for (i = 0; i < r[1]; i++) out += B(20 + i * 42, r[0], 38, 34, String((i + 1) * 2), j && i === r[1] - 1 ? 'k' : j < 2 ? 'dash' : 'r');
+      return out + (j < 2 ? A(60, r[0] + 34, 60, r[0] + 76) + T(150, r[0] + 54, j ? 'copy 4, add 1' : 'copy 3, add 1', 's') : '') + (j < 2 ? T(270, r[0] + 18, 'thrown away', 's m') : T(270, r[0] + 18, 'and so on', 's m'));
+    }).join(''));
+  F['ps-sign'] = fig(320, 250, 'How a signature is checked. When Sam signs a script, PowerShell works out a hash of it, locks that with Sam’s certificate, and puts it at the end of the file. Later, another PC works out the hash of the script again. If it is the same as the one in the signature, the status is Valid. If a line has been added, the hashes differ, and the status is HashMismatch.',
+    'The hash is worked out again, and has to match the one that was signed.',
+    T(80, 12, 'signed by Sam', 's b') + B(14, 22, 132, 48, 'sweep.ps1', 'r', 'hash 7F3A…') + B(14, 70, 132, 40, '7F3A…', 'k', 'the signature') +
+    T(240, 12, 'later, with a line added', 's b') + B(174, 22, 132, 48, 'sweep.ps1', 'bad', 'hash C21E…') + B(174, 70, 132, 40, '7F3A…', 'k', 'the signature') +
+    A(80, 110, 80, 142) + B(14, 144, 132, 44, 'the same', 'ok', 'Valid') + A(240, 110, 240, 142) + B(174, 144, 132, 44, 'different', 'bad', 'HashMismatch') + T(160, 216, 'Nobody else can make a signature of Sam’s,', 's') + T(160, 232, 'so nobody can quietly change the script.', 's'));
   /* IT support, Level 2: objects down PowerShell's pipeline, and the parts of a UNC path */
   F['it-pipe'] = fig(320, 316, 'A PowerShell pipeline, one cmdlet under another. Get-Service hands on four service objects: Spooler and Dhcp, which are running, and Fax and BITS, which are stopped. Where-Object Status -eq Stopped keeps Fax and BITS. Sort-Object Name puts them in order, BITS then Fax. Format-Table Name, Status turns them into text for the screen.',
     'Each cmdlet hands objects on to the next. Only the last turns them into text.',
