@@ -3015,7 +3015,7 @@ way under load (the seeded save is planted again on the reload, so the setting i
 test needed changing for the redesign. check-all and check-spell clean; walk.py right every tenth lesson (131 of 131) and wrong every
 fortieth (33, 143 wrong answers), console clean. Before-and-after pictures of 22 screens in both themes were taken with Math.random
 seeded so that both sets show the same shuffles.
-## Routers and switches, Level 5 (22 December 2026, on the branch, not yet on main)
+## Routers and switches, Level 5 (22 December 2026, live since Version 66)
 Level 5, Expert, completes the course: looking after a network as a professional does. ext-rs5.js has units rs17 to rs20, 13 lessons, 97
 steps, 26 tasks. Who's allowed in: AAA with a RADIUS server and local users as the fallback, RADIUS and TACACS+ compared, test aaa,
 the order of methods and why a no is final, exec authorisation, login block-for with show login and its quiet-mode list, scrypt secrets,
@@ -3043,7 +3043,7 @@ Not confirmed at a source: the layout of show login and show login failures, "No
 /md5 prints for a mismatch, and CAPWAP's ports (5246 and 5247), all from memory. The practice routers' images, sizes and MD5s are made up,
 and the lesson says so.
 Simpler than real: reload takes [confirm] as given, an access point is stood in for by a small switch, and TFTP prints one row of `!`.
-## Fact-check of Routers and switches 3 and 4, and IT support 3 and 4 (22 December 2026, on the branch, not yet on main)
+## Fact-check of Routers and switches 3 and 4, and IT support 3 and 4 (22 December 2026, live since Version 66)
 Every claim in the four levels read against a source. Put right: System Protection is off by default on a new PC (Microsoft's System
 Protection page; it12l1 said "on some new PCs"); a lock-out, 4740, is an Audit Success and only the failed tries, 4625, are Audit Failure
 (the Keywords values in Microsoft's event pages; it11l2); an err-disabled port can be told to recover by itself (errdisable recovery, the
@@ -3060,7 +3060,7 @@ Desktop not on Home, Quick Assist's keys and permissions, remoting on by default
 Still from memory: OSPF's reference bandwidth and passive-interface, HSRP's default priority and preempt, the virtual MAC's group number in
 hexadecimal, and `!H` and `!A` (the Cisco pages that say so were not found or not readable).
 suite.sh now runs in three rounds, with the three phone widths side by side, and prints the failing lines of a browser test.
-## Bug hunt: the app read from end to end (22 December 2026, on the branch, not yet on main)
+## Bug hunt: the app read from end to end (22 December 2026, live since Version 66)
 Every part in src/app but the web, React and Next.js engines was read for faults. Tests for what was found: `t_sync.py` (three parts, run side by side).
 **Progress that could be lost.**
 - `tidy` kept only the first 60 finished builds and deleted the rest, the newest ones, each time Loop opened. There are 317 to finish. All are kept
@@ -3084,7 +3084,7 @@ reach of the keyboard and screen readers (`inert`), and focus goes back to where
 only in courses that can be stepped. Reset keeps calm mode, the daily goal and the opening-screen choice, as it did sound and text size. The dashboard
 is drawn again on a new day. "An 8-day streak"; "Level with last week".
 `t_wrap.py` measures twenty editors for each frame, not one: the same 22,848 checks in 80 seconds, not 390.
-## Interface sweep (22 December 2026, on the branch, not yet on main)
+## Interface sweep (22 December 2026, live since Version 66)
 Every screen pictured in both themes and compared. Changed:
 - **The finish.** XP, accuracy and the streak are three large tiles whose numbers run up (the true number is in the page first, and less motion skips
   it). The console log keeps the rest: combo, today, quests, unlocks. `r.xp`, accuracy and streak are no longer rows in it, except accuracy in
@@ -3098,7 +3098,33 @@ Every screen pictured in both themes and compared. Changed:
   if the daily goal had been reached.
 - On a sheet, empty days and course rows have an edge or a tint of their own: they were white on white.
 Tests: `t_screens.py` (21).
-## Documents and the gallery card (22 December 2026, on the branch, not yet on main)
+## Documents and the gallery card (22 December 2026, live since Version 66)
 README, docs/loop-status-and-roadmap.md and the headings here brought up to date. `gen_card.py` now draws docs/gallery-card.png and icons/share.jpg
 from the app's own screens (the dashboard in light, a Linux task in the terminal in dark), so a new look needs one command. The clock in it says ten
 in the morning, whenever it is run. thumb.jpg in the Claude version is a copy of share.jpg.
+## IT support, Level 5 (22 December 2026, on the branch, not yet on main)
+The last missing level: every course now has five. `ext-it5.js`, units it17 to it20, twelve lessons.
+- **it17 Setting PCs up at scale**: winget by exact ID, images and sysprep, Autopilot, update rings, a list of programs exported and imported; the
+  build gives a PC that changes hands the office's programs and nothing else.
+- **it18 PowerShell for real jobs**: `Import-Csv` and `Export-Csv`, functions, objects of your own, `try` and `catch`, `Invoke-Command`, `$using:`; the
+  build is a report on every PC, with a row for the one that didn't answer.
+- **it19 Hard faults**: stop codes and event 1001, event 41, Reliability Monitor's records, the memory test, a drive's own health, and a way to work
+  on faults that come and go; the build takes three crashes to a failed memory test and a file of evidence.
+- **it20 The desk, and a new starter**: priority, service levels, changes, RTO and RPO, starters and leavers on DC01, people's data, wiping PCs; the
+  build takes a new starter's PC from its box to the first sign-in.
+**The engine** (`sim-win.js`). The language: `function` with `param` (types, defaults, `[switch]`, `Mandatory`, `ValidateSet`), `return`, `while`,
+`do`, `for`, `switch`, `break`, `continue`, `try`/`catch`/`finally`, `throw`, `+=`, `[PSCustomObject]@{}`, splatting, `-join`, `-split`, `-replace`,
+`-f`, `..`, block comments, and `&` on a script block. An error in a block no longer ends the block unless it is one that stops, as in PowerShell.
+`-ErrorAction` and `$ErrorActionPreference` are honoured. Output held in a variable leaves the practice PC's own notes out (`hold`). Commands:
+`Import-Csv`, `Export-Csv`, `ConvertTo-Csv`, `Group-Object`, `Get-Date`, `Invoke-Command`, `winget`, `bcdedit /bootsequence`, `Get-PhysicalDisk`,
+`Get-StorageReliabilityCounter`, `Win32_ReliabilityRecords`, `Rename-Computer`, `Add-Computer`, and on DC01 `New-ADUser`, `Enable-` and
+`Disable-ADAccount`, and the group cmdlets. Each PC has its own name now: `HOST` follows whichever is running, and the office's other PCs (`@fleet`)
+are practice PCs of their own, so a change made on one stays there. Set-ups: `@it`, `@fleet`, `@app`, `@crash`, `@disk failing`, `@leaver`, `@newpc`.
+**The app.** A card's lines that each start with "- " or a number are now drawn as a list. Ten cards in Networking, Routers and switches and IT
+support had them run together in one paragraph. The Windows keys gained `@ = [ ] ;`.
+**Checked against** Microsoft Learn (winget's commands, sysprep, Autopilot, Intune's rings, functions, splatting, try and catch, remote variables,
+the CSV and Group-Object cmdlets, Rename- and Add-Computer, the Active Directory cmdlets, the bug check pages, event 41, the stop-error figures,
+bcdedit, the storage cmdlets), the NCSC's page on storage media, and Article 33 of the UK GDPR at legislation.gov.uk (72 hours).
+**Not confirmed from a maker's page:** the memory test's event numbers (1201 and 1202 come from forum answers on Microsoft Q&A and elsewhere), the exact
+wording of winget's messages in its current version, and when each PC gets the black stop screen. The ICO's own site refuses scripts.
+Tests: `t_it5.js` (195), 50 more answers in `itcases.json`, `check-it.js` (467 steps, 99 tasks).

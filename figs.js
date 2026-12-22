@@ -1295,5 +1295,18 @@ var LOOP_FIGS = (function () {
     B(60, 8, 200, 48, 'DC01', 'k', 'the domain controller') + T(160, 74, 'sign-ins · Group Policy · DNS', 'm s') +
     L(160, 84, 54, 120) + L(160, 84, 160, 120) + L(160, 84, 266, 120) +
     B(4, 120, 100, 40, 'OFFICE-PC14', 'r') + B(110, 120, 100, 40, 'RECEPTION-PC', 'r') + B(216, 120, 100, 40, 'a laptop', 'r') + T(160, 180, 'every PC in office.example', 'm s'));
+  /* IT support, Level 5: a laptop set up by Autopilot, and a way to work on a fault that comes and goes */
+  F['it-deploy'] = fig(320, 224, 'A laptop set up with Windows Autopilot. The supplier sends the laptop straight to the new starter, and sends its hardware ID to Microsoft Entra ID and Intune. The new starter signs in, the laptop joins, and Intune sends the settings and programs down to it.',
+    'The laptop never visits IT: its ID goes ahead of it.',
+    B(8, 10, 118, 42, 'the supplier', 'r') + B(188, 10, 124, 42, 'Entra ID', 'k', 'and Intune') + A(126, 31, 186, 31) + T(156, 20, 'its ID', 'm s') +
+    A(67, 52, 67, 128) + T(74, 90, 'the laptop, by post', 'l s') +
+    B(8, 130, 304, 46, 'the new starter’s desk', 'r', 'joins the Wi-Fi, and signs in') +
+    A(230, 128, 230, 56) + T(224, 116, 'joins', 'm s e') + A(280, 54, 280, 126) +
+    T(160, 196, 'up: the laptop joins and enrols', 'm s') + T(160, 212, 'down: its settings and programs arrive', 'm s'));
+  F['it-fault'] = fig(320, 214, 'Working on a fault that comes and goes, in five steps, one under another. One, write down each time it happens. Two, look for what the times share. Three, try to make it happen. Four, change one thing. Five, wait longer than its usual gap. If it comes back, an arrow leads from the last step up to the second.',
+    'One change at a time, and enough patience to know whether it worked.',
+    [['Write it down', 'when, and doing what'], ['Find the pattern', 'what do they share?'], ['Make it happen', 'then it’s half solved'], ['Change one thing', 'only one'], ['Wait', 'past its usual gap']].map(function (r, i) {
+      return N(14, 23 + i * 36, String(i + 1)) + B(30, 10 + i * 36, 130, 26, '', i === 3 ? 'k' : 'r') + T(95, 23 + i * 36, r[0], 'b' + (i === 3 ? ' on' : '')) + T(170, 23 + i * 36, r[1], 'l s') + (i < 4 ? A(95, 36 + i * 36, 95, 45 + i * 36) : '');
+    }).join('') + L(160, 178, 312, 178) + L(312, 178, 312, 48) + A(312, 48, 162, 48) + T(160, 204, 'back again? look for the pattern once more', 'm s'));
   return F;
 })();

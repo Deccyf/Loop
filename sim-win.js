@@ -4103,7 +4103,7 @@ var LOOP_WIN = (function () {
   function call5(el, ctx, c, body, params, name) {
     var out = []; c.items = out;
     if (params) fill5(el, ctx, c, params, name, params.some(function (p) { return p.adv; }) || (body[0] && body[0].adv)); else if (el.args) { c.scope.set('args', el.args.map(function (a) { return a.p !== undefined ? '-' + a.p : ev(a.v, ctx); })); }
-    try { hold(ctx, function () { runBody(body, c); }); } catch (e) { if (!(e instanceof Ret)) { if (e instanceof PsErr) { e.out = out.concat(e.out || []); c.errs.forEach(function (x) { ctx.errs.push(x); }); } throw e; } }
+    try { hold(c, function () { runBody(body, c); }); } catch (e) { if (!(e instanceof Ret)) { if (e instanceof PsErr) { e.out = out.concat(e.out || []); c.errs.forEach(function (x) { ctx.errs.push(x); }); } throw e; } }
     c.errs.forEach(function (x) { ctx.errs.push(x); }); if (c.ask) ctx.ask = true;
     return out;
   }
@@ -4484,6 +4484,7 @@ var LOOP_WIN = (function () {
   PC.prototype.dir4 = function (line) { return dir4_.call(this, line) || this.dir5(line); };
 
   /* The programs Level 5 adds to Command Prompt and PowerShell. */
+  ALIAS.group = 'Group-Object'; ALIAS.ipcsv = 'Import-Csv'; ALIAS.epcsv = 'Export-Csv'; ALIAS.icm = 'Invoke-Command';
   L4CMD.winget = 'winget'; L4CMD.bcdedit = 'bcdedit';
   NATIVE = new RegExp(NATIVE.source.replace('|firewall\\.cpl)', '|firewall\\.cpl|mdsched|perfmon)'), 'i');
   SYN['Import-Csv'] = 'Creates table-like custom objects from the items in a character-separated value (CSV) file.'; SYN['Export-Csv'] = 'Converts objects into a series of character-separated value (CSV) strings and saves the strings to a file.';

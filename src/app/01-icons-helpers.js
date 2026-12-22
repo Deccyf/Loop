@@ -32,7 +32,9 @@
   /* ───────── helpers ───────── */
   // `code` in lesson text, and ``code with a ` in it`` for the few places that need a backtick inside
   const inline = s => esc(s).replace(/``\s?(.+?)\s?``|`([^`]+)`/g, (m, a, b) => '<code class="ic">' + (a !== undefined ? a : b) + '</code>');
-  const rich = s => s.split(/\n\n+/).map(p => '<p>' + inline(p) + '</p>').join('');
+  /* A card's text: paragraphs with a blank line between them. Lines that each start with "- ", or with a number and a dot, are a list. */
+  const listOf = (p, mark, tag) => { const l = p.trim().split('\n'); return l.length > 1 && l.every(x => mark.test(x)) ? '<' + tag + '>' + l.map(x => '<li>' + inline(x.replace(mark, '')) + '</li>').join('') + '</' + tag + '>' : ''; };
+  const rich = s => s.split(/\n\n+/).map(p => listOf(p, /^- /, 'ul') || listOf(p, /^\d+\. /, 'ol') || '<p>' + inline(p) + '</p>').join('');
   const richAI = (s, lang) => s.split(/```(?:\w+)?\n?/).map((p, i) =>
     i % 2 ? '<pre class="code sm">' + hl(p.replace(/\n+$/, ''), lang) + '</pre>'
       : p.trim() ? p.trim().split(/\n\n+/).map(x => '<p>' + inline(x).replace(/\n/g, '<br>') + '</p>').join('') : '').join('');

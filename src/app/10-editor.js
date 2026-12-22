@@ -11,7 +11,7 @@
     pc: [':', '-', '?', '#'],
     rs: ['?', '.', '/', ':', '-', '|', '#', '!', '_'],
     cw: ['=', ':', '#', '_', '-', '(', ')', '+', '"', '@', '0', '1'],
-    win: ['\\', '/', '.', ':', '"', '*', '-', '>', '|', '_', '%', '?', '$', '{', '}', '(', ')', "'", ','],
+    win: ['\\', '/', '.', ':', '"', '*', '-', '>', '|', '_', '%', '?', '$', '{', '}', '(', ')', "'", ',', '@', '=', '[', ']', ';'],
     tsql: ["'", ',', '(', ')', '@', '=', '*', ';', '.', '<', '>', '+', '-', '_', '#', '%', '[', ']'],
     cf: ['⇥', '(', ')', '{', '}', '"', ';', '=', '.', ',', ':', '/', '?', '!', '+', '-', '[', ']', '`', '$', "'", '<', '>', '&', '|', '*', '_'],
     next: ['⇥', '<', '>', '/', '{', '}', '(', ')', '=', '"', ';', "'", '.', ',', '[', ']', '`', '$', '+', '-', '!', '?', ':', '&', '|', '*', '@']
@@ -75,7 +75,12 @@
     'Get-MpComputerStatus', 'Update-MpSignature', 'Start-MpScan', ' -ScanType FullScan', ' -ScanType QuickScan', 'Get-MpThreat', 'Get-MpThreatDetection', 'Remove-MpThreat', 'Disable-ComputerRestore', 'Enable-ComputerRestore', ' -Drive "C:\\"', 'Disable-NetAdapter',
     'Get-NetFirewallProfile', 'Set-NetFirewallProfile', ' -Enabled True', 'Get-NetConnectionProfile', 'Set-NetConnectionProfile', ' -NetworkCategory Private', 'Get-NetFirewallRule', 'Enable-NetFirewallRule', ' -DisplayGroup "Remote Desktop"',
     'manage-bde -status', 'manage-bde -protectors -get C:', 'Get-BitLockerVolume', 'Suspend-BitLocker', ' -MountPoint "C:"', ' -RebootCount 1', 'dsregcmd /status', ' /domain', 'Enter-PSSession DC01', 'Get-ADUser', ' -Properties LockedOut', 'Search-ADAccount -LockedOut', 'Unlock-ADAccount', 'Set-ADAccountPassword', ' -Identity ', ' -Reset',
-    'Set-ADUser', ' -ChangePasswordAtLogon $true', 'net localgroup "Remote Desktop Users" ', 'netsh wlan show profiles', 'netsh wlan show interfaces', 'netsh wlan delete profile name='], dot: [], tags: [] };
+    'Set-ADUser', ' -ChangePasswordAtLogon $true', 'net localgroup "Remote Desktop Users" ', 'netsh wlan show profiles', 'netsh wlan show interfaces', 'netsh wlan delete profile name=',
+    // Level 5: winget, CSV files and functions, other PCs, hard faults, and new accounts
+    'winget search ', 'winget install --id ', 'winget list', 'winget upgrade', ' --id ', ' --all', 'winget uninstall --id ', 'winget export -o ', 'winget import -i ', 'office-apps.json', ' --accept-package-agreements', ' --accept-source-agreements',
+    'Import-Csv ', 'Export-Csv ', ' -NoTypeInformation', 'starters.csv', 'tickets.csv', 'function ', 'param(', '[PSCustomObject]@{', '$env:COMPUTERNAME', '.ToLower()', 'try {', 'catch {', ' -ErrorAction Stop', 'Invoke-Command', ' -ComputerName ', ' -ScriptBlock ', '$using:',
+    'Group-Object ', ' -NoElement', 'Get-Date', '.AddDays(', 'Win32_ReliabilityRecords', 'Get-PhysicalDisk', 'Get-StorageReliabilityCounter', 'HealthStatus', 'TimeCreated', 'Message', "bcdedit /bootsequence '{memdiag}'",
+    'Add-Computer -DomainName ', ' -NewName ', 'Rename-Computer', 'New-ADUser ', 'SamAccountName', 'UserPrincipalName', 'Add-ADGroupMember', ' -Members ', '"Accounts Team"', 'Enable-ADAccount', 'Disable-ADAccount', 'Get-ADPrincipalGroupMembership '], dot: [], tags: [] };
   WORDS.ts = { words: ['console.log(', 'let ', 'const ', 'function ', 'return ', 'type ', 'interface ', ': string', ': number', ': boolean', 'string[]', 'number[]', 'readonly ', 'if (', 'else ', 'for (', 'of ', 'typeof ', 'undefined', 'null', 'true', 'false', 'as const', 'Record<', 'Partial<', 'Promise<', 'async ', 'await ', 'class ', 'new ', 'unknown', 'never', 'void'], dot: WORDS.js.dot, tags: [] };
   WORDS.lua = { words: ['print(', 'local ', 'function ', 'return ', 'end', 'if ', 'then', 'elseif ', 'else', 'for ', 'do', 'while ', 'repeat', 'until ', 'in ', 'pairs(', 'ipairs(', 'break', 'nil', 'true', 'false', 'and ', 'or ', 'not ', 'tostring(', 'tonumber(', 'type(', 'table.', 'string.', 'math.', 'io.write(', 'io.read()', 'error(', 'pcall('],
     dot: ['insert(', 'remove(', 'concat(', 'sort(', 'format(', 'rep(', 'sub(', 'upper(', 'lower(', 'len(', 'find(', 'gsub(', 'floor(', 'ceil(', 'max(', 'min(', 'random(', 'abs(', 'sqrt(', 'huge', 'pi', 'write(', 'read()'], tags: [] };
