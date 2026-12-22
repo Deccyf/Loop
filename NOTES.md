@@ -3084,3 +3084,17 @@ reach of the keyboard and screen readers (`inert`), and focus goes back to where
 only in courses that can be stepped. Reset keeps calm mode, the daily goal and the opening-screen choice, as it did sound and text size. The dashboard
 is drawn again on a new day. "An 8-day streak"; "Level with last week".
 `t_wrap.py` measures twenty editors for each frame, not one: the same 22,848 checks in 80 seconds, not 390.
+## Interface sweep (22 December 2026, on the branch, not yet on main)
+Every screen pictured in both themes and compared. Changed:
+- **The finish.** XP, accuracy and the streak are three large tiles whose numbers run up (the true number is in the page first, and less motion skips
+  it). The console log keeps the rest: combo, today, quests, unlocks. `r.xp`, accuracy and streak are no longer rows in it, except accuracy in
+  calm mode, which shows no tiles. Under the week is "Next: …", which starts the next lesson without going back to the Learn list.
+- **Settings.** On or off is a real switch (`.tog`, role="switch", named by its row's text; "On"/"Off" stays inside for the tests). It slides where it
+  is instead of the page being drawn again, so focus stays on it. The whole row can be tapped. All five are under Preferences.
+- **Practice.** A picture on each card. Notes are folded by unit with the latest open; a search opens every unit that has a match.
+- **Speed round.** The start has Blink at full size, the sixty seconds and your best.
+- **One story.** `greeting()` is shared by the dashboard and the opening screen. The dashboard's review row counts the course on show first, so it gives
+  the same number as the opening screen and Practice, and says how many wait in other courses. "Safe for today", not "Today is done", which read as
+  if the daily goal had been reached.
+- On a sheet, empty days and course rows have an edge or a tint of their own: they were white on white.
+Tests: `t_screens.py` (21).

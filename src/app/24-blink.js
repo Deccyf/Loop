@@ -67,10 +67,14 @@
     if (mark && !back) return false;
     return Date.now() - (S.hi || 0) > HELLO_GAP;
   }
+  function greeting() {
+    const part = dayPart(new Date().getHours()), who = S.name ? esc(S.name.trim().split(/\s+/)[0]) : '';
+    if (part === 'night') return who ? 'Still up, ' + who + '?' : 'Hello, night owl';
+    return (part === 'early' || part === 'morning' ? 'Good morning' : part === 'midday' || part === 'afternoon' ? 'Good afternoon' : 'Good evening') + (who ? ', ' + who : '');
+  }
   function helloScreen() {
-    const C = cur(), nx = nextLesson(C), part = dayPart(new Date().getHours()), st = streak(), tx = todayXp(), due = dueCount(C), form = formSay(), asleep = daysAway() >= 3;
-    const who = S.name ? esc(S.name.trim().split(/\s+/)[0]) : '';
-    const head = part === 'night' ? (who ? 'Still up, ' + who + '?' : 'Hello, night owl') : (part === 'evening' ? 'Good evening' : part === 'afternoon' || part === 'midday' ? 'Good afternoon' : 'Good morning') + (who ? ', ' + who : '');
+    const C = cur(), nx = nextLesson(C), st = streak(), tx = todayXp(), due = dueCount(C), form = formSay(), asleep = daysAway() >= 3;
+    const head = greeting();
     const say = asleep ? 'I nodded off while you were away. Everything you learned is still here' + (due ? ', and a short review will bring it back.' : '.') : form ? form[0] : hourSay();
     const facts = [];
     if (!S.calm) { if (st) facts.push('<b>' + st + '</b>-day streak' + (tx > 0 ? ', safe for today' : '')); facts.push('<b>' + tx + '</b> of ' + S.goal + ' XP today'); }

@@ -70,8 +70,8 @@
     const best = S.sr[SP.lang] || 0;
     topEl.innerHTML = '<div class="ltop"><button type="button" class="x" aria-label="Leave">' + ICON.x + '</button><div class="prog time" role="timer" aria-label="Time left"><i style="width:100%"></i></div><span class="combo" aria-label="Score">0</span></div>';
     $('.x', topEl).onclick = () => { clearInterval(SP.timer); SP = null; go('practice'); };
-    main.innerHTML = '<div class="page sp-ready">' + blink('happy') + '<h1 class="vh">Speed round</h1><p class="lead">Sixty seconds. Tap the right answer as fast as you can. Each wrong answer costs three seconds.</p>' +
-      '<p class="muted">' + (best ? 'Your best so far is ' + best + '.' : 'Set your first score.') + '</p></div>';
+    main.innerHTML = '<div class="page sp-ready"><div class="hl-b peek">' + blink('happy wave') + '</div><h1 class="hl-h">Speed round</h1><p class="hl-say">Tap the right answer as fast as you can. A wrong one costs three seconds.</p>' +
+      '<ul class="hl-facts"><li><b>60</b> seconds</li><li>' + (best ? 'Your best: <b>' + best + '</b>' : 'Set your first score') + '</li></ul></div>';
     footBtn('Start the clock', () => {
       foot.innerHTML = ''; SP.end = Date.now() + 60000;
       SP.timer = setInterval(() => {
@@ -104,7 +104,7 @@
     clearInterval(SP.timer);
     const lang = SP.lang, score = SP.score, prev = S.sr[lang] || 0, first = S.srd !== dkey();
     S.sr[lang] = Math.max(prev, score); S.srd = dkey(); bump('speed', 1);
-    const r = Object.assign(award(Math.min(first ? 10 : 2, score), SP.snap), { kind: 'speed', title: 'Speed round', lang: lang, passed: true, perfect: false,
+    const r = Object.assign(award(Math.min(first ? 10 : 2, score), SP.snap), { kind: 'speed', title: 'Speed round', lang: lang, passed: true, perfect: false, score: score,
       rows: [['score', score + (prev && score > prev ? ', a new best' : '')], ['best', S.sr[lang]]] });
     SP = null; go('result', r);
   }

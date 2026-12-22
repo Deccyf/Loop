@@ -26,7 +26,7 @@
     const C = cur(), now = new Date(), today = dkey(now), dow = (now.getDay() + 6) % 7, xpToday = S.days[today] || 0, goal = S.goal, st = streak(), best = bestStreak();
     const xp = totalXp(), lvl = levelOf(xp), lo = LG.levelStart(lvl), hi = LG.levelStart(lvl + 1), total = ALL.filter(l => S.done[l.id]).length;
     const nxt = nextLesson(C), started = COURSES.filter(c => c === C || doneCount(c) > 0);
-    const hour = now.getHours(), hello = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+    const hello = greeting();
     // today
     const pct = Math.min(1, xpToday / goal), R = 42, circ = 2 * Math.PI * R;
     const sub = xpToday >= goal ? 'Goal reached. Anything more today is a bonus.' : xpToday > 0 ? (goal - xpToday) + ' XP to go today.' : st > 0 ? 'One lesson today keeps your streak alive.' : total ? 'One lesson today starts a new streak.' : 'Your first lesson takes about five minutes.';
@@ -36,9 +36,9 @@
     started.forEach(c => {
       const t = dayNum(); let due = 0;
       reviewPool(c).forEach(x => { const m = S.mem[x.s.sid]; if (x.due <= t) due++; if (!m) mem[0]++; else if (m[0] === 0) mem[1]++; else if (m[0] < 3) mem[2]++; else mem[3]++; });
-      dueAll += due; if (due > dueMax) { dueMax = due; dueC = c; }
+      dueAll += due; if (due && (c === C || (dueC !== C && due > dueMax))) { dueMax = due; dueC = c; }
     });
-    if (dueAll) acts.push(['review', ICON.review, dueAll + (dueAll === 1 ? ' question' : ' questions') + ' to review', 'A quick review stops what you’ve learned from fading', dueC.id]);
+    if (dueAll) acts.push(['review', ICON.review, plural(dueMax, 'question') + ' to review', dueAll > dueMax ? 'In ' + esc(dueC.name) + ', and ' + (dueAll - dueMax) + ' more in your other courses' : dueC !== C ? 'In ' + esc(dueC.name) : 'A quick review stops what you’ve learned from fading', dueC.id]);
     const pz = todaysPuzzle(C);
     if (pz && !puzzleSolved(C, pz)) acts.push(['practice', ICON.puzzle, 'Today’s puzzle', 'One short problem, new each day', C.id]);
     const rbd = rebuilds(C).ready[0];

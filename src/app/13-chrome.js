@@ -69,7 +69,7 @@
   }
   function streakSheet() {
     const st = streak(), lit = !!S.days[dkey()], goal = S.sg || 0, togo = goal - st;
-    const sh = openSheet('<div class="stk-top">' + blink(lit ? 'happy' : st ? '' : 'sad') + '<div><h3>' + st + '-day streak</h3><p>' + (lit ? 'Today is done.' : st ? 'Practise today to keep it going.' : 'One lesson starts a new streak.') + '</p></div></div>' +
+    const sh = openSheet('<div class="stk-top">' + blink(lit ? 'happy' : st ? '' : 'sad') + '<div><h3>' + st + '-day streak</h3><p>' + (lit ? 'Safe for today.' : st ? 'Practise today to keep it going.' : 'One lesson starts a new streak.') + '</p></div></div>' +
       '<div class="week">' + weekHtml() + '</div>' +
       '<div class="stk-row"><p><b>Streak goal</b><small>' + (goal ? (togo <= 0 ? 'Reached. Pick the next one.' : togo + ' more ' + (togo === 1 ? 'day' : 'days') + ' to reach ' + goal + '.') : 'Picking a target gives you something to aim at.') + '</small></p></div>' +
       '<div class="seg">' + nextTiers(st).map(t => '<button type="button" class="key k2" data-sg="' + t + '" aria-pressed="' + (goal === t) + '">' + t + '<small>days</small></button>').join('') + '</div>' +
