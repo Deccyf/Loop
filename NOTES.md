@@ -3130,3 +3130,5 @@ colour depends on the version).
 **Not confirmed from a maker's page:** the memory test's event numbers (1201 and 1202 come from third-party guides and forum answers, which agree)
 and the exact wording of winget's messages in its current version. The ICO's own site refuses scripts.
 Tests: `t_it5.js` (195), 50 more answers in `itcases.json`, `check-it.js` (467 steps, 99 tasks).
+**A test put right.** `t_hello.py` failed now and then on "not shown again in the same session". Opened as a file, Chromium dropped the tab's
+sessionStorage on 13 of 42 reloads; served from a web address it kept it on all 14. The test now serves the page itself. Loop needed no change.

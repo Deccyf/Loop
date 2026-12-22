@@ -3,6 +3,16 @@
 import json, re, sys
 from playwright.sync_api import sync_playwright
 from shot import new, URL, QUIET, errs
+# Served from a web address, as learners get it. Opened as a file, Chromium sometimes drops the tab's sessionStorage on a reload (13 times in 42),
+# so "not shown again in the same session" could fail with nothing wrong in Loop.
+if URL.startswith('file://'):
+    import functools, http.server, os, threading
+    class Quiet(http.server.SimpleHTTPRequestHandler):
+        def log_message(self, *a): pass
+    folder, page = os.path.split(URL[7:])
+    srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Quiet, directory=folder))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    URL = 'http://127.0.0.1:%d/%s' % (srv.server_address[1], page)
 ok = bad = 0
 def check(name, cond, extra=None):
     global ok, bad
