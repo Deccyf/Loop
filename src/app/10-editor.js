@@ -12,6 +12,7 @@
     rs: ['?', '.', '/', ':', '-', '|', '#', '!', '_'],
     cw: ['=', ':', '#', '_', '-', '(', ')', '+', '"', '@', '0', '1'],
     win: ['\\', '/', '.', ':', '"', '*', '-', '>', '|', '_', '%', '?', '$', '{', '}', '(', ')', "'", ',', '@', '=', '[', ']', ';'],
+    ps: ['$', '-', '|', '"', '_', '.', '{', '}', '(', ')', '@', '=', '*', '\\', '[', ']', "'", ',', ';', '+', '/', ':', '#', '<', '>', '%'],
     tsql: ["'", ',', '(', ')', '@', '=', '*', ';', '.', '<', '>', '+', '-', '_', '#', '%', '[', ']'],
     cf: ['⇥', '(', ')', '{', '}', '"', ';', '=', '.', ',', ':', '/', '?', '!', '+', '-', '[', ']', '`', '$', "'", '<', '>', '&', '|', '*', '_'],
     next: ['⇥', '<', '>', '/', '{', '}', '(', ')', '=', '"', ';', "'", '.', ',', '[', ']', '`', '$', '+', '-', '!', '?', ':', '&', '|', '*', '@']
@@ -60,6 +61,11 @@
     'ipv6 unicast-routing', 'ipv6 address ', 'ipv6 route ', 'show ipv6 interface brief', 'show ipv6 route', 'standby 1 ip ', 'standby 1 priority ', 'standby 1 preempt', 'show standby brief',
     'ntp server ', 'show ntp associations', 'show clock', 'service timestamps log datetime msec', 'logging buffered', 'logging host ', 'logging trap ', 'show logging', 'traceroute '], dot: [], tags: [] };
   WORDS.cw = { words: K.cw.words(), dot: [], tags: [] };
+  WORDS.ps = { words: ['Get-ChildItem', 'Get-Content ', 'Get-Command ', 'Get-Date', 'Get-Help ', 'Get-Item ', 'Get-Location', 'Get-Member', 'Get-Alias ', 'Get-Process', 'Get-Random ', 'Get-Service', 'Set-Location ', 'Set-Content ', 'Add-Content ',
+    'New-Item ', 'Copy-Item ', 'Move-Item ', 'Remove-Item ', 'Rename-Item ', 'Test-Path ', 'Select-Object ', 'Where-Object { $_.', 'Sort-Object ', 'Measure-Object ', 'Group-Object ', 'ForEach-Object { ', 'Write-Host ', 'Write-Output ', 'Out-File ',
+    'foreach (', 'if (', 'else {', 'elseif (', '-ItemType Directory', '-Destination ', '-WhatIf', '-Descending', '-First ', '-Property ', '-Filter ', '-Recurse', '-Directory', '-File', '-Examples', '-Format ', '-MemberType ', '-NewName ', '-Name ', '-Sum', '-Average',
+    '-eq ', '-ne ', '-gt ', '-lt ', '-ge ', '-le ', '-like ', '-match ', '-and ', '-or ', '-not ', '-contains ', '-join ', '-split ', '-replace ', '$true', '$false', '$null', '$_', '[math]::Round(', '[int]', '[string]', '[ordered]@{', 'LastWriteTime', 'Extension', 'FullName', 'BaseName', 'Downloads', 'Documents', 'Pictures'],
+    dot: ['Name', 'Length', 'Extension', 'LastWriteTime', 'FullName', 'BaseName', 'Count', 'Sum', 'Average', 'ToUpper()', 'ToLower()', 'Trim()', 'Replace(', 'Split(', 'Contains(', 'StartsWith(', 'EndsWith(', 'Substring(', 'AddDays(', 'ToString(', 'DayOfWeek', 'Year', 'Month', 'Day', 'GetType()', 'Keys', 'Values'], tags: [] };
   WORDS.win = { words: ['dir', 'dir /b', 'dir /o-s', 'cd ', 'cd ..', 'cd \\', 'type ', 'copy ', 'move ', 'del ', 'mkdir ', 'echo ', 'help', 'hostname', 'whoami', 'ipconfig', 'ipconfig /all', 'ipconfig /renew', 'ipconfig /release', 'ipconfig /flushdns', 'ipconfig /displaydns', 'ping ', 'ping -n 2 ', 'tracert ', 'nslookup ', 'systeminfo', 'tasklist', 'tasklist /fi "status eq not responding"', 'taskkill /im ', 'taskkill /pid ', ' /f', 'sc query spooler', 'net stop spooler', 'net start spooler', 'sfc /scannow', 'chkdsk', 'chkdsk C: /f', 'shutdown /r /t 0', 'net user', 'net user ', ' /active:yes', ' /add', ' /logonpasswordchg:yes', 'net localgroup Administrators', 'net accounts', '| find ', '192.168.1.1', '1.1.1.1', 'www.loop.example', 'files.office.example', 'Documents', 'Desktop', 'Downloads', 'notes.txt',
     // PowerShell (Level 2): its cmdlets and their parameters
     'powershell', 'Get-Command', 'Get-Help', 'Get-Service', 'Start-Service', 'Stop-Service', 'Restart-Service', 'Get-Process', 'Stop-Process', 'Select-Object', 'Where-Object', 'Sort-Object', 'Format-Table', 'Format-List',

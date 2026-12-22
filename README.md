@@ -58,7 +58,7 @@ To update: unzip the newest loop-repo.zip over this folder, then commit and push
 | `sim-rs.js` | The practice routers, switches and PCs for the Routers and switches course: a Cisco-style command line, and pings that really travel |
 | `sim-cw.js` | The workbench for the How computers work course: circuits written one gate to a line (truth tables, drawings, latches), and a tiny CPU with its own machine code |
 | `src/core/12-micropython.js` | The practice Pico for the Electronics course: MicroPython's `machine` and `time` on top of the Python engine, a pretend clock, and the board drawn and played back |
-| `sim-win.js` | The practice Windows PC for the IT support course: Command Prompt and PowerShell, with its files, network tools, programs, services, repairs and accounts, and faults a lesson can put on it |
+| `sim-win.js` | The practice Windows PC for the IT support and PowerShell courses: Command Prompt and PowerShell, with its files, network tools, programs, services, repairs and accounts, and faults a lesson can put on it |
 | `sval.patched.js` | The JavaScript interpreter used where the host forbids `eval` |
 | `app.js`, `core.js`, `sim-sh.js` | Joined from the parts in `src/` by `join.js`. Change the parts, never these |
 | `pwa/`, `icons/`, `vendor/` | What the installable version needs: manifest, service worker, icons, the engines to work offline |
@@ -72,8 +72,8 @@ reads the lessons asks it, so a new file is added in one place.
 | Files | What they hold |
 | --- | --- |
 | `courses.all.js` | Level 1 of the ten original courses, and the list of all courses (`COURSES`) |
-| `course-linux.js`, `course-net.js`, `course-sec.js`, `course-pc.js`, `course-ai.js`, `course-ts.js`, `course-lua.js`, `course-rs.js`, `course-it.js`, `course-cw.js`, `course-el.js` | Level 1 of the eleven newer courses |
-| `ext-<course>.js`, then `ext-<course>3.js` to `ext-<course>5.js` | Levels 2 to 5 of a course. Each pushes four units onto its course |
+| `course-linux.js`, `course-net.js`, `course-sec.js`, `course-pc.js`, `course-ai.js`, `course-ts.js`, `course-lua.js`, `course-rs.js`, `course-it.js`, `course-cw.js`, `course-el.js`, `course-ps.js` | Level 1 of the twelve newer courses |
+| `ext-<course>.js`, then `ext-<course>3.js` to `ext-<course>5.js` | Levels 2 to 5 of a course. Each pushes four units onto its course (PowerShell has Level 1 only so far) |
 | `ext-hard.js`, `ext-yhard.js`, `ext-ytidy.js`, `ext-qopen.js`, `ext-zopen.js`, `ext-rbridge.js`, `ext-projects.js` | Harder kinds of task: bug hunts, tidy-ups, open projects, the “Now for real” lessons and long projects |
 | `ext-zzblink.js` | What Blink says in each course |
 | `ext-zzfigs.js`, `figs.js` | Diagrams, and which lesson each one appears in |
@@ -108,9 +108,9 @@ Three of them are written by scripts and never by hand: `ext-zzback.js` (`gen_ba
 | `layout.py` | Every screen at 320, 360 and 412 pixels wide, for text cut short or spilling over |
 | `e2e_sets.py`, `e2e_opt.py`, `pwa_test.py` | Reviews and checkpoints (`everycp` takes every checkpoint and level test of a course), first-run choices, the installable version |
 | `t_*.py` | One feature each: the editor, the terminal (`t_term.py`), rebuilds, wrapping, Blink (`t_blink.py`, `t_hello.py`), the back button and terminal help (`t_help.py`), the learner’s own things (`t_yours.py`, `t_project.py`), the first step of help (`t_back.py`), the record of proof (`t_can.py`), two devices sharing an account and answers that arrive late (`t_sync.py`), the result, Practice and the settings (`t_screens.py`) |
-| `t_*.js` | The rules and simulators, without a browser: `t_logic.js`, `t_sh*.js`, `t_git.js`, `t_xl2.js`, `t_rs.js`, `t_it.js`, `t_cw.js`, `t_el.js`, and the Python engine against CPython's own output, `t_py.js` |
+| `t_*.js` | The rules and simulators, without a browser: `t_logic.js`, `t_sh*.js`, `t_git.js`, `t_xl2.js`, `t_rs.js`, `t_it.js`, `t_ps.js`, `t_cw.js`, `t_el.js`, and the Python engine against CPython's own output, `t_py.js` |
 | `check-all.js` | The shape of every step of every course: nothing missing, answers that point at something real, unique ids |
-| `check-<course>.js`, `check-py.py`, `check-rx.py` | Every step of a course in its engine: examples run, model answers pass, starters and wrong answers fail. `check-rs.js` also tries the other answers in `rscases.json`, `check-it.js` those in `itcases.json`, `check-cw.js` those in `cwcases.json`, and `check-el.js` those in `elcases.json` |
+| `check-<course>.js`, `check-py.py`, `check-rx.py` | Every step of a course in its engine: examples run, model answers pass, starters and wrong answers fail. `check-rs.js` also tries the other answers in `rscases.json`, `check-it.js` those in `itcases.json`, `check-ps.js` those in `pscases.json`, `check-cw.js` those in `cwcases.json`, and `check-el.js` those in `elcases.json` |
 | `check-spell.js`, `check-blink.js` | Spelling and house style of every lesson; Blink's lines |
 | `cases-*.json` with `pycases.py`, `rxcases.py` | Other right answers that must pass, and wrong ones that must fail |
 | `shot.py` | The shared browser set-up the Python tests use, and their shared way of answering a task that is a terminal |

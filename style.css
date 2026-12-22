@@ -909,7 +909,7 @@ h1.d-hi { margin: 0; }
 [data-lang="net"] .goal-box pre, [data-lang="net"] .con-out, [data-lang="net"] .snip-out pre, [data-lang="net"] .con-diff pre,
 [data-lang="sec"] .goal-box pre, [data-lang="sec"] .con-out, [data-lang="sec"] .snip-out pre, [data-lang="sec"] .con-diff pre,
 [data-lang="rs"] .goal-box pre, [data-lang="rs"] .con-out, [data-lang="rs"] .snip-out pre, [data-lang="rs"] .con-diff pre,
-[data-lang="win"] .goal-box pre, [data-lang="win"] .con-out, [data-lang="win"] .snip-out pre, [data-lang="win"] .con-diff pre { white-space: pre; overflow-x: auto; font-size: 14px; }
+[data-lang="win"] .goal-box pre, [data-lang="win"] .con-out, [data-lang="win"] .snip-out pre, [data-lang="win"] .con-diff pre, [data-lang="ps"] .goal-box pre, [data-lang="ps"] .con-out, [data-lang="ps"] .snip-out pre, [data-lang="ps"] .con-diff pre { white-space: pre; overflow-x: auto; font-size: 14px; }
 
 /* ── v17: diagrams in lessons ── */
 .fig { margin: 16px 0 6px; padding: 14px 10px 12px; border-radius: var(--r-lg); background: var(--code-bg); box-shadow: var(--card-edge), var(--sh-1); }
@@ -918,6 +918,8 @@ h1.d-hi { margin: 0; }
 .fig .fb { fill: var(--surface); stroke: var(--faint); stroke-width: 1.4; }
 .fig .fb.k { fill: var(--key); stroke: var(--key-edge); }
 .fig .fb.r { fill: var(--raise); }
+.fig .fb.ok { fill: var(--ok-bg); stroke: var(--ok); }
+.fig .fb.bad { fill: var(--bad-bg); stroke: var(--bad); }
 .fig .fb.dash { fill: none; stroke-dasharray: 5 4; }
 .fig .fn { fill: var(--key); stroke: var(--key-edge); stroke-width: 1.2; }
 .fig .ft { fill: var(--text); font-size: 12px; font-weight: 600; text-anchor: middle; dominant-baseline: central; }
@@ -937,8 +939,8 @@ h1.d-hi { margin: 0; }
 .step .q + .fig { margin-top: 0; }
 
 /* ── v18: in terminal courses, example commands and tap-the-line questions wrap, so nothing hides off the edge ── */
-[data-lang="sh"] .code.lines .cl, [data-lang="net"] .code.lines .cl, [data-lang="sec"] .code.lines .cl, [data-lang="rs"] .code.lines .cl, [data-lang="win"] .code.lines .cl { white-space: pre-wrap; overflow-wrap: anywhere; padding-left: 32px; text-indent: -18px; }
-[data-lang="sh"] .code.lines.pick .cl, [data-lang="net"] .code.lines.pick .cl, [data-lang="sec"] .code.lines.pick .cl, [data-lang="rs"] .code.lines.pick .cl, [data-lang="win"] .code.lines.pick .cl { white-space: pre-wrap; overflow-wrap: anywhere; overflow-x: visible; line-height: 24px; min-height: 38px; padding: 7px 14px 7px 46px; text-indent: -46px; }
+[data-lang="sh"] .code.lines .cl, [data-lang="net"] .code.lines .cl, [data-lang="sec"] .code.lines .cl, [data-lang="rs"] .code.lines .cl, [data-lang="win"] .code.lines .cl, [data-lang="ps"] .code.lines .cl { white-space: pre-wrap; overflow-wrap: anywhere; padding-left: 32px; text-indent: -18px; }
+[data-lang="sh"] .code.lines.pick .cl, [data-lang="net"] .code.lines.pick .cl, [data-lang="sec"] .code.lines.pick .cl, [data-lang="rs"] .code.lines.pick .cl, [data-lang="win"] .code.lines.pick .cl, [data-lang="ps"] .code.lines.pick .cl { white-space: pre-wrap; overflow-wrap: anywhere; overflow-x: visible; line-height: 24px; min-height: 38px; padding: 7px 14px 7px 46px; text-indent: -46px; }
 [data-lang="sh"] .code.lines.pick .cl .n, [data-lang="net"] .code.lines.pick .cl .n, [data-lang="sec"] .code.lines.pick .cl .n { text-indent: 0; box-sizing: border-box; width: 46px; }
 
 /* ── v19: open-ended projects (a checklist that fills in) and do-it-for-real lists (ticked by the learner) ── */
@@ -1487,8 +1489,8 @@ table.xl td.spill { background: color-mix(in srgb, var(--ok) 8%, transparent); b
    above, a block cursor, and long lines that wrap, as a terminal's do. (11b-terminal.js draws the Linux prompt as sam@loop:~$.) */
 .term { --t-bg: #171421; --t-fg: #d0cfcc; --t-bar: #241f31; --t-dim: #a3a1a8; --t-key: #3d3846; color: var(--t-fg); background: var(--t-bg); border: 1px solid #000; border-radius: 10px; box-shadow: 0 6px 18px rgba(0, 0, 0, .22); }
 [data-lang="rs"] .term { --t-bg: #000; --t-fg: #cccccc; --t-bar: #1d1d1d; --t-dim: #9a9a9a; --t-key: #333; }
-[data-lang="win"] .term { --t-bg: #0c0c0c; --t-fg: #cccccc; --t-bar: #202020; --t-dim: #9a9a9a; --t-key: #383838; }
-[data-lang="win"] .term[data-shell="ps"] { --t-bg: #012456; --t-fg: #eeedf0; --t-bar: #011c45; --t-dim: #b4bfd2; --t-key: #0b3a7a; }
+[data-lang="win"] .term, [data-lang="ps"] .term { --t-bg: #0c0c0c; --t-fg: #cccccc; --t-bar: #202020; --t-dim: #9a9a9a; --t-key: #383838; }
+.term[data-shell="ps"] { --t-bg: #012456; --t-fg: #eeedf0; --t-bar: #011c45; --t-dim: #b4bfd2; --t-key: #0b3a7a; }
 .term:focus-within { border-color: var(--key-edge); box-shadow: 0 0 0 1.5px var(--key-edge), 0 6px 18px rgba(0, 0, 0, .22); }
 .term-head { background: var(--t-bar); border-bottom: 1px solid rgba(0, 0, 0, .55); padding: 6px 7px 3px 10px; }
 .term-head::before { content: ''; flex: none; width: 40px; height: 11px; margin-right: 4px; background: radial-gradient(circle at 5.5px 5.5px, #6c6a72 5px, transparent 5.5px), radial-gradient(circle at 20px 5.5px, #6c6a72 5px, transparent 5.5px), radial-gradient(circle at 34.5px 5.5px, #6c6a72 5px, transparent 5.5px); }

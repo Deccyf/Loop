@@ -15,7 +15,7 @@ async ([id, mode]) => {
   const waitFor = async (fn, what) => { for (let i = 0; i < 800; i++) { const v = fn(); if (v) return v; await sleep(25); } throw new Error('timeout waiting for ' + what); };
   const set = (el, v) => { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); };
   const WRONG = { py: 'print("zzz")', js: 'console.log("zzz");', sql: 'SELECT 1;', tsql: "SELECT 'zzz' AS zzz;", html: '<p>zzz</p>', jsx: 'export default function App() {\n  return <p>zzz</p>;\n}',
-    next: '// app/page.js\nexport default function Home() {\n  return <p>zzz</p>;\n}', cf: 'export default {\n  async fetch(request, env) {\n    return new Response("zzz");\n  },\n};', xl: '=1', git: 'git status', sh: 'echo zzz', net: 'echo zzz', sec: 'echo zzz', pc: 'cpu: am4-6', rs: 'show version', win: 'echo zzz', mpy: 'print("zzz")' };
+    next: '// app/page.js\nexport default function Home() {\n  return <p>zzz</p>;\n}', cf: 'export default {\n  async fetch(request, env) {\n    return new Response("zzz");\n  },\n};', xl: '=1', git: 'git status', sh: 'echo zzz', net: 'echo zzz', sec: 'echo zzz', pc: 'cpu: am4-6', rs: 'show version', win: 'echo zzz', ps: '"zzz"', mpy: 'print("zzz")' };
   const tried = {}, notes = []; let wrongs = 0, guard = 0, built = 0;      // built: in a build, how many lines of the model answer the carried work already holds
   // the terminal: a line is typed, then Enter is pressed. The task is judged quietly after each command, and that is waited for.
   const enter = async line => { const ta = $('.term-ta'); if (!ta) throw new Error('the terminal has gone'); ta.focus(); set(ta, line); ta.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));

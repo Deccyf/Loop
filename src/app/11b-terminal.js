@@ -104,7 +104,7 @@
     function prompt() {
       const closed = sess.closed;
       pt.textContent = ''; pt.appendChild(pnode(sess.prompt));
-      if (lang === 'win' && !box.dataset.shell) box.dataset.shell = /^PS /.test(sess.prompt) ? 'ps' : 'cmd';      // a window opened as PowerShell is PowerShell's blue; typing powershell in Command Prompt keeps its black, as on Windows
+      if (isWin(lang) && !box.dataset.shell) box.dataset.shell = /^PS /.test(sess.prompt) ? 'ps' : 'cmd';      // a window opened as PowerShell is PowerShell's blue; typing powershell in Command Prompt keeps its black, as on Windows
       said.textContent = closed ? '' : sess.ask ? 'Your answer. ' : sess.more ? 'The next line. ' : 'Command line. ';
       line.hidden = closed; line.classList.toggle('hide', !!sess.hide); cc.hidden = !sess.more;
       ta.readOnly = locked || closed;

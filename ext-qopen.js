@@ -232,4 +232,22 @@
       sol: 'net user Alex * /add\nWelcome-2026-Kite\nWelcome-2026-Kite\nnet user Alex /logonpasswordchg:yes\nsfc /scannow\nipconfig /flushdns\nping files\ncd C:\\Users\\Public\\Desktop\necho Welcome, Alex. > welcome.txt\necho Printer: printer >> welcome.txt\necho Shared files: files >> welcome.txt\ntype welcome.txt',
       why: 'That’s a PC, and an account, ready for someone’s first day. Support teams keep a checklist like this one for every new starter. It’s in the Playground under Projects.' }
   ] });
+
+  if (typeof COURSE_PS !== 'undefined') add(COURSE_PS, 3, { id: 'ps4lp', title: 'Project: sort the whole folder', blurb: 'An open brief: every file in its place, your way', steps: [
+    { t: 'learn', h: 'Your turn to plan',
+      md: 'The builds so far told you what to do at each stage. This project gives you a folder, a brief and a checklist. How you do it is up to you: one loop or several, a list of rules or a set of `if`s.' + HOW },
+    { t: 'open', q: 'Write sort.ps1, a script that empties Downloads into folders',
+      md: 'Sam’s Downloads folder is still full. Write a script that puts each kind of file into a folder of its own, inside Downloads:\n\n- photos (.jpg) in Pictures\n- PDFs in Papers\n- everything else in Other\n\nThen it should say what it did, in a file called report.txt in Sam’s Documents: how many files went into each folder.\n\nYour script is saved in Downloads as sort.ps1 and run from there. It should leave itself where it is, and give no errors when it’s run again.',
+      setup: '@files\n@cd C:\\Users\\Sam\\Downloads\n@script sort.ps1', starter: '# sort.ps1: puts each kind of file in its own folder\n',
+      checks: [
+        { text: 'The three photos are in Pictures', tip: 'Get them with `Get-ChildItem *.jpg`, make the folder if it isn’t there, then `Move-Item`.', probe: '(Get-ChildItem Pictures\\*.jpg | Measure-Object).Count', want: '3' },
+        { text: 'The three PDFs are in Papers', tip: 'The same again with `*.pdf`. A loop over pairs of patterns and folders saves writing it twice.', probe: '(Get-ChildItem Papers\\*.pdf | Measure-Object).Count', want: '3' },
+        { text: 'The other five files are in Other', tip: 'Do these last, when the photos and PDFs have gone. `Get-ChildItem -File` leaves the folders out, and `-Exclude` or `Where-Object` can leave out sort.ps1.', probe: '(Get-ChildItem Other -File | Measure-Object).Count', want: '5' },
+        { text: 'sort.ps1 is the only file left in Downloads', tip: 'If the script has moved itself, leave it out with `Where-Object { $_.Name -ne "sort.ps1" }`.', probe: '(Get-ChildItem -File).Name -join ","', want: 'sort.ps1' },
+        { text: 'report.txt in Documents says how many went where', tip: 'Count each lot with `.Count`, and write a line for each into `C:\\Users\\Sam\\Documents\\report.txt`.', probe: '(Get-Content C:\\Users\\Sam\\Documents\\report.txt) -join " "', want: /\b3\b[\s\S]*\b3\b[\s\S]*\b5\b|\b5\b[\s\S]*\b3\b[\s\S]*\b3\b|\b3\b[\s\S]*\b5\b[\s\S]*\b3\b/ },
+        { text: 'It runs a second time with no errors', tip: 'Ask before making a folder: `if (-not (Test-Path Pictures))`. And check there’s something to move.', probe: '.\\sort.ps1 | Out-Null\n$?', want: /^\s*True\s*$/ }
+      ],
+      sol: '# sort.ps1: puts each kind of file in its own folder\n$report = "C:\\Users\\Sam\\Documents\\report.txt"\nforeach ($d in "Pictures", "Papers", "Other") {\n  if (-not (Test-Path $d)) {\n    New-Item -ItemType Directory $d | Out-Null\n  }\n}\nSet-Content $report "Downloads, sorted"\n\n$files = Get-ChildItem -File |\n  Where-Object { $_.Name -ne "sort.ps1" }\n$counts = [ordered]@{ Pictures = 0; Papers = 0; Other = 0 }\nforeach ($f in $files) {\n  if ($f.Extension -eq ".jpg") {\n    $to = "Pictures"\n  } elseif ($f.Extension -eq ".pdf") {\n    $to = "Papers"\n  } else {\n    $to = "Other"\n  }\n  Move-Item $f.FullName $to\n  $counts[$to] += 1\n}\nforeach ($d in $counts.Keys) {\n  Add-Content $report "$($d): $($counts[$d])"\n}\nGet-Content $report',
+      why: 'That’s a tool someone could use every week: it asks before it acts, says what it did, and can be run again safely. It’s in the Playground under Projects.' }
+  ] });
 })();

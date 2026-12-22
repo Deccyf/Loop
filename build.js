@@ -12,7 +12,7 @@ if (!CHECK) fs.mkdirSync(OUT, { recursive: true });
 const CDN = 'https://cdn.jsdelivr.net/npm/';
 // where GitHub Pages serves the installable version: link previews (WhatsApp, iMessage, Slack) need the picture's full address
 const SITE = process.env.LOOP_SITE || 'https://deccyf.github.io/Loop/';
-const SHARE = 'Learn to code, a few minutes a day. 21 courses, from Python and the web to Linux, networks, PCs and electronics.';
+const SHARE = 'Learn to code, a few minutes a day. 22 courses, from Python and the web to Linux, networks, PCs and electronics.';
 // the three largest scripts are kept as parts in src/ and joined here (see join.js)
 if (!CHECK) require('./join.js')();
 // which teaching card each task leans on is worked out afresh on every build, so that it can't drift from the lessons

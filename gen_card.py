@@ -11,7 +11,7 @@ SEED = """() => { const s = document.querySelector('.ob-skip'); if (s) s.click()
   give('python', 17); give('linux', 6); [35, 20, 45, 30, 25, 60, 40, 15, 35, 20, 55, 30].forEach((v, i) => { S.days[k(i + 1)] = v; }); S.days[k(0)] = 15; window.__loop.go('dash'); }"""
 TASK = """() => { const l = window.__loop.all().find(l => l.course.id === 'linux' && l.steps.some(s => s.t === 'code' && s.sol && s.sol.split('\\n').length > 2)); window.__loop.start(l.id);
   const L = window.__loop.L(), i = L.steps.findIndex(s => s.t === 'code' && s.sol && s.sol.split('\\n').length > 2); L.queue = [i].concat(L.queue.filter(x => x !== i)); L.done = 3; window.__loop.go('lesson'); }"""
-CARD = """<div class="gc"><div class="gc-t"><div class="gc-n">loop<i></i></div><h1>Learn to code, a few minutes a day.</h1><p><b>21 courses</b>, from Python and the web to Linux, networks, PCs and electronics. Real code, run right on your phone.</p>
+CARD = """<div class="gc"><div class="gc-t"><div class="gc-n">loop<i></i></div><h1>Learn to code, a few minutes a day.</h1><p><b>22 courses</b>, from Python and the web to Linux, networks, PCs and electronics. Real code, run right on your phone.</p>
   <div class="gc-b">%s<span>Blink will keep you company.</span></div></div><div class="gc-p a"><img src="%s"></div><div class="gc-p b"><img src="%s"></div></div>"""
 CSS = """body > *:not(.gc) { display: none !important; } html, body { margin: 0; overflow: hidden; }
 .gc { position: fixed; inset: 0; z-index: 99; display: block; overflow: hidden; color: #F5F6FF; background: radial-gradient(60% 90% at 84% 12%, rgba(255, 200, 61, .2), transparent 62%), linear-gradient(150deg, #262E68 0%, #161B46 48%, #0D1130 100%); }

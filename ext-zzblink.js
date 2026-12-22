@@ -237,6 +237,24 @@ var LOOP_BLINK = {
       'Better to pick the wrong part here than at the checkout.',
       'Sockets and standards take a while to keep straight.']
   },
+  ps: {
+    first: 'Today you teach a PC to do its own chores.',
+    early: ['Read a cmdlet’s name out loud. It usually tells you what it does.',
+      'Anything that starts with Get only looks. Try it and see.'],
+    go: ['Everything in PowerShell is an object. Ask it what it has.',
+      'Get it, keep some, sort them, show a few. That’s half of all pipelines.',
+      'Rehearse before you delete. It costs one word.',
+      'Double quotes fill in the gaps, and single quotes leave them.',
+      'If you’ve typed it three times, it wants to be a script.',
+      'Long names are for reading. The Tab key is for typing.'],
+    far: ['You could write a script today that saves you time tomorrow.',
+      'Objects, pipes, variables, loops. That’s the core of the language.',
+      'You look things up in the help now. That’s how the experts do it.'],
+    win: ['Get, keep, sort, show. Nicely piped.', 'Rehearsed first, then done for real.', 'One line, and the PC did the work.'],
+    miss: ['Red text looks worse than it is. Read the first line of it.',
+      'Everyone uses single quotes when they meant double.',
+      'An equals sign that should have been a comparison. It happens weekly.']
+  },
   it: {
     first: 'Every working office has someone who keeps the PCs going, and today that’s you.',
     early: ['The prompt always says which folder you’re in. Glance at it before every command.',

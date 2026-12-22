@@ -27,6 +27,7 @@
     cw: ['sun', '<path d="M8 25h12M8 39h12M44 32h12"/><path d="M20 18h12a14 14 0 0 1 0 28H20z" fill="#fff"/><circle cx="56" cy="32" r="3.5" fill="#FFC83D"/><path d="M11 20v-4M11 44v-4" stroke-width="2"/><path d="M27 27v10" stroke-width="2.5"/><circle cx="33" cy="32" r="4.5" stroke-width="2.5"/>'],
     el: ['mint', '<path d="M24 41v13M34 41v8h8M42 49l2-3 3 6 3-6 3 6 2-3h4"/><path d="M19 41V27a10 10 0 0 1 20 0v14z" fill="#FFC83D"/><path d="M16 41h26" stroke-width="3"/><path d="M29 18a8 8 0 0 0-5 4" stroke="#fff" stroke-width="2.5"/><path d="M11 18l-4-3M9 30H4M48 18l4-3M50 30h5" stroke-width="2"/>'],
     it: ['rose', '<rect x="9" y="12" width="34" height="26" rx="4" fill="#fff"/><path d="M19 46h14M26 38v8"/><path d="M15 21h12M15 26h8" stroke-width="2"/><path d="M50.5 24.5a7 7 0 0 1-9.4 8.6L32 42.2a3 3 0 0 1-4.2-4.2l9.1-9.1a7 7 0 0 1 8.6-9.4l-4.3 4.3 1.2 3.3 3.3 1.2z" fill="#FFC83D"/>'],
+    ps: ['sky', '<rect x="8" y="13" width="48" height="38" rx="5" fill="#fff"/><path d="M8 22h48"/><path d="M16 30l8 6-8 6" stroke="#FFC83D" stroke-width="5"/><path d="M16 30l8 6-8 6" stroke-width="2.5"/><path d="M29 43h10"/><circle cx="14" cy="17.5" r="1"/><circle cx="19" cy="17.5" r="1"/>'],
     _: ['slate', '<path d="M24 16c-5 0-6 3-6 7v3c0 3-2 6-5 6 3 0 5 3 5 6v3c0 4 1 7 6 7M40 16c5 0 6 3 6 7v3c0 3 2 6 5 6-3 0-5 3-5 6v3c0 4-1 7-6 7" stroke-width="3.2"/><circle cx="32" cy="32" r="4" fill="#FFC83D"/>']
   };
   const artTile = c => {

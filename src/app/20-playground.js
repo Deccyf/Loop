@@ -68,6 +68,13 @@
       ['On the Wi-Fi', 'Join HomeWiFi, then fetch the weather', 'import network\nimport time\nimport requests\nfrom secrets import SSID, PASSWORD\n\nwlan = network.WLAN(network.STA_IF)\nwlan.active(True)\nwlan.connect(SSID, PASSWORD)\nwhile not wlan.isconnected():\n    time.sleep(0.1)\nprint("Connected", wlan.ipconfig("addr4")[0])\nURL = "http://weather.example/now.json"\nr = requests.get(URL)\nprint(r.json())\nr.close()\n'],
       ['Two at once', 'Two LEDs at their own speeds, as asyncio tasks', 'import asyncio\nfrom machine import Pin\n\nasync def blink(led, every):\n    while True:\n        led.toggle()\n        await asyncio.sleep(every)\n\nasync def main():\n    asyncio.create_task(blink(Pin(15, Pin.OUT), 0.5))\n    asyncio.create_task(blink(Pin(13, Pin.OUT), 0.2))\n    while True:\n        await asyncio.sleep(1)\n\nasyncio.run(main())\n']
     ],
+    ps: [
+      ['What’s biggest', 'The five largest files in Downloads, in MB', 'Get-ChildItem Downloads |\n  Sort-Object Length -Descending |\n  Select-Object Name,\n    @{ n = "MB"; e = { [int]($_.Length / 1MB) } } -First 5\n'],
+      ['How long until?', 'Days from now until a date', '$day = Get-Date "2026-12-25"\n$left = ($day - (Get-Date)).Days\n"$left days to go"\n'],
+      ['A dice game', 'Two throws, and who wins', '$you = Get-Random -Minimum 1 -Maximum 7\n$pc = Get-Random -Minimum 1 -Maximum 7\n"You: $you   PC: $pc"\nif ($you -gt $pc) { "You win" }\nelseif ($you -eq $pc) { "A draw" }\nelse { "The PC wins" }\n'],
+      ['What’s inside?', 'The properties and methods of a file', 'Get-Item Documents\\notes.txt | Get-Member\n'],
+      ['A times table', 'A loop that builds each line', '$n = 7\nforeach ($i in 1..12) {\n  "$i x $n = $($i * $n)"\n}\n']
+    ],
     win: [
       ['Who and where', 'The PC’s name, who’s signed in, and its address', 'hostname\nwhoami\nver\nipconfig\n'],
       ['Test the network', 'From the PC outwards, in order', 'ipconfig\nping -n 2 127.0.0.1\nping -n 2 192.168.1.1\nping -n 2 1.1.1.1\nping -n 2 www.loop.example\n'],

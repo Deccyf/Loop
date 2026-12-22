@@ -431,4 +431,27 @@
       md: 'IT support is where many careers in IT start: on a service desk answering tickets, then hands-on support, then networks, security or the cloud.\n\nThis course covers ground from CompTIA A+, one of the best-known first certificates in IT support, whose current version, V15, is exams 220-1201 and 220-1202. Loop isn’t connected to CompTIA, and its certificates aren’t qualifications. Microsoft’s own guide to every command is on learn.microsoft.com, under Windows commands.',
       items: ['Looked up the A+ exam objectives on CompTIA’s site', 'Found Microsoft’s Windows commands reference'] }
   ] });
+
+  if (typeof COURSE_PS !== 'undefined') add(COURSE_PS, { id: 'ps4lr', title: 'Now for real: PowerShell on your own PC', blurb: 'The window, an editor, and your first script', steps: [
+    { t: 'learn', h: 'Out of the app', md: OUT.replace('This lesson gets you set up.', 'This lesson takes you to PowerShell on a Windows PC of your own.') },
+    { t: 'do', h: 'Open PowerShell',
+      md: 'On Windows 11, right-click the Start button and choose Terminal. It opens with PowerShell, unless someone has changed it.\n\n`$PSVersionTable` says which one you have. 5.1 is Windows PowerShell, which came with the PC and is what this course uses. 7 is PowerShell, a newer one that’s installed separately. On Windows, everything in this level works in both.\n\n7 also runs on a Mac and Linux, but short names such as `ls` and `mv` belong to the computer itself there, so use the full names.',
+      code: '$PSVersionTable.PSVersion\nGet-Location', items: ['Opened a window with a prompt starting PS', 'Found which version I have'] },
+    { t: 'do', h: 'Look, and change nothing',
+      md: 'These only read, so they’re safe on any PC that’s yours. The third one finds the ten biggest files in your Downloads.',
+      code: 'Get-Date\nGet-ChildItem\nGet-ChildItem ~\\Downloads -File |\n  Sort-Object Length -Descending |\n  Select-Object Name, Length -First 10',
+      items: ['Listed the files in my own folder', 'Found the biggest file in my Downloads'] },
+    { t: 'choice', q: 'You’re about to run a line that deletes old files from your own Downloads folder. What do you do first?',
+      opts: ['Add `-WhatIf` to the end, and read what it lists', 'Close every other window, so that it runs faster', 'Run it as an administrator, to be on the safe side', 'Copy it from a website, so you know that it’s right'], a: 0,
+      why: 'On your own PC the files are real, and `Remove-Item` doesn’t use the Recycle Bin. A rehearsal takes two seconds.' },
+    { t: 'do', h: 'Somewhere to write scripts',
+      md: 'Notepad will do. Visual Studio Code is better: it’s free, and its PowerShell extension colours your script and finishes words for you.\n\nMake a folder called Scripts in your Documents. In it, save a file called hello.ps1 with these two lines.',
+      code: '$name = $env:USERNAME\n"Good morning, $name"', items: ['Made a folder for my scripts', 'Saved hello.ps1 in it'] },
+    { t: 'do', h: 'Run it',
+      md: 'Go into the folder with `Set-Location`, then type `.\\hello.ps1`. If PowerShell says that running scripts is disabled, this line lets the ones you write yourself run, for you and nobody else.\n\nA PC from work or school belongs to them, and may not let you change this. Ask before you try.',
+      code: 'Set-ExecutionPolicy RemoteSigned -Scope CurrentUser', items: ['Ran a script I wrote, on my own PC'] },
+    { t: 'do', h: 'Where this leads',
+      md: 'Almost everything in Windows can be done from PowerShell, and so can Microsoft 365 and Azure. The people who look after a company’s computers use it every day.\n\nMicrosoft’s own guide is on learn.microsoft.com, under PowerShell, and it’s free. Pick one job you do every week, and make that your first real script. The IT support course uses PowerShell to look after PCs, if that’s where you’re heading.',
+      items: ['Chose a job of my own to script', 'Found the PowerShell pages on Microsoft Learn'] }
+  ] });
 })();

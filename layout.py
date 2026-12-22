@@ -65,7 +65,7 @@ with sync_playwright() as p:
         ev("window.__loop.state().course = 'python'; window.__loop.go('play')"); pg.wait_for_timeout(150); pg.locator('[data-projects]').tap(); pg.wait_for_timeout(200); look('projects'); pg.locator('#sheet [data-close]').first.tap()
         pg.locator('[data-ideas]').tap(); pg.wait_for_timeout(200); look('ideas'); pg.locator('#sheet [data-close]').first.tap()
         # the terminal: wide output, a long prompt and a tip under a slip, in the Playground of three terminal courses; and the script view
-        for lang, cmds in (('sh', ('ls -l', 'cd /var/log', 'lss')), ('win', ('dir', 'cd Documents\\Invoices')), ('rs', ('enable', 'show running-config'))):
+        for lang, cmds in (('sh', ('ls -l', 'cd /var/log', 'lss')), ('win', ('dir', 'cd Documents\\Invoices')), ('ps', ('Get-ChildItem', 'Get-Item notes')), ('rs', ('enable', 'show running-config'))):
             ev("l => { window.__loop.state().pgLang = l; window.__loop.go('play'); }", lang); pg.wait_for_timeout(200); look(f'terminal ({lang})')
             for c in cmds: pg.locator('.term-ta').fill(c); pg.locator('.term-ta').press('Enter'); pg.wait_for_timeout(120)
             look(f'terminal ({lang}) after commands')

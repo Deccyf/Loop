@@ -1255,6 +1255,18 @@ var LOOP_FIGS = (function () {
     [['ipconfig', 'an address?'], ['ping 127.0.0.1', 'its own networking'], ['ping 192.168.1.1', 'the router'], ['ping 1.1.1.1', 'the internet'], ['ping a name', 'DNS as well']].map(function (r, i) {
       return N(14, 21 + i * 30, String(i + 1)) + B(30, 10 + i * 30, 146, 22, '', i === 0 ? 'k' : 'r') + T(103, 21 + i * 30, r[0], 'mono b' + (i === 0 ? ' on' : '')) + A(180, 21 + i * 30, 196, 21 + i * 30) + T(202, 21 + i * 30, r[1], 'l');
     }).join('') + T(160, 174, 'further out at every step', 'm s'));
+  /* PowerShell, Level 1: an object with its properties, and objects going down a pipeline */
+  F['ps-object'] = fig(320, 190, 'One object, a file. It has a label, notes.txt, and four properties inside: Name, which is notes.txt; Length, which is 94; Extension, which is .txt; and LastWriteTime, which is 3 December 2026. Below, a dot and the word Length pick out one of them: 94.',
+    'A file is an object: facts, each with a name. A dot picks one out.',
+    B(20, 8, 280, 26, 'a file object', 'k') + [['Name', 'notes.txt'], ['Length', '94'], ['Extension', '.txt'], ['LastWriteTime', '03/12/2026 10:41']].map(function (r, i) {
+      return B(20, 38 + i * 25, 122, 22, '', i === 1 ? 'ok' : 'r') + T(81, 49 + i * 25, r[0], 'mono b') + B(146, 38 + i * 25, 154, 22, '', i === 1 ? 'ok' : 'r') + T(223, 49 + i * 25, r[1], 'mono');
+    }).join('') + T(130, 164, '$file.Length', 'mono b') + A(186, 164, 214, 164) + T(222, 164, '94', 'l mono b'));
+  F['ps-pipe'] = fig(320, 250, 'A pipeline of three cmdlets, one under another, joined by arrows. Get-ChildItem hands on four files: an iso, a jpg, a pdf and an mp4. Where-Object, asked for a Length greater than 100MB, hands on two: the iso and the mp4. Sort-Object Length hands on the same two, smallest first: the mp4, then the iso.',
+    'Objects go down the pipe, and each cmdlet passes on what it has done with them.',
+    [[4, 'Get-ChildItem', [['.iso', '6000 MB'], ['.jpg', '4 MB'], ['.pdf', '0.1 MB'], ['.mp4', '1400 MB']]], [88, 'Where-Object { $_.Length -gt 100MB }', [['.iso', '6000 MB'], ['.mp4', '1400 MB']]], [172, 'Sort-Object Length', [['.mp4', '1400 MB'], ['.iso', '6000 MB']]]].map(function (r, i) {
+      var y = r[0], n = r[2].length, x0 = 160 - (n * 72 - 8) / 2;
+      return B(12, y, 296, 24, '', 'k') + T(160, y + 12, r[1], 'mono b on') + A(160, y + 24, 160, y + 33) + r[2].map(function (o, k) { return B(x0 + k * 72, y + 35, 64, 34, o[0], i === 2 ? 'ok' : 'r', o[1]); }).join('') + (i < 2 ? A(160, y + 70, 160, y + 83) : '');
+    }).join(''));
   /* IT support, Level 2: objects down PowerShell's pipeline, and the parts of a UNC path */
   F['it-pipe'] = fig(320, 316, 'A PowerShell pipeline, one cmdlet under another. Get-Service hands on four service objects: Spooler and Dhcp, which are running, and Fax and BITS, which are stopped. Where-Object Status -eq Stopped keeps Fax and BITS. Sort-Object Name puts them in order, BITS then Fax. Format-Table Name, Status turns them into text for the screen.',
     'Each cmdlet hands objects on to the next. Only the last turns them into text.',

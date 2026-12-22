@@ -78,7 +78,7 @@
   const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const SETUP = {};
   const isSql = l => l === 'sql' || l === 'tsql';   // SQL Server runs on the same engine and the same practice database
-  const isSh = K.isSh, isTerm = l => l === 'git' || l === 'rs' || l === 'win' || isSh(l);   // commands typed into a terminal (or a router's console, or Command Prompt)
+  const isSh = K.isSh, isWin = l => l === 'win' || l === 'ps', isTerm = l => l === 'git' || l === 'rs' || isWin(l) || isSh(l);   // commands typed into a terminal (or a router's console, or Command Prompt)
   COURSES.forEach(c => { if (c.setup) SETUP[c.lang] = c.setup; });
   async function runCode(lang, code, opts) {
     await loaded;

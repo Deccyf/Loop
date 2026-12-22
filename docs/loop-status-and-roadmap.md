@@ -2,21 +2,21 @@
 
 Loop is the learn-to-code app built in this Project. The live version is 67, on `main`: GitHub Pages builds and publishes it as the
 installable version at https://deccyf.github.io/Loop/, and the same commit is published inside Claude.
-NOTES.md has the full history.
+NOTES.md has the full history. The figures below count the PowerShell course, which is on the branch and not yet live.
 
 ## What exists
-- 21 courses, 1,334 lessons, 8,773 steps, 2,355 tasks where code really runs (code, fix and open briefs), 321 guided builds.
-- Every course has five levels, up to expert.
+- 22 courses, 1,348 lessons, 8,882 steps, 2,378 tasks where code really runs (code, fix and open briefs), 325 guided builds.
+- Every course has five levels, up to expert, apart from PowerShell, which has Level 1.
 - Every course has a running project of the learner's own, a "Now for real" lesson at the end of Level 1, "Try it for real" cards from
   Level 2 up, a certificate for each level, its own illustration, Blink's lines, and search.
 - Every lesson of every course has been checked against sources, with about 300 corrections. NOTES.md lists what could not be confirmed.
 - Practice engines built into the app: a Linux machine (Linux, Networking, Ethical hacking, Git's hooks), an office network with a
-  Cisco-style command line (Routers and switches), a Windows PC with Command Prompt and PowerShell (IT support), a parts checker (PC
+  Cisco-style command line (Routers and switches), a Windows PC with Command Prompt and PowerShell (IT support, PowerShell), a parts checker (PC
   hardware), a workbench of logic gates and a tiny CPU (How computers work), and a Raspberry Pi Pico in MicroPython (Electronics). React
   and Next.js run in a real preview; TypeScript is checked by the real compiler.
 
 ## New since Version 59
-- **Levels 2 to 5** of Routers and switches, How computers work, Electronics and IT support. Every course now goes up to expert.
+- **Levels 2 to 5** of Routers and switches, How computers work, Electronics and IT support.
 - **A real terminal** for the command-line courses: one command at a time, output straight away, and each course looks like its own tool
   (an Ubuntu terminal, a router's console, Command Prompt, PowerShell). It came from a friend's feedback.
 - **The premium redesign**: a new palette, soft depth, Loop's own icons, an illustration for every course, larger type, gentle motion,
@@ -28,11 +28,14 @@ NOTES.md has the full history.
 - **An interface sweep**: a proper finish to each lesson, real switches in the settings, and a tidier Practice page.
 - Lists inside a card are drawn as lists. Ten cards had theirs run together.
 
+- **PowerShell, Level 1**: a 22nd course, for people who want Windows to do the boring jobs. Fourteen lessons. Not yet live.
+
 ## Proposed order of next work
 1. A trial with a real learner, on a real phone. Only the owner can do it, and it remains the most useful next step: the first friend to
    try it changed the terminal for the better.
-2. More hardware or systems courses from docs/more-hardware-courses.md, if wanted.
-3. Learning with others. Needs a server.
+2. PowerShell, Levels 2 to 5, once Level 1 has been tried.
+3. More hardware or systems courses from docs/more-hardware-courses.md, if wanted.
+4. Learning with others. Needs a server.
 
 ## Known gaps
 - A pointer back to a card can only name a card in the task's own lesson, so a few that want an earlier lesson's card keep a weaker one.

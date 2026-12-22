@@ -3132,3 +3132,26 @@ and the exact wording of winget's messages in its current version. The ICO's own
 Tests: `t_it5.js` (195), 50 more answers in `itcases.json`, `check-it.js` (467 steps, 99 tasks).
 **A test put right.** `t_hello.py` failed now and then on "not shown again in the same session". Opened as a file, Chromium dropped the tab's
 sessionStorage on 13 of 42 reloads; served from a web address it kept it on all 14. The test now serves the page itself. Loop needed no change.
+
+## PowerShell, Level 1 (22 December 2026, on the branch, not yet on main)
+A 22nd course, id and language `ps`: PowerShell for its own sake, on the practice PC that IT support uses. `course-ps.js`, units ps1 to ps4,
+twelve lessons, three of them builds, then the project (`ps4lp`, in ext-qopen.js) and "Now for real" (`ps4lr`, in ext-rbridge.js).
+- **ps1 Commands that say what they do**: verb and noun, Get-Command and Get-Help, folders and files.
+- **ps2 Objects, not text**: properties, Get-Member, the pipeline, Where-, Sort-, Select- and Measure-Object; the build finds what fills the drive.
+- **ps3 Values and variables**: variables, quotes, lists, hash tables, sums; the build writes a dated note.
+- **ps4 Decisions, loops and scripts**: if, foreach, scripts and the execution policy; the build moves the photos out of Downloads, rehearsed first.
+It is Windows PowerShell 5.1, the one that comes with Windows. From ps4l2 on the tasks are scripts, so they open in the editor and not the terminal.
+**The engine** (`sim-win.js`, "PowerShell as a language"; `LOOP_WIN.ps` is what the course calls). Types and conversions, sums as .NET does them,
+string and date methods, `Get-Member`, `Get-Alias`, `Get-Random`, wildcards and pipeline input for the file cmdlets, `-WhatIf`, the question before a
+full folder is deleted, `Get-Help -Examples`, and scripts run from a file, with errors that name their line. `if ($n = 0)` sets the variable, as it
+does on Windows, because that slip has a card of its own. Set-ups: `@lang`, `@files`, `@text`, `@script`. A step's `say: true` lets text that was
+written out count as shown. A real cmdlet the PC lacks gets a note saying so, not "not recognized".
+**IT support is untouched**: every output of its lessons was recorded before the work and compared after it (13,086 lines, no difference).
+**Diagrams.** A box marked `ok` or `bad` had no colour, so `gh-pr` (Git), `router-forward` (Networking)
+and `rs-secure` (Routers and switches) were drawn plain. Now green and red.
+**Checked against** Microsoft Learn: execution policies and their defaults, Remove-Item, Move-Item, Update-Help, the comparison operators, quoting,
+and how 5.1 and 7 sit side by side. No page read there mentions the Recycle Bin, or says outright that `-Scope CurrentUser` needs no administrator.
+Tests: `t_ps.js` (134), `check-ps.js` (109 steps, 23 tasks) with 123 other answers in `pscases.json`; all 14 lessons walked right, wrong and in the
+script view.
+**Next, if wanted:** Levels 2 to 5. Functions, `try` and `catch`, CSV files and
+`Invoke-Command` are in the engine already, from IT support Level 5. Modules, regular expressions' own cmdlets (`Select-String`) and JSON are not.
