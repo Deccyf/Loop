@@ -1233,7 +1233,7 @@ var LOOP_WIN = (function () {
       for (;;) {
         ws(true); while (peek() === ';') { i++; ws(true); }
         if (i >= n) throw new PsSyntax('Missing closing \'}\' in statement block or type definition.', open, 'MissingEndCurlyBrace');
-        if (peek() === '}') { i++; nest = save; return c; }
+        if (peek() === '}') { i++; nest = save; c.ctors.concat(c.methods).sort(function (a, b) { return a.at - b.at; }).forEach(function (x) { method9(x, c); }); return c; }
         prm = { t: null, must: false, adv: false, set: null }; mat = i;
         for (;;) {
           if ((m = /^(hidden|static)(?=[\s\[$])/i.exec(rest()))) { prm[low(m[1])] = true; i += m[0].length; ws(true); continue; }
@@ -1249,17 +1249,18 @@ var LOOP_WIN = (function () {
         i++; me.params = params5(); ws(true); me.ctor = low(me.v) === low(name) && !prm.t;
         if (me.ctor && (m = /^:\s*base\s*\(/i.exec(rest()))) { i += m[0].length; nest++; me.up = callArgs(); nest--; ws(true); }
         if (peek() !== '{') throw new PsSyntax('Missing function body in function declaration.', i, 'MissingFunctionBody');
-        me.sb = sblock(); method9(me); (me.ctor ? c.ctors : c.methods).push(me);
+        me.sb = sblock(); (me.ctor ? c.ctors : c.methods).push(me);
       }
     }
     /* What PowerShell checks about a class's functions before any of it runs: variables of its own only, and an answer on every way out. */
-    function method9(me) {
-      var own = {}, bad = function (msg, at, id, len) { var e = new PsSyntax(msg, at, id); e.len = len; throw e; }, gives = !me.ctor && me.t && me.t !== 'void';
+    function method9(me, c) {
+      var own = {}, prop = function (v) { return c.props.filter(function (p) { return low(p.v) === low(v); })[0]; }, bad = function (msg, at, id, len) { var e = new PsSyntax(msg, at, id); e.len = len; throw e; }, gives = !me.ctor && me.t && me.t !== 'void';
       'this _ psitem true false null args input matches error home pshome psscriptroot pscommandpath psversiontable pwd pid lastexitcode host executioncontext myinvocation profile ? erroractionpreference warningpreference verbosepreference foreach switch'.split(' ').forEach(function (v) { own[v] = true; });
       me.params.forEach(function (p) { own[low(p.v)] = true; });
       (function walk(x) { if (!x || typeof x !== 'object') return; if (Array.isArray(x)) return x.forEach(walk); if (x.k === 'sb') return; if ((x.k === 'set' || x.k === 'foreach') && typeof x.v === 'string') own[low(x.v)] = true; keys(x).forEach(function (k) { walk(x[k]); }); })(me.sb.body);
       (function walk(x) {
         if (!x || typeof x !== 'object') return; if (Array.isArray(x)) return x.forEach(walk); if (x.k === 'sb') return;
+        if (x.k === 'set' && typeof x.v === 'string' && x.at !== undefined && prop(x.v)) bad('Cannot assign property, use \'' + (prop(x.v).static ? '[' + c.name + ']::' : '$this.') + prop(x.v).v + '\'.', x.at + src.slice(x.at).indexOf('$'), prop(x.v).static ? 'MissingTypeInStaticPropertyAssignment' : 'MissingThis', x.v.length + 1);
         if (x.k === 'var' && x.at !== undefined && !/:/.test(x.v) && !own[low(x.v)]) bad('Variable is not assigned in the method.', x.at, 'VariableNotLocal', x.v.length + 1);
         if (x.k === 'return' && !gives && x.val) bad('Invalid return statement within void method.', x.at, 'VoidMethodHasReturn', Math.max(1, src.slice(x.at, x.end).replace(/\s*(\n[\s\S]*)?$/, '').length));
         if (x.k === 'return' && gives && !x.val) bad('Invalid return statement within non-void method.', x.at, 'NonVoidMethodMissingReturnValue', 6);
@@ -1361,7 +1362,7 @@ var LOOP_WIN = (function () {
         return els;
       }
     }
-    var exprStart = function () { var c = peek(); return /[$'"(@[0-9!]/.test(c) || (c === '-' && /[0-9.]/.test(peek(1))) || /^-not\b/i.test(rest()); };
+    var exprStart = function () { var c = peek(); return /[$'"(@[0-9!]/.test(c) || /^\.\d/.test(rest()) || /^[-+][ \t]*[$'"(@\[0-9.]/.test(rest()) || /^-not\b/i.test(rest()); };
     function element(first) {
       var at = i;
       if (exprStart() || first && peek() === '{') {
@@ -1449,7 +1450,8 @@ var LOOP_WIN = (function () {
       ws(false);
       if (/^-not(?![\w-])/i.test(rest())) { i += 4; ws(false); return { k: 'not', e: unary() }; }
       if (peek() === '!') { i++; return { k: 'not', e: unary() }; }
-      if (peek() === '-' && !/^-[A-Za-z]/.test(rest())) { i++; return { k: 'neg', e: unary() }; }
+      if (peek() === '-' && !/^-(?:[A-Za-z]|\.?\d)/.test(rest())) { i++; return { k: 'neg', e: unary() }; }      // -5 is a number, so it can be one of a list
+      if (peek() === '+' && /^\+[ \t]*[$("'\[\d.]/.test(rest())) { i++; return { k: 'bin', op: '+', l: { k: 'num', v: 0 }, r: unary() }; }
       return comma();
     }
     function comma() {
@@ -1476,7 +1478,7 @@ var LOOP_WIN = (function () {
     function primary() {
       ws(false);
       var c = peek(), m, at = i;
-      if ((m = /^(\d+(?:\.\d+)?)(kb|mb|gb|tb)?(?!\w|\.(?!\.))/i.exec(rest()))) { i += m[0].length; return { k: 'num', v: +m[1] * MULT[low(m[2] || '')] }; }
+      if ((m = /^(-?(?:\d+(?:\.\d+)?|\.\d+))(kb|mb|gb|tb)?(?!\w|\.(?!\.))/i.exec(rest()))) { i += m[0].length; return { k: 'num', v: +m[1] * MULT[low(m[2] || '')] }; }
       if (c === '\'') return { k: 'str', v: squote() };
       if (c === '"') return dquote();
       if (c === '@' && (peek(1) === '\'' || peek(1) === '"')) return here();
@@ -1504,6 +1506,7 @@ var LOOP_WIN = (function () {
       var out = ''; i++;
       for (;;) { if (i >= n) throw new PsSyntax('The string is missing the terminator: \'.', i, 'TerminatorExpectedAtEndOfString'); var c = peek(); if (c === '\'') { if (peek(1) === '\'') { out += '\''; i += 2; continue; } i++; return out; } out += c; i++; }
     }
+    var inHere = false;
     function dquote() {
       var parts = [], lit = ''; i++;
       var flush = function () { if (lit) parts.push(lit); lit = ''; };
@@ -1513,9 +1516,9 @@ var LOOP_WIN = (function () {
         if (c === '"') { if (peek(1) === '"') { lit += '"'; i += 2; continue; } i++; flush(); return { k: 'xstr', parts: parts }; }
         if (c === '`') { var e = peek(1); lit += { n: '\n', t: '\t', '0': '\0' }[e] || e; i += 2; continue; }
         if (c === '$' && peek(1) === '(') { flush(); i += 2; nest++; parts.push({ k: 'sub', body: statements(')') }); nest--; continue; }
-        if (c === '$' && (m = /^\$\{([^}]+)\}/.exec(rest()))) { flush(); i += m[0].length; parts.push({ k: 'var', v: m[1] }); continue; }
+        if (c === '$' && (m = /^\$\{([^}]+)\}/.exec(rest()))) { flush(); parts.push({ k: 'var', v: m[1], at: inHere ? undefined : i }); i += m[0].length; continue; }
         if (c === '$' && (m = /^\$((?:env|using|script|global|local):[A-Za-z_]\w*|\w+)/i.exec(rest()))) {
-          if (src.charAt(i + m[0].length) === ':' && !/^:/.test(src.slice(i + m[0].length + 1)) && !/^[A-Za-z_]/.test(src.slice(i + m[0].length + 1))) throw new PsSyntax('Variable reference is not valid. \':\' was not followed by a valid variable name character. Consider using ${} to delimit the name.', i, 'InvalidVariableReferenceWithDrive'); flush(); i += m[0].length; parts.push({ k: 'var', v: m[1] }); continue; }
+          if (src.charAt(i + m[0].length) === ':' && !/^:/.test(src.slice(i + m[0].length + 1)) && !/^[A-Za-z_]/.test(src.slice(i + m[0].length + 1))) throw new PsSyntax('Variable reference is not valid. \':\' was not followed by a valid variable name character. Consider using ${} to delimit the name.', i, 'InvalidVariableReferenceWithDrive'); flush(); parts.push({ k: 'var', v: m[1], at: inHere ? undefined : i }); i += m[0].length; continue; }
         lit += c; i++;
       }
     }
@@ -1525,7 +1528,7 @@ var LOOP_WIN = (function () {
       var body = src.slice(nl + 1, end); i = end + 3;
       if (q === '\'') return { k: 'str', v: body };
       var save = [src, i, n]; src = '"' + body.replace(/"/g, '""') + '"'; i = 0; n = src.length;
-      var x = dquote(); src = save[0]; i = save[1]; n = save[2]; return x;
+      inHere = true; var x = dquote(); inHere = false; src = save[0]; i = save[1]; n = save[2]; return x;
     }
     function hash() {
       i += 2; nest++; var pairs = [];
@@ -1579,7 +1582,7 @@ var LOOP_WIN = (function () {
     if (v._e !== undefined) return v._e;
     if (v._d !== undefined) return v._d;
     if (v.k === 'sb') return v.src;
-    if (v.cls9 && v.cls9.says) return says9(v);
+    if (v.cls9 && v.cls9.says) return says9(v); if (v.t === 'Overload9') return v.OverloadDefinitions || prop(v, 'OverloadDefinitions');
     if (isObj(v)) return v.str || (v._t === PSCO ? '@{' + keys(v.p).map(function (k) { return k + '=' + cell(v.p[k]); }).join('; ') + '}' : v._t);
     if (v._hash) return 'System.Collections.Hashtable';
     return String(v);
@@ -1742,7 +1745,7 @@ var LOOP_WIN = (function () {
       case 'val': return e.v;
       case 'range': a = num(ev(e.l, ctx)); b = num(ev(e.r, ctx)); v = []; if (Math.abs(b - a) > 20000) return v; for (; a !== b; a += a < b ? 1 : -1) v.push(a); v.push(b); return v;
       case 'txt': return text5(e.op, ev(e.l, ctx), ev(e.r, ctx));
-      case 'mem': v = ev(e.o, ctx); a = prop(v, e.name); return a === undefined ? null : a;
+      case 'mem': v = ev(e.o, ctx); a = prop(v, e.name); return a === undefined ? bare9(v, e.name, ctx) : a;
       case 'idx': return index6(ev(e.o, ctx), ev(e.i, ctx), ctx);
       case 'call': return method(ev(e.o, ctx), e.name, e.args.map(function (x) { return ev(x, ctx); }), e, ctx);
       case 'static': return staticCall(e, ctx);
@@ -6726,6 +6729,11 @@ var LOOP_WIN = (function () {
     if (!l.length) throw exprErr(ctx, 'Method invocation failed because [' + c.name + '] does not contain a method named \'' + e.name + '\'.', 'InvalidOperation: (' + e.name + ':String) [], RuntimeException', 'MethodNotFound');
     hit = pick9(l.map(function (x) { return x[1]; }), vals, ctx, l[0][1].v); return run9(l.filter(function (x) { return x[1] === hit[0]; })[0][0], hit[0], null, hit[1], ctx);
   };
+  /* One of a class's own functions, without its brackets: what it could be given, which is all a real PC says too. */
+  function bare9(v, name, ctx) {
+    var c = v && v.cls9, l = [], o; if (!c || c.vals) return null; for (; c; c = c.up) (c.methods || []).forEach(function (m) { if (!m.stat && low(m.v) === low(name)) l.push((m.t ? tname9(m, ctx) : 'void') + ' ' + m.v + '(' + m.params.map(function (p) { return tname9(p, ctx) + ' ' + p.v; }).join(', ') + ')'); });
+    if (!l.length) return null; o = l.map(function (x) { return obj('Overload9', { OverloadDefinitions: x }); }); return o.length === 1 ? o[0] : o;
+  }
   TYPES.Overload9 = { table: [['OverloadDefinitions', null, '', 'OverloadDefinitions']] };
   /* [Name]::Count = 5, and ++ */
   function static9(s, ctx) {

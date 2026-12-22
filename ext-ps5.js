@@ -30,6 +30,18 @@ var PS5_BT1 = PS5_BT0 + '  Context "when the site answers" {\n    BeforeAll {\n 
 var PS5_BT2 = PS5_BT0 + '  Context "when the site answers" {\n    It "on <today>, for <next>, says <say>" -ForEach @(\n      @{ today = "2026-12-09"; next = "2026-12-10"; say = "Put*tonight" }\n      @{ today = "2026-12-07"; next = "2026-12-10"; say = "No bins*" }\n      @{ today = "2026-12-31"; next = "2027-01-01"; say = "Put*tonight" }\n      @{ today = "2026-12-10"; next = "2027-01-11"; say = "No bins*" }\n    ) {\n      Mock Invoke-RestMethod {\n        [PSCustomObject]@{ next = $next; colour = "green" }\n      }\n      Get-BinMessage "Mill Lane" $today | Should -BeLike $say\n    }\n  }\n}';
 var PS5_BT3 = PS5_BT2.replace(/\n\}$/, '\n  Context "when it doesn\'t" {\n    BeforeAll {\n      Mock Invoke-RestMethod { throw "No answer" }\n    }\n    It "says so, and carries on" {\n      Get-BinMessage "Mill Lane" |\n        Should -Be "The town\'s site isn\'t answering"\n    }\n    It "asks once, about the right street" {\n      Get-BinMessage "Mill Lane"\n      Should -Invoke Invoke-RestMethod -Times 1 -Exactly -ParameterFilter {\n        $Body.street -eq "Mill Lane"\n      }\n    }\n  }\n}');
 var PS5_BFAIL = '(Invoke-Pester $HOME\\bins.Tests.ps1 -PassThru -Output None).FailedCount';
+/* classes: a laptop, then the build, a list of what's been lent */
+var PS5_LAP = 'class Laptop {\n  [string]$Name\n  [int]$Memory\n}\n';
+var PS5_LOAN0 = 'class Loan {\n  [string]$Item\n  [datetime]$Due\n  Loan([string]$item, [datetime]$due) {\n    $this.Item = $item\n    $this.Due = $due\n  }\n';
+var PS5_L_TOP = 'class Loan {\n  [string]$Item\n  [string]$Who\n  [datetime]$Due\n';
+var PS5_L_ALL = '$loans = @(\n  [Loan]::new("LAP-03", "Priya", "2026-12-16")\n  [Loan]::new("LAP-07", "Tom", "2026-12-06")\n  [Loan]::new("CAM-01", "Aisha", "2026-12-11")\n)\n';
+var PS5_L_NEW = '  Loan([string]$item, [string]$who, [datetime]$due) {\n    $this.Item = $item\n    $this.Who = $who\n    $this.Due = $due\n  }\n  [int] DaysLeft() {\n    return ($this.Due - (Get-Date).Date).Days\n  }\n';
+var PS5_L0 = '# loans.ps1\n' + PS5_L_TOP + '}\n' + PS5_L_ALL + 'foreach ($loan in $loans) {\n  "$($loan.Item): $($loan.DaysLeft())"\n}';
+var PS5_L1 = PS5_L0.replace(PS5_L_TOP, function () { return PS5_L_TOP + PS5_L_NEW; });
+var PS5_L_DO = '  [void] Renew([int]$days) {\n    if ($this.DaysLeft() -lt 0) {\n      throw "$($this.Item) is late, so it can\'t be renewed"\n    }\n    $this.Due = $this.Due.AddDays($days)\n  }\n  [string] ToString() {\n    $left = $this.DaysLeft()\n    $when = "$left days left"\n    if ($left -lt 0) { $when = "$(-$left) days late" }\n    return "$($this.Item): $($this.Who), $when"\n  }\n';
+var PS5_L2 = '# loans.ps1\n' + PS5_L_TOP + PS5_L_NEW + PS5_L_DO + '}\n' + PS5_L_ALL + '$loans[0].Renew(7)\nforeach ($loan in $loans) {\n  "$loan"\n}';
+var PS5_L3 = '# loans.ps1\nparam($Renew)\n' + PS5_L_TOP + PS5_L_NEW + PS5_L_DO + '}\n$file = "$PSScriptRoot\\loans.csv"\n$loans = Import-Csv $file | ForEach-Object {\n  [Loan]::new($_.Item, $_.Who, $_.Due)\n}\nif ($Renew) {\n  $one = $loans | Where-Object Item -eq $Renew\n  $one.Renew(7)\n  $due = @{\n    Name       = "Due"\n    Expression = { $_.Due.ToString("yyyy-MM-dd") }\n  }\n  $loans | Select-Object Item, Who, $due |\n    Export-Csv $file -NoTypeInformation\n}\nforeach ($loan in $loans) {\n  "$loan"\n}';
+var PS5_LCSV = 'Item,Who,Due\nLAP-03,Priya,2026-12-16\nLAP-07,Tom,2026-12-06\nCAM-01,Aisha,2026-12-11';
 COURSE_PS.units.push(
   /* ───────────────────────── Unit 17 ───────────────────────── */
   {
@@ -155,6 +167,130 @@ COURSE_PS.units.push(
             hint: '`Context "when it doesn\'t" { BeforeAll { Mock Invoke-RestMethod { throw "No answer" } } … }`, with an `It` for the message, and one for `Should -Invoke Invoke-RestMethod -Times 1 -Exactly -ParameterFilter { $Body.street -eq "Mill Lane" }`.',
             sol: PS5_BT3,
             why: 'Six tests, and they take less than a second. From now on, anybody can change bins.ps1 and know straight away whether it still works, on a night in December or any other.' }
+        ]
+      }
+    ]
+  },
+  /* ───────────────────────── Unit 18 ───────────────────────── */
+  {
+    id: 'ps18', title: 'Things of your own',
+    lessons: [
+      {
+        id: 'ps18l1', title: 'A shape for your objects', blurb: 'A class says what every object of its kind has, and holds you to it',
+        steps: [
+          { t: 'learn', h: 'A new kind of thing', fig: 'ps-class',
+            md: '`[PSCustomObject]` is quick, and it takes anything you give it. When a script passes the same kind of object around all day, it’s worth saying once what that kind is.\n\nThat’s a `class`. This one says that a laptop has a name, which is text, and some memory, which is a whole number. `::new()` makes one.',
+            code: PS5_LAP + '$pc = [Laptop]::new()\n$pc.Name = "LAP-01"\n$pc.Memory = "16"\n$pc' },
+          { t: 'learn', h: 'It holds you to it', oops: true,
+            md: 'A number in quotes was fine, because it could be turned into a number. A word can’t be.\n\nYou can fill one in as you make it, from a hash table. There the spelling’s checked too, and the message lists what the names should have been.',
+            code: PS5_LAP + '$pc = [Laptop]@{ Name = "LAP-02"; Memory = 8 }\n$pc.Memory = "lots"\n[Laptop]@{ Name = "LAP-03"; Memroy = 8 }' },
+          { t: 'choice', q: 'Here’s the same mistake with no class. What happens?', code: '[PSCustomObject]@{\n  Name   = "LAP-03"\n  Memroy = 8\n}',
+            opts: ['You get an object with a property called Memroy', 'PowerShell stops, and says there’s no such property', 'You get an object with a name, and nothing else', 'PowerShell mends the spelling, and carries on'], a: 0,
+            why: 'And nobody hears about it until a report has an empty Memory column. A class finds it on the line where it was typed.' },
+          { t: 'code', show: true, q: 'Write a class for meeting rooms, and make one.',
+            md: 'Call it `Room`. It has a `Name`, which is text, and `Seats`, a whole number.\n\nThen make one called Harbour, with 12 seats, and show it.',
+            must: [[/class\s+room\b/i, 'Start with `class Room { … }`, and a line inside for each property.'], [/\[room\]\s*(::new|@)|new-object\s+["']?room/i, 'Make the room from your class: `[Room]@{ Name = "Harbour"; Seats = 12 }`.']],
+            also: [['$q = [Room]@{ Name = 5; Seats = "8" }; $q.Seats + 1; $q.Name + 1', 'Give each property its type, in square brackets before it: `[string]$Name` and `[int]$Seats`.']],
+            nudge: 'Between the class’s curly brackets, each property has a line: its type, then its name with a `$`.',
+            hint: '`class Room { [string]$Name` and `[int]$Seats }`, then `[Room]@{ Name = "Harbour"; Seats = 12 }`.',
+            sol: 'class Room {\n  [string]$Name\n  [int]$Seats\n}\n[Room]@{ Name = "Harbour"; Seats = 12 }' },
+          { t: 'learn', h: 'What it takes to make one',
+            md: 'A laptop with no name is no use to anybody. A part with the same name as the class says what has to be given, and what to do with it. It’s called a constructor.\n\n`$this` is the one being made. `Memory` starts at 16 unless somebody changes it.',
+            code: 'class Laptop {\n  [string]$Name\n  [int]$Memory = 16\n  Laptop([string]$name) {\n    $this.Name = $name.ToUpper()\n  }\n}\n[Laptop]::new("lap-04")' },
+          { t: 'learn', h: 'Leave out $this', oops: true,
+            md: 'Inside a class, `$Name` is a plain variable, and `$this.Name` is the laptop’s own name. Mix them up and nothing runs at all: PowerShell reads the whole class first, and tells you what to write instead.',
+            code: 'class Laptop {\n  [string]$Name\n  Laptop([string]$name) {\n    $Name = $name.ToUpper()\n  }\n}' },
+          { t: 'choice', q: 'With this class, what does `[Laptop]::new()` give you?', code: 'class Laptop {\n  [string]$Name\n  Laptop([string]$name) {\n    $this.Name = $name\n  }\n}',
+            opts: ['An error, since the only way to make one needs a name', 'A laptop with an empty name, for you to fill in later', 'A laptop with the same name as the last one you made', 'A question at the prompt, asking what the name should be'], a: 0,
+            why: 'Once a class has a constructor of its own, the empty way in is gone, and so is the hash table way. Every laptop in the script is sure to have a name.' },
+          { t: 'blank', q: 'Finish the class', code: '___ Printer {\n  [string]$Name\n  [int]$Pages = 0\n  ___([string]$name) {\n    ___.Name = $name\n  }\n}\n[Printer]::new("PRN-02")', gaps: ['class', 'Printer', '$this'], opts: ['class', 'Printer', '$this', 'function', 'new', '$name'],
+            why: 'The constructor has the class’s own name, and it’s the only part that never says what it gives back.' },
+          { t: 'code', show: true, q: 'Write a class for desks, and make four of them.',
+            md: 'A `Desk` is made from its floor and its number: `[Desk]::new(2, 14)`.\n\n- `Name` is the two together, like `2-14`\n- `Free` is true or false, and starts as true\n\nMake desks 1 to 4 on floor 2, and show them.',
+            must: [[/class\s+desk\b/i, 'Start with `class Desk { … }`.'], [/\bdesk\s*\(/i, 'Give it a constructor: `Desk([int]$floor, [int]$number) { … }`.']],
+            also: [['[Desk]::new(3, 9).Name', '`[Desk]::new(3, 9)` should be called 3-9.'], ['[Desk]::new(3, 9).Free -is [bool]', 'Give `Free` the type `[bool]`, and start it with `= $true`.'], ['([Desk]::new(3, 9) | Get-Member -MemberType Property | Measure-Object).Count', 'A desk should have two properties, `Name` and `Free`. The floor and the number are only needed while it’s being made.']],
+            nudge: 'The constructor takes two things and sets one, `$this.Name`. Then `1..4 | ForEach-Object` can make the desks.',
+            hint: '`Desk([int]$floor, [int]$number) { $this.Name = "$floor-$number" }`, then `1..4 | ForEach-Object { [Desk]::new(2, $_) }`.',
+            sol: 'class Desk {\n  [string]$Name\n  [bool]$Free = $true\n  Desk([int]$floor, [int]$number) {\n    $this.Name = "$floor-$number"\n  }\n}\n1..4 | ForEach-Object { [Desk]::new(2, $_) }' }
+        ]
+      },
+      {
+        id: 'ps18l2', title: 'What it can do', blurb: 'Give your objects some work, and words that have to be right',
+        steps: [
+          { t: 'learn', h: 'It works out its own answer',
+            md: 'A class can have functions of its own, called methods. This one says how old a laptop is.\n\nNothing keeps the age, so it can’t be out of date. It’s worked out each time you ask, from `$this`. The brackets are what ask, even when there’s nothing to put in them.',
+            code: 'class Laptop {\n  [datetime]$Bought\n  [int] Age() {\n    $days = ((Get-Date) - $this.Bought).Days\n    return [math]::Floor($days / 365)\n  }\n}\n$pc = [Laptop]@{ Bought = "2021-03-02" }\n$pc.Age()' },
+          { t: 'learn', h: 'Only what you return', oops: true,
+            md: 'A function hands back everything it says. A method hands back only what follows `return`, and everything else it says is thrown away.\n\nYou’ve promised an `[int]`, or a `[string]` here, so PowerShell checks that you give one before it runs anything.',
+            code: 'class Laptop {\n  [string]$Name\n  [string] Label() {\n    "Laptop: $($this.Name)"\n  }\n}' },
+          { t: 'code', show: true, say: true, q: 'How long until it’s due back?',
+            md: 'Give the class a method, `DaysLeft()`, which hands back the whole days from today until `Due`, as a number.\n\nThen show this for the camera, with the number from your method: `CAM-01 is due in 2 days`',
+            starter: PS5_LOAN0 + '\n}\n$loan = [Loan]::new("CAM-01", "2026-12-11")\n',
+            must: [[/daysleft\s*\(\s*\)\s*\{/i, 'Add the method to the class: `[int] DaysLeft() { … }`.'], [/\.daysleft\(\)/i, 'Ask the loan for the number, with `$loan.DaysLeft()`.']],
+            also: [['[Loan]::new("A", "2026-12-25").DaysLeft()', 'For something due on Christmas Day, it should give 16. Take today’s date from `$this.Due`, and leave the time of day out of it, with `(Get-Date).Date`.'], ['[Loan]::new("A", "2026-12-09").DaysLeft() -is [int]', 'It should give a whole number. Say so in front of its name, with `[int]`.']],
+            nudge: 'Taking one date from another gives you something with `.Days`. Inside a string, a method needs `$( )` round it.',
+            hint: '`[int] DaysLeft() { return ($this.Due - (Get-Date).Date).Days }`, then `"$($loan.Item) is due in $($loan.DaysLeft()) days"`.',
+            sol: PS5_LOAN0 + '  [int] DaysLeft() {\n    return ($this.Due - (Get-Date).Date).Days\n  }\n}\n$loan = [Loan]::new("CAM-01", "2026-12-11")\n"$($loan.Item) is due in $($loan.DaysLeft()) days"' },
+          { t: 'learn', h: 'A method that changes it',
+            md: '`[void]` means that there’s nothing to hand back: the method is there for what it does. This one can take a number, like any function.\n\n`$loan` has changed afterwards. There’s only one of it, and the method worked on that one.',
+            code: PS5_LOAN0 + '  [void] Renew([int]$days) {\n    $this.Due = $this.Due.AddDays($days)\n  }\n}\n$loan = [Loan]::new("CAM-01", "2026-12-11")\n$loan.Renew(7)\n$loan' },
+          { t: 'fix', show: true, q: 'Renewing it for a week changes nothing. Mend the method.', md: 'It should be due on the 18th afterwards.',
+            starter: PS5_LOAN0 + '  [void] Renew([int]$days) {\n    $this.Due.AddDays($days)\n  }\n}\n$loan = [Loan]::new("CAM-01", "2026-12-11")\n$loan.Renew(7)\n$loan',
+            also: [['$q = [Loan]::new("A", "2026-12-20"); $q.Renew(3); $q.Due.Day', 'Loop renewed something else for 3 days, and it wasn’t due 3 days later. Use `$days`, and whatever `Due` was before.']],
+            nudge: '`AddDays` doesn’t change a date. It hands back a new one, and here nobody takes it.',
+            hint: 'Put the new date back in the loan: `$this.Due = $this.Due.AddDays($days)`.',
+            sol: PS5_LOAN0 + '  [void] Renew([int]$days) {\n    $this.Due = $this.Due.AddDays($days)\n  }\n}\n$loan = [Loan]::new("CAM-01", "2026-12-11")\n$loan.Renew(7)\n$loan',
+            why: 'Dates and text never change in place. `ToUpper()` and `Replace()` are the same: each hands you a new one.' },
+          { t: 'learn', h: 'How it looks in a sentence',
+            md: 'Put an object of yours inside a string, and you get the name of its class, which helps nobody. Give it a method called `ToString`, and you choose the words.\n\nYou never have to call it. PowerShell does, whenever it needs the object as text.',
+            code: 'class Laptop {\n  [string]$Name\n  [string]$For\n  [string] ToString() {\n    return "$($this.Name), for $($this.For)"\n  }\n}\n$pc = [Laptop]@{ Name = "LAP-01"; For = "Jo" }\n"Today I mended $pc"' },
+          { t: 'learn', h: 'Only these words will do', oops: true,
+            md: 'A laptop is ready, out on loan, or broken. As plain text, somebody will put “on loan”, and somebody else “Lent”.\n\nAn `enum` is a type of your own with a fixed list of values. You give it a word, in any mix of capitals, and get an error for any word that isn’t on the list.',
+            code: 'enum State {\n  Ready\n  OnLoan\n  Broken\n}\nclass Laptop {\n  [string]$Name\n  [State]$State = "Ready"\n}\n$pc = [Laptop]@{ Name = "LAP-01" }\n$pc.State = "onloan"\n$pc\n$pc.State = "Lent"' },
+          { t: 'code', show: true, say: true, q: 'Write `Lend()`, which won’t lend out a laptop twice.',
+            md: '- If the laptop isn’t `Ready`, stop with an error. For one that’s out, say `LAP-01 is OnLoan`\n- Otherwise its state becomes `OnLoan`.\n\nThe lines at the end try it twice.',
+            starter: 'enum State {\n  Ready\n  OnLoan\n  Broken\n}\nclass Laptop {\n  [string]$Name\n  [State]$State = "Ready"\n\n}\n$pc = [Laptop]@{ Name = "LAP-01" }\n$pc.Lend()\n"$($pc.Name) is $($pc.State)"\ntry { $pc.Lend() } catch { "No: $_" }',
+            must: [[/lend\s*\(\s*\)\s*\{/i, 'Add the method to the class: `[void] Lend() { … }`.'], [/\bthrow\b/i, 'Stop with an error of your own, with `throw`.']],
+            also: [['$q = [Laptop]@{ Name = "LAP-02"; State = "Broken" }; try { $q.Lend(); "lent" } catch { "$_" }; $q.State', 'A broken laptop shouldn’t be lent either, and the message should say `LAP-02 is Broken`. Check for anything that isn’t `Ready`.']],
+            nudge: 'Check first, and change it after. Everything about the laptop comes from `$this`.',
+            hint: '`[void] Lend() { if ($this.State -ne "Ready") { throw "$($this.Name) is $($this.State)" }; $this.State = "OnLoan" }`',
+            sol: 'enum State {\n  Ready\n  OnLoan\n  Broken\n}\nclass Laptop {\n  [string]$Name\n  [State]$State = "Ready"\n  [void] Lend() {\n    if ($this.State -ne "Ready") {\n      throw "$($this.Name) is $($this.State)"\n    }\n    $this.State = "OnLoan"\n  }\n}\n$pc = [Laptop]@{ Name = "LAP-01" }\n$pc.Lend()\n"$($pc.Name) is $($pc.State)"\ntry { $pc.Lend() } catch { "No: $_" }' },
+          { t: 'choice', q: 'Which of these is worth a class?',
+            opts: ['Loans, which are made, renewed and handed back all over a script', 'A report with three columns, made in one place and saved as CSV', 'The five biggest files in a folder, shown once and forgotten', 'Two settings for a script, given to it when somebody starts it'], a: 0,
+            why: 'A class pays you back when the same kind of thing turns up again and again, with rules of its own. For the rest, `[PSCustomObject]` and `param` are shorter, and everyone who reads the script knows them.' }
+        ]
+      },
+      {
+        id: 'ps18l3', title: 'Build: the lending list', blurb: 'Who’s got what, and is it late? A list that looks after its own rules', build: true,
+        steps: [
+          { t: 'learn', h: 'What’s out, and when it’s due',
+            md: 'The office lends out laptops and cameras. You’ll write loans.ps1, which knows who has what, and how late they are.\n\nThe rules go in a class, `Loan`. In stage 3 it’ll keep the list in a file, so that it’s still there tomorrow.',
+            code: '$due = [datetime]"2026-12-16"\n$today = (Get-Date).Date\n($due - $today).Days' },
+          { t: 'code', asScript: true, setup: '@script loans.ps1', show: true, say: true, only: true, q: 'Stage 1. Finish the class.',
+            md: 'The rest of the script is ready, and works once the class does.\n\n- `[Loan]::new("LAP-03", "Priya", "2026-12-16")` makes one.\n- `DaysLeft()` hands back the whole days from today until it’s due. It’s less than nothing for one that’s late.', starter: PS5_L0,
+            must: [[/\bloan\s*\(/i, 'Give the class a constructor: `Loan([string]$item, [string]$who, [datetime]$due) { … }`.'], [/daysleft\s*\(\s*\)\s*\{/i, 'Give the class a method: `[int] DaysLeft() { … }`.']],
+            also: [['. $HOME\\loans.ps1 | Out-Null; [Loan]::new("A", "Jo", "2026-12-25").DaysLeft()', 'Loop made a loan due on Christmas Day, and `DaysLeft()` should be 16.'], ['. $HOME\\loans.ps1 | Out-Null; $q = [Loan]::new("A", "Jo", "2026-12-25"); "$($q.Item) $($q.Who)"', 'The constructor should keep the item and who has it, as well as the date.']],
+            nudge: 'The constructor takes three things, and puts each in `$this`. The method has one line.',
+            hint: '`$this.Item = $item` and the same for the other two. Then `[int] DaysLeft() { return ($this.Due - (Get-Date).Date).Days }`.',
+            sol: PS5_L1 },
+          { t: 'code', asScript: true, carry: true, setup: '@script loans.ps1', show: true, say: true, only: true, q: 'Stage 2. Words, and a rule about renewing.',
+            md: '- As text, a loan says `CAM-01: Aisha, 2 days left`, or `LAP-07: Tom, 3 days late`\n- `Renew(7)` makes it due 7 days later. If it’s late already, it stops with the error `LAP-07 is late, so it can\'t be renewed`\n\nAt the end of the script, renew the first loan for 7 days, then show each one as text.', starter: PS5_L1,
+            must: [[/tostring\s*\(\s*\)\s*\{/i, 'Give the class a `ToString()` method, so that a loan can go straight into a string.'], [/\bthrow\b/i, 'Refuse with an error of your own, with `throw`.']],
+            also: [['. $HOME\\loans.ps1 | Out-Null; try { $loans[1].Renew(7); "renewed" } catch { "$_" }; $loans[1].DaysLeft()', 'Tom’s laptop is late. Renewing it should stop with the message, and leave the date as it was.'], ['. $HOME\\loans.ps1 | Out-Null; $q = [Loan]::new("A", "Jo", "2026-12-09"); $q.Renew(2); "$q"', 'Something due today isn’t late yet, so it can be renewed. Loop renewed one for 2 days, and it should say `A: Jo, 2 days left`.']],
+            nudge: '`ToString()` can ask `$this.DaysLeft()`, and choose its words. `Renew` should ask it too, before it changes anything.',
+            hint: '`if ($this.DaysLeft() -lt 0) { throw "$($this.Item) is late, so it can\'t be renewed" }`. For the words, `"$(-$left) days late"` turns the number round. At the end, `$loans[0].Renew(7)`, then `"$loan"` in the loop.',
+            sol: PS5_L2 },
+          { t: 'learn', h: 'A date that comes back wrong',
+            md: 'CSV files are only text. `Export-Csv` writes a date the British way, with the day first. `[datetime]` reads it the American way, so the 9th of December comes back as the 12th of September, with no error.\n\nThe year first can only be read one way. So turn the date into that yourself, on its way to the file.',
+            code: '$due = (Get-Date).Date\n[PSCustomObject]@{ Due = $due } |\n  Export-Csv test.csv -NoTypeInformation\n[datetime](Import-Csv test.csv).Due\n$due.ToString("yyyy-MM-dd")' },
+          { t: 'code', asScript: true, carry: true, setup: PS5_TEXT('loans.csv', PS5_LCSV) + '\n@script loans.ps1 -Renew LAP-03', show: true, say: true, only: true, q: 'Stage 3. Keep the list in a file.',
+            md: 'loans.csv is ready, beside the script, with the columns `Item`, `Who` and `Due`.\n\n- Make the loans from the file, in place of the three in the script.\n- `.\\loans.ps1 -Renew LAP-03` renews that one for 7 days, and saves the file. Its dates should still have the year first.\n- With or without `-Renew`, show each loan as text.', starter: PS5_L2,
+            must: [[/^\s*param\s*\(/i, 'Start with `param($Renew)`, above the class.'], [/import-csv/i, 'Read the list, with `Import-Csv "$PSScriptRoot\\loans.csv"`.']],
+            also: [['Get-Content $HOME\\loans.csv | ForEach-Object { $_ -replace \'"\' }', 'The file should have the same three columns, with every date like 2026-12-23. Look at it with `Get-Content loans.csv`.'], ['& $HOME\\loans.ps1 | Select-Object -First 1', 'The file was saved, and the next run should show Priya with 14 days left.'], [PS5_TEXT('loans.csv', 'Item,Who,Due\nTAB-02,Omar,2026-12-20') + '\n& $HOME\\loans.ps1; Get-Content $HOME\\loans.csv', 'Without `-Renew`, it should show what’s in the file and leave the file alone.'], ['try { & $HOME\\loans.ps1 -Renew LAP-07 | Out-Null; "renewed" } catch { "$_" }; (Import-Csv $HOME\\loans.csv)[1].Due', 'Tom’s is late, so `-Renew LAP-07` should stop with the message, and the file should stay as it was.']],
+            nudge: 'Each row of the file has what the constructor wants. To save, choose the columns with `Select-Object`, with a calculated one for the date.',
+            hint: '`Import-Csv $file | ForEach-Object { [Loan]::new($_.Item, $_.Who, $_.Due) }`. To save: `Select-Object Item, Who, @{ Name = "Due"; Expression = { $_.Due.ToString("yyyy-MM-dd") } } | Export-Csv $file -NoTypeInformation`.',
+            sol: PS5_L3,
+            why: 'The rules live in one place now. Whatever part of a script gets hold of a `Loan`, it can’t renew a late one, or give it a date that isn’t a date.' }
         ]
       }
     ]
