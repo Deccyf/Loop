@@ -152,6 +152,7 @@ var LOOP_WIN = (function () {
     this.shells = [{ sh: 'cmd' }]; this.policy = { CurrentUser: 'Undefined', LocalMachine: 'Undefined' }; this.maps = {}; this.nic = true; this.shares = shares();
     this.l3();          // Level 3: permissions, groups, shares, the registry, tasks, event logs, updates, restore points, backups
     this.l4();          // Level 4: Defender, System Restore, the firewall, BitLocker, a domain, Remote Desktop's rules, Wi-Fi
+    this.l5();          // Level 5: its name, the programs winget keeps, the office's other PCs, crashes, the disk's health
   }
   PC.prototype.key = function (k) { if (this.keys.indexOf(k) < 0) this.keys.push(k); };
   PC.prototype.fail = function (msg) { if (!this.err) this.err = this.prompt() + this.line + '\n' + msg; return msg; };
@@ -251,6 +252,7 @@ var LOOP_WIN = (function () {
 
   /* Runs one line typed at the prompt; returns what it prints. */
   PC.prototype.exec = function (line) {
+    HOST = this.name;
     if (this.pending) { var p = this.pending; this.pending = null; return p.call(this, line); }
     if (this.ps()) return this.psLine(line);
     this.line = line;
@@ -1094,6 +1096,7 @@ var LOOP_WIN = (function () {
       c = t.charAt(i);
       if (here) { var j = t.indexOf('\n' + here + '@', i - 1); if (j < 0) return true; i = j + 3; here = null; continue; }
       if (q) { if (c === q) { if (t.charAt(i + 1) === q) { i += 2; continue; } q = null; } else if (c === '`' && q === '"') i++; i++; continue; }
+      if (c === '<' && t.charAt(i + 1) === '#') { var ce = t.indexOf('#>', i + 2); if (ce < 0) return true; i = ce + 2; continue; }
       if (c === '#') { while (i < n && t.charAt(i) !== '\n') i++; continue; }
       if (c === '@' && (t.charAt(i + 1) === '\'' || t.charAt(i + 1) === '"') && /^[ \t]*(\n|$)/.test(t.slice(i + 2))) { here = t.charAt(i + 1); var nl = t.indexOf('\n', i); if (nl < 0) return true; i = nl + 1; continue; }
       if (c === '\'' || c === '"') { q = c; i++; continue; }
@@ -1101,7 +1104,9 @@ var LOOP_WIN = (function () {
       if ('({['.indexOf(c) >= 0) depth++; else if (')}]'.indexOf(c) >= 0) depth--;
       i++;
     }
-    return !!(q || here || depth > 0 || /\|\s*$/.test(t));
+    if (q || here || depth > 0 || /\|\s*$/.test(t)) return true;
+    if (/\btry\s*\{/i.test(t)) try { psParse(t); } catch (e) { return e instanceof PsSyntax && e.id === 'MissingCatchOrFinally' && e.at >= t.replace(/\s+$/, '').length; }     // Level 5: a try waits for its catch
+    return false;
   }
 
   /* ── parsing ── */
@@ -1116,6 +1121,7 @@ var LOOP_WIN = (function () {
         if (c === ' ' || c === '\t' || c === '\r') { i++; continue; }
         if (c === '`' && src.charAt(i + 1) === '\n') { i += 2; continue; }
         if ((nl || nest > 0) && c === '\n') { i++; continue; }
+        if (c === '<' && src.charAt(i + 1) === '#') { var ce = src.indexOf('#>', i + 2); i = ce < 0 ? n : ce + 2; continue; }
         if (c === '#') { while (i < n && src.charAt(i) !== '\n') i++; continue; }
         return;
       }
@@ -1131,7 +1137,7 @@ var LOOP_WIN = (function () {
         list.push(statement());
         ws(false); var c = peek();
         if (c === ';' || c === '\n') { i++; continue; }
-        if ((close && c === close) || i >= n) continue;
+        if ((close && c === close) || i >= n || /^(param|function|if|foreach|try|while|for|do|switch)$/.test(list[list.length - 1].k)) continue;      // a block ends itself
         throw new PsSyntax('Unexpected token \'' + tokAt() + '\' in expression or statement.', i);
       }
     }
@@ -1167,11 +1173,88 @@ var LOOP_WIN = (function () {
         }
         return { k: 'if', arms: arms, els: els, at: at };
       }
-      if ((m = /^\$([A-Za-z_]\w*(?::[A-Za-z_]\w*)?)\s*(=)(?!=)/.exec(rest()))) {
-        i += m[0].length; ws(false);
-        return { k: 'set', v: m[1], val: pipeline(), at: at };
-      }
+      var s5 = statement5(at); if (s5) return s5;
       return { k: 'pipe', els: pipeline(), at: at };
+    }
+    /* What Level 5's scripts are made of: functions with parameters, try and catch, the other loops, and every kind of assignment. */
+    var end5 = function () { ws(false); var c = peek(); return i >= n || c === ';' || c === '\n' || c === '}' || c === ')'; };
+    var cond5 = function (what) {
+      ws(false); if (peek() !== '(') throw new PsSyntax('Missing opening \'(\' after keyword \'' + what + '\'.', i, 'MissingOpenParenthesisInIfStatement');
+      i++; nest++; ws(true); var c = pipeline(); ws(true);
+      if (peek() !== ')') throw new PsSyntax('Missing closing \')\' after expression in \'' + what + '\' statement.', i, 'MissingEndParenthesisAfterStatement');
+      i++; nest--; return c;
+    };
+    function params5() {      // after the opening bracket
+      var list = [], m; nest++;
+      for (;;) {
+        ws(true); if (peek() === ')') { i++; nest--; return list; }
+        var prm = { t: null, must: false, adv: false, set: null };
+        while (peek() === '[') {
+          if ((m = /^\[([A-Za-z_][\w.]*)(\[\])?\]/.exec(rest()))) { prm.t = low(m[1]); prm.many = !!m[2]; }
+          else if ((m = /^\[([A-Za-z]\w*)\(([^\]]*)\)\]/.exec(rest()))) { prm.adv = true; if (/^parameter$/i.test(m[1]) && /mandatory(?!\s*=\s*\$false)/i.test(m[2])) prm.must = true; if (/^validateset$/i.test(m[1])) prm.set = m[2].split(',').map(function (x) { return x.trim().replace(/^['"]|['"]$/g, ''); }); }
+          else throw new PsSyntax('Unexpected token \'' + tokAt() + '\' in expression or statement.', i);
+          i += m[0].length; ws(true);
+        }
+        m = /^\$([A-Za-z_]\w*)/.exec(rest()); if (!m) throw new PsSyntax('Missing \')\' in function parameter list.', i, 'MissingEndParenthesisInFunctionParameterList');
+        prm.v = m[1]; i += m[0].length; ws(true);
+        if (peek() === '=') { i++; ws(true); prm.def = logicNoComma(); ws(true); }
+        list.push(prm);
+        if (peek() === ',') { i++; continue; }
+        if (peek() !== ')') throw new PsSyntax('Missing \')\' in function parameter list.', i, 'MissingEndParenthesisInFunctionParameterList');
+      }
+    }
+    function statement5(at) {
+      var m, r = rest(), kw = /^(function|param|try|throw|return|break|continue|while|for|switch|do)(?![\w-])/i.exec(r), out;
+      if ((m = /^\[CmdletBinding\([^)]*\)\]/i.exec(r))) { i += m[0].length; ws(true); out = statement(); if (out.k === 'param') out.adv = true; return out; }
+      if (kw) {
+        var w = low(kw[1]); i += kw[0].length;
+        if (w === 'function') {
+          ws(false); m = /^[A-Za-z_][\w-]*/.exec(rest()); if (!m) throw new PsSyntax('Missing name after function keyword.', i, 'MissingNameAfterKeyword');
+          i += m[0].length; ws(true); out = { k: 'function', name: m[0], params: null, at: at };
+          if (peek() === '(') { i++; out.params = params5(); ws(true); }
+          if (peek() !== '{') throw new PsSyntax('Missing function body in function declaration.', i, 'MissingFunctionBody');
+          out.sb = sblock(); return out;
+        }
+        if (w === 'param') { ws(true); if (peek() !== '(') { i = at; return null; } i++; return { k: 'param', params: params5(), at: at }; }
+        if (w === 'try') {
+          out = { k: 'try', body: block('try'), catches: [], fin: null, at: at };
+          for (;;) {
+            var back = i; ws(true);
+            if (/^catch(?![\w-])/i.test(rest())) { i += 5; ws(true); while ((m = /^\[[\w.]+\]\s*,?\s*/.exec(rest()))) i += m[0].length; out.catches.push(block('catch')); continue; }
+            if (/^finally(?![\w-])/i.test(rest())) { i += 7; out.fin = block('finally'); break; }
+            i = back; break;
+          }
+          if (!out.catches.length && !out.fin) throw new PsSyntax('The Try statement is missing its Catch or Finally block.', i, 'MissingCatchOrFinally');
+          return out;
+        }
+        if (w === 'throw' || w === 'return') return { k: w, val: end5() ? null : pipeline(), at: at, end: i };
+        if (w === 'break' || w === 'continue') return { k: w, at: at };
+        if (w === 'while') return { k: 'while', cond: cond5('while'), body: block('while'), at: at };
+        if (w === 'do') { out = { k: 'do', body: block('do'), at: at }; ws(true); m = /^(while|until)(?![\w-])/i.exec(rest()); if (!m) throw new PsSyntax('Missing while or until keyword in do loop.', i, 'MissingWhileOrUntilInDoWhile'); i += m[0].length; out.until = low(m[1]) === 'until'; out.cond = cond5(low(m[1])); return out; }
+        if (w === 'for') {
+          ws(false); if (peek() !== '(') throw new PsSyntax('Missing opening \'(\' after keyword \'for\'.', i, 'MissingOpenParenthesisAfterKeyword'); i++; nest++; out = { k: 'for', at: at };
+          ws(true); out.init = peek() === ';' ? null : statement(); ws(true); if (peek() === ';') i++; ws(true); out.cond = peek() === ';' ? null : pipeline(); ws(true); if (peek() === ';') i++; ws(true); out.iter = peek() === ')' ? null : statement(); ws(true);
+          if (peek() !== ')') throw new PsSyntax('Missing closing \')\' after expression in \'for\' statement.', i, 'MissingEndParenthesisAfterStatement'); i++; nest--; out.body = block('for'); return out;
+        }
+        if (w === 'switch') {
+          out = { k: 'switch', val: cond5('switch'), arms: [], els: null, at: at }; ws(true);
+          if (peek() !== '{') throw new PsSyntax('Missing opening \'{\' in switch statement.', i, 'MissingCurlyBraceInSwitchStatement'); i++; var sv = nest; nest = 0;
+          for (;;) { ws(true); while (peek() === ';') { i++; ws(true); } if (i >= n) throw new PsSyntax('Missing closing \'}\' in statement block or type definition.', n, 'MissingEndCurlyBrace'); if (peek() === '}') { i++; nest = sv; return out; } if (/^default(?=\s*\{)/i.test(rest())) { i += 7; out.els = block('default'); continue; } var c5 = argValue(); out.arms.push({ cond: c5, body: block('switch') }); }
+        }
+      }
+      var NAME = '\\$((?:(?:env|script|global|local):)?[A-Za-z_]\\w*)';
+      if ((m = new RegExp('^(?:\\[([\\w.]+)(?:\\[\\])?\\]\\s*)?' + NAME + '\\s*([-+*/]?=)(?!=)').exec(r))) {
+        i += m[0].length; ws(false);
+        out = { k: 'set', v: m[2].replace(/^(script|global|local):/i, ''), op: m[3].slice(0, -1), t: m[1] ? low(m[1]) : null, at: at };
+        if (/^(foreach\s*\(|if\s*\(|(switch|try|while|for|do)(?![\w-]))/i.test(rest())) out.st = statement(); else out.val = pipeline();
+        return out;
+      }
+      if ((m = new RegExp('^' + NAME + '(\\+\\+|--)').exec(r))) { i += m[0].length; return { k: 'set', v: m[1], op: m[2].charAt(0), val: [{ k: 'expr', e: { k: 'num', v: 1 } }], at: at }; }
+      if (/^\$[A-Za-z_]\w*(?:\.[A-Za-z_]\w*|\[[^\]\n]+\])+\s*[-+*/]?=(?!=)/.test(r)) {
+        var to = postfix(primary()); ws(false); m = /^([-+*/]?)=/.exec(rest()); i += m[0].length; ws(false);
+        return { k: 'put', to: to, op: m[1], val: pipeline(), at: at, end: i };
+      }
+      return null;
     }
     function pipeline() {
       var els = [], first = true, m;
@@ -1197,12 +1280,15 @@ var LOOP_WIN = (function () {
     }
     function bare() { var m = /^[^\s|;(){},>]+/.exec(rest()); if (!m) return ''; i += m[0].length; return m[0]; }
     function command() {
-      var at = i, name = bare(), args = [];
+      var at = i, op = /^([.&])[ \t]*(?=[$'"{A-Za-z.\\])/.exec(rest()), args = [], name, ne = null;
+      if (op && (op[1] === '&' || /[ \t]/.test(op[0]))) { i += op[0].length; if (/[$'"{]/.test(peek())) { ne = peek() === '{' ? sblock() : postfix(primary()); name = 'x'; } else name = bare(); op = op[1]; } else { op = null; name = bare(); }
       if (!name) throw new PsSyntax('Unexpected token \'' + tokAt() + '\' in expression or statement.', i);
       for (;;) {
         ws(false); var c = peek();
         if (i >= n || c === '|' || c === ';' || c === '\n' || c === ')' || c === '}' || c === '>') break;
-        var m = /^-([A-Za-z_?][\w-]*)(:?)/.exec(rest());
+        var m = /^@([A-Za-z_]\w*)(?=[\s|;)}]|$)/.exec(rest());
+        if (m) { i += m[0].length; args.push({ splat: m[1] }); continue; }
+        m = /^-([A-Za-z_?][\w-]*)(:?)/.exec(rest());
         if (m && !/^-\d/.test(rest())) {
           i += m[0].length;
           if (m[2]) { args.push({ p: m[1], v: argValue(), colon: true }); continue; }
@@ -1212,7 +1298,7 @@ var LOOP_WIN = (function () {
         if (peek() === ',') { var items = [v]; while (peek() === ',') { i++; ws(true); items.push(argValue()); ws(false); } v = { k: 'arr', items: items }; }
         args.push({ v: v });
       }
-      return { k: 'cmd', name: name, args: args, at: at, end: i };
+      return { k: 'cmd', name: name, args: args, at: at, end: i, op: op, ne: ne };
     }
     function argValue() {
       var c = peek();
@@ -1222,7 +1308,7 @@ var LOOP_WIN = (function () {
       var num = /^(\d+(?:\.\d+)?)(kb|mb|gb|tb)?$/i.exec(w);
       return num ? { k: 'num', v: +num[1] * MULT[low(num[2] || '')] } : { k: 'str', v: w, bare: true, at: at };
     }
-    function sblock() { var at = i; i++; var save = nest; nest = 0; var body = statements('}'); nest = save; return { k: 'sb', body: body, src: src.slice(at + 1, i - 1) }; }
+    function sblock() { var at = i; i++; var save = nest; nest = 0; var body = statements('}'); nest = save; return { k: 'sb', body: body, src: src.slice(at + 1, i - 1), full: src }; }
     /* expressions, loosest first: -and/-or, comparisons, + and -, * / %, unary, the comma, then member access on a primary */
     function expr() { return logic(); }
     function logic() {
@@ -1231,16 +1317,18 @@ var LOOP_WIN = (function () {
     }
     function cmp() {
       var l = add(), m;
-      for (;;) { ws(false); if ((m = CMPOPS.exec(rest()))) { i += m[0].length; ws(true); l = { k: 'cmp', op: low(m[2]), cs: low(m[1] || '') === 'c', l: l, r: add() }; } else return l; }
+      for (;;) { ws(false); if ((m = CMPOPS.exec(rest()))) { i += m[0].length; ws(true); l = { k: 'cmp', op: low(m[2]), cs: low(m[1] || '') === 'c', l: l, r: add() }; } else if ((m = /^-(join|split|i?replace)(?![\w-])/i.exec(rest()))) { i += m[0].length; ws(true); l = { k: 'txt', op: low(m[1]).replace('ireplace', 'replace'), l: l, r: add() }; } else return l; }
     }
     function add() {
       var l = mul();
       for (;;) { ws(false); var c = peek(); if ((c === '+' || c === '-') && !/^-[A-Za-z]/.test(rest())) { i++; ws(true); l = { k: 'bin', op: c, l: l, r: mul() }; } else return l; }
     }
     function mul() {
-      var l = unary();
-      for (;;) { ws(false); var c = peek(); if (c === '*' || c === '/' || c === '%') { i++; ws(true); l = { k: 'bin', op: c, l: l, r: unary() }; } else return l; }
+      var l = fmt5();
+      for (;;) { ws(false); var c = peek(); if (c === '*' || c === '/' || c === '%') { i++; ws(true); l = { k: 'bin', op: c, l: l, r: fmt5() }; } else return l; }
     }
+    function fmt5() { var l = range5(); for (;;) { ws(false); if (/^-f(?![\w-])/i.test(rest())) { i += 2; ws(true); l = { k: 'txt', op: 'f', l: l, r: range5() }; } else return l; } }
+    function range5() { var l = unary(); ws(false); if (src.substr(i, 2) === '..') { i += 2; ws(true); return { k: 'range', l: l, r: unary() }; } return l; }
     function unary() {
       ws(false);
       if (/^-not(?![\w-])/i.test(rest())) { i += 4; ws(false); return { k: 'not', e: unary() }; }
@@ -1272,7 +1360,7 @@ var LOOP_WIN = (function () {
     function primary() {
       ws(false);
       var c = peek(), m, at = i;
-      if ((m = /^(\d+(?:\.\d+)?)(kb|mb|gb|tb)?(?![\w.])/i.exec(rest()))) { i += m[0].length; return { k: 'num', v: +m[1] * MULT[low(m[2] || '')] }; }
+      if ((m = /^(\d+(?:\.\d+)?)(kb|mb|gb|tb)?(?!\w|\.(?!\.))/i.exec(rest()))) { i += m[0].length; return { k: 'num', v: +m[1] * MULT[low(m[2] || '')] }; }
       if (c === '\'') return { k: 'str', v: squote() };
       if (c === '"') return dquote();
       if (c === '@' && (peek(1) === '\'' || peek(1) === '"')) return here();
@@ -1280,13 +1368,13 @@ var LOOP_WIN = (function () {
       if (c === '@' && peek(1) === '{') return hash();
       if (c === '$' && peek(1) === '(') { i += 2; nest++; var s = statements(')'); nest--; return { k: 'sub', body: s }; }
       if (c === '$') {
-        m = /^\$(env:[A-Za-z_]\w*|[A-Za-z_]\w*|_|\{[^}]+\})/i.exec(rest());
+        m = /^\$((?:env|using|script|global|local):[A-Za-z_]\w*|[A-Za-z_]\w*|_|\{[^}]+\})/i.exec(rest());
         if (!m) throw new PsSyntax('Variable reference is not valid. \'$\' was not followed by a valid variable name character. Consider using ${} to delimit the name.', i + 1, 'InvalidVariableReference');
         i += m[0].length; return { k: 'var', v: m[1].replace(/^\{|\}$/g, ''), at: at };
       }
       if (c === '(') { i++; nest++; ws(true); var p = pipeline(); ws(true); if (peek() !== ')') throw new PsSyntax('Missing closing \')\' in expression.', i, 'MissingEndParenthesisInExpression'); i++; nest--; return { k: 'paren', p: p }; }
       if (c === '[') {
-        m = /^\[([A-Za-z_][\w.]*)\]/.exec(rest()); if (!m) throw new PsSyntax('Missing type name after \'[\'.', i + 1, 'MissingTypename');
+        m = /^\[([A-Za-z_][\w.]*)(?:\[\])?\]/.exec(rest()); if (!m) throw new PsSyntax('Missing type name after \'[\'.', i + 1, 'MissingTypename');
         i += m[0].length;
         if (src.substr(i, 2) === '::') { i += 2; var nm = /^[A-Za-z_]\w*/.exec(rest()); i += nm[0].length; var args = []; if (peek() === '(') { i++; nest++; args = callArgs(); nest--; } return { k: 'static', t: low(m[1]), name: nm[0], args: args }; }
         return { k: 'cast', t: low(m[1]), e: unary() };
@@ -1307,7 +1395,7 @@ var LOOP_WIN = (function () {
         if (c === '"') { if (peek(1) === '"') { lit += '"'; i += 2; continue; } i++; flush(); return { k: 'xstr', parts: parts }; }
         if (c === '`') { var e = peek(1); lit += { n: '\n', t: '\t', '0': '\0' }[e] || e; i += 2; continue; }
         if (c === '$' && peek(1) === '(') { flush(); i += 2; nest++; parts.push({ k: 'sub', body: statements(')') }); nest--; continue; }
-        if (c === '$' && (m = /^\$(env:[A-Za-z_]\w*|[A-Za-z_]\w*|_)/i.exec(rest()))) { flush(); i += m[0].length; parts.push({ k: 'var', v: m[1] }); continue; }
+        if (c === '$' && (m = /^\$((?:env|using|script|global|local):[A-Za-z_]\w*|[A-Za-z_]\w*|_)/i.exec(rest()))) { flush(); i += m[0].length; parts.push({ k: 'var', v: m[1] }); continue; }
         lit += c; i++;
       }
     }
@@ -1324,11 +1412,13 @@ var LOOP_WIN = (function () {
       for (;;) {
         ws(true); while (peek() === ';') { i++; ws(true); }
         if (peek() === '}') { i++; nest--; return { k: 'hash', pairs: pairs }; }
-        var m = /^([A-Za-z_]\w*)|^'([^']*)'/.exec(rest()); if (!m) throw new PsSyntax('Missing \'=\' operator after key in hash literal.', i, 'MissingEqualsInHashLiteral');
+        var m = /^([A-Za-z_]\w*)|^'([^']*)'|^"([^"$]*)"/.exec(rest()); if (!m) throw new PsSyntax('Missing \'=\' operator after key in hash literal.', i, 'MissingEqualsInHashLiteral');
         i += m[0].length; ws(true); if (peek() !== '=') throw new PsSyntax('Missing \'=\' operator after key in hash literal.', i, 'MissingEqualsInHashLiteral');
-        i++; ws(true); var v = peek() === '{' ? sblock() : logicNoComma(); pairs.push([m[1] || m[2], v]);
+        i++; ws(true); var v = peek() === '{' ? sblock() : hval(); pairs.push([m[1] || m[2] || m[3], v]);
       }
     }
+    /* A hash's value: an expression, or a list of them with commas between. */
+    function hval() { if (/^[A-Za-z][\w-]*(?![\w(]|::)/.test(rest())) { var sv = nest, p; nest = 0; p = pipeline(); nest = sv; return { k: 'paren', p: p }; } var v = logicNoComma(), l, at; for (;;) { at = i; ws(true); if (peek() !== ',') { i = at; break; } i++; ws(true); l = l || [v]; l.push(logicNoComma()); } return l ? { k: 'arr', items: l } : v; }
     return statements(null);
   }
   var MULT = { '': 1, kb: 1024, mb: 1048576, gb: 1073741824, tb: 1099511627776 };
@@ -1342,10 +1432,13 @@ var LOOP_WIN = (function () {
   var dkey = function (d) { var m = /^(\d\d)\/(\d\d)\/(\d{4}) (\d\d):(\d\d):(\d\d)/.exec(d._d) || []; return m.slice(3, 4).concat(m.slice(2, 3), m.slice(1, 2), m.slice(4)).join(''); };
   var LONGMONTH = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
   var longDate = function (d) { var m = /^(\d\d)\/(\d\d)\/(\d{4}) (.*)$/.exec(d._d); return m[1] + ' ' + LONGMONTH[+m[2] - 1] + ' ' + m[3] + ' ' + m[4]; };
+  var PSCO = 'System.Management.Automation.PSCustomObject';
   function prop(o, name) {
     if (o === null || o === undefined) return undefined;
+    if (o._hash) { if (Object.prototype.hasOwnProperty.call(o, low(name)) && low(name) !== '_hash') return o[low(name)]; if (low(name) === 'count') return keys(o).length - 1; return undefined; }
+    if (o._d !== undefined) return dateProp5(o, low(name));
     var k = low(name), keys_ = isObj(o) ? keys(o.p) : [], j;
-    if (isObj(o)) { for (j = 0; j < keys_.length; j++) if (low(keys_[j]) === k) return o.p[keys_[j]]; return undefined; }
+    if (isObj(o)) { for (j = 0; j < keys_.length; j++) if (low(keys_[j]) === k) return o.p[keys_[j]]; return k === 'count' && o._t !== PSCO ? 1 : undefined; }
     if (typeof o === 'string' && k === 'length') return o.length;
     if (Array.isArray(o)) { if (k === 'count' || k === 'length') return o.length; return o.map(function (x) { return prop(x, name); }).filter(function (x) { return x !== undefined; }); }
     if (k === 'count' || k === 'length') return 1;
@@ -1364,7 +1457,8 @@ var LOOP_WIN = (function () {
     if (v._e !== undefined) return v._e;
     if (v._d !== undefined) return v._d;
     if (v.k === 'sb') return v.src;
-    if (isObj(v)) return v.str || v._t;
+    if (isObj(v)) return v.str || (v._t === PSCO ? '@{' + keys(v.p).map(function (k) { return k + '=' + cell(v.p[k]); }).join('; ') + '}' : v._t);
+    if (v._hash) return 'System.Collections.Hashtable';
     return String(v);
   }
   var str = function (v) { return Array.isArray(v) ? v.map(str).join(' ') : cell(v); };       // a value in a string ("$x")
@@ -1468,6 +1562,7 @@ var LOOP_WIN = (function () {
     for (k = 0; k < items.length; k++) {
       var it = items[k];
       if (it && it._fmt !== undefined) { flush(); blocks.push(it._fmt); continue; }
+      if (it && it._hash) { flush(); keys(it).forEach(function (h) { if (h !== '_hash') run.push(obj('System.Collections.DictionaryEntry', { Name: it._names ? it._names[h] || h : h, Value: it[h] })); }); flush(); continue; }
       if (isObj(it)) { if (run.length && (run[0]._t !== it._t)) flush(); run.push(it); continue; }
       flush();
       if (it && it._host !== undefined) { blocks.push(it._host); continue; }
@@ -1491,10 +1586,14 @@ var LOOP_WIN = (function () {
   }
   var CLASS = function (name) { return 'Microsoft.PowerShell.Commands.' + name.replace(/-/g, '') + 'Command'; };
   /* ctx: the PC, the scope, the text being run (src) and the script's path (file), what has been output so far (items) and the errors. */
-  function Ctx(pc, scope, src, file) { this.pc = pc; this.scope = scope; this.src = src; this.file = file || null; this.items = []; this.errs = []; this.cur = undefined; }
-  Ctx.prototype.child = function (src, file) { var c = new Ctx(this.pc, new Scope(this.scope), src, file); return c; };
+  function Ctx(pc, scope, src, file) { this.pc = pc; this.scope = scope; this.src = src; this.file = file || null; this.items = []; this.errs = []; this.cur = undefined; this.tries = 0; this.using = null; }
+  Ctx.prototype.child = function (src, file) { var c = new Ctx(this.pc, new Scope(this.scope), src, file); c.tries = this.tries; c.using = this.using; c.cur = this.cur; return c; };
   /* A non-terminating error: shown, and the command carries on. */
-  Ctx.prototype.error = function (el, msg, cat, fq) { var t = psErrText(this, el.at, el.end, el.who, msg, cat, fq); this.errs.push(t); this.pc.err = t; };
+  Ctx.prototype.error = function (el, msg, cat, fq) {
+    var t = psErrText(this, el.at, el.end, el.who, msg, cat, fq), ea = el.ea || low(cell(this.scope.get('erroractionpreference')) || '');      // Level 5: -ErrorAction Stop makes it one that try can catch
+    if (ea === 'stop') throw new PsErr(t); if (/^(silentlycontinue|ignore)$/.test(ea)) return;
+    this.errs.push(t); this.pc.err = t;
+  };
   Ctx.prototype.stop = function (el, msg, cat, fq) { throw new PsErr(psErrText(this, el.at, el.end, el.who, msg, cat, fq)); };
 
   function ev(e, ctx) {
@@ -1505,16 +1604,19 @@ var LOOP_WIN = (function () {
       case 'xstr': return e.parts.map(function (p) { return typeof p === 'string' ? p : str(p.k === 'var' ? ev(p, ctx) : one(runStmts(p.body, ctx))); }).join('');
       case 'var': return varGet(e.v, ctx);
       case 'arr': return e.items.map(function (x) { return ev(x, ctx); });
-      case 'paren': return one(runPipe(e.p, ctx));
-      case 'sub': return one(runStmts(e.body, ctx));
+      case 'paren': return one(hold(ctx, function () { return runPipe(e.p, ctx); }));
+      case 'sub': return one(hold(ctx, function () { return runStmts(e.body, ctx); }));
       case 'asub': return runStmts(e.body, ctx);
       case 'sb': return e;
-      case 'hash': var h = { _hash: true }; e.pairs.forEach(function (p) { h[low(p[0])] = p[1].k === 'sb' ? p[1] : ev(p[1], ctx); }); return h;
+      case 'hash': var h = { _hash: true }; Object.defineProperty(h, '_names', { value: {}, enumerable: false }); e.pairs.forEach(function (p) { h[low(p[0])] = p[1].k === 'sb' ? p[1] : ev(p[1], ctx); h._names[low(p[0])] = p[0]; }); return h;
+      case 'val': return e.v;
+      case 'range': a = num(ev(e.l, ctx)); b = num(ev(e.r, ctx)); v = []; if (Math.abs(b - a) > 20000) return v; for (; a !== b; a += a < b ? 1 : -1) v.push(a); v.push(b); return v;
+      case 'txt': return text5(e.op, ev(e.l, ctx), ev(e.r, ctx));
       case 'mem': v = ev(e.o, ctx); a = prop(v, e.name); return a === undefined ? null : a;
       case 'idx': v = ev(e.o, ctx); a = num(ev(e.i, ctx)); if (Array.isArray(v)) { b = v[a < 0 ? v.length + a : a]; return b === undefined ? null : b; } if (typeof v === 'string') return v.charAt(a) || null; return a === 0 ? v : null;
       case 'call': return method(ev(e.o, ctx), e.name, e.args.map(function (x) { return ev(x, ctx); }), e, ctx);
       case 'static': return staticCall(e, ctx);
-      case 'cast': v = ev(e.e, ctx); if (e.t === 'int') return Math.round(num(v)); if (e.t === 'double' || e.t === 'decimal' || e.t === 'long') return num(v); if (e.t === 'string') return str(v); if (e.t === 'bool') return truthy(v); return v;
+      case 'cast': v = ev(e.e, ctx); if (e.t === 'pscustomobject') return custom5(v); if (e.t === 'datetime') return date5(v); if (e.t === 'int') return Math.round(num(v)); if (e.t === 'double' || e.t === 'decimal' || e.t === 'long') return num(v); if (e.t === 'string') return str(v); if (e.t === 'bool') return truthy(v); return v;
       case 'not': return !truthy(ev(e.e, ctx));
       case 'neg': return -num(ev(e.e, ctx));
       case 'cmp': return compare(e.op, ev(e.l, ctx), ev(e.r, ctx), e.cs);
@@ -1535,6 +1637,8 @@ var LOOP_WIN = (function () {
     var k = low(name), pc = ctx.pc, v;
     if (k === 'true') return true; if (k === 'false') return false; if (k === 'null') return null;
     if (k === '_' || k === 'psitem') return ctx.cur === undefined ? null : ctx.cur;
+    if (/^using:/.test(k)) { if (!ctx.using) throw new PsErr('A Using variable cannot be retrieved. A Using variable can be used only with Invoke-Command, Start-Job, or InlineScript in the script workflow. When it is used with Invoke-Command, the Using variable is valid only if the script block is invoked on a remote computer.\nAt line:1 char:1\n+ ' + ctx.src.split('\n')[0] + '\n+ ~\n    + CategoryInfo          : InvalidOperation: (:) [], RuntimeException\n    + FullyQualifiedErrorId : UsingWithoutInvokeCommand'); v = ctx.using.get(k.slice(6)); return v === undefined ? null : v; }
+    k = k.replace(/^(script|global|local):/, '');
     if (/^env:/.test(k)) { var ev_ = { computername: HOST, username: pc.who(), userprofile: 'C:\\Users\\' + pc.who(), windir: 'C:\\WINDOWS', systemroot: 'C:\\WINDOWS', os: 'Windows_NT', userdomain: pc.dom ? NETBIOS : HOST, logonserver: '\\\\' + (pc.dom ? 'DC01' : HOST), homedrive: 'C:', homepath: '\\Users\\' + pc.who(), temp: 'C:\\Users\\' + pc.who() + '\\AppData\\Local\\Temp' }[k.slice(4)]; return ev_ === undefined ? null : ev_; }
     v = ctx.scope.get(k); if (v !== undefined) return v;
     if (k === 'home') return 'C:\\Users\\' + pc.who();
@@ -1543,7 +1647,7 @@ var LOOP_WIN = (function () {
     return null;
   }
   function method(v, name, args, e, ctx) {
-    var m = low(name);
+    var m = low(name), d5 = v && v._d !== undefined ? dateMethod5(v, m, args) : undefined; if (d5 !== undefined) return d5;
     if (typeof v === 'string') {
       if (m === 'toupper') return v.toUpperCase(); if (m === 'tolower') return v.toLowerCase(); if (m === 'trim') return v.trim();
       if (m === 'contains') return v.indexOf(str(args[0])) >= 0; if (m === 'startswith') return v.indexOf(str(args[0])) === 0; if (m === 'endswith') return v.slice(-str(args[0]).length) === str(args[0]);
@@ -1565,18 +1669,27 @@ var LOOP_WIN = (function () {
   /* Statements: what each outputs goes to ctx.items. Errors that stop a statement are shown, and the next statement still runs. */
   function runStmts(stmts, ctx) {
     var saved = ctx.items, out = []; ctx.items = out;
-    try { stmts.forEach(function (s) { runStmt(s, ctx); }); } finally { ctx.items = saved; }
+    try { runBody(stmts, ctx); } catch (e) { if (!(e instanceof Ret)) throw e; } finally { ctx.items = saved; }
     return out;
   }
+  /* The statements of a block, one after another. An error that stops one is shown, and the next still runs, unless a `try` is waiting for it or it was thrown. */
+  function Ret() {} function Brk() {} function Cnt() {}
+  function runBody(stmts, ctx) {
+    for (var j = 0; j < stmts.length; j++) try { runStmt(stmts[j], ctx); } catch (e) { if (!(e instanceof PsErr) || e.thrown || ctx.tries) throw e; (e.out || []).forEach(function (x) { ctx.items.push(x); }); ctx.errs.push(e.text); ctx.pc.err = e.text; }
+  }
+  /* One time round a loop: false when `break` ended it. */
+  function round5(body, ctx) { try { runBody(body, ctx); } catch (e) { if (e instanceof Brk) return false; if (!(e instanceof Cnt)) throw e; } return true; }
   function runStmt(s, ctx) {
-    if (s.k === 'set') { var v = one(runPipe(s.val, ctx)); if (/^env:/i.test(s.v)) return; ctx.scope.set(s.v, v); return; }
-    if (s.k === 'foreach') { var list = flat(one(runPipe(s.coll, ctx))); list.forEach(function (x) { ctx.scope.set(s.v, x); s.body.forEach(function (b) { runStmt(b, ctx); }); }); return; }
+    if (s.k === 'set') { var v = s.st ? one(hold(ctx, function () { return runStmts([s.st], ctx); })) : s.val.length === 1 && s.val[0].k === 'expr' ? ev(s.val[0].e, ctx) : one(hold(ctx, function () { return runPipe(s.val, ctx); })); if (/^env:/i.test(s.v)) return; if (s.op) v = sum5(s.op, ctx.scope.get(s.v), v, ctx); if (s.t) v = ev({ k: 'cast', t: s.t, e: { k: 'val', v: v } }, ctx); ctx.scope.set(s.v, v); return; }
+    if (s.k === 'foreach') { var list = flat(one(runPipe(s.coll, ctx))); for (var q = 0; q < list.length; q++) { ctx.scope.set(s.v, list[q]); if (!round5(s.body, ctx)) break; } return; }
     if (s.k === 'if') {
-      for (var j = 0; j < s.arms.length; j++) if (truthy(one(runPipe(s.arms[j].cond, ctx)))) { s.arms[j].body.forEach(function (b) { runStmt(b, ctx); }); return; }
-      if (s.els) s.els.forEach(function (b) { runStmt(b, ctx); });
+      for (var j = 0; j < s.arms.length; j++) if (truthy(one(runPipe(s.arms[j].cond, ctx)))) { runBody(s.arms[j].body, ctx); return; }
+      if (s.els) runBody(s.els, ctx);
       return;
     }
-    var got = runPipe(s.els, ctx);
+    if (s.k !== 'pipe') return runStmt5(s, ctx);
+    var got;
+    try { got = runPipe(s.els, ctx); } catch (e) { if (e instanceof PsErr && e.out) { e.out.forEach(function (x) { ctx.items.push(x); }); e.out = null; } throw e; }
     if (s.els.redirect) { ctx.pc.psWrite(ctx, s.els, str(ev(s.els.redirect.to, ctx)), got, s.els.redirect.add); return; }
     got.forEach(function (x) { ctx.items.push(x); });
   }
@@ -1588,12 +1701,14 @@ var LOOP_WIN = (function () {
     var text = outDefault(items.filter(function (x) { return !(x && x._host !== undefined); }));
     this.writeFile(where, text === '' ? '' : text + '\n', add);
   };
+  /* Runs something whose output goes into a variable or an expression, not to the screen: the practice PC's own notes stay out of it. */
+  function hold(ctx, fn) { var pc = ctx.pc; pc.held = (pc.held || 0) + 1; try { return fn(); } finally { pc.held--; } }
   function runPipe(els, ctx) {
     var data = null, k;
     for (k = 0; k < els.length; k++) {
       var el = els[k];
       if (el.k === 'expr') { var v = ev(el.e, ctx); data = v && v.k === 'sb' ? [v] : flat(v); continue; }
-      data = runCmd(el, ctx, k === 0 ? null : data, k < els.length - 1);
+      data = runCmd(el, ctx, k === 0 ? null : data, k < els.length - 1 || ctx.pc.held > 0);
     }
     return data || [];
   }
@@ -1628,7 +1743,7 @@ var LOOP_WIN = (function () {
      (the .NET type an error names for a parameter). A name may be shortened to any unique beginning, as in PowerShell. */
   function bind(el, spec, ctx) {
     var named = (spec.pos || []).concat(spec.named || []), sws = (spec.sw || []).concat(['Verbose', 'Debug', 'WhatIf']), all = named.concat(sws).concat(['ErrorAction', 'Confirm']), b = { _pos: [] }, k, posAt = 0;
-    var find = function (p) { var l = low(p), hit = all.filter(function (x) { return low(x) === l; }); if (!hit.length) hit = all.filter(function (x) { return low(x).indexOf(l) === 0; }); return hit.length === 1 ? hit[0] : hit.length > 1 ? hit : null; };
+    var find = function (p) { var l = low(p) === 'ea' ? 'erroraction' : low(p), hit = all.filter(function (x) { return low(x) === l; }); if (!hit.length) hit = all.filter(function (x) { return low(x).indexOf(l) === 0; }); return hit.length === 1 ? hit[0] : hit.length > 1 ? hit : null; };
     for (k = 0; k < el.args.length; k++) {
       var a = el.args[k];
       if (a.p !== undefined) {
@@ -1653,7 +1768,10 @@ var LOOP_WIN = (function () {
 
   /* One command of a pipeline: a cmdlet, an alias, a script (.\name.ps1), or a program such as ipconfig. */
   function runCmd(el, ctx, input, piped) {
-    var pc = ctx.pc, raw = el.name, l = low(raw), name = ALIAS[l] || raw, c = CMDLETS[low(name)];
+    el = ready5(el, ctx); if (el.ran) return el.ran;
+    if (/^(silentlycontinue|ignore)$/.test(el.ea || '') && !el.quiet) { el.quiet = true; try { return runCmd(el, ctx, input, piped); } catch (e) { if (e instanceof PsErr) return []; throw e; } finally { el.quiet = false; } }
+    var pc = ctx.pc, raw = el.name, l = low(raw), name = ALIAS[l] || raw, c = CMDLETS[low(name)], fn = ctx.scope.get('function:' + low(name));
+    if (fn) return callFn(fn, el, ctx, input);
     if (pc.remoteNow()) { var rr = remoteCmd(el, ctx, input, piped); if (rr) return rr; }     // Level 4: a session on DC01
     el.who = c ? c.name : raw;
     if (/\.ps1$/i.test(raw)) return pc.script(el, ctx, raw);
@@ -2307,13 +2425,8 @@ var LOOP_WIN = (function () {
     if (f.text === null) return [];
     var sub = ctx.child(f.text, full), stmts;
     try { stmts = psParse(f.text); } catch (e) { if (e instanceof PsSyntax) throw new PsErr(parseErrText(sub, e)); throw e; }
-    var out = [];
-    stmts.forEach(function (s) {
-      var saved = sub.items; sub.items = out;
-      try { runStmt(s, sub); } catch (e) { if (e instanceof PsErr) { sub.errs.push(e.text); pc.err = e.text; } else throw e; } finally { sub.items = saved; }
-    });
-    sub.errs.forEach(function (e) { ctx.errs.push(e); });
-    return out;
+    if (el.op === '.') sub.scope = ctx.scope;       // Level 5: `. .\\tools.ps1` keeps the script's functions and variables
+    return call5(el, ctx, sub, stmts, stmts[0] && stmts[0].k === 'param' ? stmts[0].params : null, raw);
   };
   function parseErrText(ctx, e) {
     var src = ctx.src, at = Math.min(e.at, src.length), before = src.slice(0, at), ln = before.split('\n').length, ls = before.lastIndexOf('\n') + 1, le = src.indexOf('\n', at); if (le < 0) le = src.length;
@@ -2327,7 +2440,7 @@ var LOOP_WIN = (function () {
     try { stmts = psParse(text); } catch (e) { if (e instanceof PsSyntax) { var t = parseErrText(ctx, e); this.err = t; return t + '\n'; } throw e; }
     for (k = 0; k < stmts.length; k++) {
       var out = []; ctx.errs = []; ctx.items = out;
-      try { runStmt(stmts[k], ctx); } catch (e) { if (e instanceof PsErr) { ctx.errs.push(e.text); this.err = e.text; } else throw e; }
+      try { runStmt(stmts[k], ctx); } catch (e) { if (e instanceof PsErr) { (e.out || []).forEach(function (x) { out.push(x); }); ctx.errs.push(e.text); this.err = e.text; } else if (!(e instanceof Ret || e instanceof Brk || e instanceof Cnt)) throw e; }
       if (ctx.errs.length) blocks.push(ctx.errs.join('\n\n') + '\n');
       if (out.length) blocks.push(outDefault(out));
       if (ctx.ask || this.closed || this.shells[this.shells.length - 1] !== frame) break;
@@ -2999,7 +3112,7 @@ var LOOP_WIN = (function () {
   /* Get-WinEvent: a log, newest first, or a filter of LogName, Id, Level and ProviderName. */
   var LOGS = ['Application', 'Security', 'Setup', 'System'];
   def('Get-WinEvent', 'diag', { pos: ['LogName'], named: ['MaxEvents', 'FilterHashtable', 'ListLog', 'ProviderName', 'ComputerName', 'FilterXPath', 'Path'], sw: ['Oldest', 'Force'], type: { LogName: 'System.String[]', MaxEvents: 'System.Int64' } }, function (el, ctx) {
-    var b = bind(el, this.spec, ctx), pc = ctx.pc, h = b.FilterHashtable, out = [], logs, ids = null, lv = null, prov = null;
+    var b = bind(el, this.spec, ctx), pc = ctx.pc, h = b.FilterHashtable, out = [], logs, ids = null, lv = null, prov = null, since = null;
     pc.key('Get-WinEvent');
     if (b.FilterXPath !== undefined || b.Path !== undefined) return [MISSING];
     if (b.ListLog !== undefined) {
@@ -3009,7 +3122,7 @@ var LOOP_WIN = (function () {
     }
     if (h !== undefined) {
       if (!h || !h._hash) ctx.stop(el, 'Cannot bind parameter \'FilterHashtable\'. Cannot convert the "' + cell(h) + '" value of type "' + typeName(h) + '" to type "System.Collections.Hashtable".', 'InvalidArgument: (:) [Get-WinEvent], ParameterBindingException', 'CannotConvertArgumentNoMessage,Microsoft.PowerShell.Commands.GetWinEventCommand');
-      logs = h.logname === undefined ? null : names(h.logname); ids = h.id === undefined ? null : flat(h.id).map(num); lv = h.level === undefined ? null : flat(h.level).map(num); prov = h.providername === undefined ? null : names(h.providername);
+      logs = h.logname === undefined ? null : names(h.logname); ids = h.id === undefined ? null : flat(h.id).map(num); lv = h.level === undefined ? null : flat(h.level).map(num); prov = h.providername === undefined ? null : names(h.providername); since = h.starttime === undefined ? null : date5(h.starttime);
       if (!logs && !prov) ctx.stop(el, 'No events were found that match the specified selection criteria.', 'ObjectNotFound: (:) [Get-WinEvent], Exception', 'NoMatchingEventsFound,Microsoft.PowerShell.Commands.GetWinEventCommand');
       if (!logs) logs = LOGS;
     } else {
@@ -3023,7 +3136,7 @@ var LOOP_WIN = (function () {
       real.forEach(function (r) { if (known.indexOf(r) < 0) known.push(r); });
     });
     if (known.indexOf('Security') >= 0 && !pc.admin) ctx.stop(el, 'Attempted to perform an unauthorized operation.', 'NotSpecified: (:) [Get-WinEvent], UnauthorizedAccessException', 'System.UnauthorizedAccessException,Microsoft.PowerShell.Commands.GetWinEventCommand');
-    known.forEach(function (log) { pc.logs[log].forEach(function (e) { if ((!ids || ids.indexOf(e[1]) >= 0) && (!lv || lv.indexOf(e[2]) >= 0) && (!prov || prov.some(function (p) { return wildRe(p).test(e[3]); }))) out.push(pc.evObj(e, log)); }); });
+    known.forEach(function (log) { pc.logs[log].forEach(function (e) { if ((!ids || ids.indexOf(e[1]) >= 0) && (!lv || lv.indexOf(e[2]) >= 0) && (!since || dkey(dt(e[0])) >= dkey(since)) && (!prov || prov.some(function (p) { return wildRe(p).test(e[3]); }))) out.push(pc.evObj(e, log)); }); });
     out.sort(function (x, y) { var a = dkey(x.p.TimeCreated), c = dkey(y.p.TimeCreated); return a < c ? 1 : a > c ? -1 : 0; });
     if (b.Oldest) out.reverse();
     if (b.MaxEvents !== undefined) out = out.slice(0, num(b.MaxEvents));
@@ -3706,7 +3819,7 @@ var LOOP_WIN = (function () {
     if (got.bl !== want.bl) return want.bl > 0 && got.bl === 0 ? 'BitLocker isn’t suspended, so a firmware update would bring up the recovery screen. `Suspend-BitLocker -MountPoint "C:" -RebootCount 1` suspends it until the next restart.' : want.bl > 0 && got.bl === -1 ? 'BitLocker is suspended until someone resumes it. `-RebootCount 1` lets it resume by itself after one restart.' : want.bl === 0 && got.bl !== 0 ? 'BitLocker is still suspended, so drive C isn’t protected. `Resume-BitLocker -MountPoint "C:"` turns protection back on.' : 'BitLocker isn’t in the state asked for.';
     /* the domain's accounts */
     if (want.ad && got.ad) for (k in want.ad) {
-      var w = want.ad[k], g = got.ad[k], s = start.ad ? start.ad[k] : w;
+      var w = want.ad[k], g = got.ad[k], s = start.ad && start.ad[k] || { pw: '', must: false };
       if (g.locked && !w.locked) return w.n + '’s domain account is still locked out. On DC01, `Unlock-ADAccount -Identity ' + w.n + '` unlocks it.';
       if (g.pw !== w.pw) return w.pw !== s.pw && g.pw === s.pw ? w.n + '’s password hasn’t been reset yet. On DC01, `Set-ADAccountPassword -Identity ' + w.n + ' -Reset` asks for the new one.' : w.pw === s.pw ? w.n + '’s password was reset, and ' + w.n + ' still knows the old one: unlocking was all that was needed.' : w.n + '’s new password isn’t the one asked for.';
       if (g.must !== w.must) return w.must ? w.n + ' should have to choose a new password at the next sign-in: `Set-ADUser -Identity ' + w.n + ' -ChangePasswordAtLogon $true`.' : w.n + ' shouldn’t be made to change their password.';
@@ -3769,6 +3882,7 @@ var LOOP_WIN = (function () {
      waiting on (`ask`; `hide` if the answer is a password). A restart or shutdown that is counting down stays waiting (`pend`: r or s),
      where a script's end plays it; and `err` is the last line's alone. */
   function run(code, opts) {
+    HOST = 'OFFICE-PC14';
     var sim = new PC(), screen = [], outs = [], said = [], lines = String(code || '').split('\n'), i, line, out, hidden, end, live = !!(opts && opts.live), buf = null;
     /* Command Prompt leaves a blank line before its prompt, and PowerShell doesn't: each entry on the screen keeps what goes before it. */
     var sepNow = function () { return sim.ps() ? '\n' : '\n\n'; };
@@ -3811,6 +3925,624 @@ var LOOP_WIN = (function () {
     return { screen: text, err: buf ? null : sim.err, sim: sim, outs: outs, said: said, ask: live && !!sim.pending && !buf, hide: live && !!(sim.pending && sim.pending.hide), blank: live && !!(sim.pending && sim.pending.blank), closed: sim.closed, pend: live && !sim.closed && sim.sys.pend ? sim.sys.pend : '', more: buf ? buf.lines.length : 0 };
   }
 
+  /* ════════════ Many PCs, and the desk itself (Level 5) ════════════
+     PowerShell grown into a language for real jobs: functions with parameters, `try` and `catch`, objects of your own, CSV files in and out,
+     splatting, and Invoke-Command on the office's other PCs (@fleet: RECEPTION-PC, OFFICE-PC15, and OFFICE-PC16, which is switched off),
+     each a practice PC of its own. winget, with a catalogue of a few programs whose versions stand still. Crashes: stop-code events,
+     Win32_ReliabilityRecords, the disk's own health, and the memory test, booked with bcdedit. New accounts and groups on DC01.
+     A new PC straight from the box (@newpc), renamed and joined to the domain. Everything starts as it already was, so Levels 1 to 4
+     see nothing new. */
+
+  /* ── the language ── */
+  /* An error as `catch` sees it in $_: its message is what was shown, without the command's name or the lines that say where. */
+  var ERR_T = 'System.Management.Automation.ErrorRecord', errRec = function (e) {
+    var head = String(e.text).split(/\n(?:At (?:line:|[A-Za-z]:\\)|    \+ )/)[0].replace(/\n/g, ' '), msg = e.msg !== undefined ? e.msg : head.replace(/^[\w.\\-]+ : /, ''), o;
+    o = obj(ERR_T, { Exception: obj('System.Exception', { Message: msg }), FullyQualifiedErrorId: ((/FullyQualifiedErrorId : (.*)/.exec(e.text) || [])[1] || '').trim() });
+    o.str = msg; o.err = e.text; return o;
+  };
+  TYPES[ERR_T] = { custom: function (list) { return list.map(function (o) { return o.err; }).join('\n'); } };
+  function runStmt5(s, ctx) {
+    var pc = ctx.pc, v, j, keep, list;
+    if (s.k === 'param') return;
+    if (s.k === 'function') { ctx.scope.set('function:' + low(s.name), { k: 'sb', body: s.sb.body, src: s.sb.src, full: s.sb.full, name: s.name, params: s.params, file: ctx.file }); return; }
+    if (s.k === 'return') { if (s.val) runPipe(s.val, ctx).forEach(function (x) { ctx.items.push(x); }); throw new Ret(); }
+    if (s.k === 'break') throw new Brk();
+    if (s.k === 'continue') throw new Cnt();
+    if (s.k === 'throw') {
+      if (!s.val && ctx.caught) { ctx.caught.thrown = true; throw ctx.caught; }
+      v = s.val ? str(one(runPipe(s.val, ctx))) : 'ScriptHalted';
+      var e5 = new PsErr(psErrText(ctx, s.at, s.end, '', v, 'OperationStopped: (' + v + ':String) [], RuntimeException', v)); e5.thrown = true; e5.msg = v; throw e5;
+    }
+    if (s.k === 'try') {
+      keep = [ctx.cur, ctx.caught]; ctx.tries++;
+      try {
+        try { runBody(s.body, ctx); ctx.tries--; } catch (e) {
+          ctx.tries--;
+          if (!(e instanceof PsErr) || !s.catches.length) throw e;
+          (e.out || []).forEach(function (x) { ctx.items.push(x); });
+          ctx.cur = errRec(e); ctx.caught = e; e.out = null; runBody(s.catches[0], ctx);
+        }
+      } finally { ctx.cur = keep[0]; ctx.caught = keep[1]; if (s.fin) runBody(s.fin, ctx); }
+      return;
+    }
+    if (s.k === 'while' || s.k === 'do' || s.k === 'for') {
+      if (s.init) runStmt(s.init, ctx);
+      for (j = 0; ; j++) {
+        if (j > 5000) throw new PsErr('(This loop has gone round 5,000 times, so the practice PC stopped it. On a real PC, Ctrl+C stops a loop that never ends.)');
+        if (s.k !== 'do' && s.cond && !truthy(one(runPipe(s.cond, ctx)))) return;
+        if (!round5(s.body, ctx)) return;
+        if (s.iter) runStmt(s.iter, ctx);
+        if (s.k === 'do' && truthy(one(runPipe(s.cond, ctx))) === s.until) return;
+      }
+    }
+    if (s.k === 'switch') {
+      keep = ctx.cur; list = flat(one(runPipe(s.val, ctx)));
+      try {
+        list.forEach(function (x) {
+          var hit = false; ctx.cur = x;
+          s.arms.forEach(function (a) { var ok5 = a.cond.k === 'sb' ? truthy(one(each(a.cond, ctx, x))) : order(x, ev(a.cond, ctx), false) === 0; if (ok5) { hit = true; runBody(a.body, ctx); } });
+          if (!hit && s.els) runBody(s.els, ctx);
+        });
+      } catch (e) { if (!(e instanceof Brk)) throw e; } finally { ctx.cur = keep; }
+      return;
+    }
+    if (s.k === 'put') {
+      v = s.val.length === 1 && s.val[0].k === 'expr' ? ev(s.val[0].e, ctx) : one(hold(ctx, function () { return runPipe(s.val, ctx); }));
+      var o = ev(s.to.o, ctx), nm = s.to.k === 'mem' ? s.to.name : null, ix = s.to.k === 'idx' ? ev(s.to.i, ctx) : null;
+      if (s.op) v = sum5(s.op, ev(s.to, ctx), v, ctx);
+      if (o && o._hash) { nm = nm || cell(ix); o[low(nm)] = v; if (o._names) o._names[low(nm)] = nm; return; }
+      if (Array.isArray(o) && ix !== null) { o[num(ix) < 0 ? o.length + num(ix) : num(ix)] = v; return; }
+      if (isObj(o) && nm && prop(o, nm) !== undefined) { o.p[propName(o, nm)] = v; return; }
+      throw new PsErr(psErrText(ctx, s.at, s.end, '', 'The property \'' + (nm || cell(ix)) + '\' cannot be found on this object. Verify that the property exists and can be set.', 'InvalidOperation: (:) [], RuntimeException', 'PropertyAssignmentException'));
+    }
+    throw new Error('ps: cannot run ' + s.k);
+  }
+  /* += and the rest: a list grows, text is joined, numbers add up, and nothing plus something is the something. */
+  function sum5(op, a, b, ctx) {
+    if (op === '+') { if (Array.isArray(a)) return a.concat(b === null || b === undefined ? [] : b); if (a === null || a === undefined) return b; if (isObj(a)) throw new PsErr('Method invocation failed because [' + a._t + '] does not contain a method named \'op_Addition\'.\nAt line:1 char:1\n+ ' + ctx.src.split('\n')[0] + '\n+ ~\n    + CategoryInfo          : InvalidOperation: (op_Addition:String) [], RuntimeException\n    + FullyQualifiedErrorId : MethodNotFound'); }
+    return ev({ k: 'bin', op: op, l: { k: 'val', v: a === undefined ? null : a }, r: { k: 'val', v: b } }, ctx);
+  }
+  var commas = function (x, d) { return x.toFixed(d).replace(/\B(?=(\d{3})+(?!\d))/g, function (m, g, at, all) { return all.indexOf('.') >= 0 && at > all.indexOf('.') ? '' : ','; }); };
+  function text5(op, a, b) {
+    if (op === 'join') return flat(a).map(cell).join(str(b));
+    if (op === 'split') return cell(a).split(new RegExp(cell(flat(b)[0]), 'i'));
+    if (op === 'replace') { var r = flat(b), f = function (x) { return cell(x).replace(new RegExp(cell(r[0]), 'gi'), r.length > 1 ? cell(r[1]) : ''); }; return Array.isArray(a) ? a.map(f) : f(a); }
+    var vals = flat(b);
+    return cell(a).replace(/\{(\d+)(?:,(-?\d+))?(?::([^}]*))?\}/g, function (m, i, w, f) {
+      var v = vals[+i], t = cell(v), d;
+      if (f && v && v._d !== undefined) t = dateText(v, f);
+      else if (f && typeof v === 'number' && (d = /^([ndxpc])(\d*)$/i.exec(f))) { var c = low(d[1]), k = d[2] === '' ? null : +d[2]; t = c === 'n' ? commas(v, k === null ? 2 : k) : c === 'p' ? commas(v * 100, k === null ? 2 : k) + '%' : c === 'c' ? '£' + commas(v, k === null ? 2 : k) : c === 'd' ? String(Math.round(v)) : Math.round(v).toString(16); if (c === 'x' && d[1] === 'X') t = t.toUpperCase(); if ((c === 'x' || c === 'd') && k) while (t.length < k) t = '0' + t; }
+      if (w) t = +w < 0 ? pad(t, -w) : lpad(t, +w);
+      return t;
+    });
+  }
+  TYPES['System.Collections.DictionaryEntry'] = { table: [['Name', 30, '', 'Name'], ['Value', null, '', function (o) { return cell(o.p.Value); }]] };
+  /* [PSCustomObject]@{ ... }: an object with the properties in the order they were written. */
+  function custom5(v) { if (!v || !v._hash) return v; var p = {}; keys(v).forEach(function (k) { if (k !== '_hash') p[v._names ? v._names[k] || k : k] = v[k]; }); return obj(PSCO, p); }
+
+  /* ── dates ── */
+  var DAYS5 = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'], two = function (n) { return (n < 10 ? '0' : '') + n; };
+  var js5 = function (d) { var m = /^(\d\d)\/(\d\d)\/(\d{4}) (\d\d):(\d\d):(\d\d)/.exec(d._d); return new Date(Date.UTC(+m[3], +m[2] - 1, +m[1], +m[4], +m[5], +m[6])); };
+  var of5 = function (j) { return dt(two(j.getUTCDate()) + '/' + two(j.getUTCMonth() + 1) + '/' + j.getUTCFullYear() + ' ' + two(j.getUTCHours()) + ':' + two(j.getUTCMinutes()) + ':' + two(j.getUTCSeconds())); };
+  function dateText(d, f) {
+    var j = js5(d), M = j.getUTCMonth(), H = j.getUTCHours();
+    if (f.length === 1) f = { d: 'dd/MM/yyyy', D: 'dd MMMM yyyy', t: 'HH:mm', T: 'HH:mm:ss', s: 'yyyy-MM-ddTHH:mm:ss', g: 'dd/MM/yyyy HH:mm', G: 'dd/MM/yyyy HH:mm:ss' }[f] || f;
+    return f.replace(/yyyy|yy|MMMM|MMM|MM|M|dddd|ddd|dd|d|HH|H|hh|h|mm|m|ss|s|tt/g, function (t) {
+      return { yyyy: j.getUTCFullYear(), yy: two(j.getUTCFullYear() % 100), MMMM: LONGMONTH[M], MMM: LONGMONTH[M].slice(0, 3), MM: two(M + 1), M: M + 1, dddd: DAYS5[j.getUTCDay()], ddd: DAYS5[j.getUTCDay()].slice(0, 3), dd: two(j.getUTCDate()), d: j.getUTCDate(), HH: two(H), H: H, hh: two(H % 12 || 12), h: H % 12 || 12, mm: two(j.getUTCMinutes()), m: j.getUTCMinutes(), ss: two(j.getUTCSeconds()), s: j.getUTCSeconds(), tt: H < 12 ? 'AM' : 'PM' }[t];
+    });
+  }
+  function dateMethod5(v, m, args) {
+    var s = { adddays: 86400, addhours: 3600, addminutes: 60 }[m]; if (s) return of5(new Date(js5(v).getTime() + num(args[0]) * s * 1000));
+    if (m === 'addmonths') { var j = js5(v); j.setUTCMonth(j.getUTCMonth() + num(args[0])); return of5(j); }
+    if (m === 'tostring') return args.length ? dateText(v, cell(args[0])) : v._d;
+    if (m === 'toshortdatestring') return dateText(v, 'd');
+    return undefined;
+  }
+  function dateProp5(d, k) { var j = js5(d); return { year: j.getUTCFullYear(), month: j.getUTCMonth() + 1, day: j.getUTCDate(), hour: j.getUTCHours(), minute: j.getUTCMinutes(), dayofweek: en(DAYS5[j.getUTCDay()], j.getUTCDay()), date: dt(d._d.slice(0, 10) + ' 00:00:00') }[k]; }
+  function date5(v) { if (v && v._d !== undefined) return v; var m = /^(\d{4})-(\d\d)-(\d\d)(?:[T ](\d\d):(\d\d)(?::(\d\d))?)?$/.exec(cell(v)), u = m || !/^\d\d\/\d\d\/\d{4}/.test(cell(v)) ? null : cell(v).split(/[\/ ]/); if (m) return dt(m[3] + '/' + m[2] + '/' + m[1] + ' ' + (m[4] || '00') + ':' + (m[5] || '00') + ':' + (m[6] || '00')); return u ? dt(u[1] + '/' + u[0] + '/' + u[2] + ' ' + (u[3] || '00:00:00')) : null; }      // a cast reads a date the American way round, whatever the PC's settings
+  def('Get-Date', 'u', { pos: ['Date'], named: ['Format', 'UFormat', 'Year', 'Month', 'Day'], sw: [] }, function (el, ctx) {
+    var b = bind(el, this.spec, ctx), d = b.Date !== undefined ? date5(b.Date) : dt(TODAY + ' ' + NOW + ':22');
+    if (b.UFormat !== undefined) return ['(The practice PC’s Get-Date takes -Format, such as `Get-Date -Format yyyy-MM-dd`.)'];
+    return [b.Format !== undefined ? dateText(d, cell(b.Format)) : d];
+  });
+
+  /* ── commands: what's settled before one runs, functions, and scripts with parameters ── */
+  /* Fills in @splatting, a name held in a variable (& $name), and -ErrorAction. */
+  function ready5(el, ctx) {
+    var a = el.args, sp = false, out = [], j, v;
+    if (el.ne) {
+      v = ev(el.ne, ctx);
+      if (v && v.k === 'sb') { var fake = { k: 'cmd', name: v.name || 'x', args: el.args, at: el.at, end: el.end }; fake.ran = callFn(v, fake, ctx, null); return fake; }
+      el = { k: 'cmd', name: cell(v), args: a, at: el.at, end: el.end, op: el.op };
+    }
+    for (j = 0; j < a.length; j++) {
+      if (a[j].splat === undefined) { out.push(a[j]); continue; }
+      sp = true; v = ctx.scope.get(a[j].splat);
+      if (v && v._hash) keys(v).forEach(function (k) { if (k !== '_hash') out.push({ p: v._names ? v._names[k] || k : k, v: { k: 'val', v: v[k] }, colon: true }); });
+      else flat(v).forEach(function (x) { out.push({ v: { k: 'val', v: x } }); });
+    }
+    if (sp) el = { k: 'cmd', name: el.name, args: out, at: el.at, end: el.end, op: el.op };
+    for (j = 0, el.ea = ''; j < el.args.length; j++) if (el.args[j].p !== undefined && /^(ea|erroract\w*)$/i.test(el.args[j].p)) { v = el.args[j].colon ? el.args[j].v : el.args[j + 1] && el.args[j + 1].v; if (v) el.ea = low(cell(ev(v, ctx))); }
+    return el;
+  }
+  /* A function's or script's parameters, filled from what was typed: by name, then in order, then from its defaults. */
+  function fill5(el, ctx, c, params, name, strict) {
+    var got = {}, extra = [], j, order_ = params.filter(function (p) { return p.t !== 'switch'; }), at = 0, k;
+    var bad = function (msg, cat, fq) { var e = new PsErr(psErrText(ctx, el.at, el.end, name, msg, cat, fq + ',' + name)); throw e; };
+    var fit = function (p, v) {
+      if (p.many) return flat(v);
+      if (/^(int|int32|long|double|decimal)$/.test(p.t || '')) { var n = num(v); if (isNaN(n)) bad('Cannot process argument transformation on parameter \'' + p.v + '\'. Cannot convert value "' + cell(v) + '" to type "System.' + (p.t === 'double' ? 'Double' : 'Int32') + '". Error: "Input string was not in a correct format."', 'InvalidData: (:) [' + name + '], ParameterBindingArgumentTransformationException', 'ParameterArgumentTransformationError'); return /^int/.test(p.t) ? Math.round(n) : n; }
+      if (p.t === 'string') v = str(v); if (p.t === 'bool') v = truthy(v); if (p.t === 'datetime') v = date5(v);
+      if (p.set && !p.set.some(function (x) { return low(x) === low(cell(v)); })) bad('Cannot validate argument on parameter \'' + p.v + '\'. The argument "' + cell(v) + '" does not belong to the set "' + p.set.join(',') + '" specified by the ValidateSet attribute. Supply an argument that is in the set and then try the command again.', 'InvalidData: (:) [' + name + '], ParameterBindingValidationException', 'ParameterArgumentValidationError');
+      return v;
+    };
+    for (j = 0; j < el.args.length; j++) {
+      var a = el.args[j];
+      if (a.p === undefined) { extra.push(ev(a.v, ctx)); continue; }
+      var hit = params.filter(function (p) { return low(p.v) === low(a.p); }); if (!hit.length) hit = params.filter(function (p) { return low(p.v).indexOf(low(a.p)) === 0; });
+      if (/^(ea|erroract\w*|verbose)$/i.test(a.p) && !hit.length) { if (!a.colon && !/^verb/i.test(a.p)) j++; continue; }
+      if (!hit.length) { if (strict) bad('A parameter cannot be found that matches parameter name \'' + a.p + '\'.', 'InvalidArgument: (:) [' + name + '], ParameterBindingException', 'NamedParameterNotFound'); extra.push('-' + a.p); continue; }
+      if (hit[0].t === 'switch') { got[low(hit[0].v)] = a.colon ? truthy(ev(a.v, ctx)) : true; continue; }
+      if (a.colon) { got[low(hit[0].v)] = fit(hit[0], ev(a.v, ctx)); continue; }
+      var nx = el.args[j + 1]; if (!nx || nx.p !== undefined) bad('Missing an argument for parameter \'' + hit[0].v + '\'. Specify a parameter of type \'System.' + (/^int/.test(hit[0].t || '') ? 'Int32' : hit[0].t === 'string' ? 'String' : 'Object') + '\' and try again.', 'InvalidArgument: (:) [' + name + '], ParameterBindingException', 'MissingArgument');
+      got[low(hit[0].v)] = fit(hit[0], ev(nx.v, ctx)); j++;
+    }
+    while (extra.length) { while (at < order_.length && got[low(order_[at].v)] !== undefined) at++; if (at >= order_.length) break; got[low(order_[at].v)] = fit(order_[at], extra.shift()); }
+    if (extra.length && strict) bad('A positional parameter cannot be found that accepts argument \'' + cell(extra[0]) + '\'.', 'InvalidArgument: (:) [' + name + '], ParameterBindingException', 'PositionalParameterNotFound');
+    c.scope.set('args', extra);
+    params.forEach(function (p) {
+      k = low(p.v);
+      if (got[k] === undefined) {
+        if (p.must) throw new PsErr('(PowerShell would ask for ' + p.v + ' here, because ' + name + ' marks it as Mandatory. On the practice PC, give it on the line: `' + name + ' -' + p.v + ' ...`.)');
+        got[k] = p.def ? fit(p, ev(p.def, c)) : p.t === 'switch' || p.t === 'bool' ? false : /^(int|int32|long|double|decimal)$/.test(p.t || '') ? 0 : p.t === 'string' ? '' : p.many ? [] : null;
+      }
+      c.scope.set(p.v, got[k]);
+    });
+  }
+  /* Runs a function's or script's body in its own context, and hands back what it output. */
+  function call5(el, ctx, c, body, params, name) {
+    var out = []; c.items = out;
+    if (params) fill5(el, ctx, c, params, name, params.some(function (p) { return p.adv; }) || (body[0] && body[0].adv)); else if (el.args) { c.scope.set('args', el.args.map(function (a) { return a.p !== undefined ? '-' + a.p : ev(a.v, ctx); })); }
+    try { hold(ctx, function () { runBody(body, c); }); } catch (e) { if (!(e instanceof Ret)) { if (e instanceof PsErr) { e.out = out.concat(e.out || []); c.errs.forEach(function (x) { ctx.errs.push(x); }); } throw e; } }
+    c.errs.forEach(function (x) { ctx.errs.push(x); }); if (c.ask) ctx.ask = true;
+    return out;
+  }
+  function callFn(fn, el, ctx, input) {
+    var c = new Ctx(ctx.pc, new Scope(ctx.scope), fn.full || ctx.src, fn.file || null), first = fn.body[0]; c.tries = ctx.tries; c.using = ctx.using; c.cur = ctx.cur;
+    if (input) c.scope.set('input', input);
+    return call5(el, ctx, c, fn.body, fn.params || (first && first.k === 'param' ? first.params : null), fn.name || 'x');
+  }
+
+  /* ── CSV files ── Export-Csv puts quotes round every value, and Windows PowerShell 5.1 adds a #TYPE line unless -NoTypeInformation is given. */
+  var csvLine = function (o, ks, d) { return ks.map(function (k) { var v = o.p[k]; return v === null || v === undefined ? '' : '"' + (Array.isArray(v) ? 'System.Object[]' : cell(v)).replace(/"/g, '""') + '"'; }).join(d); };
+  var csvText = function (list, d, bare) { var o = list[0], ks = keys(o.p); return (bare ? '' : '#TYPE ' + o._t + '\n') + ks.map(function (k) { return '"' + k + '"'; }).join(d) + '\n' + list.map(function (x) { return csvLine(x, ks, d); }).join('\n') + '\n'; };
+  var csvRead = function (text, d) {
+    var rows = [], row = [], cur = '', q = false, i, c, any = false;
+    var end = function () { row.push(cur); cur = ''; if (row.length > 1 || row[0] !== '' || any) rows.push(row); row = []; any = false; };
+    text = text.replace(/\r/g, '').replace(/^#TYPE.*\n/, '');
+    for (i = 0; i < text.length; i++) { c = text.charAt(i); if (q) { if (c === '"') { if (text.charAt(i + 1) === '"') { cur += '"'; i++; } else q = false; } else cur += c; } else if (c === '"') { q = true; any = true; } else if (c === d) { row.push(cur); cur = ''; } else if (c === '\n') end(); else cur += c; }
+    if (cur !== '' || row.length) end();
+    if (!rows.length) return [];
+    return rows.slice(1).map(function (r) { var p = {}; rows[0].forEach(function (h, j) { p[h.trim()] = r[j] === undefined ? null : r[j]; }); return obj(PSCO, p); });
+  };
+  var isRows = function (list) { return list.filter(isObj); };
+  def('Import-Csv', 'u', { pos: ['Path', 'Delimiter'], named: ['LiteralPath', 'Header', 'Encoding'], sw: ['UseCulture'] }, function (el, ctx, input) {
+    var b = bind(el, this.spec, ctx), pc = ctx.pc, path = cell(b.Path !== undefined ? b.Path : b.LiteralPath !== undefined ? b.LiteralPath : input[0] || ''), parts = pc.psParts(path), f = parts && pc.node(parts);
+    if (!f || f.d) ctx.stop(el, 'Could not find file \'' + (parts ? pc.here(parts) : path) + '\'.', 'OpenError: (:) [Import-Csv], FileNotFoundException', 'FileOpenFailure,Microsoft.PowerShell.Commands.ImportCsvCommand');
+    if (b.Header !== undefined) return ['(The practice PC’s Import-Csv reads the names from the file’s first line.)'];
+    return f.text === null ? [] : csvRead(f.text, b.Delimiter === undefined ? ',' : cell(b.Delimiter).charAt(0));
+  });
+  def('Export-Csv', 'u', { pos: ['Path', 'Delimiter'], named: ['LiteralPath', 'Encoding', 'InputObject'], sw: ['NoTypeInformation', 'Append', 'Force', 'NoClobber', 'UseCulture'] }, function (el, ctx, input) {
+    var b = bind(el, this.spec, ctx), pc = ctx.pc, path = b.Path !== undefined ? cell(b.Path) : b.LiteralPath !== undefined ? cell(b.LiteralPath) : null, rows = isRows(input);
+    if (path === null) ctx.stop(el, 'You must specify either the -Path or -LiteralPath parameters, but not both.', 'InvalidData: (:) [Export-Csv], ParameterBindingValidationException', 'CannotSpecifyPathAndLiteralPath,Microsoft.PowerShell.Commands.ExportCsvCommand');
+    if (!rows.length) { if (!input.length) return []; rows = input.map(function (x) { return obj('System.String', { Length: cell(x).length }); }); }      // text has only one property, its Length
+    var parts = pc.psParts(path), dir = parts && pc.node(parts.slice(0, -1)), old = parts && pc.node(parts), d = b.Delimiter === undefined ? ',' : cell(b.Delimiter).charAt(0), where = parts ? pc.here(parts) : path;
+    if (!parts || !dir || !dir.d) ctx.stop(el, 'Could not find a part of the path \'' + where + '\'.', 'OpenError: (:) [Export-Csv], DirectoryNotFoundException', 'FileOpenFailure,Microsoft.PowerShell.Commands.ExportCsvCommand');
+    if (pc.guarded(parts) || pc.locked(parts)) ctx.stop(el, 'Access to the path \'' + where + '\' is denied.', 'OpenError: (:) [Export-Csv], UnauthorizedAccessException', 'FileOpenFailure,Microsoft.PowerShell.Commands.ExportCsvCommand');
+    if (b.Append && old && old.text) { var ks = keys((csvRead(old.text, d)[0] || rows[0]).p); pc.writeFile(where, rows.map(function (x) { var y = obj(x._t, {}); ks.forEach(function (k) { y.p[k] = prop(x, k); }); return csvLine(y, ks, d); }).join('\n') + '\n', true); return []; }
+    pc.writeFile(where, csvText(rows, d, b.NoTypeInformation), false); return [];
+  });
+  def('ConvertTo-Csv', 'u', { pos: ['InputObject', 'Delimiter'], named: [], sw: ['NoTypeInformation', 'UseCulture'] }, function (el, ctx, input) { var b = bind(el, this.spec, ctx), rows = isRows(input.concat(b.InputObject === undefined ? [] : flat(b.InputObject))); return rows.length ? csvText(rows, b.Delimiter === undefined ? ',' : cell(b.Delimiter), b.NoTypeInformation).replace(/\n$/, '').split('\n') : []; });
+  def('Out-Null', 'c', { named: ['InputObject'] }, function () { return []; });
+  def('Write-Warning', 'u', { pos: ['Message'] }, function (el, ctx) { var b = bind(el, this.spec, ctx); return [{ _host: 'WARNING: ' + str(b.Message) }]; });
+
+  /* ── Group-Object ── */
+  var GRP_T = 'Microsoft.PowerShell.Commands.GroupInfo', GRPN_T = 'Microsoft.PowerShell.Commands.GroupInfoNoElement';
+  TYPES[GRP_T] = { table: [['Count', 5, 'R', 'Count'], ['Name', 25, '', 'Name'], ['Group', 50, '', function (o) { return cell(o.p.Group); }]], list: ['Name', 'Count', 'Group', 'Values'] };
+  TYPES[GRPN_T] = { table: [['Count', 5, 'R', 'Count'], ['Name', 25, '', 'Name']], list: ['Name', 'Count', 'Values'] };
+  def('Group-Object', 'u', { pos: ['Property'], named: ['InputObject'], sw: ['NoElement', 'AsHashTable', 'AsString', 'CaseSensitive'] }, function (el, ctx, input) {
+    var b = bind(el, this.spec, ctx), props = b.Property === undefined ? [null] : propList(b.Property, ctx, input[0]), seen = {}, out = [];
+    input.forEach(function (o) {
+      var vals = props.map(function (p) { return p === null ? o : typeof p === 'object' ? p.get(o) : prop(o, p); }).map(function (v) { return v === undefined ? null : v; }), k = vals.map(function (v) { return low(cell(v)); }).join('\u0001');
+      if (!Object.prototype.hasOwnProperty.call(seen, k)) { seen[k] = { vals: vals, list: [] }; out.push(seen[k]); }
+      seen[k].list.push(o);
+    });
+    return out.map(function (g) { var nm = g.vals.map(cell).join(', '), p = b.NoElement ? { Values: g.vals, Count: g.list.length, Name: nm } : { Values: g.vals, Count: g.list.length, Group: g.list, Name: nm }; return obj(b.NoElement ? GRPN_T : GRP_T, p); });
+  });
+
+  /* ── the office's other PCs ── each is a practice PC of its own, in the same domain. WinRM is on: the office's Group Policy sees to it. */
+  var FLEET = [['RECEPTION-PC', '192.168.1.31'], ['OFFICE-PC15', '192.168.1.15'], ['OFFICE-PC16', '192.168.1.16']], FLEETMACH = { ttl: 128, ms: [0, 0, 1, 0], ports: [135, 445, 5985] };
+  PC.prototype.l5 = function () {
+    this.name = HOST; this.fleet = null; this.newName = null; this.joining = null; this.bootseq = false; this.disk = 'ok'; this.memBad = false; this.memRuns = 0; this.crashed = false;
+    this.apps = { '7zip.7zip': '24.09', 'VideoLAN.VLC': '3.0.20' }; this.fresh = false;
+  };
+  PC.prototype.mkFleet = function () {
+    var me = this, keep = HOST; if (!this.dom) this.dir4('@domain');
+    this.fleet = {};
+    FLEET.forEach(function (f) {
+      HOST = f[0]; var p = new PC(); HOST = keep;
+      p.name = f[0]; p.ip5 = f[1]; p.admin = true; p.dom = me.dom; p.cat = 'DomainAuthenticated'; p.shells = [{ sh: 'ps', scope: new Scope() }]; p.cwd = ['C:', 'Users']; p.net.ip = f[1]; me.fleet[f[0]] = p;
+    });
+    var r = this.fleet['RECEPTION-PC'], f15 = this.fleet['OFFICE-PC15'], f16 = this.fleet['OFFICE-PC16'];
+    r.mp.sigAt = '30/11/2026 09:41:16'; r.mp.sig = '1.439.310.0'; r.free = 19327352832; f15.fw.Domain = false; f15.free = 288106151936; f16.asleep = true; this.net.down[f16.ip5] = true;
+  };
+  var fleetName = function (n) { n = low(n).replace(/\.office\.example$/, ''); return FLEET.filter(function (f) { return low(f[0]) === n || f[1] === n; })[0]; };
+  var ask4 = PC.prototype.ask, mach4 = PC.prototype.mach;
+  PC.prototype.ask = function (name, server) { var f = this.fleet && fleetName(name); return f && server === this.dnsServer() && this.reach(server) === 'ok' ? { ip: f[1], local: true } : ask4.call(this, name, server); };
+  PC.prototype.mach = function (ip) { return mach4.call(this, ip) || (this.fleet && FLEET.some(function (f) { return f[1] === ip; }) ? FLEETMACH : undefined); };
+  var remErr = function (n, msg, cat, fq) { var e = new PsErr(wrapText('[' + n + '] ' + msg, WRAP) + '\n    + CategoryInfo          : ' + cat + '\n    + FullyQualifiedErrorId : ' + fq); e.msg = '[' + n + '] ' + msg; return e; };
+  var NOCONN = function (n) { return 'Connecting to remote server ' + n + ' failed with the following error message : '; };
+  /* What came back from another PC: the object's properties, and which PC it came from. */
+  var from5 = function (o, n) {
+    if (!isObj(o)) return o;
+    var p = {}; keys(o.p).forEach(function (k) { p[k] = o.p[k]; }); p.PSComputerName = n; p.RunspaceId = { 'RECEPTION-PC': '2f1c6b0e-7a54-4d39-9e18-5b7d03c4a621', 'OFFICE-PC15': '8d0a35f7-16c2-4b8e-a94d-e3170f5b62c9', DC01: 'c47e90d2-3b1f-46a8-8f05-a1d96b2e7c30' }[n] || null;
+    var r = obj(o._t, p); r.str = o.str; r.pcn = n; r.wrap = o.wrap; return r;
+  };
+  /* An error on another PC comes back without the line it happened on, and with that PC's name. */
+  var remText = function (t, n) { return String(t).split('\n').filter(function (l) { return !/^(At line:|At [A-Za-z]:\\|\+ )/.test(l); }).join('\n').replace(/^[\w-]+ : /, '') + '\n    + PSComputerName        : ' + n; };
+  /* Runs a script block on another PC (or this one, for DC01's session), as an administrator there. */
+  PC.prototype.on5 = function (n, sb, ctx, args, stop) {
+    var me = this, dc = n === 'DC01', p = dc ? this : this.fleet[n], keep = HOST, cwd = this.cwd.slice(), c = new Ctx(p, new Scope(), sb.full || ctx.src, null), out, first = sb.body[0]; c.using = ctx.scope;
+    if (dc) this.shells.push({ sh: 'ps', remote: 'DC01', cwd: this.cwd.slice(), scope: c.scope }); else HOST = n;
+    var done = function () { if (dc) { me.shells.pop(); me.cwd = cwd; } HOST = keep; };
+    try { out = call5({ args: args, at: 0, end: 1 }, ctx, c, sb.body, sb.params || (first && first.k === 'param' ? first.params : null), sb.name || 'x'); }
+    catch (e) { done(); if (e instanceof PsErr) { e.out = (e.out || []).map(function (o) { return from5(o, n); }); e.text = /^\(/.test(e.text) ? e.text : remText(e.text, n); } throw e; }
+    done();
+    if (c.errs.length && stop) { ctx.errs = ctx.errs.filter(function (x) { return c.errs.indexOf(x) < 0; }); throw new PsErr(remText(c.errs[0], n)); }
+    if (c.errs.length) { ctx.errs = ctx.errs.filter(function (x) { return c.errs.indexOf(x) < 0; }).concat(c.errs.map(function (x) { return remText(x, n); })); me.err = ctx.errs[ctx.errs.length - 1]; }
+    return out.map(function (o) { return from5(o, n); });
+  };
+  def('Invoke-Command', 'c', { pos: ['ComputerName', 'ScriptBlock'], named: ['ArgumentList', 'Credential', 'Session', 'ThrottleLimit', 'FilePath', 'JobName', 'Port', 'Authentication'], sw: ['HideComputerName', 'AsJob', 'NoNewScope'] }, function (el, ctx, input) {
+    var pc = ctx.pc, a0 = el.args[0], b, sb, out = [];
+    if (a0 && a0.v && a0.v.k === 'sb') el = { k: 'cmd', name: el.name, who: el.who, at: el.at, end: el.end, ea: el.ea, args: [{ p: 'ScriptBlock' }].concat(el.args) };
+    b = bind(el, this.spec, ctx); sb = b.ScriptBlock;
+    if (b.Session !== undefined || b.FilePath !== undefined || b.AsJob) return ['(The practice PC’s Invoke-Command takes -ComputerName, -ScriptBlock and -ArgumentList.)'];
+    if (!sb || sb.k !== 'sb') { if (sb === undefined) ctx.stop(el, 'Cannot process command because of one or more missing mandatory parameters: ScriptBlock.', 'InvalidArgument: (:) [Invoke-Command], ParameterBindingException', 'MissingMandatoryParameter,' + CLASS('Invoke-Command')); ctx.stop(el, 'Cannot bind parameter \'ScriptBlock\'. Cannot convert the "' + cell(sb) + '" value of type "' + typeName(sb) + '" to type "System.Management.Automation.ScriptBlock".', 'InvalidArgument: (:) [Invoke-Command], ParameterBindingException', 'CannotConvertArgumentNoMessage,' + CLASS('Invoke-Command')); }
+    var args = flat(b.ArgumentList).map(function (v) { return { v: { k: 'val', v: v } }; });
+    if (b.ComputerName === undefined) return callFn(sb, { args: args, at: el.at, end: el.end }, ctx, null);
+    names(b.ComputerName).forEach(function (n) {
+      var f = pc.fleet && fleetName(n), dc = pc.dom && /^(dc01|dc01\.office\.example|192\.168\.1\.5)$/i.test(n), real = dc ? 'DC01' : f ? f[0] : low(n) === low(HOST) ? HOST : null, e = null;
+      if (!real) e = remErr(n, NOCONN(n) + 'The WinRM client cannot process the request because the server name cannot be resolved. For more information, see the about_Remote_Troubleshooting Help topic.', 'OpenError: (' + n + ':String) [], PSRemotingTransportException', 'ComputerNotFound,PSSessionStateBroken');
+      else if (!pc.admin) e = remErr(n, NOCONN(n) + 'Access is denied. For more information, see the about_Remote_Troubleshooting Help topic.', 'OpenError: (' + n + ':String) [], PSRemotingTransportException', 'AccessDenied,PSSessionStateBroken');
+      else if (f && (pc.fleet[f[0]].asleep || pc.reach(f[1]) !== 'ok')) e = remErr(n, NOCONN(n) + 'WinRM cannot complete the operation. Verify that the specified computer name is valid, that the computer is accessible over the network, and that a firewall exception for the WinRM service is enabled and allows access from this computer. By default, the WinRM firewall exception for public profiles limits access to remote computers within the same local subnet. For more information, see the about_Remote_Troubleshooting Help topic.', 'OpenError: (' + n + ':String) [], PSRemotingTransportException', 'WinRMOperationTimeout,PSSessionStateBroken');
+      if (e) { if (el.ea === 'stop') throw e; if (!/^(silentlycontinue|ignore)$/.test(el.ea || '')) { ctx.errs.push(e.text); pc.err = e.text; } return; }
+      if (real === HOST) { out = out.concat(callFn(sb, { args: args, at: el.at, end: el.end }, ctx, null).map(function (o) { return from5(o, real); })); return; }
+      if (pc.remoteNow()) { out.push('(You’re in a session on ' + pc.remoteNow() + '. `exit` first: the practice PC reaches the others from OFFICE-PC14.)'); return; }
+      try { out = out.concat(pc.on5(real, sb, ctx, args, el.ea === 'stop')); } catch (e2) { if (e2 instanceof PsErr && el.ea !== 'stop') { out = out.concat(e2.out || []); ctx.errs.push(e2.text); pc.err = e2.text; } else throw e2; }
+    });
+    return out;
+  });
+
+  /* ── winget ── a catalogue of a few programs, [name, id, version, moniker, tags, installed as, download]. Their versions stand still here. */
+  var CAT = [['7-Zip', '7zip.7zip', '25.01', '7zip', ['archive', 'zip'], '7-Zip VER (x64)', 'https://www.7-zip.org/a/7z2501-x64.exe', '1.56 MB'],
+    ['NanaZip', 'M2Team.NanaZip', '5.0.1252.0', 'nanazip', ['7zip', 'zip'], 'NanaZip', 'https://github.com/M2Team/NanaZip/releases/download/5.0.1252.0/NanaZip.msixbundle', '10.4 MB'],
+    ['Notepad++', 'Notepad++.Notepad++', '8.8.5', 'notepad++', ['editor', 'text'], 'Notepad++ (64-bit x64)', 'https://github.com/notepad-plus-plus/notepad-plus-plus/releases/download/v8.8.5/npp.8.8.5.Installer.x64.exe', '6.65 MB'],
+    ['PeaZip', 'Giorgiotani.Peazip', '10.6.1', 'peazip', ['7zip', 'archive', 'zip'], 'PeaZip VER (WIN64)', 'https://github.com/peazip/PeaZip/releases/download/10.6.1/peazip-10.6.1.WIN64.exe', '10.2 MB'],
+    ['Greenshot', 'Greenshot.Greenshot', '1.3.301', 'greenshot', ['screenshot'], 'Greenshot VER', 'https://github.com/greenshot/greenshot/releases/download/v1.3.301/Greenshot-INSTALLER-1.3.301-RELEASE.exe', '3.42 MB'],
+    ['Steam', 'Valve.Steam', '2.10.91.91', 'steam', ['games'], 'Steam', 'https://cdn.cloudflare.steamstatic.com/client/installer/SteamSetup.exe', '2.25 MB'],
+    ['VLC media player', 'VideoLAN.VLC', '3.0.21', 'vlc', ['media', 'video'], 'VLC media player', 'https://get.videolan.org/vlc/3.0.21/win64/vlc-3.0.21-win64.exe', '42.7 MB']];
+  /* Programs winget lists because Windows does, though no source has them: Microsoft 365, and the office's own. */
+  var ARP5 = [['Microsoft 365 Apps for business - en-gb', 'ARP\\Machine\\X64\\O365BusinessRetail - en-gb', '16.0.19328.20244'], ['Rota Planner', 'ARP\\Machine\\X64\\RotaPlanner', '2.4']];
+  var catOf = function (id) { return CAT.filter(function (c) { return c[1] === id; })[0]; }, asInst = function (c, v) { return c[5].replace('VER', v); };
+  var wtab = function (heads, rows) { var w = heads.map(function (h, j) { return Math.max(h.length, rows.reduce(function (m, r) { return Math.max(m, r[j].length); }, 0)); }), keep = heads.map(function (h, j) { return j === 0 || rows.some(function (r) { return r[j]; }); }), ln = function (r) { return r.map(function (v, j) { return keep[j] ? pad(v, w[j]) : null; }).filter(function (v) { return v !== null; }).join(' ').replace(/\s+$/, ''); }; return [ln(heads), new Array(w.reduce(function (t, x, j) { return t + (keep[j] ? x + 1 : 0); }, 0)).join('-')].concat(rows.map(ln)).join('\n'); };
+  PC.prototype.winget = function (args) {
+    var me = this, cmd = low(args[0] || ''), o = {}, q = null, j, a, VAL = { id: 1, name: 1, moniker: 1, query: 1, source: 1, version: 1, output: 1, 'import-file': 1, scope: 1, tag: 1, count: 1, location: 1, architecture: 1, locale: 1, override: 1, custom: 1 }, SHORT = { q: 'query', s: 'source', v: 'version', o: 'output', i: 'import-file', e: 'exact', h: 'silent', r: 'all', u: 'include-unknown', n: 'count', l: 'location', a: 'architecture' };
+    cmd = { find: 'search', add: 'install', update: 'upgrade', remove: 'uninstall', rm: 'uninstall', ls: 'list' }[cmd] || cmd;
+    this.key('winget ' + cmd);
+    if (!cmd || cmd === '--help' || cmd === '-?') return '(winget on its own lists its commands. The practice PC knows search, list, install, upgrade, uninstall, export and import.)';
+    for (j = 1; j < args.length; j++) {
+      a = args[j]; var n = /^--(.+)$/.exec(a) ? a.slice(2) : /^-(\w)$/.test(a) ? SHORT[a.charAt(1)] || a.slice(1) : null;
+      if (n === null) { q = q === null ? a : q + ' ' + a; continue; }
+      if (cmd === 'install' && a === '-i') { o.interactive = true; continue; }
+      if (/^(silent|exact|all|recurse|accept-package-agreements|accept-source-agreements|include-unknown|unknown|include-versions|ignore-versions|no-upgrade|ignore-unavailable|disable-interactivity|force|interactive|upgrade-available|verbose|verbose-logs|include-pinned|purge|nowarn|allow-reboot)$/.test(n)) { o[n] = true; continue; }
+      if (VAL[n]) { if (args[j + 1] === undefined) return this.fail('Argument value required, but none was provided: \'' + a.replace(/^-+/, '') + '\''); o[n] = args[++j]; continue; }
+      return this.fail('Argument name was not recognized for the current command: \'' + a + '\'');
+    }
+    if (o.query !== undefined) q = o.query; if (o.recurse) o.all = true; if (o.unknown) o['include-unknown'] = true;
+    var eq = function (x, y) { return o.exact ? x === y : low(x).indexOf(low(y)) >= 0; };
+    var hit = function (c, deep) {
+      if (o.id !== undefined && !eq(c[1], o.id)) return null; if (o.name !== undefined && !eq(c[0], o.name)) return null; if (o.moniker !== undefined && !eq(c[3], o.moniker)) return null;
+      if (q === null) return ''; if (eq(c[0], q) || eq(c[1], q)) return ''; if (eq(c[3], q)) return 'Moniker: ' + c[3];
+      var t = deep && c[4].filter(function (x) { return eq(x, q); })[0]; return t ? 'Tag: ' + t : null;
+    };
+    var any = q !== null || o.id !== undefined || o.name !== undefined || o.moniker !== undefined, up = this.reach('1.1.1.1') === 'ok', NOPE = 'No package found matching input criteria.', NOINST = 'No installed package found matching input criteria.';
+    var OFFLINE = 'Failed when searching source; results will not be included: winget';
+    /* What's installed: [name, id, version, newer version or '', source] */
+    var inst = function () { return keys(me.apps).map(function (id) { var c = catOf(id), v = me.apps[id]; return [asInst(c, v), id, v, up && c[2] !== v ? c[2] : '', 'winget', c[3]]; }).concat(ARP5.map(function (x) { return [x[0], x[1], x[2], '', '', '']; })).filter(function (x) { return !me.fresh || x[0] !== 'Rota Planner'; }).sort(function (x, y) { return low(x[0]) < low(y[0]) ? -1 : 1; }); };
+    var mine = function () { return inst().filter(function (x) { return (o.id === undefined || eq(x[1], o.id)) && (o.name === undefined || eq(x[0], o.name)) && (q === null || eq(x[0], q) || eq(x[1], q) || (x[5] && eq(x[5], q))); }); };
+    /* Fetch, check and run one installer, as winget reports it. */
+    var get = function (c, lead) {
+      me.apps[c[1]] = c[2];
+      return (lead || '') + 'Found ' + c[0] + ' [' + c[1] + '] Version ' + c[2] + '\nThis application is licensed to you by its owner.\nMicrosoft is not responsible for, nor does it grant any licenses to, third-party packages.\nDownloading ' + c[6] + '\n  ' + new Array(31).join('█') + '  ' + c[7] + ' / ' + c[7] + '\nSuccessfully verified installer hash\nStarting package install...\nSuccessfully installed';
+    };
+    var CURRENT = 'No available upgrade found.\nNo newer package versions are available from the configured sources.';
+    if (cmd === 'search') {
+      if (!any && o.tag === undefined) return this.fail('Required argument not provided: \'query\'');
+      if (!up) return this.fail(OFFLINE + '\n' + NOPE);
+      var fs = CAT.map(function (c) { return [c, hit(c, true)]; }).filter(function (x) { return x[1] !== null; });
+      return fs.length ? wtab(['Name', 'Id', 'Version', 'Match', 'Source'], fs.map(function (x) { return [x[0][0], x[0][1], x[0][2], x[1], 'winget']; })) : this.fail(NOPE);
+    }
+    if (cmd === 'list') {
+      var ls = mine(); if (o['upgrade-available']) ls = ls.filter(function (x) { return x[3]; });
+      return ls.length ? wtab(['Name', 'Id', 'Version', 'Available', 'Source'], ls.map(function (x) { return x.slice(0, 5); })) : this.fail(NOINST);
+    }
+    if (cmd === 'install') {
+      if (!any) return this.fail('Required argument not provided: \'query\'');
+      if (!up) return this.fail(OFFLINE + '\n' + NOPE);
+      var cs = CAT.filter(function (c) { return hit(c, false) !== null; });
+      if (!cs.length) return this.fail(NOPE);
+      if (cs.length > 1) return this.fail('Multiple packages found matching input criteria. Please refine the input.\n' + wtab(['Name', 'Id', 'Source'], cs.map(function (c) { return [c[0], c[1], 'winget']; })));
+      if (o.version !== undefined && o.version !== cs[0][2]) return this.fail('No version found matching: ' + o.version);
+      if (this.apps[cs[0][1]]) return 'Found an existing package already installed. Trying to upgrade the installed package...\n' + (this.apps[cs[0][1]] === cs[0][2] ? CURRENT : get(cs[0]));
+      return get(cs[0]);
+    }
+    if (cmd === 'upgrade') {
+      var us = inst().filter(function (x) { return x[3]; });
+      if (!any && !o.all) return us.length ? wtab(['Name', 'Id', 'Version', 'Available', 'Source'], us.map(function (x) { return x.slice(0, 5); })) + '\n' + us.length + ' upgrade' + (us.length === 1 ? '' : 's') + ' available.' : NOINST;
+      if (o.all) return us.length ? wtab(['Name', 'Id', 'Version', 'Available', 'Source'], us.map(function (x) { return x.slice(0, 5); })) + '\n' + us.length + ' upgrade' + (us.length === 1 ? '' : 's') + ' available.\n\n' + us.map(function (x, k) { return get(catOf(x[1]), '(' + (k + 1) + '/' + us.length + ') '); }).join('\n\n') : NOINST;
+      var ms = mine(); if (!ms.length) return this.fail(NOINST);
+      if (ms.length > 1) return this.fail('Multiple installed packages found matching input criteria. Please refine the input.\n' + wtab(['Name', 'Id', 'Source'], ms.map(function (x) { return [x[0], x[1], x[4]]; })));
+      return ms[0][3] ? get(catOf(ms[0][1])) : CURRENT;
+    }
+    if (cmd === 'uninstall') {
+      if (!any) return this.fail('Required argument not provided: \'query\'');
+      var rs = mine(); if (!rs.length) return this.fail(NOINST);
+      if (rs.length > 1) return this.fail('Multiple installed packages found matching input criteria. Please refine the input.\n' + wtab(['Name', 'Id', 'Source'], rs.map(function (x) { return [x[0], x[1], x[4]]; })));
+      if (!rs[0][4]) return '(Leave that one alone: the office needs ' + rs[0][0] + '.)';
+      delete this.apps[rs[0][1]]; return 'Found ' + rs[0][0] + ' [' + rs[0][1] + ']\nStarting package uninstall...\nSuccessfully uninstalled';
+    }
+    if (cmd === 'export') {
+      var to = o.output !== undefined ? o.output : q; if (to === null) return this.fail('Required argument not provided: \'output\'');
+      var ids = inst().filter(function (x) { return x[4]; }), w = this.writeFile(to, appJson(ids.map(function (x) { return [x[1], o['include-versions'] ? x[2] : null]; }))); if (w) return w;
+      return inst().filter(function (x) { return !x[4]; }).map(function (x) { return 'Installed package is not available from any source: ' + x[0]; }).join('\n');
+    }
+    if (cmd === 'import') {
+      var fr = o['import-file'] !== undefined ? o['import-file'] : q; if (fr === null) return this.fail('Required argument not provided: \'import-file\'');
+      var fp = this.parts(fr), f = fp && this.node(fp), list = [], re = /"PackageIdentifier"\s*:\s*"([^"]+)"/g, m2; if (!f || f.d) return this.fail('File does not exist: ' + fr);
+      if (!up) return this.fail(OFFLINE);
+      while ((m2 = re.exec(f.text || ''))) list.push(m2[1]);
+      if (!list.length) return this.fail('JSON file is not valid.');
+      return list.map(function (id, k) {
+        var c = catOf(id), lead = '(' + (k + 1) + '/' + list.length + ') ';
+        if (!c) return me.fail('Package not found: ' + id);
+        if (me.apps[id] === c[2] || (me.apps[id] && o['no-upgrade'])) return 'Package is already installed: ' + id;
+        return get(c, lead);
+      }).join('\n\n');
+    }
+    return cmd === '--version' || cmd === '-v' ? '(On a real PC this shows winget’s own version. It updates itself through the Microsoft Store.)' : this.fail('Unrecognized command: \'' + args[0] + '\'');
+  };
+  var appJson = function (ids) {
+    return '{\n  "$schema" : "https://aka.ms/winget-packages.schema.2.0.json",\n  "CreationDate" : "2026-12-09T09:14:22.000-00:00",\n  "Sources" : \n  [\n    {\n      "Packages" : \n      [\n' + ids.map(function (x) { return '        {\n          "PackageIdentifier" : "' + x[0] + '"' + (x[1] ? ',\n          "Version" : "' + x[1] + '"' : '') + '\n        }'; }).join(',\n') + '\n      ],\n      "SourceDetails" : \n      {\n        "Argument" : "https://cdn.winget.microsoft.com/cache",\n        "Identifier" : "Microsoft.Winget.Source_8wekyb3d8bbwe",\n        "Name" : "winget",\n        "Type" : "Microsoft.PreIndexed.Package"\n      }\n    }\n  ]\n}\n';
+  };
+
+  /* ── crashes ── three stop errors in a week, each with a different code, which points at the memory (@crash) */
+  var WERP = 'Microsoft-Windows-WER-SystemErrorReporting', KPP = 'Microsoft-Windows-Kernel-Power', MDP = 'Microsoft-Windows-MemoryDiagnostics-Results';
+  var STOPS = [['04/12/2026 14:22:51', '04/12/2026 14:21:07', '0x0000001a (0x0000000000041792, 0xffffc1012f2a5b30, 0x0000040000000000, 0x0000000000000000)', '120426-9093-01', '6b1d0c52-8e3f-4a77-b9c4-52f1a0d7e386'],
+    ['07/12/2026 10:06:33', '07/12/2026 10:04:49', '0x00000050 (0xffffd58a41c7e010, 0x0000000000000000, 0xfffff80352a8c1b7, 0x0000000000000002)', '120726-8812-01', 'e90a47b3-15dc-4f28-8a6b-0d3c7e95f214'],
+    ['09/12/2026 08:57:52', '09/12/2026 08:55:09', '0x0000003b (0x00000000c0000005, 0xfffff80314e6b2f4, 0xffffa58d7f3dda10, 0x0000000000000000)', '120926-8703-01', '27c5f8e1-94ab-4e60-9d13-b84f6a2c0e75']];
+  var LRM = '\u200e';      // Windows puts a left-to-right mark in the 6008 message's date
+  PC.prototype.crash = function () {
+    var S = this.logs.System, me = this, md = D('Minidump', [], { t: '09/12/2026  08:57' }), win = this.node(['C:', 'Windows']);
+    this.crashed = true;
+    STOPS.forEach(function (x) {
+      S.push([x[0], 1001, 2, WERP, 'The computer has rebooted from a bugcheck.  The bugcheck was: ' + x[2] + '. A dump was saved in: C:\\Windows\\Minidump\\' + x[3] + '.dmp. Report Id: ' + x[4] + '.'],
+        [x[0].slice(0, 17) + '38', 41, 1, KPP, 'The system has rebooted without cleanly shutting down first. This error could be caused if the system stopped responding, crashed, or lost power unexpectedly.'],
+        [x[0].slice(0, 17) + '41', 6008, 2, 'EventLog', 'The previous system shutdown at ' + x[1].slice(11) + ' on ' + x[1].slice(0, 10) + ' was unexpected.']);
+      md.k[low(x[3] + '.dmp')] = F(x[3] + '.dmp', 2097152 + 1024 * x[3].length, { t: x[0].slice(0, 10) + '  ' + x[0].slice(11, 16) });
+    });
+    if (win) win.k.minidump = md;
+    S.sort(function (a, b) { var x = dkey(dt(a[0])), y = dkey(dt(b[0])); return x < y ? 1 : x > y ? -1 : 0; });
+  };
+  var REL_T = CIM + 'Win32_ReliabilityRecords';
+  PC.prototype.relRecs = function () {
+    var recs = [['08/12/2026 03:12:09', 19, 'Microsoft-Windows-WindowsUpdateClient', 'Security Intelligence Update for Microsoft Defender Antivirus', 'System', 'Installation Successful: Windows successfully installed the following update: Security Intelligence Update for Microsoft Defender Antivirus - KB2267602'],
+      ['04/12/2026 14:20:44', 1000, 'Application Error', 'OUTLOOK.EXE', 'Application', 'Faulting application name: OUTLOOK.EXE, faulting module name: ntdll.dll, exception code: 0xc0000005'], ['02/12/2026 11:31:20', 1002, 'Application Hang', 'EXCEL.EXE', 'Application', 'The program EXCEL.EXE stopped interacting with Windows and was closed.']];
+    if (!this.crashed) recs = recs.slice(0, 1).concat(recs.slice(2));
+    if (this.crashed) this.logs.System.filter(function (e) { return e[3] === WERP; }).forEach(function (e) { recs.push([e[0], 1001, WERP, 'Windows', 'System', e[4]]); });
+    recs.sort(function (a, b) { var x = dkey(dt(a[0])), y = dkey(dt(b[0])); return x < y ? 1 : x > y ? -1 : 0; });
+    return recs.map(function (r, k) { return obj(REL_T, { ComputerName: HOST, EventIdentifier: r[1], InsertionStrings: null, Logfile: r[4], Message: r[5], ProductName: r[3], RecordNumber: 9120 - 7 * k, SourceName: r[2], TimeGenerated: dt(r[0]), User: null }); });
+  };
+  var gcim4 = CMDLETS['get-ciminstance'].run;
+  CMDLETS['get-ciminstance'].run = function (el, ctx, input, piped) {
+    var b = bind(el, this.spec, ctx), c = low(cell(b.ClassName !== undefined ? b.ClassName : b.Class || ''));
+    if (c === 'win32_reliabilityrecords') return ctx.pc.relRecs();
+    if (c === 'win32_bios') return [obj(CIM + 'Win32_BIOS', { SMBIOSBIOSVersion: '1.14.0', Manufacturer: 'Dell Inc.', Name: '1.14.0', SerialNumber: { 'RECEPTION-PC': '7QX4M93', 'OFFICE-PC15': 'B2LK8T3', 'OFFICE-PC14': 'H9WRC63' }[HOST] || 'J5NTV84', Version: 'DELL   - 1072009' })];
+    if (c === 'win32_physicalmemory') return [['DIMM1', 'A3C41F07'], ['DIMM2', 'A3C41F19']].map(function (m) { return obj(CIM + 'Win32_PhysicalMemory', { Manufacturer: 'SK Hynix', PartNumber: 'HMCG78AGBUA081N', SerialNumber: m[1], DeviceLocator: m[0], Capacity: 8589934592, Speed: 4800 }); });
+    return gcim4.call(this, el, ctx, input, piped);
+  };
+  /* The drive's own health. Storage's table is wide, so the lessons pick columns. */
+  var PD_T = 'Microsoft.Management.Infrastructure.CimInstance#ROOT/Microsoft/Windows/Storage/MSFT_PhysicalDisk', RC_T = 'Microsoft.Management.Infrastructure.CimInstance#ROOT/Microsoft/Windows/Storage/MSFT_StorageReliabilityCounter';
+  TYPES[PD_T] = { table: [['Number', null, '', 'DeviceId'], ['FriendlyName', null, '', 'FriendlyName'], ['SerialNumber', null, '', 'SerialNumber'], ['MediaType', null, '', 'MediaType'], ['CanPool', null, '', function (o) { return cell(o.p.CanPool); }], ['OperationalStatus', null, '', 'OperationalStatus'], ['HealthStatus', null, '', 'HealthStatus'], ['Usage', null, '', 'Usage'], ['Size', null, 'R', function (o) { return bytesText(o.p.Size); }]] };
+  TYPES[RC_T] = { table: [['DeviceId', null, '', 'DeviceId'], ['Temperature', null, '', function (o) { return cell(o.p.Temperature); }], ['ReadErrorsUncorrected', null, '', function (o) { return cell(o.p.ReadErrorsUncorrected); }], ['Wear', null, '', function (o) { return cell(o.p.Wear); }], ['PowerOnHours', null, '', function (o) { return cell(o.p.PowerOnHours); }]] };
+  MODS.sto = ['Function', 'Storage', '2.0.0.0'];
+  def('Get-PhysicalDisk', 'sto', { pos: ['UniqueId'], named: ['FriendlyName', 'DeviceNumber', 'HealthStatus', 'MediaType', 'SerialNumber'], sw: [] }, function (el, ctx) {
+    var b = bind(el, this.spec, ctx), bad = ctx.pc.disk !== 'ok', o = obj(PD_T, { ObjectId: '{1}', UniqueId: 'eui.8CE38E0400F1A27B', DeviceId: '0', FriendlyName: 'KBG50ZNS512G NVMe KIOXIA 512GB', SerialNumber: '8CE3_8E04_00F1_A27B.', MediaType: 'SSD', BusType: 'NVMe', CanPool: false, OperationalStatus: bad ? 'Predictive Failure' : 'OK', HealthStatus: bad ? 'Warning' : 'Healthy', Usage: 'Auto-Select', Size: 512110190592 });
+    o.pd = true; return b.HealthStatus !== undefined && low(cell(b.HealthStatus)) !== low(o.p.HealthStatus) ? [] : [o];
+  });
+  def('Get-StorageReliabilityCounter', 'sto', { named: ['PhysicalDisk', 'Disk', 'InputObject'], sw: [] }, function (el, ctx, input) {
+    var b = bind(el, this.spec, ctx), bad = ctx.pc.disk !== 'ok', n = input.concat(b.PhysicalDisk === undefined ? [] : flat(b.PhysicalDisk)).filter(function (x) { return isObj(x) && x.pd; });
+    if (!n.length) return ['(Hand it a drive: `Get-PhysicalDisk | Get-StorageReliabilityCounter`.)'];
+    if (!ctx.pc.admin) ctx.stop(el, 'Access denied', 'PermissionDenied: (StorageWMI:ROOT/Microsoft/Windows/Storage/MSFT_PhysicalDisk) [Get-StorageReliabilityCounter], CimException', 'StorageWMI 40001,Get-StorageReliabilityCounter');
+    return [obj(RC_T, { DeviceId: '0', PowerOnHours: bad ? 21874 : 4312, ReadErrorsCorrected: null, ReadErrorsTotal: bad ? 231 : 0, ReadErrorsUncorrected: bad ? 231 : 0, StartStopCycleCount: null, Temperature: bad ? 54 : 38, TemperatureMax: 84, Wear: bad ? 96 : 4, WriteErrorsTotal: null, WriteErrorsUncorrected: null })];
+  });
+  /* The memory test: booked with bcdedit, run at the next restart, and its result put in the System log. */
+  PC.prototype.bcdedit = function (args) {
+    this.key('bcdedit');
+    if (!this.admin) return this.fail('The boot configuration data store could not be opened.\nAccess is denied.');
+    if (low(args[0] || '') !== '/bootsequence') return '(The practice PC knows `bcdedit /bootsequence`, which chooses what starts at the next restart only. Changing anything else with bcdedit can stop a PC from starting.)';
+    if (low(args[1] || '') === 'memdiag') return this.fail('(In PowerShell, braces make a script block, so the name needs quotes: `bcdedit /bootsequence \'{memdiag}\'`.)');
+    if (low(args[1] || '') !== '{memdiag}') return this.fail('(The practice PC’s boot entry for this is the memory test, `{memdiag}`.)');
+    if (args.some(function (x) { return low(x) === '/remove'; })) { this.bootseq = false; return 'The operation completed successfully.'; }
+    this.bootseq = true; return 'The operation completed successfully.';
+  };
+  GUI.mdsched = 'Windows Memory Diagnostic'; GUI['mdsched.exe'] = 'Windows Memory Diagnostic'; GUI.perfmon = 'Performance Monitor'; GUI['perfmon.exe'] = 'Performance Monitor';
+
+  /* ── new accounts and groups on DC01 ── */
+  var ADG_T = 'Microsoft.ActiveDirectory.Management.ADGroup', ADP_T = 'Microsoft.ActiveDirectory.Management.ADPrincipal';
+  var GROUPS5 = [['Domain Users', 513, 'CN=Users'], ['Domain Admins', 512, 'CN=Users'], ['Accounts Team', 1110, 'OU=Groups'], ['Front Desk', 1111, 'OU=Groups'], ['Help Desk', 1112, 'OU=Groups']];
+  var groupsOf5 = function (u) { if (!u.gr) u.gr = ['Domain Users'].concat({ administrator: ['Domain Admins'], itadmin: ['Domain Admins', 'Help Desk'], sam: ['Accounts Team'], jo: ['Front Desk'], alex: ['Accounts Team', 'Front Desk'] }[low(u.sam)] || []); return u.gr; };
+  var guid5 = function (n) { var h = 'a7d3' + (4096 + n * 7).toString(16); return h.slice(0, 8) + '-5b2e-4c19-8f6a-3d' + (100000000000 + n * 104729).toString(16).slice(0, 10); };
+  var adGroup = function (g) { var o = obj(ADG_T, { DistinguishedName: 'CN=' + g[0] + ',' + g[2] + ',' + DOMDN, GroupCategory: 'Security', GroupScope: 'Global', Name: g[0], ObjectClass: 'group', ObjectGUID: guid5(g[1]), SamAccountName: g[0], SID: DOMSID + '-' + g[1] }); o.str = o.p.DistinguishedName; o.grp = g; return o; };
+  var findGroup = function (el, ctx, v) { var n = isObj(v) && v.grp ? v.grp[0] : cell(v), g = GROUPS5.filter(function (x) { return low(x[0]) === low(n) || low('CN=' + x[0] + ',' + x[2] + ',' + DOMDN) === low(n); })[0]; if (!g) ctx.stop(el, 'Cannot find an object with identity: \'' + n + '\' under: \'' + DOMDN + '\'.', 'ObjectNotFound: (' + n + ':ADGroup) [' + el.who + '], ADIdentityNotFoundException', 'ActiveDirectoryCmdlet:Microsoft.ActiveDirectory.Management.ADIdentityNotFoundException,Microsoft.ActiveDirectory.Management.Commands.' + el.who.replace(/-/g, '')); return g; };
+  var WEAKPW = 'The password does not meet the length, complexity, or history requirement of the domain.', ADCMD = function (n) { return 'Microsoft.ActiveDirectory.Management.Commands.' + n.replace(/-/g, ''); };
+  rdef('New-ADUser', { pos: ['Name'], named: ['SamAccountName', 'GivenName', 'Surname', 'DisplayName', 'UserPrincipalName', 'Path', 'AccountPassword', 'Enabled', 'ChangePasswordAtLogon', 'Department', 'Title', 'EmailAddress', 'Description', 'Office', 'Server'], sw: ['PassThru'] }, function (el, ctx) {
+    var b = bind(el, this.spec, ctx), U = ctx.pc.dom.users, t = function (k) { return b[k] === undefined || b[k] === null ? null : cell(b[k]); };
+    if (b.Name === undefined) ctx.stop(el, 'Cannot process command because of one or more missing mandatory parameters: Name.', 'InvalidArgument: (:) [New-ADUser], ParameterBindingException', 'MissingMandatoryParameter,' + ADCMD('New-ADUser'));
+    var name = t('Name'), sam = t('SamAccountName') || name, path = t('Path'), ou = path === null ? 'CN=Users' : path.replace(new RegExp(',' + DOMDN + '$', 'i'), ''), dn = 'CN=' + name + ',' + ou + ',' + DOMDN;
+    if (path !== null && (!/^(OU=(Staff|IT)|CN=Users)$/i.test(ou) || low(path) === low(ou))) ctx.stop(el, 'Directory object not found', 'ObjectNotFound: (' + 'CN=' + name + ',' + path + ':String) [New-ADUser], ADIdentityNotFoundException', 'ActiveDirectoryServer:8329,' + ADCMD('New-ADUser'));
+    if (U[low(sam)] || keys(U).some(function (k) { return low(U[k].dn) === low(dn); })) ctx.stop(el, 'The specified account already exists', 'ResourceExists: (' + dn + ':String) [New-ADUser], ADIdentityAlreadyExistsException', 'ActiveDirectoryServer:1316,' + ADCMD('New-ADUser'));
+    if (b.AccountPassword !== undefined && (!isObj(b.AccountPassword) || b.AccountPassword.secret === undefined)) ctx.stop(el, 'Cannot bind parameter \'AccountPassword\'. Cannot convert the "' + cell(b.AccountPassword) + '" value of type "' + typeName(b.AccountPassword) + '" to type "System.Security.SecureString".', 'InvalidArgument: (:) [New-ADUser], ParameterBindingException', 'CannotConvertArgumentNoMessage,' + ADCMD('New-ADUser'));
+    var rid = 1120 + keys(U).length, u = U[low(sam)] = { sam: sam, name: name, given: t('GivenName'), sur: t('Surname'), dn: dn.replace(/OU=staff/i, 'OU=Staff').replace(/OU=it,/i, 'OU=IT,'), rid: rid, enabled: false, upn: t('UserPrincipalName'), guid: guid5(rid), locked: false, pw: b.AccountPassword ? b.AccountPassword.secret : '', must: truthy(b.ChangePasswordAtLogon), last: null, gr: ['Domain Users'], made: true };
+    if (truthy(b.Enabled)) { if (!u.pw) ctx.stop(el, WEAKPW, 'InvalidData: (' + u.dn + ':String) [New-ADUser], ADPasswordComplexityException', 'ActiveDirectoryServer:1325,' + ADCMD('New-ADUser')); u.enabled = true; }
+    return b.PassThru ? [adUserObj(u)] : [];
+  });
+  var setOn = function (on) { return function (el, ctx, input) { var b = bind(el, this.spec, ctx); adWho(el, ctx, b, input).forEach(function (u) { if (on && !u.pw && u.made) ctx.stop(el, WEAKPW, 'InvalidData: (' + u.sam + ':ADAccount) [Enable-ADAccount], ADPasswordComplexityException', 'ActiveDirectoryServer:1325,' + ADCMD('Enable-ADAccount')); u.enabled = on; }); return []; }; };
+  rdef('Enable-ADAccount', { pos: ['Identity'], named: ['Server'], sw: ['PassThru'] }, setOn(true)); rdef('Disable-ADAccount', { pos: ['Identity'], named: ['Server'], sw: ['PassThru'] }, setOn(false));
+  rdef('Get-ADGroup', { pos: ['Identity'], named: ['Filter', 'Properties', 'Server'], sw: [] }, function (el, ctx) { var b = bind(el, this.spec, ctx); return b.Identity !== undefined ? [adGroup(findGroup(el, ctx, b.Identity))] : b.Filter !== undefined && cell(b.Filter).trim() === '*' ? GROUPS5.map(adGroup) : ['(The practice PC’s Get-ADGroup takes a group’s name, or `-Filter *` for every group.)']; });
+  rdef('Get-ADGroupMember', { pos: ['Identity'], named: ['Server'], sw: ['Recursive'] }, function (el, ctx, input) {
+    var b = bind(el, this.spec, ctx), g = findGroup(el, ctx, b.Identity !== undefined ? b.Identity : input[0]), U = ctx.pc.dom.users;
+    return keys(U).filter(function (k) { return groupsOf5(U[k]).indexOf(g[0]) >= 0; }).map(function (k) { var u = U[k], o = obj(ADP_T, { distinguishedName: u.dn, name: u.name, objectClass: 'user', objectGUID: u.guid, SamAccountName: u.sam, SID: DOMSID + '-' + u.rid }); o.str = u.dn; o.ad = u; return o; });
+  });
+  rdef('Get-ADPrincipalGroupMembership', { pos: ['Identity'], named: ['Server'], sw: [] }, function (el, ctx, input) { var b = bind(el, this.spec, ctx), u = adWho(el, ctx, b, input)[0]; return u ? groupsOf5(u).map(function (n) { var o = adGroup(GROUPS5.filter(function (g) { return g[0] === n; })[0]), p = {}; [['distinguishedName', 'DistinguishedName'], ['GroupCategory', 'GroupCategory'], ['GroupScope', 'GroupScope'], ['name', 'Name'], ['objectClass', 'ObjectClass'], ['objectGUID', 'ObjectGUID'], ['SamAccountName', 'SamAccountName'], ['SID', 'SID']].forEach(function (x) { p[x[0]] = o.p[x[1]]; }); o.p = p; return o; }) : []; });
+  rdef('Add-ADGroupMember', { pos: ['Identity', 'Members'], named: ['Server'], sw: ['PassThru'] }, function (el, ctx, input) {
+    var b = bind(el, this.spec, ctx), g = findGroup(el, ctx, b.Identity); adWho(el, ctx, { Identity: b.Members }, input).forEach(function (u) { var l = groupsOf5(u); if (l.indexOf(g[0]) >= 0) ctx.stop(el, 'The specified account name is already a member of the group', 'ResourceExists: (' + g[0] + ':ADGroup) [Add-ADGroupMember], ADException', 'ActiveDirectoryServer:1378,' + ADCMD('Add-ADGroupMember')); l.push(g[0]); }); return [];
+  });
+  rdef('Remove-ADGroupMember', { pos: ['Identity', 'Members'], named: ['Server'], sw: ['PassThru'] }, function (el, ctx, input) {
+    var b = bind(el, this.spec, ctx), g = findGroup(el, ctx, b.Identity), who = adWho(el, ctx, { Identity: b.Members }, input), go = function () { who.forEach(function (u) { u.gr = groupsOf5(u).filter(function (x) { return x !== g[0]; }); }); return ''; };
+    if (b.Confirm === false) { go(); return []; }
+    ctx.ask = true; ctx.pc.pending = function (p) { return /^(y|yes|a|)$/i.test(p) ? go() : ''; }; ctx.pc.pending.blank = true;
+    return ['\nConfirm\nAre you sure you want to perform this action?\nPerforming the operation "Set" on target "CN=' + g[0] + ',' + g[2] + ',' + DOMDN + '".\n[Y] Yes  [A] Yes to All  [N] No  [L] No to All  [S] Suspend  [?] Help (default is "Y"): '];
+  });
+  RNOTE = '(The practice PC’s session on DC01 runs the Active Directory cmdlets, Get-WinEvent, hostname and whoami. In a real session, any command runs on the server.)';
+
+  /* ── a new PC, from its box to the domain ── */
+  var NEWPC = 'DESKTOP-4K7QJ2M', LATER = function () { return { _host: 'WARNING: The changes will take effect after you restart the computer ' + HOST + '.' }; };
+  /* Windows' own names for a PC's accounts follow its name, so what they own is renamed with it. */
+  PC.prototype.rehost = function (to) {
+    var old = this.name + '\\', nw = to + '\\', fix = function (t) { return typeof t === 'string' && low(t.slice(0, old.length)) === low(old) ? nw + t.slice(old.length) : t; }, walk = function (n) { if (n.owner) n.owner = fix(n.owner); (n.acl || []).forEach(function (a) { a.who = fix(a.who); }); keys(n.k || {}).forEach(function (k) { walk(n.k[k]); }); };
+    walk(this.c); (this.tasks || []).forEach(function (t) { t.author = fix(t.author); }); this.name = to; HOST = to;
+  };
+  var needAdmin5 = function (el, ctx, what) { if (!ctx.pc.admin) ctx.stop(el, what, 'OperationStopped: (' + HOST + ':String) [' + el.who + '], InvalidOperationException', (el.who === 'Rename-Computer' ? 'FailToRenameComputer' : 'FailToJoinDomainFromWorkgroup') + ',' + CLASS(el.who)); };
+  def('Rename-Computer', 'm', { pos: ['NewName'], named: ['ComputerName', 'DomainCredential', 'LocalCredential', 'Protocol'], sw: ['Force', 'PassThru', 'Restart'] }, function (el, ctx) {
+    var b = bind(el, this.spec, ctx), pc = ctx.pc, n = b.NewName === undefined ? '' : cell(b.NewName);
+    if (!n) ctx.stop(el, 'Cannot process command because of one or more missing mandatory parameters: NewName.', 'InvalidArgument: (:) [Rename-Computer], ParameterBindingException', 'MissingMandatoryParameter,' + CLASS('Rename-Computer'));
+    needAdmin5(el, ctx, 'Fail to rename computer \'' + HOST + '\' to \'' + n + '\' due to the following exception: Access is denied.');
+    if (!/^[A-Za-z0-9-]{1,63}$/.test(n) || /^\d+$/.test(n)) ctx.stop(el, 'Skip computer \'' + HOST + '\' with new name \'' + n + '\' because the new name is not valid. The new computer name entered is not properly formatted. Standard names may contain letters (a-z, A-Z), numbers (0-9), and hyphens (-), but no spaces or periods (.). The name may not consist entirely of digits, and may not be longer than 63 characters.', 'InvalidArgument: (' + HOST + ':String) [Rename-Computer], InvalidOperationException', 'InvalidNewName,' + CLASS('Rename-Computer'));
+    if (low(n) === low(HOST)) ctx.stop(el, 'Skip computer \'' + HOST + '\' with new name \'' + n + '\' because the new name is the same as the current name.', 'InvalidOperation: (' + HOST + ':String) [Rename-Computer], InvalidOperationException', 'NewNameIsOldName,' + CLASS('Rename-Computer'));
+    pc.newName = n.toUpperCase(); return b.Restart ? [pc.restart()] : [LATER()];
+  });
+  def('Add-Computer', 'm', { pos: ['DomainName'], named: ['Credential', 'NewName', 'OUPath', 'WorkgroupName', 'ComputerName', 'LocalCredential', 'Server', 'Options'], sw: ['Restart', 'Force', 'PassThru'] }, function (el, ctx) {
+    var b = bind(el, this.spec, ctx), pc = ctx.pc, d = b.DomainName === undefined ? null : cell(b.DomainName), bad = function (m) { ctx.stop(el, 'Computer \'' + HOST + '\' failed to join domain \'' + d + '\' from its current workgroup \'WORKGROUP\' with following error message: ' + m, 'OperationStopped: (' + HOST + ':String) [Add-Computer], InvalidOperationException', 'FailToJoinDomainFromWorkgroup,' + CLASS('Add-Computer')); };
+    if (d === null) return ['(The practice PC’s Add-Computer joins a domain: `Add-Computer -DomainName office.example`.)'];
+    needAdmin5(el, ctx, 'Computer \'' + HOST + '\' failed to join domain \'' + d + '\' from its current workgroup \'WORKGROUP\' with following error message: Access is denied.');
+    if (pc.dom) ctx.stop(el, 'Cannot add computer \'' + HOST + '\' to domain \'' + d + '\' because it is already in that domain.', 'InvalidOperation: (' + HOST + ':String) [Add-Computer], InvalidOperationException', 'AddComputerToSameDomain,' + CLASS('Add-Computer'));
+    if (!/^(office\.example|office)$/i.test(d) || pc.reach(DCIP) === 'fail' || !pc.net.cable) bad('The specified domain either does not exist or could not be contacted.');
+    if (b.OUPath !== undefined && !/^OU=PCs,DC=office,DC=example$/i.test(cell(b.OUPath))) bad('The system cannot find the file specified.');
+    pc.joining = true; if (b.NewName !== undefined) pc.newName = cell(b.NewName).toUpperCase();
+    var note = '(A window asks who may do this. The practice PC fills in the domain administrator, OFFICE\\ITAdmin.)';
+    return b.Restart ? [note, pc.restart()] : [note, LATER()];
+  });
+  var restart4 = PC.prototype.restart;
+  PC.prototype.restart = function (later) {
+    var out = restart4.call(this, later), more = [];
+    if (this.newName) { this.rehost(this.newName); more.push('Its name is now ' + this.newName + '.'); this.newName = null; }
+    if (this.joining) { this.joining = null; this.dom = { users: adUsers(), logs: dcLogs() }; this.cat = 'DomainAuthenticated'; more.push('It’s in the domain, and you sign in as OFFICE\\ITAdmin.'); }
+    if (this.bootseq) {
+      this.bootseq = false; this.memRuns++; more.unshift('Before Windows starts, Windows Memory Diagnostic tests the memory. On a real PC that can take a quarter of an hour or more.');
+      var t = TODAY + ' 09:42:18', bad = this.memBad, msg = 'The Windows Memory Diagnostic tested the computer\'s memory and detected ' + (bad ? 'hardware errors. To identify and repair the hardware faults, contact the computer manufacturer' : 'no errors');
+      this.logs.System.unshift([t, bad ? 1202 : 1201, bad ? 2 : 4, MDP, msg], [t, bad ? 1102 : 1101, bad ? 2 : 4, MDP, msg]);
+    }
+    return more.length ? out.replace(/\)$/, ' ' + more.join(' ') + ')') : out;
+  };
+
+  /* ── the office's own files, and the set-up directions Level 5 adds ── */
+  var TICKETS5 = 'Number,From,Subject,Impact,Urgency,Priority,Status,Hours\n1184,Jo,Till printer prints blank,High,High,1,Open,3\n1185,Sam,Second monitor flickers,Low,Medium,4,Open,26\n1186,Priya,New starter: laptop and account,Medium,Medium,3,Open,20\n1187,Sam,PC restarts by itself,Medium,High,2,Open,9\n1188,Jo,Forgotten password,Low,High,3,Closed,1\n1189,Alex,Cannot open the rota,Medium,High,2,Closed,2\n1190,Jo,Card machine offline,High,High,1,Closed,1\n1191,Sam,Asks for a larger mouse,Low,Low,4,Open,51\n';
+  var STARTERS5 = 'First,Last,Team,PC\nPriya,Shah,Accounts Team,OFFICE-PC17\nLeon,Marsh,Front Desk,OFFICE-PC18\nWen,Li,Accounts Team,OFFICE-PC19\n';
+  var PCS5 = 'PC,User,Serial,Warranty\nOFFICE-PC14,Sam,H9WRC63,2028-03-14\nOFFICE-PC15,Alex,B2LK8T3,2026-09-30\nOFFICE-PC16,Wen,D4FHN72,2027-06-02\nRECEPTION-PC,Jo,7QX4M93,2025-11-21\n';
+  PC.prototype.dir5 = function (line) {
+    var m, me = this;
+    if (line === '@it') { var t = '08/12/2026  16:40'; this.c.k.it = D('IT', [T('tickets.csv', TICKETS5, t), T('starters.csv', STARTERS5, t), T('pcs.csv', PCS5, t), T('office-apps.json', appJson([['7zip.7zip'], ['VideoLAN.VLC'], ['Notepad++.Notepad++'], ['Greenshot.Greenshot']]), t)], { t: t }); return true; }
+    if (line === '@fleet') { this.mkFleet(); return true; }
+    if (line === '@crash') { this.crash(); this.memBad = true; return true; }
+    if (line === '@disk failing') { this.disk = 'bad'; this.logs.System.unshift(['09/12/2026 09:02:44', 7, 2, 'disk', 'The device, \\Device\\Harddisk0\\DR0, has a bad block.'], ['09/12/2026 09:02:41', 7, 2, 'disk', 'The device, \\Device\\Harddisk0\\DR0, has a bad block.']); return true; }
+    if ((m = /^@app\s+(\S+)(?:\s+(\S+))?$/.exec(line))) { this.apps[m[1]] = m[2] || catOf(m[1])[2]; return true; }
+    if (line === '@leaver') { this.dom.users.alex = { sam: 'Alex', name: 'Alex Reid', given: 'Alex', sur: 'Reid', dn: 'CN=Alex Reid,OU=Staff,' + DOMDN, rid: 1106, enabled: true, upn: 'alex@' + DOMAIN, guid: '5e2b7c90-4d16-4f3a-a8e7-6c1f0b9d2e48', locked: false, pw: 'Moss5Kettle', must: false, last: dt('08/12/2026 17:01:55') }; return true; }
+    if (line === '@newpc') { this.rehost(NEWPC); this.fresh = true; this.apps = {}; return true; }
+    return false;
+  };
+  var dir4_ = PC.prototype.dir4;
+  PC.prototype.dir4 = function (line) { return dir4_.call(this, line) || this.dir5(line); };
+
+  /* The programs Level 5 adds to Command Prompt and PowerShell. */
+  L4CMD.winget = 'winget'; L4CMD.bcdedit = 'bcdedit';
+  NATIVE = new RegExp(NATIVE.source.replace('|firewall\\.cpl)', '|firewall\\.cpl|mdsched|perfmon)'), 'i');
+  SYN['Import-Csv'] = 'Creates table-like custom objects from the items in a character-separated value (CSV) file.'; SYN['Export-Csv'] = 'Converts objects into a series of character-separated value (CSV) strings and saves the strings to a file.';
+  SYN['Group-Object'] = 'Groups objects that contain the same value for specified properties.'; SYN['Get-Date'] = 'Gets the current date and time.'; SYN['Invoke-Command'] = 'Runs commands on local and remote computers.';
+  SYN['Rename-Computer'] = 'Renames a computer.'; SYN['Add-Computer'] = 'Add the local computer to a domain or workgroup.'; SYN['Get-PhysicalDisk'] = 'Gets a list of all PhysicalDisk objects visible across any available Storage Management Providers, or optionally a filtered list.';
+  var PSMAN5 = {
+    'winget search': 'winget search zip: find programs winget can install, with their IDs', 'winget list': 'winget list: what’s installed on this PC, and any newer versions', 'winget install': 'winget install --id VideoLAN.VLC -e: install a program by its exact ID',
+    'winget upgrade': 'winget upgrade: which programs have newer versions\nwinget upgrade --all  install them all', 'winget uninstall': 'winget uninstall --id Valve.Steam -e: remove a program', 'winget export': 'winget export -o apps.json: save the list of programs to a file', 'winget import': 'winget import -i apps.json: install every program in a list',
+    'Import-Csv': 'Import-Csv starters.csv: read a CSV file, one object for each row', 'Export-Csv': 'Export-Csv report.csv -NoTypeInformation: save objects as a CSV file, which Excel opens', 'Group-Object': 'Group-Object Priority: count the objects that share a value\n-NoElement  only the counts',
+    'Get-Date': 'Get-Date: the date and time\nGet-Date -Format yyyy-MM-dd  laid out your way\n(Get-Date).AddDays(-7)  a week ago', 'Invoke-Command': 'Invoke-Command -ComputerName RECEPTION-PC -ScriptBlock { ... }: run commands on other PCs\n$using:name  carries one of your variables there',
+    'Get-PhysicalDisk': 'Get-PhysicalDisk: each drive, and whether it says it’s healthy', 'Get-StorageReliabilityCounter': 'Get-PhysicalDisk | Get-StorageReliabilityCounter: the drive’s wear, temperature and read errors. Needs an administrator', bcdedit: 'bcdedit /bootsequence \'{memdiag}\': test the memory at the next restart. Needs an administrator',
+    'Rename-Computer': 'Rename-Computer -NewName OFFICE-PC17: a new name, from the next restart. Needs an administrator', 'Add-Computer': 'Add-Computer -DomainName office.example -NewName OFFICE-PC17: join the domain, with a new name, from the next restart',
+    'New-ADUser': 'New-ADUser @new: make a domain account. It’s disabled until it has a password and Enable-ADAccount switches it on', 'Enable-ADAccount': 'Enable-ADAccount -Identity Priya: switch a domain account on', 'Disable-ADAccount': 'Disable-ADAccount -Identity Alex: switch a domain account off, keeping everything in it',
+    'Add-ADGroupMember': 'Add-ADGroupMember -Identity "Front Desk" -Members Leon: put someone in a group', 'Get-ADGroupMember': 'Get-ADGroupMember "Front Desk": who’s in a group', 'Get-ADPrincipalGroupMembership': 'Get-ADPrincipalGroupMembership Alex: every group someone is in', 'Remove-ADGroupMember': 'Remove-ADGroupMember -Identity "Front Desk" -Members Alex: take someone out of a group'
+  };
+  keys(PSMAN5).forEach(function (k) { PSMAN[k] = PSMAN5[k]; });
+
+  /* What Level 5 adds to where the PC ends up, and what's said when it isn't where it should be. */
+  var shape5 = function (sim) {
+    var ad = null, fl = null;
+    if (sim.dom) { ad = {}; keys(sim.dom.users).forEach(function (k) { var u = sim.dom.users[k]; ad[k] = { n: u.given || u.sam, sam: u.sam, on: u.enabled, name: u.name, upn: u.upn, dn: u.dn, gr: groupsOf5(u).slice().sort() }; }); }
+    if (sim.fleet) { fl = {}; keys(sim.fleet).forEach(function (n) { var p = sim.fleet[n]; fl[n] = { fw: { Domain: p.fw.Domain, Private: p.fw.Private, Public: p.fw.Public }, ups: p.mp.ups, svc: keys(p.svc).filter(function (k) { return p.svc[k].on; }).join(' '), boots: p.sys.boots }; }); }
+    return { ad5: ad, fleet: fl, apps: JSON.parse(JSON.stringify(sim.apps)), pcname: sim.name, newName: sim.newName, joining: !!sim.joining, bootseq: sim.bootseq, memRuns: sim.memRuns };
+  };
+  var differ5 = function (got, want, start) {
+    var k, g, w, i;
+    if (!!got.ad5 !== !!want.ad5) return want.ad5 ? got.joining ? 'The PC joins the domain at its next restart: `Restart-Computer`.' : 'The PC isn’t in the domain yet. `Add-Computer -DomainName office.example` joins it, and a restart finishes the job.' : 'The PC joined the domain, and that wasn’t asked for yet.';
+    if (got.pcname !== want.pcname) return got.newName === want.pcname ? 'The new name takes effect at the next restart: `Restart-Computer`.' : 'The PC should be called ' + want.pcname + ', and it’s called ' + (got.newName || got.pcname) + '. `Rename-Computer -NewName ' + want.pcname + '` changes it, or `Add-Computer` with `-NewName`.';
+    if (got.newName !== want.newName || got.joining !== want.joining) return 'Something is waiting for a restart that this step didn’t ask for, or something asked for isn’t waiting. Read the question again: what should change at the next restart?';
+    if (got.memRuns !== want.memRuns) return got.bootseq ? 'The memory test is booked, and it runs at the next restart: `Restart-Computer`.' : want.memRuns > got.memRuns ? 'The memory hasn’t been tested yet. `bcdedit /bootsequence \'{memdiag}\'` books the test for the next restart.' : 'The memory was tested, and this step didn’t ask for that.';
+    if (got.bootseq !== want.bootseq) return want.bootseq ? 'The memory test isn’t booked yet: `bcdedit /bootsequence \'{memdiag}\'`.' : 'A memory test is still booked for the next restart, and this step didn’t ask for one.';
+    if (want.ad5) {
+      for (k in want.ad5) { w = want.ad5[k]; if (!got.ad5[k]) return start.ad5 && start.ad5[k] ? w.n + '’s domain account has gone, and it should still be there.' : 'There’s no account called ' + w.sam + ' in the domain yet. On DC01, `New-ADUser` makes one.'; }
+      for (k in got.ad5) if (!want.ad5[k]) return 'There’s an account called ' + got.ad5[k].sam + ' in the domain that wasn’t asked for.';
+      for (k in want.ad5) {
+        w = want.ad5[k]; g = got.ad5[k];
+        if (g.name !== w.name) return w.sam + '’s Name should be ' + w.name + ', and it’s ' + g.name + '.';
+        if (low(g.dn) !== low(w.dn)) return w.sam + '’s account is in the wrong place. Its -Path should be ' + w.dn.replace(/^CN=[^,]+,/, '') + '.';
+        if (low(g.upn || '') !== low(w.upn || '')) return w.sam + '’s UserPrincipalName should be ' + w.upn + '.';
+        for (i = 0; i < w.gr.length; i++) if (g.gr.indexOf(w.gr[i]) < 0) return w.n + ' should be in the domain group ' + w.gr[i] + ': `Add-ADGroupMember -Identity "' + w.gr[i] + '" -Members ' + w.sam + '`.';
+        for (i = 0; i < g.gr.length; i++) if (w.gr.indexOf(g.gr[i]) < 0) return w.n + ' shouldn’t be in the domain group ' + g.gr[i] + '.';
+      }
+    }
+    if (want.fleet && got.fleet) for (k in want.fleet) {
+      w = want.fleet[k]; g = got.fleet[k];
+      for (i = 0; i < PROFILES.length; i++) if (g.fw[PROFILES[i]] !== w.fw[PROFILES[i]]) return w.fw[PROFILES[i]] ? k + '’s firewall is still off for the ' + PROFILES[i] + ' profile.' : k + '’s firewall was turned off for the ' + PROFILES[i] + ' profile, which leaves it open.';
+      if ((g.ups > 0) !== (w.ups > 0)) return w.ups ? k + '’s Defender signatures haven’t been updated.' : k + '’s Defender signatures were updated, and this step only looks.';
+      if (g.svc !== w.svc) return 'The services running on ' + k + ' aren’t the ones that should be.';
+      if (g.boots !== w.boots) return k + (w.boots > g.boots ? ' hasn’t been restarted yet.' : ' was restarted, and somebody may be working on it.');
+    }
+    for (k in want.apps) if (got.apps[k] !== want.apps[k]) return !got.apps[k] ? catOf(k)[0] + ' isn’t installed. `winget install --id ' + k + ' -e` installs it.' : got.apps[k] === catOf(k)[2] ? catOf(k)[0] + ' was upgraded, and this step didn’t ask for that.' : catOf(k)[0] + ' is still version ' + got.apps[k] + '. `winget upgrade --id ' + k + ' -e` brings it up to date.';
+    for (k in got.apps) if (!want.apps[k]) return catOf(k)[0] + (start.apps[k] ? ' is still installed. `winget uninstall --id ' + k + ' -e` removes it.' : ' was installed, and it wasn’t asked for.');
+    return '';
+  };
+  var differ5b = function (got, want) {      // once Level 4 has had its say about passwords: the account switched on or off comes last
+    var k; if (want.ad5 && got.ad5) for (k in want.ad5) if (got.ad5[k] && got.ad5[k].on !== want.ad5[k].on) return want.ad5[k].on ? want.ad5[k].n + '’s account is still disabled. Once it has a password, `Enable-ADAccount -Identity ' + want.ad5[k].sam + '` switches it on.' : want.ad5[k].n + '’s account should be switched off: `Disable-ADAccount -Identity ' + want.ad5[k].sam + '`.';
+    return '';
+  };
+
   /* ── judging an answer: where the PC has ended up ── */
   function shape(sim) {
     var files = {}, spool = /^c:\\windows\\system32\\spool\\printers\\/;
@@ -3822,7 +4554,7 @@ var LOOP_WIN = (function () {
       net: { mode: sim.net.cable ? sim.net.mode : 'unplugged' }, stale: stale, sys: { corrupt: sim.sys.corrupt, store: sim.sys.store, dirty: sim.sys.dirty, chk: sim.sys.chk, boots: sim.sys.boots, offs: sim.sys.offs },
       cwd: low(sim.here(sim.canon(sim.cwd))), admin: sim.admin, closed: sim.closed,
       shell: sim.shells[sim.shells.length - 1].sh, nic: sim.nic, policy: sim.policy.CurrentUser + ' ' + sim.policy.LocalMachine, maps: (function () { var o = {}; keys(sim.maps).sort().forEach(function (L) { o[L] = low(sim.maps[L].root); }); return o; })() };
-    var s3 = shape3(sim), s4 = shape4(sim); keys(s3).forEach(function (x) { out[x] = s3[x]; }); keys(s4).forEach(function (x) { out[x] = s4[x]; }); return out;
+    var s3 = shape3(sim), s4 = shape4(sim), s5 = shape5(sim); keys(s3).forEach(function (x) { out[x] = s3[x]; }); keys(s4).forEach(function (x) { out[x] = s4[x]; }); keys(s5).forEach(function (x) { out[x] = s5[x]; }); return out;
   }
   var same = function (a, b) { return JSON.stringify(a) === JSON.stringify(b); };
   var pidKey = function (p) { return p.n + '#' + p.pid; };
@@ -3868,7 +4600,8 @@ var LOOP_WIN = (function () {
     if (got.sys.corrupt !== want.sys.corrupt) return got.sys.corrupt ? 'Windows’ own files haven’t been repaired yet. `sfc /scannow` finds and repairs them.' : 'Something was repaired that wasn’t asked for.';
     if (got.sys.chk !== want.sys.chk) return want.sys.chk ? 'The disk check isn’t booked yet: `chkdsk C: /f`, then answer `Y`.' : 'A disk check was booked that wasn’t asked for.';
     if (got.sys.dirty !== want.sys.dirty) return got.sys.dirty ? 'The disk still has errors. Book a check with `chkdsk C: /f`, and restart.' : 'The disk was checked when it shouldn’t have been.';
-    var m4 = differ4(got, want, start); if (m4) return m4;      // Level 4's first: what it checks never changes in Levels 1 to 3
+    var m5 = differ5(got, want, start); if (m5) return m5;
+    var m4 = differ4(got, want, start) || differ5b(got, want); if (m4) return m4;      // Level 4's first: what it checks never changes in Levels 1 to 3
     var m3 = differ3(got, want, start, ps); if (m3) return m3;
     /* files */
     var touched = !same(want.files, start.files), name = function (p, f) { return p.replace(/\\$/, '').split('\\').slice(0, -1).join('\\') + '\\' + f.n; }, show = function (p) { return 'C:' + p.slice(2).replace(/\\$/, ''); };
