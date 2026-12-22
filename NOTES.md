@@ -3156,3 +3156,27 @@ script view.
 The full suite passed on cf4672b but for one check in `t_sync.py`, which expected exactly 21 courses. It now counts the app's own courses.
 **Next, if wanted:** Levels 2 to 5. Functions, `try` and `catch`, CSV files and
 `Invoke-Command` are in the engine already, from IT support Level 5. Modules, regular expressions' own cmdlets (`Select-String`) and JSON are not.
+
+## PowerShell, Level 2 (22 December 2026, on the branch, not yet on main)
+Twelve lessons, four of them builds, in `ext-ps2.js`: scripts worth keeping. Same PC and same version (5.1) as Level 1.
+- **ps5 Commands of your own**: functions, settings with types and defaults, what a function hands back; the build is a file of three tools.
+- **ps6 Data in files**: Import- and Export-Csv, objects of your own, JSON; the build finds where the money went.
+- **ps7 Text and patterns**: -split, -join, -replace, -match and `$Matches`, Select-String; the build names the photos properly.
+- **ps8 When it goes wrong**: reading an error, try and catch, -ErrorAction Stop, finally, scripts that check first; the build is a backup that
+  tells the truth about what it missed.
+Four project stages and four "Try it for real" cards (ext-zzyours2.js), and four diagrams (figs.js: ps-function, ps-csv, ps-match, ps-try).
+**The engine** (`sim-win.js`). New: Select-String, ConvertTo- and ConvertFrom-Json laid out as 5.1 does, -split with a limit, number formats such as
+`{0:00}`, .NET's messages for a bad pattern. In the PowerShell course, errors appear in the order they happen and are kept in `$Error`, and
+what Write-Host says never slips into a value or down the pipe. Arguments given by name and by place share out as they should.
+**A fault Level 1 had too, live in Version 68:** a variable inside a path without quotes (`Downloads\$n`, `$env:USERPROFILE\Documents`) was not
+filled in. Nothing Level 1 teaches needs it, but a learner could have typed it.
+**The checker.** A step can have `also` (hidden calls, compared between the learner's PC and the model answer's, so a function is tried with values
+the learner hasn't seen) and `only: true` (the answer must be exactly that output, with nothing more).
+**The app.** PowerShell's errors are red and its warnings yellow wherever its output is shown, in both Windows courses (`outHtml`,
+06-engines.js). The cards say "red text", and until now it wasn't. A file name such as `team-list.csv` is no longer coloured as a command.
+**IT support and Level 1 print what they did**: both courses' outputs were recorded before the work and compared after it.
+**Checked against** Microsoft Learn's 5.1 pages: the CSV and JSON cmdlets, Select-String, functions and what they return, try, catch and finally,
+-ErrorAction, scopes and dot-sourcing, profiles, and regular expressions. How 5.1 writes `' < > &` in JSON isn't on them, and isn't taught.
+Tests: `t_ps2.js` (65), `check-ps.js` (198 steps, 53 tasks) with 275 other answers, colours in `t_term.py`; all twelve lessons walked right and
+wrong, and the whole course in the script view.
+**Next, if wanted:** Levels 3 to 5. Level 3 could be modules, `Write-Error`, comment-based help and jobs that run by themselves.

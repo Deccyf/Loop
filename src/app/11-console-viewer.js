@@ -7,7 +7,7 @@
     const flush = () => {
       raf = 0; if (!buf) return;
       if (!pre) { pre = document.createElement('pre'); pre.className = 'con-out'; body.appendChild(pre); }
-      pre.appendChild(document.createTextNode(buf)); buf = ''; body.scrollTop = body.scrollHeight;
+      const at = host.closest('[data-lang]'); pre.insertAdjacentHTML('beforeend', outHtml(buf, at ? at.dataset.lang : '')); buf = ''; body.scrollTop = body.scrollHeight;
     };
     const api = {
       clear() { if (raf) cancelAnimationFrame(raf); raf = 0; body.innerHTML = ''; pre = null; buf = ''; act.innerHTML = ''; },

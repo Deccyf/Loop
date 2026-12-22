@@ -62,7 +62,7 @@
       return n;
     };
     function draw(pre, had, text, echo) {
-      const put = (t, tag) => { if (!t) return; if (tag === 'span') pre.appendChild(pnode(t)); else if (tag) { const n = document.createElement(tag); n.textContent = t; pre.appendChild(n); } else if (shp && !echo) { t.split(/(\n)/).forEach(l => { const m = /^([~\/]\S*\$ )(.*)$/.exec(l); if (m) { pre.appendChild(pnode(m[1])); if (m[2]) { const b = document.createElement('b'); b.textContent = m[2]; pre.appendChild(b); } } else if (l) pre.appendChild(document.createTextNode(l)); }); } else pre.appendChild(document.createTextNode(t)); };
+      const put = (t, tag) => { if (!t) return; if (tag === 'span') pre.appendChild(pnode(t)); else if (tag) { const n = document.createElement(tag); n.textContent = t; pre.appendChild(n); } else if (shp && !echo) { t.split(/(\n)/).forEach(l => { const m = /^([~\/]\S*\$ )(.*)$/.exec(l); if (m) { pre.appendChild(pnode(m[1])); if (m[2]) { const b = document.createElement('b'); b.textContent = m[2]; pre.appendChild(b); } } else if (l) pre.appendChild(document.createTextNode(l)); }); } else pre.insertAdjacentHTML('beforeend', outHtml(t, lang)); };
       const more = !!had && text.slice(0, had.length) === had, d = more ? text.slice(had.length) : text, nl = more && d.charAt(0) === '\n' ? '\n' : '', rest = d.slice(nl.length);
       if (!more) pre.textContent = '';
       if (echo && echo.p && rest.slice(0, echo.p.length) === echo.p) {

@@ -80,6 +80,28 @@
   const isSql = l => l === 'sql' || l === 'tsql';   // SQL Server runs on the same engine and the same practice database
   const isSh = K.isSh, isWin = l => l === 'win' || l === 'ps', isTerm = l => l === 'git' || l === 'rs' || isWin(l) || isSh(l);   // commands typed into a terminal (or a router's console, or Command Prompt)
   COURSES.forEach(c => { if (c.setup) SETUP[c.lang] = c.setup; });
+  /* What a machine said, as HTML. PowerShell's is coloured as PowerShell colours it: an error in red, from its message down to its
+     FullyQualifiedErrorId, and a warning in yellow. (A message folds at 119 characters, so the line above belongs to it if it's full.) */
+  const outHtml = (text, lang) => {
+    const t = String(text); if (!isWin(lang) || !/FullyQualifiedErrorId|^WARNING: /m.test(t)) return esc(t);
+    const ls = t.split('\n'), kind = ls.map(l => /^WARNING: /.test(l) ? 'pswarn' : '');
+    ls.forEach((l, i) => {
+      if (!/^ +\+ FullyQualifiedErrorId +: /.test(l)) return;
+      let j = i; while (j > 0 && !/^At (line|[A-Za-z]:\\.*):\d+ char:\d+$/.test(ls[j])) j--;
+      for (let k = j; k <= i; k++) kind[k] = 'pserr';
+      if (/^ +\+ CategoryInfo/.test(ls[j + 3] || '')) while (--j >= 0 && ls[j]) {      // a line PowerShell couldn't read says where first, and what after
+        kind[j] = 'pserr';
+        const up = ls[j - 1] || ''; if (/^(PS [A-Z]:|>> )/.test(up) || up.length + 1 + ls[j].split(' ')[0].length <= 119) break;
+      }
+    });
+    let html = '';
+    for (let i = 0; i < ls.length; i++) {
+      if (!kind[i]) { html += esc(ls[i]) + (i < ls.length - 1 ? '\n' : ''); continue; }
+      let j = i; while (j + 1 < ls.length && kind[j + 1] === kind[i]) j++;
+      html += '<samp class="' + kind[i] + '">' + esc(ls.slice(i, j + 1).join('\n')) + '</samp>' + (j < ls.length - 1 ? '\n' : ''); i = j;
+    }
+    return html;
+  };
   async function runCode(lang, code, opts) {
     await loaded;
     const none = { out: '', screen: '', err: 'ENGINE', line: null, steps: [] };

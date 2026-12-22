@@ -1,5 +1,5 @@
   const cfOf = (s, reqs) => ({ reqs: reqs, vars: s.vars, kv: s.kv, d1: s.d1, net: s.net, r2: s.r2, dos: s.dos, queues: s.queues, assets: s.assets, workerFirst: s.workerFirst, cache: s.cache, limits: s.limits });   // what a Worker step runs against
-  const goalBox = (label, text) => '<div class="goal-box"><span>' + esc(label) + '</span><pre>' + esc(text) + '</pre></div>';
+  const goalBox = (label, text) => '<div class="goal-box"><span>' + esc(label) + '</span><pre>' + outHtml(text, L && L.lang) + '</pre></div>';
 
   const figHtml = id => { const f = typeof LOOP_FIGS !== 'undefined' && LOOP_FIGS[id]; return f ? '<figure class="fig' + (f.img ? ' photo' : '') + '">' + (f.img ? '<img src="' + f.img + '" width="' + f.w + '" height="' + f.h + '" alt="' + esc(f.alt).replace(/"/g, '&quot;') + '" decoding="async">' : '<div role="img" aria-label="' + esc(f.alt).replace(/"/g, '&quot;') + '">' + f.svg + '</div>') + '<figcaption>' + esc(f.cap) + (f.by ? '<a class="fig-by" href="' + esc(f.by.page) + '" target="_blank" rel="noopener">' + (f.by.who ? 'Photo: ' + esc(f.by.who) + ', Wikimedia Commons, ' : 'Photo from Wikimedia Commons, ') + esc(f.by.lic) + '</a>' : '') + '</figcaption></figure>' : ''; };
   function stepLearn(s, el) {
@@ -22,14 +22,14 @@
     const withBoard = (b, text) => { const o = $('.snip-out', host), old = $('.brd', host); if (old) old.remove(); if (!o) return; $('pre', o).hidden = !!b && !text; if (!b) return; const d = document.createElement('div'); o.insertBefore(d, $('pre', o)); boardView(d, b); };
     const showOut = () => {
       host.innerHTML = '<div class="snip-out"><span>' + (isSql(lang) ? 'Result' : lang === 'rs' ? 'Console' : isTerm(lang) ? 'Terminal' : lang === 'pc' ? 'Build check' : lang === 'cw' ? 'Output' : lang === 'cf' ? 'Response' : 'Console') + '</span><pre></pre>' + '<div class="snip-acts">' + (s.code.indexOf('\n') > 0 && (lang === 'py' || lang === 'js' || lang === 'lua' || (lang === 'ts' && !typeErr) || (lang === 'cw' && !cwAsm && K.cw.isProgram(s.code, s.setup))) ? '<button type="button" class="key sm k2 snip-step">' + ICON.steps + 'Step through it</button>' : '') + '<button type="button" class="key sm k2 snip-edit">Change it</button></div></div>';
-      $('pre', host).textContent = shown; withBoard(board, shown);
+      $('pre', host).innerHTML = outHtml(shown, lang); withBoard(board, shown);
       if (drawn) $('pre', host).insertAdjacentHTML('afterend', drawHtml(drawn));
       if (lang === 'cw') $('pre', host).classList.toggle('bad', cwStop);
       $('.snip-edit', host).onclick = () => {
         const box = $('.snip > .code', el), eh = document.createElement('div');
         eh.className = 'ed-host tink'; box.replaceWith(eh);
         host.innerHTML = '<div class="snip-out"><span>' + (isSql(lang) ? 'Result' : lang === 'rs' ? 'Console' : isTerm(lang) ? 'Terminal' : lang === 'pc' ? 'Build check' : lang === 'cw' ? 'Output' : lang === 'cf' ? 'Response' : 'Console') + '</span><pre></pre><div class="snip-acts"><button type="button" class="key sm k2 snip-back">Put it back</button></div></div>';
-        $('pre', host).textContent = shown; withBoard(board, shown);
+        $('pre', host).innerHTML = outHtml(shown, lang); withBoard(board, shown);
         if (drawn) $('pre', host).insertAdjacentHTML('afterend', drawHtml(drawn));
         const ed = Editor(eh, { value: s.code, lang: lang, file: lang === 'rs' ? 'console' : isTerm(lang) ? 'terminal' : lang === 'pc' ? 'parts list' : 'example.' + K.LANG[lang].ext, min: Math.min(10, s.code.split('\n').length + 1), max: 10, onRun: async () => {
           ed.busy(true);
@@ -38,10 +38,10 @@
           const pre = $('pre', host); if (!pre) return;
           const got = K.norm(r.screen);
           if (lang === 'mpy') withBoard(boardOf(r), got || r.err);
-          if (r.err) { const f = K.friendly(lang, r.err, code); pre.textContent = (got ? got + '\n' : '') + f.name + (f.line ? ' on line ' + f.line : '') + (f.detail ? ': ' + f.detail : '') + '\n' + String(f.tip).replace(/`/g, ''); }
-          else pre.textContent = got || 'Nothing was printed.';
+          if (r.err) { const f = K.friendly(lang, r.err, code); pre.innerHTML = outHtml(got ? got + '\n' : '', lang); pre.append(f.name + (f.line ? ' on line ' + f.line : '') + (f.detail ? ': ' + f.detail : '') + '\n' + String(f.tip).replace(/`/g, '')); }
+          else pre.innerHTML = outHtml(got || 'Nothing was printed.', lang);
           if (lang === 'cw') { const old = $('.cw-fig', host); if (old) old.remove(); if (r.draw && !r.err) pre.insertAdjacentHTML('afterend', drawHtml(r.draw)); }
-          pre.classList.toggle('bad', !!r.err); peek(host);
+          pre.classList.toggle('bad', !!r.err && !isWin(lang)); peek(host);
         } });
         $('.snip-back', host).onclick = () => { eh.outerHTML = '<div class="code lines" tabindex="0" role="group" aria-label="Example code">' + codeLines(s.code, lang) + '</div>'; showOut(); };
         toast('Change anything, then press Run');

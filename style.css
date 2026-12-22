@@ -1491,6 +1491,13 @@ table.xl td.spill { background: color-mix(in srgb, var(--ok) 8%, transparent); b
 [data-lang="rs"] .term { --t-bg: #000; --t-fg: #cccccc; --t-bar: #1d1d1d; --t-dim: #9a9a9a; --t-key: #333; }
 [data-lang="win"] .term, [data-lang="ps"] .term { --t-bg: #0c0c0c; --t-fg: #cccccc; --t-bar: #202020; --t-dim: #9a9a9a; --t-key: #383838; }
 .term[data-shell="ps"] { --t-bg: #012456; --t-fg: #eeedf0; --t-bar: #011c45; --t-dim: #b4bfd2; --t-key: #0b3a7a; }
+/* PowerShell's errors are red and its warnings yellow, here and wherever else its output is shown (outHtml, 06-engines.js) */
+samp:is(.pserr, .pswarn) { font: inherit; }
+.pserr { color: var(--bad); }
+.pswarn { background: rgba(255, 200, 61, .24); box-shadow: 0 0 0 2px rgba(255, 200, 61, .24); border-radius: 2px; }
+.term .pserr { color: #ff8f98; }
+.term .pswarn { color: #f9f1a5; background: none; box-shadow: none; }
+[data-lang="ps"] .code.lines :is(.t-k, .t-b) { white-space: nowrap; }
 .term:focus-within { border-color: var(--key-edge); box-shadow: 0 0 0 1.5px var(--key-edge), 0 6px 18px rgba(0, 0, 0, .22); }
 .term-head { background: var(--t-bar); border-bottom: 1px solid rgba(0, 0, 0, .55); padding: 6px 7px 3px 10px; }
 .term-head::before { content: ''; flex: none; width: 40px; height: 11px; margin-right: 4px; background: radial-gradient(circle at 5.5px 5.5px, #6c6a72 5px, transparent 5.5px), radial-gradient(circle at 20px 5.5px, #6c6a72 5px, transparent 5.5px), radial-gradient(circle at 34.5px 5.5px, #6c6a72 5px, transparent 5.5px); }

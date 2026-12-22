@@ -366,6 +366,14 @@ with sync_playwright() as p:
     pg.wait_for_timeout(600)
     ok('fb ok' in foot(), 'and the last one finishes the project: ' + foot()[:50])
     bad = [l for l in logs if 'error' in l.lower()]
+    # PowerShell colours what it says: an error in red as far as its last line, a warning in yellow, and nothing else
+    task('ps6l1', 3)
+    for c in ('Get-Content nope.csv', 'Write-Warning "careful"', 'Get-Date -Year 2026 -Month 12 -Day 1 -Format yyyy', '1 +* 2'): enter(c)
+    c = ev("(() => { const o = document.querySelector('.term-out'), q = s => [...o.querySelectorAll(s)], e = q('.pserr'), w = q('.pswarn'), k = x => getComputedStyle(x).color; return { e: e.map(x => x.textContent), w: w.map(x => x.textContent), ec: k(e[0]), wc: k(w[0]), fg: k(o) }; })()")
+    ok(len(c['e']) == 2 and c['e'][0].startswith('Get-Content : Cannot find path') and 'FullyQualifiedErrorId' in c['e'][0].split('\n')[-1] and c['e'][1].startswith('At line:1') and 'FullyQualifiedErrorId' in c['e'][1].split('\n')[-1],
+       'each PowerShell error is picked out whole, from its first line to its last: ' + str([x.split('\n')[0][:40] for x in c['e']]))
+    ok(c['w'] == ['WARNING: careful'], 'a PowerShell warning is picked out, and nothing after it: ' + str(c['w']))
+    ok(len({c['ec'], c['wc'], c['fg']}) == 3, 'errors, warnings and the rest are three colours: ' + str([c['ec'], c['wc'], c['fg']]))
     b.close()
 
     # 14. with the keyboard up (a short screen), the line being typed stays in view and nothing jumps

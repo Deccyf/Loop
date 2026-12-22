@@ -1291,7 +1291,7 @@ var LOOP_WIN = (function () {
     function bare() { var m = /^[^\s|;(){},>]+/.exec(rest()); if (!m) return ''; i += m[0].length; return m[0]; }
     function command() {
       var at = i, op = /^([.&])[ \t]*(?=[$'"{A-Za-z.\\])/.exec(rest()), args = [], name, ne = null;
-      if (op && (op[1] === '&' || /[ \t]/.test(op[0]))) { i += op[0].length; if (/[$'"{]/.test(peek())) { ne = peek() === '{' ? sblock() : postfix(primary()); name = 'x'; } else name = bare(); op = op[1]; } else { op = null; name = bare(); }
+      if (op && (op[1] === '&' || /[ \t]/.test(op[0]))) { i += op[0].length; if (/[$'"{]/.test(peek())) { ne = peek() === '{' ? sblock() : joined6() ? word6() : postfix(primary()); name = 'x'; } else name = bare(); op = op[1]; } else { op = null; name = bare(); }
       if (!name) throw new PsSyntax('Unexpected token \'' + tokAt() + '\' in expression or statement.', i);
       for (;;) {
         ws(false); var c = peek();
@@ -1304,19 +1304,37 @@ var LOOP_WIN = (function () {
           if (m[2]) { args.push({ p: m[1], v: argValue(), colon: true }); continue; }
           args.push({ p: m[1] }); continue;
         }
-        var v = argValue(); ws(false);
-        if (peek() === ',') { var items = [v]; while (peek() === ',') { i++; ws(true); items.push(argValue()); ws(false); } v = { k: 'arr', items: items }; }
-        args.push({ v: v });
+        var v0 = i, v = argValue(), v1 = i; ws(false);
+        if (peek() === ',') { var items = [v]; while (peek() === ',') { i++; ws(true); items.push(argValue()); v1 = i; ws(false); } v = { k: 'arr', items: items }; }
+        args.push({ v: v, a0: v0, a1: v1 });
       }
       return { k: 'cmd', name: name, args: args, at: at, end: i, op: op, ne: ne };
     }
     function argValue() {
       var c = peek();
       if (c === '{') return sblock();
+      if (joined6()) return word6();
       if (/[$'"(@]/.test(c)) return postfix(primary());
+      if (/^[^\s|;(){},>$'"`]*[$'"`]/.test(rest())) return word6();
       var at = i, w = bare(); if (!w) throw new PsSyntax('Missing expression after \',\'.', i, 'MissingExpressionAfterToken');
       var num = /^(\d+(?:\.\d+)?)(kb|mb|gb|tb)?$/i.exec(w);
       return num ? { k: 'num', v: +num[1] * MULT[low(num[2] || '')] } : { k: 'str', v: w, bare: true, at: at };
+    }
+    /* A path with a variable in it needs no quotes: Downloads\$name and $folder\notes.txt are each one word, filled in as double quotes would.
+       (A dot or a [ straight after a variable still asks for one of its properties.) */
+    function joined6() { return /^\$(\{[^}]+\}|(env|using|script|global|local):[A-Za-z_]\w*|\w+)(?![\w:])[^\s|;(){},>.\[\]=]/i.test(rest()); }
+    function word6() {
+      var parts = [], lit = '', m, at = i, flush = function () { if (lit) parts.push(lit); lit = ''; };
+      while (i < n && !/[\s|;(){},>]/.test(peek())) {
+        var c = peek();
+        if (c === '`' && i + 1 < n) { lit += peek(1); i += 2; continue; }
+        if (c === '\'') { lit += squote(); continue; }
+        if (c === '"') { flush(); parts = parts.concat(dquote().parts); continue; }
+        if (c === '$' && peek(1) === '(') { flush(); i += 2; nest++; parts.push({ k: 'sub', body: statements(')') }); nest--; continue; }
+        if (c === '$' && (m = /^\$(\{[^}]+\}|(?:env|using|script|global|local):[A-Za-z_]\w*|\w+)/i.exec(rest()))) { flush(); i += m[0].length; parts.push({ k: 'var', v: m[1].replace(/^\{|\}$/g, '') }); continue; }
+        lit += c; i++;
+      }
+      flush(); return { k: 'xstr', parts: parts, at: at };
     }
     function sblock() { var at = i; i++; var save = nest; nest = 0; var body = statements('}'); nest = save; return { k: 'sb', body: body, src: src.slice(at + 1, i - 1), full: src }; }
     /* expressions, loosest first: -and/-or, comparisons, + and -, * / %, unary, the comma, then member access on a primary */
@@ -1374,15 +1392,15 @@ var LOOP_WIN = (function () {
       if (c === '\'') return { k: 'str', v: squote() };
       if (c === '"') return dquote();
       if (c === '@' && (peek(1) === '\'' || peek(1) === '"')) return here();
-      if (c === '@' && peek(1) === '(') { i += 2; nest++; var b = statements(')'); nest--; return { k: 'asub', body: b }; }
+      if (c === '@' && peek(1) === '(') { i += 2; nest++; var nc = noComma; noComma = 0; var b = statements(')'); noComma = nc; nest--; return { k: 'asub', body: b }; }
       if (c === '@' && peek(1) === '{') return hash();
       if (c === '$' && peek(1) === '(') { i += 2; nest++; var s = statements(')'); nest--; return { k: 'sub', body: s }; }
       if (c === '$') {
-        m = /^\$((?:env|using|script|global|local):[A-Za-z_]\w*|[A-Za-z_]\w*|_|\?|\{[^}]+\})/i.exec(rest());
+        m = /^\$((?:env|using|script|global|local):[A-Za-z_]\w*|\w+|\?|\{[^}]+\})/i.exec(rest());
         if (!m) throw new PsSyntax('Variable reference is not valid. \'$\' was not followed by a valid variable name character. Consider using ${} to delimit the name.', i + 1, 'InvalidVariableReference');
         i += m[0].length; return { k: 'var', v: m[1].replace(/^\{|\}$/g, ''), at: at };
       }
-      if (c === '(') { i++; nest++; ws(true); var p = inner6(); ws(true); if (peek() !== ')') throw new PsSyntax('Missing closing \')\' in expression.', i, 'MissingEndParenthesisInExpression'); i++; nest--; return { k: 'paren', p: p }; }
+      if (c === '(') { i++; nest++; ws(true); var nc2 = noComma; noComma = 0; var p = inner6(); noComma = nc2; ws(true); if (peek() !== ')') throw new PsSyntax('Missing closing \')\' in expression.', i, 'MissingEndParenthesisInExpression'); i++; nest--; return { k: 'paren', p: p }; }
       if (c === '[') {
         m = /^\[([A-Za-z_][\w.]*)(?:\[\])?\]/.exec(rest()); if (!m) throw new PsSyntax('Missing type name after \'[\'.', i + 1, 'MissingTypename');
         i += m[0].length;
@@ -1406,7 +1424,7 @@ var LOOP_WIN = (function () {
         if (c === '`') { var e = peek(1); lit += { n: '\n', t: '\t', '0': '\0' }[e] || e; i += 2; continue; }
         if (c === '$' && peek(1) === '(') { flush(); i += 2; nest++; parts.push({ k: 'sub', body: statements(')') }); nest--; continue; }
         if (c === '$' && (m = /^\$\{([^}]+)\}/.exec(rest()))) { flush(); i += m[0].length; parts.push({ k: 'var', v: m[1] }); continue; }
-        if (c === '$' && (m = /^\$((?:env|using|script|global|local):[A-Za-z_]\w*|[A-Za-z_]\w*|_)/i.exec(rest()))) {
+        if (c === '$' && (m = /^\$((?:env|using|script|global|local):[A-Za-z_]\w*|\w+)/i.exec(rest()))) {
           if (src.charAt(i + m[0].length) === ':' && !/^:/.test(src.slice(i + m[0].length + 1)) && !/^[A-Za-z_]/.test(src.slice(i + m[0].length + 1))) throw new PsSyntax('Variable reference is not valid. \':\' was not followed by a valid variable name character. Consider using ${} to delimit the name.', i, 'InvalidVariableReferenceWithDrive'); flush(); i += m[0].length; parts.push({ k: 'var', v: m[1] }); continue; }
         lit += c; i++;
       }
@@ -1489,7 +1507,7 @@ var LOOP_WIN = (function () {
   function compare(op, a, b, cs) {
     var one = function (x) {
       if (op === 'like' || op === 'notlike') { var hit = new RegExp(wildRe(b).source, cs ? '' : 'i').test(cell(x)); return op === 'like' ? hit : !hit; }
-      if (op === 'match' || op === 'notmatch') { var h = new RegExp(cell(b), cs ? '' : 'i').test(cell(x)); return op === 'match' ? h : !h; }
+      if (op === 'match' || op === 'notmatch') { var h = re6(cell(b), cs ? '' : 'i').test(cell(x)); return op === 'match' ? h : !h; }
       var c = order(x, b, cs);
       return { eq: c === 0, ne: c !== 0, gt: c > 0, ge: c >= 0, lt: c < 0, le: c <= 0 }[op];
     };
@@ -1568,6 +1586,7 @@ var LOOP_WIN = (function () {
   var block = function (b) { return b.table !== undefined ? '\n' + b.table + '\n\n' : b.list !== undefined ? '\n\n' + b.list + '\n\n' : b.text; };
   /* What a whole statement printed: text as it came, objects laid out a run at a time, and errors first, as the console shows them. */
   function outDefault(items) {
+    if (items.some(Array.isArray)) items = items.reduce(function (o, x) { return o.concat(x); }, []);
     var blocks = [], run = [], k;
     var flush = function () {
       if (!run.length) return;
@@ -1606,8 +1625,11 @@ var LOOP_WIN = (function () {
   Ctx.prototype.error = function (el, msg, cat, fq) {
     var t = psErrText(this, el.at, el.end, el.who, msg, cat, fq), ea = el.ea || low(cell(this.scope.get('erroractionpreference')) || '');      // Level 5: -ErrorAction Stop makes it one that try can catch
     if (ea === 'stop') throw new PsErr(t); if (/^(silentlycontinue|ignore)$/.test(ea)) return;
-    this.errs.push(t); this.pc.err = t;
+    this.errs.push(t); this.pc.err = t; shown6(this, t);
   };
+  /* In the PowerShell course an error takes its place among what a script shows, and $Error remembers it. */
+  function shown6(ctx, t) { if (ctx.pc.lang6) ctx.items.push({ _host: t + '\n' }); keep6(ctx.pc, t); }
+  function keep6(pc, t) { (pc.errs6 = pc.errs6 || []).unshift(errRec({ text: t })); }
   Ctx.prototype.stop = function (el, msg, cat, fq) { throw new PsErr(psErrText(this, el.at, el.end, el.who, msg, cat, fq)); };
 
   function ev(e, ctx) {
@@ -1656,6 +1678,7 @@ var LOOP_WIN = (function () {
     if (k === 'home') return 'C:\\Users\\' + pc.who();
     if (k === 'psversiontable') return psVersion6();
     if (k === '?') return pc.ok6 !== false;
+    if (k === 'error') return pc.errs6 || [];
     if (k === 'pshome') return 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0';
     if (k === 'profile') return 'C:\\Users\\' + pc.who() + '\\Documents\\WindowsPowerShell\\Microsoft.PowerShell_profile.ps1';
     if (k === 'erroractionpreference') return 'Continue';
@@ -1672,22 +1695,24 @@ var LOOP_WIN = (function () {
   /* The statements of a block, one after another. An error that stops one is shown, and the next still runs, unless a `try` is waiting for it or it was thrown. */
   function Ret() {} function Brk() {} function Cnt() {}
   function runBody(stmts, ctx) {
-    var was = ctx.st; for (var j = 0; j < stmts.length; j++) try { ctx.st = stmts[j]; runStmt(stmts[j], ctx); ctx.st = was; } catch (e) { ctx.st = was; if (!(e instanceof PsErr) || e.thrown || ctx.tries) throw e; (e.out || []).forEach(function (x) { ctx.items.push(x); }); ctx.errs.push(e.text); ctx.pc.err = e.text; }
+    var was = ctx.st; for (var j = 0; j < stmts.length; j++) try { ctx.st = stmts[j]; runStmt(stmts[j], ctx); ctx.st = was; } catch (e) { ctx.st = was; if (!(e instanceof PsErr) || e.thrown || ctx.tries) throw e; (e.out || []).forEach(function (x) { ctx.items.push(x); }); ctx.errs.push(e.text); ctx.pc.err = e.text; shown6(ctx, e.text); }
   }
   /* One time round a loop: false when `break` ended it. */
   function round5(body, ctx) { try { runBody(body, ctx); } catch (e) { if (e instanceof Brk) return false; if (!(e instanceof Cnt)) throw e; } return true; }
+  var CTX6 = null;      // whose statement is running: for errors in places that have no ctx of their own (a pattern that can't be read)
   function runStmt(s, ctx) {
+    CTX6 = ctx;
     if (s.k === 'set') { var v = s.st ? one(hold(ctx, function () { return runStmts([s.st], ctx); })) : s.val.length === 1 && s.val[0].k === 'expr' ? ev(s.val[0].e, ctx) : one(hold(ctx, function () { return runPipe(s.val, ctx); })); if (/^env:/i.test(s.v)) return; if (s.op) v = sum5(s.op, ctx.scope.get(s.v), v, ctx); if (s.t) v = ev({ k: 'cast', t: s.t, e: { k: 'val', v: v } }, ctx); ctx.scope.set(s.v, v); return; }
-    if (s.k === 'foreach') { var list = flat(one(runPipe(s.coll, ctx))); for (var q = 0; q < list.length; q++) { ctx.scope.set(s.v, list[q]); if (!round5(s.body, ctx)) break; } return; }
+    if (s.k === 'foreach') { var list = flat(one(aside6(runPipe(s.coll, ctx), ctx))); for (var q = 0; q < list.length; q++) { ctx.scope.set(s.v, list[q]); if (!round5(s.body, ctx)) break; } return; }
     if (s.k === 'if') {
-      for (var j = 0; j < s.arms.length; j++) if (truthy(one(runPipe(s.arms[j].cond, ctx)))) { runBody(s.arms[j].body, ctx); return; }
+      for (var j = 0; j < s.arms.length; j++) if (truthy(one(aside6(runPipe(s.arms[j].cond, ctx), ctx)))) { runBody(s.arms[j].body, ctx); return; }
       if (s.els) runBody(s.els, ctx);
       return;
     }
     if (s.k !== 'pipe') return runStmt5(s, ctx);
     var got;
     try { got = runPipe(s.els, ctx); } catch (e) { if (e instanceof PsErr && e.out) { e.out.forEach(function (x) { ctx.items.push(x); }); e.out = null; } throw e; }
-    if (s.els.redirect) { ctx.pc.psWrite(ctx, s.els, str(ev(s.els.redirect.to, ctx)), got, s.els.redirect.add); return; }
+    if (s.els.redirect) { got = aside6(got, ctx); ctx.pc.psWrite(ctx, s.els, str(ev(s.els.redirect.to, ctx)), got, s.els.redirect.add); return; }
     got.forEach(function (x) { ctx.items.push(x); });
   }
   /* What would have been shown, written to a file instead (> >> and Out-File): the same text, blank lines and all. */
@@ -1699,13 +1724,19 @@ var LOOP_WIN = (function () {
     this.writeFile(where, text === '' ? '' : text + '\n', add);
   };
   /* Runs something whose output goes into a variable or an expression, not to the screen: the practice PC's own notes stay out of it. */
-  function hold(ctx, fn) { var pc = ctx.pc; pc.held = (pc.held || 0) + 1; try { return fn(); } finally { pc.held--; } }
+  function hold(ctx, fn) { var pc = ctx.pc, got; pc.held = (pc.held || 0) + 1; try { got = fn(); } finally { pc.held--; } return aside6(got, ctx); }
+  /* Write-Host's lines, warnings and (in the PowerShell course) errors go straight to the screen: they are never part of a value, or of what goes down a pipe. */
+  function aside6(list, ctx) {
+    if (!Array.isArray(list) || !list.some(function (x) { return x && x._host !== undefined; })) return list;
+    return list.filter(function (x) { if (x && x._host !== undefined) { ctx.items.push(x); return false; } return true; });
+  }
   function runPipe(els, ctx) {
     var data = null, k;
     for (k = 0; k < els.length; k++) {
       var el = els[k];
       if (el.k === 'expr') { var v = ev(el.e, ctx); data = v && v.k === 'sb' ? [v] : flat(v); continue; }
       data = runCmd(el, ctx, k === 0 ? null : data, k < els.length - 1 || ctx.pc.held > 0);
+      if (k < els.length - 1) data = aside6(data, ctx);
     }
     return data || [];
   }
@@ -1741,6 +1772,7 @@ var LOOP_WIN = (function () {
   function bind(el, spec, ctx) {
     var named = (spec.pos || []).concat(spec.named || []), sws = (spec.sw || []).concat(['Verbose', 'Debug', 'WhatIf']), all = named.concat(sws).concat(['ErrorAction', 'Confirm']), b = { _pos: [] }, k, posAt = 0;
     var find = function (p) { var l = low(p) === 'ea' ? 'erroraction' : low(p), hit = all.filter(function (x) { return low(x) === l; }); if (!hit.length) hit = all.filter(function (x) { return low(x).indexOf(l) === 0; }); return hit.length === 1 ? hit[0] : hit.length > 1 ? hit : null; };
+    var taken = {}; el.args.forEach(function (a) { var h = a.p !== undefined && find(a.p); if (typeof h === 'string') taken[h] = true; });      // what's given by name anywhere on the line leaves the order to the rest
     for (k = 0; k < el.args.length; k++) {
       var a = el.args[k];
       if (a.p !== undefined) {
@@ -1754,7 +1786,7 @@ var LOOP_WIN = (function () {
         b[name] = ev(nx.v, ctx); k++; continue;
       }
       var val = ev(a.v, ctx);
-      while (posAt < (spec.pos || []).length && b[spec.pos[posAt]] !== undefined) posAt++;
+      while (posAt < (spec.pos || []).length && (b[spec.pos[posAt]] !== undefined || taken[spec.pos[posAt]])) posAt++;
       if (posAt < (spec.pos || []).length) { b[spec.pos[posAt++]] = val; continue; }
       if (spec.rest) { b._pos.push(val); continue; }
       ctx.stop(el, 'A positional parameter cannot be found that accepts argument \'' + cell(val) + '\'.', 'InvalidArgument: (:) [' + el.who + '], ParameterBindingException', 'PositionalParameterNotFound,' + CLASS(el.who));
@@ -1772,7 +1804,7 @@ var LOOP_WIN = (function () {
     if (pc.remoteNow()) { var rr = remoteCmd(el, ctx, input, piped); if (rr) return rr; }     // Level 4: a session on DC01
     el.who = c ? c.name : raw;
     if (/\.ps1$/i.test(raw)) return pc.script(el, ctx, raw);
-    if (c) { pc.key(c.name); if (c.run === 'missing') return [MISSING]; return c.run(el, ctx, input || [], piped) || []; }
+    if (c) { pc.key(c.name); if (c.run === 'missing') return [{ _host: MISSING }]; return c.run(el, ctx, input || [], piped) || []; }
     if (l === 'cmd' || l === 'cmd.exe') { pc.key('cmd'); pc.shells.push({ sh: 'cmd', cwd: pc.cwd.slice() }); return CMDBANNER.split('\n'); }
     if (l === 'powershell' || l === 'powershell.exe') { pc.key('powershell'); pc.psStart(); return PSBANNER.replace(/\n$/, '').split('\n').concat(['']); }
     if (l === 'exit') { pc.psExit(); return []; }
@@ -2417,7 +2449,7 @@ var LOOP_WIN = (function () {
   });
   /* .\name.ps1: a script, if the execution policy lets scripts run. It runs in a scope of its own, and its output is one stream. */
   PC.prototype.script = function (el, ctx, raw) {
-    var pc = this, rel = /^\.?[\\\/]|^[A-Za-z]:\\/.test(raw), parts = pc.psParts(raw.replace(/^\.\//, '.\\')), f = rel && parts && pc.node(parts);
+    var pc = this, rel = /[\\\/]/.test(raw), parts = pc.psParts(raw.replace(/^\.\//, '.\\')), f = rel && parts && pc.node(parts);
     if (!f || f.d) {
       var there = !rel && pc.node(pc.cwd.concat([raw])), t = psErrText(ctx, el.at, el.at + raw.length, raw, 'The term \'' + raw + '\' is not recognized as the name of a cmdlet, function, script file, or operable program. Check the spelling of the name, or if a path was included, verify that the path is correct and try again.', 'ObjectNotFound: (' + raw + ':String) [], CommandNotFoundException', 'CommandNotFoundException');
       if (there) t += '\n\n\nSuggestion [3,General]: The command ' + raw + ' was not found, but does exist in the current location. Windows PowerShell does not load commands from the current location by default. If you trust this command, instead type: ".\\' + raw + '". See "get-help about_Command_Precedence" for more details.';
@@ -2445,9 +2477,9 @@ var LOOP_WIN = (function () {
     try { stmts = psParse(text); } catch (e) { if (e instanceof PsSyntax) { var t = parseErrText(ctx, e); this.err = t; return t + '\n'; } throw e; }
     for (k = 0; k < stmts.length; k++) {
       var out = []; ctx.errs = []; ctx.items = out;
-      try { ctx.st = stmts[k]; runStmt(stmts[k], ctx); } catch (e) { if (e instanceof PsErr) { (e.out || []).forEach(function (x) { out.push(x); }); ctx.errs.push(e.text); this.err = e.text; } else if (!(e instanceof Ret || e instanceof Brk || e instanceof Cnt)) throw e; }
+      try { ctx.st = stmts[k]; runStmt(stmts[k], ctx); } catch (e) { if (e instanceof PsErr) { (e.out || []).forEach(function (x) { out.push(x); }); ctx.errs.push(e.text); this.err = e.text; shown6(ctx, e.text); } else if (!(e instanceof Ret || e instanceof Brk || e instanceof Cnt)) throw e; }
       this.ok6 = !ctx.errs.length;
-      if (ctx.errs.length) blocks.push(ctx.errs.join('\n\n') + '\n');
+      if (ctx.errs.length && !this.lang6) blocks.push(ctx.errs.join('\n\n') + '\n');
       if (out.length) blocks.push(outDefault(out));
       if (ctx.ask || this.closed || this.shells[this.shells.length - 1] !== frame) break;
     }
@@ -3947,7 +3979,7 @@ var LOOP_WIN = (function () {
     o = obj(ERR_T, { Exception: obj('System.Exception', { Message: msg }), FullyQualifiedErrorId: ((/FullyQualifiedErrorId : (.*)/.exec(e.text) || [])[1] || '').trim() });
     o.str = msg; o.err = e.text; return o;
   };
-  TYPES[ERR_T] = { custom: function (list) { return list.map(function (o) { return o.err; }).join('\n'); } };
+  TYPES[ERR_T] = { custom: function (list) { return list.map(function (o) { return o.err + '\n'; }).join('\n'); } };
   function runStmt5(s, ctx) {
     var pc = ctx.pc, v, j, keep, list;
     if (s.k === 'param') return;
@@ -3967,7 +3999,7 @@ var LOOP_WIN = (function () {
           ctx.tries--;
           if (!(e instanceof PsErr) || !s.catches.length) throw e;
           (e.out || []).forEach(function (x) { ctx.items.push(x); });
-          ctx.cur = errRec(e); ctx.caught = e; e.out = null; runBody(s.catches[0], ctx);
+          ctx.cur = errRec(e); keep6(pc, e.text); ctx.caught = e; e.out = null; runBody(s.catches[0], ctx);
         }
       } finally { ctx.cur = keep[0]; ctx.caught = keep[1]; if (s.fin) runBody(s.fin, ctx); }
       return;
@@ -4012,13 +4044,14 @@ var LOOP_WIN = (function () {
   var commas = function (x, d) { return x.toFixed(d).replace(/\B(?=(\d{3})+(?!\d))/g, function (m, g, at, all) { return all.indexOf('.') >= 0 && at > all.indexOf('.') ? '' : ','; }); };
   function text5(op, a, b) {
     if (op === 'join') return flat(a).map(cell).join(str(b));
-    if (op === 'split') return cell(a).split(new RegExp(cell(flat(b)[0]), 'i'));
-    if (op === 'replace') { var r = flat(b), f = function (x) { return cell(x).replace(new RegExp(cell(r[0]), 'gi'), r.length > 1 ? cell(r[1]) : ''); }; return Array.isArray(a) ? a.map(f) : f(a); }
+    if (op === 'split') return split6(a, flat(b));
+    if (op === 'replace') { var r = flat(b), f = function (x) { return cell(x).replace(re6(cell(r[0]), 'gi', 'replace'), r.length > 1 ? into6(cell(r[1])) : ''); }; return Array.isArray(a) ? a.map(f) : f(a); }
     var vals = flat(b);
     return cell(a).replace(/\{(\d+)(?:,(-?\d+))?(?::([^}]*))?\}/g, function (m, i, w, f) {
       var v = vals[+i], t = cell(v), d;
       if (f && v && v._d !== undefined) t = dateText(v, f);
       else if (f && typeof v === 'number' && (d = /^([ndxpc])(\d*)$/i.exec(f))) { var c = low(d[1]), k = d[2] === '' ? null : +d[2]; t = c === 'n' ? commas(v, k === null ? 2 : k) : c === 'p' ? commas(v * 100, k === null ? 2 : k) + '%' : c === 'c' ? '£' + commas(v, k === null ? 2 : k) : c === 'd' ? String(Math.round(v)) : Math.round(v).toString(16); if (c === 'x' && d[1] === 'X') t = t.toUpperCase(); if ((c === 'x' || c === 'd') && k) while (t.length < k) t = '0' + t; }
+      else if (f && typeof v === 'number' && /[0#]/.test(f)) t = shape6(v, f);
       if (w) t = +w < 0 ? pad(t, -w) : lpad(t, +w);
       return t;
     });
@@ -4049,6 +4082,7 @@ var LOOP_WIN = (function () {
   function date5(v) { if (v && v._d !== undefined) return v; var m = /^(\d{4})-(\d\d)-(\d\d)(?:[T ](\d\d):(\d\d)(?::(\d\d))?)?$/.exec(cell(v)), u = m || !/^\d\d\/\d\d\/\d{4}/.test(cell(v)) ? null : cell(v).split(/[\/ ]/); if (m) return dt(m[3] + '/' + m[2] + '/' + m[1] + ' ' + (m[4] || '00') + ':' + (m[5] || '00') + ':' + (m[6] || '00')); return u ? dt(u[1] + '/' + u[0] + '/' + u[2] + ' ' + (u[3] || '00:00:00')) : null; }      // a cast reads a date the American way round, whatever the PC's settings
   def('Get-Date', 'u', { pos: ['Date'], named: ['Format', 'UFormat', 'Year', 'Month', 'Day'], sw: [] }, function (el, ctx) {
     var b = bind(el, this.spec, ctx), d = b.Date !== undefined ? date5(b.Date) : dt(TODAY + ' ' + NOW + ':22');
+    if (d && !(+d._d.slice(3, 5) < 13)) d = dt(d._d.slice(3, 5) + '/' + d._d.slice(0, 2) + d._d.slice(5));
     if (b.UFormat !== undefined) return ['(The practice PC’s Get-Date takes -Format, such as `Get-Date -Format yyyy-MM-dd`.)'];
     return [b.Format !== undefined ? dateText(d, cell(b.Format)) : d];
   });
@@ -4074,29 +4108,29 @@ var LOOP_WIN = (function () {
   }
   /* A function's or script's parameters, filled from what was typed: by name, then in order, then from its defaults. */
   function fill5(el, ctx, c, params, name, strict) {
-    var got = {}, extra = [], j, order_ = params.filter(function (p) { return p.t !== 'switch'; }), at = 0, k;
-    var bad = function (msg, cat, fq) { var e = new PsErr(psErrText(ctx, el.at, el.end, name, msg, cat, fq + ',' + name)); throw e; };
-    var fit = function (p, v) {
+    var got = {}, extra = [], loose = [], j, order_ = params.filter(function (p) { return p.t !== 'switch'; }), at = 0, k;
+    var bad = function (msg, cat, fq, a) { var e = new PsErr(psErrText(ctx, a && a.a0 !== undefined ? a.a0 : el.at, a && a.a0 !== undefined ? a.a1 : el.end, name, msg, cat, fq + ',' + name)); throw e; };
+    var fit = function (p, v, a) {
       if (p.many) return flat(v);
-      if (/^(int|int32|long|double|decimal)$/.test(p.t || '')) { var n = num(v); if (isNaN(n)) bad('Cannot process argument transformation on parameter \'' + p.v + '\'. Cannot convert value "' + cell(v) + '" to type "System.' + (p.t === 'double' ? 'Double' : 'Int32') + '". Error: "Input string was not in a correct format."', 'InvalidData: (:) [' + name + '], ParameterBindingArgumentTransformationException', 'ParameterArgumentTransformationError'); return /^int/.test(p.t) ? Math.round(n) : n; }
+      if (/^(int|int32|long|double|decimal)$/.test(p.t || '')) { var n = num(v); if (isNaN(n)) bad('Cannot process argument transformation on parameter \'' + p.v + '\'. Cannot convert value "' + cell(v) + '" to type "System.' + (p.t === 'double' ? 'Double' : 'Int32') + '". Error: "Input string was not in a correct format."', 'InvalidData: (:) [' + name + '], ParameterBindingArgumentTransformationException', 'ParameterArgumentTransformationError', a); return /^int/.test(p.t) ? Math.round(n) : n; }
       if (p.t === 'string') v = str(v); if (p.t === 'bool') v = truthy(v); if (p.t === 'datetime') v = date5(v);
       if (p.set && !p.set.some(function (x) { return low(x) === low(cell(v)); })) bad('Cannot validate argument on parameter \'' + p.v + '\'. The argument "' + cell(v) + '" does not belong to the set "' + p.set.join(',') + '" specified by the ValidateSet attribute. Supply an argument that is in the set and then try the command again.', 'InvalidData: (:) [' + name + '], ParameterBindingValidationException', 'ParameterArgumentValidationError');
       return v;
     };
     for (j = 0; j < el.args.length; j++) {
       var a = el.args[j];
-      if (a.p === undefined) { extra.push(ev(a.v, ctx)); continue; }
+      if (a.p === undefined) { extra.push({ x: ev(a.v, ctx), a: a }); continue; }
       var hit = params.filter(function (p) { return low(p.v) === low(a.p); }); if (!hit.length) hit = params.filter(function (p) { return low(p.v).indexOf(low(a.p)) === 0; });
       if (/^(ea|erroract\w*|verbose)$/i.test(a.p) && !hit.length) { if (!a.colon && !/^verb/i.test(a.p)) j++; continue; }
-      if (!hit.length) { if (strict) bad('A parameter cannot be found that matches parameter name \'' + a.p + '\'.', 'InvalidArgument: (:) [' + name + '], ParameterBindingException', 'NamedParameterNotFound'); extra.push('-' + a.p); continue; }
+      if (!hit.length) { if (strict) bad('A parameter cannot be found that matches parameter name \'' + a.p + '\'.', 'InvalidArgument: (:) [' + name + '], ParameterBindingException', 'NamedParameterNotFound'); loose.push('-' + a.p); continue; }      // a plain function lets it by, into $args
       if (hit[0].t === 'switch') { got[low(hit[0].v)] = a.colon ? truthy(ev(a.v, ctx)) : true; continue; }
       if (a.colon) { got[low(hit[0].v)] = fit(hit[0], ev(a.v, ctx)); continue; }
       var nx = el.args[j + 1]; if (!nx || nx.p !== undefined) bad('Missing an argument for parameter \'' + hit[0].v + '\'. Specify a parameter of type \'System.' + (/^int/.test(hit[0].t || '') ? 'Int32' : hit[0].t === 'string' ? 'String' : 'Object') + '\' and try again.', 'InvalidArgument: (:) [' + name + '], ParameterBindingException', 'MissingArgument');
-      got[low(hit[0].v)] = fit(hit[0], ev(nx.v, ctx)); j++;
+      got[low(hit[0].v)] = fit(hit[0], ev(nx.v, ctx), nx); j++;
     }
-    while (extra.length) { while (at < order_.length && got[low(order_[at].v)] !== undefined) at++; if (at >= order_.length) break; got[low(order_[at].v)] = fit(order_[at], extra.shift()); }
-    if (extra.length && strict) bad('A positional parameter cannot be found that accepts argument \'' + cell(extra[0]) + '\'.', 'InvalidArgument: (:) [' + name + '], ParameterBindingException', 'PositionalParameterNotFound');
-    c.scope.set('args', extra);
+    while (extra.length) { while (at < order_.length && got[low(order_[at].v)] !== undefined) at++; if (at >= order_.length) break; var e0 = extra.shift(); got[low(order_[at].v)] = fit(order_[at], e0.x, e0.a); }
+    if (extra.length && strict) bad('A positional parameter cannot be found that accepts argument \'' + cell(extra[0].x) + '\'.', 'InvalidArgument: (:) [' + name + '], ParameterBindingException', 'PositionalParameterNotFound');
+    c.scope.set('args', loose.concat(extra.map(function (x) { return x.x; })));
     params.forEach(function (p) {
       k = low(p.v);
       if (got[k] === undefined) {
@@ -4601,7 +4635,7 @@ var LOOP_WIN = (function () {
     if (many) return flat(v).map(function (x) { return cast6(x, t, ctx); });
     if (t === 'pscustomobject') return custom5(v);
     if (t === 'ordered') { if (v && v._hash) Object.defineProperty(v, '_ordered', { value: true, enumerable: false }); return v; }
-    if (t === 'datetime') { var d = date5(v); if (!d) throw exprErr(ctx, 'Cannot convert value "' + cell(v) + '" to type "System.DateTime". Error: "The string was not recognized as a valid DateTime. There is an unknown word starting at index 0."', INVARG, 'InvalidCastParseTargetInvocation'); return d; }
+    if (t === 'datetime') { var d = date5(v); if (d && !(+d._d.slice(3, 5) < 13)) throw exprErr(ctx, 'Cannot convert value "' + cell(v) + '" to type "System.DateTime". Error: "String was not recognized as a valid DateTime."', INVARG, 'InvalidCastParseTargetInvocation'); if (!d) throw exprErr(ctx, 'Cannot convert value "' + cell(v) + '" to type "System.DateTime". Error: "The string was not recognized as a valid DateTime. There is an unknown word starting at index 0."', INVARG, 'InvalidCastParseTargetInvocation'); return d; }
     if (/^(int|int32|int64|long)$/.test(t)) return even6(num6(v, ctx, /64|long/.test(t) ? 'Int64' : 'Int32'));
     if (/^(double|decimal|single|float)$/.test(t)) return num6(v, ctx, 'Double');
     if (t === 'string') return str(v);
@@ -4640,7 +4674,12 @@ var LOOP_WIN = (function () {
   /* ── hash tables ── */
   function setKey6(h, k, v) { h[low(cell(k))] = v; if (h._names && !h._names[low(cell(k))]) h._names[low(cell(k))] = cell(k); }
   function hashOf(from) { var h = { _hash: true }; Object.defineProperty(h, '_names', { value: {}, enumerable: false }); if (from) hashKeys(from).forEach(function (k) { setKey6(h, k, from[low(k)]); }); return h; }
-  function matches6(text, re, cs, ctx) { var m = new RegExp(re, cs ? '' : 'i').exec(text), h = hashOf(), k; if (!m) return; if (m.groups) for (k in m.groups) if (m.groups[k] !== undefined) setKey6(h, k, m.groups[k]); m.forEach(function (x, j) { if (x !== undefined) setKey6(h, String(j), x); }); ctx.scope.set('matches', h); }
+  /* $Matches: 0 for all of it, then each pair of brackets. A named group goes by its name, and the numbers count only the rest. */
+  function matches6(text, re, cs, ctx) {
+    var m = re6(re, cs ? '' : 'i').exec(text), h = hashOf(), groups = [], next = 1; if (!m) return;
+    re.replace(/\\.|\[(?:\\.|[^\]])*\]|\(\?<(\w+)>|\((?!\?)/g, function (g, name) { if (name) groups.push(name); else if (g === '(') groups.push(String(next++)); return g; });
+    m.forEach(function (x, j) { if (x !== undefined) setKey6(h, j ? groups[j - 1] || String(j) : '0', x); }); ctx.scope.set('matches', h);
+  }
   function psVersion6() { var h = hashOf(), v = '5.1.26100.' + VER.split('.')[3], n = v.split('.').map(Number), o = obj('System.Version', { Major: n[0], Minor: n[1], Build: n[2], Revision: n[3] }); o.str = v; [['PSVersion', o], ['PSEdition', 'Desktop'], ['PSCompatibleVersions', ['1.0', '2.0', '3.0', '4.0', '5.0', v]], ['BuildVersion', '10.0.26100.' + VER.split('.')[3]], ['CLRVersion', '4.0.30319.42000'], ['WSManStackVersion', '3.0'], ['PSRemotingProtocolVersion', '2.3'], ['SerializationVersion', '1.1.0.1']].forEach(function (x) { setKey6(h, x[0], x[1]); }); return h; }
 
   /* ── $x[...] ── one item, several, or a run of them; a negative number counts back from the end */
@@ -4690,7 +4729,7 @@ var LOOP_WIN = (function () {
       if (m === 'add') throw call('NotSupportedException')('Collection was of a fixed size.');
       if (v.length && m !== 'tostring') return v.map(function (x) { return method(x, name, args, e, ctx); });      // each item's own method
     }
-    if (m === 'tostring') { if (typeof v === 'number' && args.length) return text5('f', '{0:' + str(args[0]) + '}', [v]); return cell(v); }
+    if (m === 'tostring') { if (typeof v === 'number' && args.length) return text5('f', '{0:' + str(args[0]) + '}', [v]); return isObj(v) ? str(v) : cell(v); }
     if (typeof v === 'number' && m === 'equals') return v === args[0];
     if (isObj(v) && ACTS6.test(m)) return MISSING;
     throw exprErr(ctx, 'Method invocation failed because [' + typeName(v) + '] does not contain a method named \'' + name + '\'.', 'InvalidOperation: (' + name + ':String) [], RuntimeException', 'MethodNotFound');
@@ -4902,6 +4941,8 @@ var LOOP_WIN = (function () {
   def('Rename-Item', 'm', { pos: ['Path', 'NewName'], named: ['LiteralPath'], sw: ['Force', 'PassThru'] }, function (el, ctx, input) {
     var b = bind(el, this.spec, ctx), pc = ctx.pc, out = [];
     if (b.NewName === undefined) throw new PsErr('(PowerShell would ask for the NewName here. On the practice PC, give it on the line, such as `Rename-Item notes.txt -NewName jobs.txt`.)');
+    var gone6 = b.LiteralPath !== undefined ? cell(b.LiteralPath) : b.Path !== undefined ? cell(b.Path) : null;
+    if (gone6 !== null && !globs6(pc, gone6, true).length) { ctx.error(el, 'Cannot rename because item at \'' + gone6 + '\' does not exist.', 'InvalidOperation: (:) [Rename-Item], PSInvalidOperationException', 'InvalidOperation,' + CLASS('Rename-Item')); return []; }
     aims6(el, ctx, b, input, true).forEach(function (x) {
       var o = item6(pc, x), to = b.NewName.k === 'sb' ? str(one(each(b.NewName, ctx, o))) : cell(b.NewName), up = pc.node(x.parts.slice(0, -1)), dst = x.parts.slice(0, -1).concat([to]);
       if (/[\\\/:]/.test(to.replace(/^\.\\/, ''))) return fileErr6(ctx, el, 'Cannot rename the specified target, because it represents a path or device name.', 'InvalidArgument', '', 'PSArgumentException', 'Argument');
@@ -4935,8 +4976,100 @@ var LOOP_WIN = (function () {
   ('Select-String ConvertTo-Json ConvertFrom-Json ConvertTo-Html ConvertFrom-Csv ConvertTo-Xml Compare-Object Tee-Object Invoke-History Clear-History Get-Variable Set-Variable New-Variable Remove-Variable Clear-Variable Read-Host Start-Process Wait-Process Get-Job Start-Job Receive-Job Wait-Job Stop-Job Remove-Job ' +
     'Get-Module Import-Module Remove-Module New-Module Find-Module Install-Module Update-Module Invoke-WebRequest Invoke-RestMethod Invoke-Expression Start-Transcript Stop-Transcript Get-Culture Get-UICulture Get-Host Out-GridView Out-String Out-Printer Out-Host New-Object Add-Member Add-Type New-TimeSpan Set-Alias New-Alias ' +
     'Export-Alias Import-Alias Export-Clixml Import-Clixml Get-Clipboard Set-Clipboard Get-Acl Set-Acl Get-Credential ConvertTo-SecureString ConvertFrom-SecureString Write-Error Write-Verbose Write-Debug Write-Progress Write-Information Update-Help Save-Help Get-ItemPropertyValue Set-Item Clear-Item Invoke-Item Push-Location ' +
-    'Pop-Location Resolve-Path Convert-Path Get-PSProvider Get-Unique Get-Verb Get-Error Measure-Command Format-Wide Get-TimeZone Set-Date Get-EventLog Get-PSSession New-PSSession Remove-PSSession Register-ScheduledTask New-ScheduledTaskAction New-ScheduledTaskTrigger Unregister-ScheduledTask New-Service Set-Service Get-WmiObject')
+    'Pop-Location Resolve-Path Convert-Path Get-PSProvider Get-Unique Get-Verb Get-Error Measure-Command Format-Wide Get-TimeZone Set-Date Compress-Archive Expand-Archive Get-EventLog Get-PSSession New-PSSession Remove-PSSession Register-ScheduledTask New-ScheduledTaskAction New-ScheduledTaskTrigger Unregister-ScheduledTask New-Service Set-Service Get-WmiObject')
     .split(' ').forEach(function (n) { if (!CMDLETS[low(n)]) CMDLETS[low(n)] = { name: n, mod: null, run: 'missing' }; });
+
+  /* ════════════ Level 2 of the PowerShell course ════════════
+     Patterns that .NET and JavaScript read alike, with .NET's complaints; Select-String; JSON as Windows PowerShell 5.1 writes it. */
+  function why6(e) { var m = String(e && e.message); return /[Nn]othing to repeat/.test(m) ? 'Quantifier {x,y} following nothing.' : /Unterminated group/.test(m) ? 'Not enough )\'s.' : /Unmatched '\)'/.test(m) ? 'Too many )\'s.' : /character class/.test(m) && !/range/i.test(m) ? 'Unterminated [] set.' : /range/i.test(m) ? '[x-y] range in reverse order.' : /\\ at end/.test(m) ? 'Illegal \\ at end of pattern.' : 'Unrecognized grouping construct.'; }
+  function re6(pat, flags, how) {
+    try { return new RegExp(pat.replace(/\(\?i\)/g, '').replace(/\\A/g, '^').replace(/\\[zZ]/g, '$'), flags); } catch (e) {
+      var msg = 'parsing "' + pat + '" - ' + why6(e); if (how === 'raw') throw msg;
+      var c = CTX6, text = how === 'replace' ? 'The regular expression pattern ' + pat + ' is not valid.' : msg;
+      throw exprErr(c, text, how === 'replace' ? 'InvalidOperation: (' + pat + ':String) [], RuntimeException' : 'OperationStopped: (:) [], ArgumentException', how === 'replace' ? 'InvalidRegularExpression' : 'System.ArgumentException');
+    }
+  }
+  /* What -replace puts in: $1 and ${name} are the groups, $0 all of it. */
+  function into6(t) { return t.replace(/\$\{(\w+)\}/g, function (m, n) { return /^\d+$/.test(n) ? '$' + (n === '0' ? '&' : n) : '$<' + n + '>'; }).replace(/\$0/g, '$$&'); }
+  function split6(a, b) {
+    var re = re6(cell(b[0]), 'i'), max = b[1] === undefined ? 0 : num(b[1]), one_ = function (x) {
+      x = cell(x); if (!(max > 0)) return x.split(re);
+      var out = [], g = new RegExp(re.source, 'gi'), at = 0, m; while (out.length < max - 1 && (m = g.exec(x))) { if (!m[0].length) { g.lastIndex++; continue; } out.push(x.slice(at, m.index)); at = m.index + m[0].length; } out.push(x.slice(at)); return out;
+    };
+    return Array.isArray(a) ? a.reduce(function (o, x) { return o.concat(one_(x)); }, []) : one_(a);
+  }
+  /* A number to a pattern of your own: 0.00, 000, #,##0.0 */
+  function shape6(v, f) {
+    var m = /^([^0#]*)([0#,]*)(?:\.([0#]+))?(%?)(.*)$/.exec(f), dec = m[3] || '', least = (m[2].match(/0/g) || []).length, x = Math.abs(m[4] ? v * 100 : v), t = x.toFixed(dec.length), bits = t.split('.'), d = bits[1] || '', keep = (dec.match(/^.*0/) || [''])[0].length;
+    while (d.length > keep && d.charAt(d.length - 1) === '0') d = d.slice(0, -1);
+    var w = bits[0]; while (w.length < least) w = '0' + w; if (!least && w === '0') w = ''; if (m[2].indexOf(',') >= 0) w = w.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    return (v < 0 && +t ? '-' : '') + m[1] + w + (d ? '.' + d : '') + m[4] + m[5];
+  }
+
+  /* ── Select-String ── */
+  var MI_T = 'Microsoft.PowerShell.Commands.MatchInfo', RX_T = 'System.Text.RegularExpressions.Match', GR_T = 'System.Text.RegularExpressions.Group';
+  TYPES[MI_T] = { custom: function (list) { return '\n' + list.map(function (o) { return o.str; }).join('\n') + '\n\n'; } };
+  TYPES[RX_T] = { list: ['Groups', 'Success', 'Captures', 'Index', 'Length', 'Value'] }; TYPES[GR_T] = { list: ['Success', 'Captures', 'Index', 'Length', 'Value'] };
+  delete CMDLETS['select-string'];
+  def('Select-String', 'u', { pos: ['Pattern', 'Path'], named: ['Encoding', 'Include', 'Exclude', 'InputObject', 'LiteralPath', 'Context'], sw: ['SimpleMatch', 'CaseSensitive', 'Quiet', 'List', 'NotMatch', 'AllMatches'] }, function (el, ctx, input) {
+    var b = bind(el, this.spec, ctx), pc = ctx.pc, out = [], hit = false, res;
+    if (b.Pattern === undefined) ctx.stop(el, 'Cannot process command because of one or more missing mandatory parameters: Pattern.', 'InvalidArgument: (:) [Select-String], ParameterBindingException', 'MissingMandatoryParameter,' + CLASS('Select-String'));
+    if (b.Context !== undefined) return [{ _host: '(The practice PC’s Select-String shows the matching lines only, without -Context.)' }];
+    res = flat(b.Pattern).map(function (p) { p = cell(p); if (b.SimpleMatch) return new RegExp(p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), b.CaseSensitive ? 'g' : 'gi'); try { return re6(p, b.CaseSensitive ? 'g' : 'gi', 'raw'); } catch (e) { if (typeof e !== 'string') throw e; ctx.stop(el, 'The string ' + p + ' is not a valid regular expression: ' + e, 'InvalidArgument: (:) [Select-String], ArgumentException', 'InvalidRegex,' + CLASS('Select-String')); } });
+    var line = function (t, n, where, full) {
+      var k, m, all = [], used = null;
+      for (k = 0; k < res.length && !used; k++) { res[k].lastIndex = 0; while ((m = res[k].exec(t))) { all.push(m); used = flat(b.Pattern)[k]; if (!b.AllMatches || !m[0].length) break; } }
+      if (b.NotMatch ? all.length : !all.length) return false;
+      hit = true;
+      var o = obj(MI_T, { IgnoreCase: !b.CaseSensitive, LineNumber: n, Line: t, Filename: full ? full.split('\\').pop() : 'InputStream', Path: full || 'InputStream', Pattern: cell(used || flat(b.Pattern)[0]), Context: null, Matches: all.map(function (x) {
+        var g = Array.prototype.map.call(x, function (y, j) { var r = obj(GR_T, { Success: y !== undefined, Captures: null, Index: j ? 0 : x.index, Length: (y || '').length, Value: y || '' }); r.str = y || ''; return r; }), r = obj(RX_T, { Groups: g, Success: true, Captures: null, Index: x.index, Length: x[0].length, Value: x[0] }); r.str = x[0]; return r; }) });
+      o.str = full ? where + ':' + n + ':' + t : t; o.x = null; out.push(o); return true;
+    };
+    var files = b.Path !== undefined || b.LiteralPath !== undefined ? flat(b.Path !== undefined ? b.Path : b.LiteralPath).map(cell) : null;
+    if (!files && input.length && input.every(function (x) { return isObj(x) && x.p.FullName !== undefined; })) files = paths6(input);
+    if (files) files.forEach(function (path) {
+      var found = globs6(pc, path);
+      if (!found.length) { if (!/[*?]/.test(path)) ctx.error(el, 'Cannot find path \'' + pc.here(pc.psParts(path) || []) + '\' because it does not exist.', 'ObjectNotFound: (' + path + ':String) [Select-String], ItemNotFoundException', 'PathNotFound,' + CLASS('Select-String')); return; }
+      found.forEach(function (x) {
+        var full = pc.here(x.parts), cwd = pc.here(pc.cwd) + '\\', short = low(full).indexOf(low(cwd)) === 0 ? full.slice(cwd.length) : full;
+        if (x.n.d) { ctx.error(el, 'The file ' + full + ' cannot be read: Access to the path \'' + full + '\' is denied.', 'InvalidArgument: (:) [Select-String], ArgumentException', 'ProcessingFile,' + CLASS('Select-String')); return; }
+        var ls = String(x.n.text || '').replace(/\n$/, '').split('\n'), j; for (j = 0; j < ls.length; j++) if (line(ls[j], j + 1, short, full) && b.List) break;
+      });
+    });
+    else (b.InputObject !== undefined ? flat(b.InputObject) : input).forEach(function (x, j) { cell(x).split('\n').forEach(function (t) { line(t, j + 1); }); });
+    return b.Quiet ? (hit ? [true] : []) : out;
+  });
+
+  /* ── JSON ── as 5.1 lays it out: two spaces after a colon, and what's inside a list or an object set in under its own bracket */
+  function jsonText6(t) { return JSON.stringify(t).replace(/[<>&'\u0085\u2028\u2029]/g, function (c) { return '\\u' + ('0000' + c.charCodeAt(0).toString(16)).slice(-4); }); }
+  function json6(v, depth, max, tight, at) {
+    var sp = function (n) { return new Array(n + 1).join(' '); }, wrap = function (a, z, list) { return tight ? a + list.join(',') + z : a + '\n' + (list.length ? list.map(function (x) { return sp(at + 4) + x; }).join(',\n') : '') + '\n' + sp(at) + z; };
+    if (v === null || v === undefined) return 'null';
+    if (typeof v === 'number' || typeof v === 'boolean') return String(v);
+    if (typeof v === 'string') return jsonText6(v);
+    if (v._d !== undefined) return '"\\/Date(' + js5(v).getTime() + ')\\/"';
+    if (v.str !== undefined && v._t && !v._hash && v._t !== PSCO && !keys(v.p || {}).length) return jsonText6(v.str);
+    if (depth > max) return jsonText6(v._hash ? 'System.Collections.Hashtable' : Array.isArray(v) ? v.map(str).join(' ') : str(v));
+    if (Array.isArray(v)) return wrap('[', ']', v.map(function (x) { return json6(x, depth + 1, max, tight, at + 4); }));
+    var ks = v._hash ? hashKeys(v) : keys(v.p);
+    return wrap('{', '}', ks.map(function (k) { var x = v._hash ? v[low(k)] : v.p[k], head = jsonText6(k) + (tight ? ':' : ':  '); return head + json6(x, depth + 1, max, tight, at + 4 + head.length); }));
+  }
+  delete CMDLETS['convertto-json']; delete CMDLETS['convertfrom-json'];
+  def('ConvertTo-Json', 'u', { pos: ['InputObject'], named: ['Depth'], sw: ['Compress'] }, function (el, ctx, input) {
+    var b = bind(el, this.spec, ctx), v = b.InputObject !== undefined ? b.InputObject : input.length === 1 ? input[0] : input;
+    if (b.InputObject === undefined && !input.length) return [];
+    return [json6(v, 0, b.Depth === undefined ? 2 : num(b.Depth), !!b.Compress, 0)];
+  });
+  function unjson6(v) { if (Array.isArray(v)) return v.map(unjson6); if (v && typeof v === 'object') { var p = {}; keys(v).forEach(function (k) { p[k] = unjson6(v[k]); }); return obj(PSCO, p); } return v; }
+  def('ConvertFrom-Json', 'u', { pos: ['InputObject'], named: [], sw: [] }, function (el, ctx, input) {
+    var b = bind(el, this.spec, ctx), t = (b.InputObject !== undefined ? flat(b.InputObject) : input).map(cell).join('\n'), v, m;
+    if (!t.trim()) return [];
+    try { v = JSON.parse(t); } catch (e) {
+      m = /^\s*([^\s{}\[\],:"]+)/.exec(t);
+      ctx.stop(el, m ? 'Invalid JSON primitive: ' + m[1] + '.' : 'Invalid object passed in, \':\' or \'}\' expected. (' + Math.max(1, +(/position (\d+)/.exec(String(e.message)) || [0, t.length])[1]) + '): ' + t, 'NotSpecified: (:) [ConvertFrom-Json], ArgumentException', 'System.ArgumentException,' + CLASS('ConvertFrom-Json'));
+    }
+    return [unjson6(v)];      // a list comes out in one piece, as it does in 5.1: put it in a variable, and it is a list like any other
+  });
 
   /* ── help pages ── in Loop's own words where they go beyond Microsoft's one-line synopsis: [how it's typed, [title, code, what it does] ...] */
   SYN['Get-ChildItem'] = 'Gets the items and child items in one or more specified locations.'; SYN['Get-Item'] = 'Gets the item at the specified location.'; SYN['Get-Member'] = 'Gets the properties and methods of objects.'; SYN['Get-Alias'] = 'Gets the aliases for the current session.';
@@ -4960,6 +5093,15 @@ var LOOP_WIN = (function () {
     'ForEach-Object': ['[-Process] <ScriptBlock[]>', ['Do something with each', '1..3 | ForEach-Object { $_ * 2 }', '']], 'Get-Random': ['[[-Maximum] <Object>] [-Minimum <Object>]', ['Throw a dice', 'Get-Random -Minimum 1 -Maximum 7', 'The maximum is never given, so this is 1 to 6.']],
     'Set-Content': ['[-Path] <String[]> [-Value] <Object[]>', ['Write a file', 'Set-Content notes.txt "Ring Jo"', 'What was in the file is replaced.']], 'Add-Content': ['[-Path] <String[]> [-Value] <Object[]>', ['Add a line', 'Add-Content notes.txt "Buy milk"', '']], 'Get-Content': ['[-Path] <String[]> [-TotalCount <Int64>] [-Tail <Int32>]', ['The first two lines', 'Get-Content notes.txt -TotalCount 2', '']]
   };
+  HELP6['Import-Csv'] = ['[-Path] <String[]> [[-Delimiter] <Char>] [-Header <String[]>]', ['Every row, as an object', 'Import-Csv spending.csv', 'The first line gives the properties their names. Every value is text.']];
+  HELP6['Export-Csv'] = ['[-Path] <String> [[-Delimiter] <Char>] [-NoTypeInformation] [-Append]', ['Save a table', 'Get-ChildItem | Select-Object Name, Length | Export-Csv files.csv -NoTypeInformation', 'Without -NoTypeInformation, Windows PowerShell puts a line starting #TYPE at the top.']];
+  HELP6['Group-Object'] = ['[[-Property] <Object[]>] [-NoElement] [-AsHashTable]', ['How many of each kind?', 'Get-ChildItem -File | Group-Object Extension', 'Each group has a Name, a Count, and the objects themselves in Group.']];
+  HELP6['Select-String'] = ['[-Pattern] <String[]> [-Path] <String[]> [-SimpleMatch] [-CaseSensitive] [-NotMatch] [-Quiet]', ['Find lines in a file', 'Select-String -Path log.txt -Pattern "ERROR"', 'Shows the file, the line’s number and the line.'], ['Is it there at all?', 'Select-String -Path log.txt -Pattern "ERROR" -Quiet', '']];
+  HELP6['ConvertTo-Json'] = ['[-InputObject] <Object> [-Depth <Int32>] [-Compress]', ['An object, as JSON', '[PSCustomObject]@{ Name = "Sam" } | ConvertTo-Json', '-Depth says how many levels to go down. It’s 2 unless you ask for more.']];
+  HELP6['ConvertFrom-Json'] = ['[-InputObject] <String>', ['Read a JSON file', 'Get-Content settings.json -Raw | ConvertFrom-Json', '-Raw gives the file as one piece of text.']];
+  HELP6['Write-Warning'] = ['[-Message] <String>', ['Say that something needs a look', 'Write-Warning "No photos found"', '']]; HELP6['Write-Host'] = ['[[-Object] <Object>] [-ForegroundColor <ConsoleColor>]', ['A message on the screen', 'Write-Host "Copying"', 'It goes to the screen only: it’s never part of what a function hands back.']];
+  SYN['Select-String'] = 'Finds text in strings and files.'; SYN['ConvertTo-Json'] = 'Converts an object to a JSON-formatted string.'; SYN['ConvertFrom-Json'] = 'Converts a JSON-formatted string to a custom object.';
+  if (!SYN['Write-Warning']) SYN['Write-Warning'] = 'Writes a warning message.'; if (!SYN['Write-Host']) SYN['Write-Host'] = 'Writes customized output to a host.';
   var helpWas6 = CMDLETS['get-help'].run, NOTE6 = '(Shortened. The practice PC has its help already. A new PC shows only how a cmdlet is typed, until Update-Help, run as an administrator, downloads the rest.)';
   CMDLETS['get-help'].run = CMDLETS.help.run = function (el, ctx) {
     var b = bind(el, { pos: ['Name'], named: ['Parameter', 'Category'], sw: ['Examples', 'Full', 'Detailed', 'Online', 'ShowWindow'] }, ctx), n = b.Name === undefined ? '' : cell(b.Name), c = CMDLETS[low(ALIAS[low(n)] || n)], h = c && HELP6[c.name], out;
@@ -5074,13 +5216,16 @@ var LOOP_WIN = (function () {
     var msg = differ(shape(mine.sim), shape(want.sim), want.sim.start, s.where);
     if (msg) return { ok: false, kind: 'dom', msg: msg };
     var cmp = function (t) { return tidyOut(t).toLowerCase(); }, mineOut = mine.outs.map(function (o, j) { return mine.said[j] && !s.say ? '\u0000' : cmp(o); });
-    var shows = function (w) { return mineOut.some(function (o) { return o === w || ('\n' + o + '\n').indexOf('\n' + w + '\n') >= 0; }); };   // a longer answer that includes it counts
+    var shows = function (w) { return mineOut.some(function (o) { return o === w || !s.only && ('\n' + o + '\n').indexOf('\n' + w + '\n') >= 0; }); };   // a longer answer that includes it counts, unless the step says `only`
     if (s.show === 'all') {
       var need = want.outs.map(cmp).filter(Boolean);
       for (i = 0; i < need.length; i++) { if (!shows(need[i])) return { ok: false, kind: 'dom', msg: s.showMsg || 'Your commands ran, but they didn’t show everything asked for. Compare yours with what it should show.' }; }
     } else if (s.show) {
       var last = cmp(want.outs[want.outs.length - 1]);
       if (!shows(last)) return { ok: false, kind: 'dom', msg: s.showMsg || 'Your commands ran, but none of them showed what was asked for. Compare yours with what it should show.' };
+    }
+    for (i = 0; i < (s.also || []).length; i++) {      // the same thing tried another way, out of sight: [a command, what to say if it doesn't give what the model answer's PC gives]
+      if (cmp(want.sim.probe(s.also[i][0])) !== cmp(mine.sim.probe(s.also[i][0]))) return { ok: false, kind: 'dom', msg: s.also[i][1] };
     }
     if (s.verify) {
       var a = tidyOut(want.sim.probe(s.verify)), b = tidyOut(mine.sim.probe(s.verify));
@@ -5158,6 +5303,11 @@ var LOOP_WIN = (function () {
     [/Invalid key name/, 'A key’s name starts with its hive: HKLM for the whole PC, or HKCU for whoever is signed in.'],
     [/^Invalid parameter "/m, 'icacls didn’t understand that part. A permission is a name, a colon, then letters, such as `Accounts:(OI)(CI)M`.'],
     [/share name entered is already in use|shared resource does not exist/, '`net share` on its own lists the shares there are.']);
+  PSTIPS.unshift([/argument transformation on parameter/, 'The function asked for one kind of value and was given another. Check what each part of the line is for, in order.'],
+    [/^parsing "|regular expression pattern|is not a valid regular expression/m, 'The pattern can’t be read. A bracket, a dot, a plus or a star has a meaning of its own: put `\\` in front of one to mean the character itself.'],
+    [/Invalid JSON primitive|Invalid object passed in/, 'That isn’t JSON, or not all of it is. Check that the file is read in one piece with `-Raw`, and that quotes, commas and brackets are all there.'],
+    [/Attempted to divide by zero/, 'Something was divided by nothing. Check the number underneath before dividing, with `if`.'],
+    [/Cannot rename because item/, 'There’s no file by that name to rename. `Get-ChildItem` lists what’s in the folder.']);
   PSTIPS.unshift([/No events were found that match/, 'Nothing in that log matches. Check the log’s name, and the Id or Level asked for.'],
     [/unauthorized operation/, 'The Security log needs PowerShell opened with Run as administrator.'],
     [/There is not an event log/, 'No log has that name. The ones in Event Viewer’s Windows Logs are Application, Security, Setup and System.'],
@@ -5230,6 +5380,16 @@ var LOOP_WIN = (function () {
   var LANG6 = [[/^\s*\$\w+\s*=/m, '$name = "Sam": keep a value under a name\n$name  show it'], [/"[^"\n]*\$\w/, '"Hello, $name": double quotes fill in a variable'], [/"[^"\n]*\$\(/, '"Size: $($file.Length)": work out a part of the text first'], [/[)\w\]]\.(?!ps1|txt|jpg|pdf|xlsx|docx|exe|iso)[A-Za-z]+/, 'A dot: one fact about an object\n$file.Length\n(Get-Date).Year'],
     [/=\s*("[^"\n]*"|\d+)\s*,/, '$list = "a", "b", "c": several values in one variable\n$list.Count  how many\n$list[0]  the first\n$list[-1]  the last'], [/\[math\]::round/i, '[math]::Round($n, 1): round to one decimal place'], [/\d[KMGT]B\b/i, '1KB, 1MB, 1GB: sizes, in bytes\n$bytes / 1GB  bytes as gigabytes'], [/\bif\s*\(/i, 'if ( ) { }: do something only when it’s true\nif ($n -eq 0) { "None" }'],
     [/\bforeach\s*\(/i, 'foreach ( ) { }: do it once for each one\nforeach ($f in $files) { $f.Name }'], [/-not\b/i, '-not: turn an answer round'], [/(^|[^->])>(?!>)\s*\S/m, '> file.txt: send what’s shown into a file']];
+  var MORE6 = {
+    'Import-Csv': 'Import-Csv: read a CSV file, one object for each row\nImport-Csv spending.csv', 'Export-Csv': 'Export-Csv: save objects as a CSV file\nExport-Csv shops.csv -NoTypeInformation', 'Group-Object': 'Group-Object: put the ones that share a value together\nGroup-Object Shop  each has a Name, a Count and a Group',
+    'Select-String': 'Select-String: find lines in a file\nSelect-String log.txt -Pattern "ERROR"', 'ConvertFrom-Json': 'ConvertFrom-Json: turn JSON into an object\nGet-Content settings.json -Raw | ConvertFrom-Json', 'ConvertTo-Json': 'ConvertTo-Json: turn an object into JSON',
+    'Write-Host': 'Write-Host: a message for the screen, never part of an answer', 'Write-Warning': 'Write-Warning: a message in yellow, for what needs a look'
+  };
+  Object.keys(MORE6).forEach(function (k) { MAN6[k] = MORE6[k]; });
+  LANG6.push([/\bfunction\s+[\w-]+/i, 'function Get-Name { }: give a few lines a name, and use it like a cmdlet'], [/\bparam\s*\(/i, 'param($Path, $Count = 3): what it’s given. = sets what’s used when nothing is'], [/\breturn\b/i, 'return: hand this back, and stop here'], [/^\s*\.\s+\.?\\?\S+\.ps1/m, '. .\\tools.ps1: load a script’s functions into this window'],
+    [/\[pscustomobject\]/i, '[PSCustomObject]@{ Name = "Tea"; Price = 2 }: an object of your own'], [/\[(double|int)\]/i, '[double]$text: treat text as a number\n[int]  a whole number'], [/-split\b/i, '-split: cut text into a list\n"a,b" -split ","'], [/-join\b/i, '-join: stick a list together\n$list -join ", "'],
+    [/-replace\b/i, '-replace: swap every match\n$name -replace " ", "-"'], [/-(not)?match\b/i, '-match: does the text fit the pattern?\n$Matches[1]  what the first brackets caught'], [/\\d|\\w|\\\./, '\\d a digit, \\w a letter or digit, \\. a real dot\n+ one or more, {4} exactly four, ^ start, $ end'],
+    [/\btry\s*\{/i, 'try { } catch { }: if something in try fails, do what’s in catch\n$_.Exception.Message  what went wrong'], [/-erroraction\s+stop|-ea\s+stop/i, '-ErrorAction Stop: make this cmdlet’s errors ones that catch can see'], [/\bfinally\s*\{/i, 'finally { }: done last, whether it worked or not'], [/\bthrow\b/i, 'throw "why": stop here, with an error of your own']);
   function help(sol, setup) {
     var r = run(sol, { setup: setup }), out = [], own = r.sim.lang6;
     r.sim.keys.forEach(function (k) { var t = own && MAN6[k] || MAN[k]; if (t) out.push(t); });

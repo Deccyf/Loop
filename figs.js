@@ -1267,6 +1267,29 @@ var LOOP_FIGS = (function () {
       var y = r[0], n = r[2].length, x0 = 160 - (n * 72 - 8) / 2;
       return B(12, y, 296, 24, '', 'k') + T(160, y + 12, r[1], 'mono b on') + A(160, y + 24, 160, y + 33) + r[2].map(function (o, k) { return B(x0 + k * 72, y + 35, 64, 34, o[0], i === 2 ? 'ok' : 'r', o[1]); }).join('') + (i < 2 ? A(160, y + 70, 160, y + 83) : '');
     }).join(''));
+  /* PowerShell, Level 2: what goes in and out of a function, a CSV row as an object, a pattern over a file's name, and the two ways through try and catch */
+  F['ps-function'] = fig(320, 196, 'The function Get-Share as a box. Two values go in at the top: 60, for $Total, and 4, for $People. Inside is one line, $Total / $People. One value comes out at the bottom, 15, which is what the function hands back.',
+    'Values go in, the lines inside run, and an answer comes out.',
+    B(60, 6, 90, 26, '60', 'r') + B(170, 6, 90, 26, '4', 'r') + A(105, 32, 105, 50) + A(215, 32, 215, 50) +
+    B(30, 52, 260, 90, '') + B(30, 52, 260, 24, 'Get-Share', 'k') + T(105, 90, '$Total', 'mono b') + T(215, 90, '$People', 'mono b') + T(160, 120, '$Total / $People', 'mono') +
+    A(160, 142, 160, 160) + B(115, 162, 90, 26, '15', 'ok'));
+  F['ps-csv'] = fig(320, 206, 'Two lines of a CSV file. The first, Name,Team,Extension, names the columns. The second, Jo Patel,Front Desk,2015, is a row. Import-Csv turns the row into an object with three properties: Name is Jo Patel, Team is Front Desk, and Extension is 2015.',
+    'The first line gives the names. Each line after it becomes an object.',
+    B(14, 6, 292, 24, '', 'r') + T(160, 18, 'Name,Team,Extension', 'mono b') + B(14, 34, 292, 24, '', 'ok') + T(160, 46, 'Jo Patel,Front Desk,2015', 'mono') +
+    A(160, 60, 160, 90) + T(170, 76, 'Import-Csv', 'l mono b') + B(40, 94, 240, 24, 'one object', 'k') +
+    [['Name', 'Jo Patel'], ['Team', 'Front Desk'], ['Extension', '2015']].map(function (r, i) {
+      return B(40, 122 + i * 27, 100, 24, '', 'r') + T(90, 134 + i * 27, r[0], 'mono b') + B(144, 122 + i * 27, 136, 24, '', 'ok') + T(212, 134 + i * 27, r[1], 'mono');
+    }).join(''));
+  F['ps-match'] = fig(320, 150, 'The pattern (\\d+)\\.pdf laid over the file name invoice-1043.pdf. The first part, invoice-, isn’t in the pattern. The brackets catch 1043, which goes in $Matches[1]. The rest of the pattern fits .pdf. $Matches[0] is everything that fitted: 1043.pdf.',
+    'Brackets catch the part you want, and keep it for you.',
+    B(20, 8, 116, 30, 'invoice-', 'dash') + B(140, 8, 76, 30, '1043', 'ok') + B(220, 8, 76, 30, '.pdf', 'r') +
+    T(178, 52, '(\\d+)', 'mono b') + T(258, 52, '\\.pdf', 'mono b') +
+    A(178, 64, 178, 82) + B(118, 84, 120, 26, '', 'ok') + T(178, 97, '$Matches[1]', 'mono b') + T(20, 134, '$Matches[0]', 'l mono b') + T(118, 134, 'is all of it: 1043.pdf', 'l'));
+  F['ps-try'] = fig(320, 210, 'Two ways through try and catch. In the try block, Copy-Item runs. If it works, the next line, Saved, is shown, and catch is skipped. If it fails, PowerShell leaves the try block at once and runs what is in catch, which says that it wasn’t saved. Both ways then go on to the rest of the script.',
+    'If a line in try fails, the rest of try is skipped, and catch runs.',
+    B(80, 6, 160, 30, 'Copy-Item', 'k', '') + A(120, 36, 82, 66) + A(200, 36, 238, 66) + T(66, 50, 'it works', 's b') + T(256, 50, 'it fails', 's b') +
+    B(14, 68, 136, 58, '', 'ok') + T(82, 86, 'the rest of try', 'b') + T(82, 107, '"Saved"', 'mono') + B(170, 68, 136, 58, '', 'bad') + T(238, 86, 'catch', 'mono b') + T(238, 107, '"Not saved"', 'mono') +
+    A(82, 126, 124, 160) + A(238, 126, 196, 160) + B(70, 164, 180, 34, 'the rest of the script', 'r'));
   /* IT support, Level 2: objects down PowerShell's pipeline, and the parts of a UNC path */
   F['it-pipe'] = fig(320, 316, 'A PowerShell pipeline, one cmdlet under another. Get-Service hands on four service objects: Spooler and Dhcp, which are running, and Fax and BITS, which are stopped. Where-Object Status -eq Stopped keeps Fax and BITS. Sort-Object Name puts them in order, BITS then Fax. Format-Table Name, Status turns them into text for the screen.',
     'Each cmdlet hands objects on to the next. Only the last turns them into text.',

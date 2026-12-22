@@ -107,7 +107,7 @@
       if (m[0] === '') { re.lastIndex++; continue; }
       if (m[1] && prev && !/[\s;{(|]$/.test(prev)) { re.lastIndex = m.index + 1; m[0] = '#'; m[1] = ''; }      // a # inside a word is only a character
       w = m[4] ? m[4].toLowerCase() : '';
-      out.push({ t: m[1] ? 'c' : m[2] ? 's' : m[3] ? 'n' : !w ? 'p' : LANG.ps.CONST[w] === 1 ? 'n' : w.charAt(0) === '$' || w.charAt(0) === '-' || w.charAt(0) === '[' ? 'b' : LANG.ps.KW[w] === 1 || /^[a-z]+-[a-z]\w*$/.test(w) ? 'k' : 'p', s: m[0] });
+      out.push({ t: m[1] ? 'c' : m[2] ? 's' : m[3] ? 'n' : !w ? 'p' : LANG.ps.CONST[w] === 1 ? 'n' : w.charAt(0) === '$' || w.charAt(0) === '-' || w.charAt(0) === '[' ? 'b' : LANG.ps.KW[w] === 1 || /^[a-z]+-[a-z]\w*$/.test(w) && !/[\\\/.]$/.test(prev) && !/^\.\w/.test(src.slice(re.lastIndex)) ? 'k' : 'p', s: m[0] });
       prev = m[0];
     }
     return out;
