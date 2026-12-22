@@ -30,7 +30,7 @@ t('the ~~~ marks the command in a pipeline', last('Get-Service | Stop-Thing'), /
 t('a cmdlet’s error marks the whole command', last('Get-Service nope'), /^Get-Service : Cannot find any service with service name 'nope'\.\nAt line:1 char:1\n\+ Get-Service nope\n\+ ~{16}\n    \+ CategoryInfo          : ObjectNotFound: \(nope:String\) \[Get-Service\], ServiceCommandException\n    \+ FullyQualifiedErrorId : NoServiceFoundForGivenName,Microsoft\.PowerShell\.Commands\.GetServiceCommand/);
 t('unknown parameter', last('Get-Service -Nmae x'), /A parameter cannot be found that matches parameter name 'Nmae'\.[\s\S]*NamedParameterNotFound,Microsoft\.PowerShell\.Commands\.GetServiceCommand/);
 t('a shortened parameter', tidy(last('Get-Service -Na Spooler')), tidy(last('Get-Service -Name Spooler')));
-t('parse error', last('Get-Service | | x'), /^At line:1 char:15\n\+ Get-Service \| \| x\n\+               ~\nAn empty pipe element is not allowed\.\n    \+ CategoryInfo          : ParserError/);
+t('parse error', last('Get-Service | | x'), /^At line:1 char:14\n\+ Get-Service \| \| x\n\+              ~\nAn empty pipe element is not allowed\.\n    \+ CategoryInfo          : ParserError/);
 t('the next statement still runs', last('Get-Proces; hostname'), /CommandNotFoundException\n\nOFFICE-PC14$/);
 t('err is the error', run('Get-Servise').err, /^Get-Servise : The term/);
 t('friendly: the first line, and a tip', W.friendly(run('Get-Servise').err).detail, /^Get-Servise : The term 'Get-Servise' is not recognized/);

@@ -54,7 +54,7 @@ var PS5_HOURS = '# hours.ps1\n$trips = Import-Csv $HOME\\trips.csv\n$rides = @()
 var PS5_DOCKS1 = '# docks.ps1\n$bikes = Import-Csv $HOME\\bikes.csv\n$trips = Import-Csv $HOME\\trips.csv\n$from = foreach ($t in $trips) {\n  $b = $bikes | Where-Object id -eq $t.bike\n  $b.dock\n}\n$from | Group-Object | Sort-Object Name |\n  Select-Object Name, Count';
 /* ready to share: scripts for the checker, the office's certificate, and the toolbox that gets released */
 var PS5_SWEEP = '# sweep.ps1\nparam($Folder)\n$count = 0\ngci $Folder -File |\n  Where-Object Length -eq 0 |\n  Remove-Item';
-var PS5_PHONES = '# phones.ps1\n$count = 0\n$team = ipcsv Downloads\\team-list.csv\n$team | % {\n  if ($_.Extension -ne $null) {\n    "$($_.Name): $($_.Extension)"\n  }\n}';
+var PS5_PHONES = '# phones.ps1\n$count = 0\n$team = ipcsv Downloads\\team-list.csv\nforeach ($p in $team) {\n  if ($p.Extension -ne $null) {\n    echo "$($p.Name): $($p.Extension)"\n  }\n}';
 var PS5_MENU = '# menu.ps1\n[Diagnostics.CodeAnalysis.SuppressMessageAttribute(\'PSAvoidUsingWriteHost\', \'\', Justification = \'The colours are the point\')]\nparam()\nWrite-Host "1  Backup" -ForegroundColor Green\nWrite-Host "2  Tidy up" -ForegroundColor Yellow';
 var PS5_CERT = '(Get-ChildItem Cert:\\CurrentUser\\My -CodeSigningCert)';
 var PS5_SCRIPTS = '@policy RemoteSigned\nNew-Item -ItemType Directory Scripts | Out-Null\n' + PS5_TEXT('Scripts\\backup.ps1', '# backup.ps1\nCopy-Item $HOME\\Documents D:\\ -Recurse') + '\n' + PS5_TEXT('Scripts\\sweep.ps1', PS5_SWEEP) + '\n' + PS5_TEXT('Scripts\\greet.ps1', '# greet.ps1\n"Good morning, $env:USERNAME"');
@@ -467,8 +467,8 @@ COURSE_PS.units.push(
             md: '`phones.ps1` lists the office’s phone numbers, and it works. Run it as it is, to see the advice underneath. Then change the script until there’s no advice left, and the list is just the same.', starter: PS5_PHONES,
             also: [['@(Invoke-ScriptAnalyzer $HOME\\phones.ps1 -Severity Warning, Error).Count -eq 0', 'The list is right, and there’s still some advice. Run it, and look at the line numbers.']],
             nudge: 'Two of them are aliases: write out the whole names. One’s a variable that nothing uses.',
-            hint: '`ipcsv` is `Import-Csv`, `%` is `ForEach-Object`, and `$null -ne $_.Extension` puts `$null` first. `$count` can go.',
-            sol: '# phones.ps1\n$team = Import-Csv Downloads\\team-list.csv\n$team | ForEach-Object {\n  if ($null -ne $_.Extension) {\n    "$($_.Name): $($_.Extension)"\n  }\n}',
+            hint: '`ipcsv` is `Import-Csv`, `echo` is `Write-Output`, and `$null -ne $p.Extension` puts `$null` first. `$count` can go.',
+            sol: '# phones.ps1\n$team = Import-Csv Downloads\\team-list.csv\nforeach ($p in $team) {\n  if ($null -ne $p.Extension) {\n    Write-Output "$($p.Name): $($p.Extension)"\n  }\n}',
             why: 'It does exactly what it did before. It’s the next person to open it who’ll notice, and that may be you.' },
           { t: 'learn', h: 'When you don’t agree',
             md: 'It gives general advice, and you know your script. `Write-Host` is the wrong way to hand over results. For a menu in colour, it’s just right.\n\nTo skip a rule once, use `-ExcludeRule`. To settle it for good, say so in the script, above `param()`: the rule’s name, an empty text, and your reason. The next person sees that you’d thought about it.',

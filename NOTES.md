@@ -3253,7 +3253,7 @@ Twelve lessons, four of them builds, in `ext-ps5.js`: "Trust it". That completes
   versions, signs and publishes SamTools 1.1.0.
 Four project stages and four "Try it for real" cards (ext-zzyours2.js), and five diagrams (ps-test, ps-mock, ps-class, ps-grow, ps-sign).
 **The engine** (`sim-win.js`, "Trust it"). Pester that finds tests and then runs them, each in a scope of its own; classes and enums; List and HashSet; what
-each kind of work costs, so that slow code takes longer on the practice PC's clock; 18 of PSScriptAnalyzer's rules, read from the parsed script; a
+each kind of work costs, so that slow code takes longer on the practice PC's clock; 29 of PSScriptAnalyzer's rules, read from the parsed script; a
 certificate, signatures and AllSigned; version numbers; repositories, with Publish-, Install- and Update-Module.
 **New set-up lines:** `@pester`, `@analyzer`, `@bikes`, `@shelf [office]`, `@script x.ps1 > COMMAND` (run this instead of the script).
 **Hidden checks start afresh.** One that swaps a file or takes the site down used to leave the PC that way for the checks after it, so some of them
@@ -3262,9 +3262,18 @@ tested nothing. Trying 112 other answers showed it. The PC is now put back after
 **Checked against real PowerShell.** PowerShell 7.5.5 and Pester 6.2.0 (from Microsoft's and NuGet's package servers) ran the cards and answers of ps17 to
 ps19 and 48 of the engine's tests. What still differs is what 7 words differently from 5.1, and folder paths. Also read: Microsoft Learn on classes,
 enums, performance, signing, execution policies, Publish-Module, Register-PSRepository and local repositories, and PSScriptAnalyzer's rules.
-**Not confirmed:** PSScriptAnalyzer's exact messages, order and column widths (the module is only on www.powershellgallery.com, which this environment
-doesn't reach); that PowerShellGet 1.0.0.1, which comes with Windows, needs no -NuGetApiKey for a folder (2.2.5's own code says so); and how 5.1 lays out
-its signature and certificate tables.
-**Left out on purpose:** the question about an untrusted publisher, and the one about installing NuGet; a real signature block is several times longer; and
-the rule about unused variables looks at a whole function at once.
-Tests: `t_ps5.js` (110), `check-ps.js` (469 steps, 135 tasks) with 670 other answers; all twelve lessons walked right and wrong.
+**The practice PC beside the real thing** (`t_ps_real.js`, with the real answers in `psreal.json`). PSScriptAnalyzer 1.25.0, from the PowerShell Gallery, and
+PowerShell's own parser were given the course's 540 scripts and some 1,200 snippets, and the practice PC was changed until it agreed:
+- *Reading a script* was rewritten. A mistake is now found where PowerShell finds it, with its message and name; `>>` waits exactly when the real prompt waits.
+- *Advice*: a rule told the release lesson's learners that functions with help had none, and one looked for `$null` in places the real one doesn't, so
+  ps20l1's task had to change. Eleven rules are new. 527 of 540 scripts now get exactly the same advice; the rest are aliases that Linux hasn't got.
+- *New to the language*: `$a, $b = 1, 2`, `++$n`, `%=`, `0xFF`, `1e3`, `$o."Two words"`, a comma or `-join` in front, `switch -Wildcard`, `-Regex`,
+  `-CaseSensitive` and `-File`, `continue` in a switch, `$null` going down a pipe once, and where an error was (`$_.InvocationInfo`).
+- *Put right*: `if ($n > 3)` makes a file called 3 and is never true (it used to compare); something that calls itself for ever is stopped, where it used
+  to crash the practice PC; numbers of 16 digits and more are shown as `1E+16`.
+- *In plain words*: each kind of mistake has its own tip, such as what to write instead of `==`, where there was one tip for all of them.
+Answers that differ on purpose are kept beside the real ones: 5.1 has no `&&`, `||` or `?:`, words an unfinished hash table differently, and has more aliases.
+**Not confirmed:** 5.1's own words for `&&`, `&` and an unfinished hash table (from memory: only 7 runs here); that PowerShellGet 1.0.0.1, which comes with
+Windows, needs no -NuGetApiKey for a folder (2.2.5's own code says so); and how 5.1 lays out its signature and certificate tables.
+**Left out on purpose:** the question about an untrusted publisher, and the one about installing NuGet; and a real signature block is several times longer.
+Tests: `t_ps5.js` (144), `t_ps_real.js` (1,846), `check-ps.js` (469 steps, 135 tasks) with 672 other answers; all twelve lessons walked right and wrong.

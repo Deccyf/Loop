@@ -74,7 +74,7 @@ v('Invoke-Pester', /No test files were found/, P); v('Invoke-Pester .\\x.Tests.p
 const AN = '@analyzer', rules = (s, extra) => out('(Invoke-ScriptAnalyzer .\\x.ps1' + (extra || '') + ').RuleName -join ","', AN + '\n' + text('x.ps1', s));
 t('advice: none', rules('Get-ChildItem $HOME'), ''); t('advice: an alias', rules('gci $HOME | ? Length -gt 1'), 'PSAvoidUsingCmdletAliases,PSAvoidUsingCmdletAliases');
 t('advice: never used', rules('$a = 1\n$b = 2\n$b'), 'PSUseDeclaredVarsMoreThanAssignments'); t('advice: used in a string', rules('$a = 1\n"$a"'), '');
-t('advice: $null on the right', rules('$x = 1\nif ($x -eq $null) { 1 }'), 'PSPossibleIncorrectComparisonWithNull'); t('advice: $null on the left', rules('$x = 1\nif ($null -eq $x) { 1 }'), '');
+t('advice: $null on the right', rules('$x = Get-Item a\nif ($x -eq $null) { 1 }'), 'PSPossibleIncorrectComparisonWithNull'); t('advice: $null on the left', rules('$x = 1\nif ($null -eq $x) { 1 }'), '');
 t('advice: an empty catch', rules('try { Get-Item x } catch { }'), 'PSAvoidUsingEmptyCatchBlock'); t('advice: a filled catch', rules('try { Get-Item x } catch { "no" }'), '');
 t('advice: Write-Host', rules('Write-Host "hi"'), 'PSAvoidUsingWriteHost'); t('advice: Invoke-Expression', rules('$c = "ls"\nInvoke-Expression $c'), 'PSAvoidUsingInvokeExpression');
 t('advice: a verb of its own', rules('function Fetch-Thing { 1 }'), 'PSUseApprovedVerbs'); t('advice: several things', rules('function Get-Things { 1 }'), 'PSUseSingularNouns');
@@ -116,6 +116,21 @@ t('judged: a signed manifest', chk(CERT + 'Update-ModuleManifest T\\T.psd1 -Modu
 t('judged: on the shelf', chk(PUB, PUB, { setup: SH }), 'ok'); t('judged: not on the shelf', chk(PUB, 'Test-Path T', { setup: SH }), 'T 1.0.0 isn’t on the shelf yet: `Publish-Module` puts it there.');
 const REG = 'Register-PSRepository Office -SourceLocation \\\\files\\Shared\\Modules -InstallationPolicy Trusted';
 t('judged: a repository', chk(REG, REG, { setup: '@shelf' }), 'ok'); t('judged: not trusted', chk(REG, REG.replace(' -InstallationPolicy Trusted', ''), { setup: '@shelf' }), /should be Trusted/); t('judged: none', chk(REG, 'Get-PSRepository', { setup: '@shelf' }), /no repository called Office/);
+
+/* mistakes in the writing: what's said, in plain words, and that nothing gets away */
+const tip = c => { const r = W.run(c, {}); return r.err ? W.friendly(r.err).tip : 'no error'; }, det = c => W.friendly(W.run(c, {}).err).detail;
+t('tip: ==', tip('$x = 1\nif ($x == 1) { 2 }'), /To ask whether two things are the same, use `-eq`/); t('tip: 5 = 5', tip('5 = 5'), /can be given a value with `=`/); t('tip: =>', tip('$x = 1\nif ($x => 1) { 2 }'), /`-gt`, `-lt`, `-ge` or `-le`/);
+t('tip: &&', tip('echo a && echo b'), /has no `&&`/); t('tip: a & b', tip('echo a & b'), /`&` in it needs quotes/); t('tip: no brackets', tip('if $x { 1 }'), /come round brackets/); t('tip: no curly brackets', tip('.\\a.ps1'), /doesn’t|in this folder|know/);
+t('tip: a colon', tip('"$a: b"'), /curly|Curly/); t('tip: two pipes', tip('Get-Item a | | b'), /nothing on one side of a `\|`/); t('tip: a value after a pipe', tip('Get-Item a | 5'), /After a `\|` comes a command/); t('tip: no catch', tip('try { 1 } 5'), /needs a `catch/);
+t('tip: a hash table', tip('$h = @{ a 1 }'), /`@\{ name = value/); t('tip: too much', tip('1 2'), /wasn’t expecting that/); t('what went wrong, on one line', det('5 = 5'), 'The assignment expression is not valid.'); t('the message is found under the place', det('if $x { 1 }'), "Missing '(' after 'if' in if statement.");
+t('what went wrong, for a command', det('Get-Servise'), "Get-Servise : The term 'Get-Servise' is not recognized as the name of a cmdlet, function, script file, or operable program.");
+const DEEP = /The script failed due to call depth overflow\.[\s\S]*FullyQualifiedErrorId : CallDepthOverflow/;
+v('function A { A }\nA', DEEP); v('function A { A; A; "x" }\nA', DEEP); v('$f = { & $f }\n& $f', DEEP); v('.\\a.ps1', DEEP, '@policy RemoteSigned\n' + text('a.ps1', '.\\\\a.ps1')); v('class A { [int] F() { return $this.F() } }\n[A]::new().F()', DEEP); v('function A { try { A } catch { "caught" } }\nA', 'caught');
+v('function F($n) { if ($n -le 1) { 1 } else { $n * (F ($n - 1)) } }\nF 100', '9.33262154439441E+157'); t('tip: never stops', tip('function A { A }\nA'), /needs an `if` that says when it’s done/);
+v('$n = 5\nif ($n > 3) { "yes" } else { "no" }\nGet-ChildItem 3 | ForEach-Object Name', 'no\n3'); v('$n = Get-Date > now.txt\n"[$n]"\nTest-Path now.txt', '[]\nTrue');
+v('switch -File a.txt { "one" { 1 } default { "$_?" } }', '1\ntwo?', text('a.txt', 'one\ntwo')); v('switch -foo (1) { 1 { 2 } }', /The parameter foo is not valid for the switch statement\.[\s\S]*InvalidSwitchFlag/); v('switch -File { 1 { 2 } }', /Unexpected token '\{'/); t('switch -File waits', W.run('switch -File', {}).screen.split('\n').pop(), '>> ');
+v('$null', ''); v('1, $null, 2', '1\n2'); v('Get-ScriptAnalyzerRule PSAvoidGlobalVars | Format-List', /RuleName {4}: PSAvoidGlobalVars\nSeverity {4}: Warning\nDescription : Checks that global variables are not used\./, '@analyzer');
+t('the rules, in a table', out('Get-ScriptAnalyzerRule PSAvoidGlobalVars', '@analyzer').split('\n').slice(0, 4).join('\n'), 'RuleName                            Severity        Description                                                  Source\n' + ' '.repeat(113) + 'Name\n--------                            --------        -----------                                                  ------\nPSAvoidGlobalVars                   Warning         Checks that global variables are not used. Global variables  PS');
 
 /* a hidden check puts the PC back */
 const back = W.run('Get-Content a.txt', { setup: text('a.txt', 'mine') }).sim;
