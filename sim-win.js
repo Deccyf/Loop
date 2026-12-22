@@ -4209,7 +4209,7 @@ var LOOP_WIN = (function () {
 
   /* ── dates ── */
   var DAYS5 = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'], two = function (n) { return (n < 10 ? '0' : '') + n; };
-  var js5 = function (d) { var m = /^(\d\d)\/(\d\d)\/(\d{4}) (\d\d):(\d\d):(\d\d)/.exec(d._d); return new Date(Date.UTC(+m[3], +m[2] - 1, +m[1], +m[4], +m[5], +m[6])); };
+  var js5 = function (d) { var m = /^(\d\d)\/(\d\d)\/(\d{4}) (\d\d):(\d\d):(\d\d)/.exec(d._d), r = new Date(Date.UTC(2000, +m[2] - 1, +m[1], +m[4], +m[5], +m[6])); r.setUTCFullYear(+m[3], +m[2] - 1, +m[1]); return r; };      // the year goes in by itself: Date.UTC takes 1 to mean 1901
   var of5 = function (j) { return dt(two(j.getUTCDate()) + '/' + two(j.getUTCMonth() + 1) + '/' + j.getUTCFullYear() + ' ' + two(j.getUTCHours()) + ':' + two(j.getUTCMinutes()) + ':' + two(j.getUTCSeconds())); };
   function dateText(d, f) {
     var j = js5(d), M = j.getUTCMonth(), H = j.getUTCHours();
@@ -4919,7 +4919,7 @@ var LOOP_WIN = (function () {
       if (n === 'format') return text5('f', str(raw[0]), raw.slice(1)); if (n === 'empty') return '';
     }
     if (t === 'timespan' && /^from(days|hours|minutes|seconds)$/.test(n)) return span6(num(raw[0]) * { d: 86400, h: 3600, m: 60, s: 1 }[n.charAt(4)]);
-    if (t === 'datetime') { if (n === 'now') return dt(TODAY + ' ' + NOW + ':22'); if (n === 'today') return dt(TODAY + ' 00:00:00'); if (n === 'daysinmonth') return new Date(Date.UTC(num(raw[0]), num(raw[1]), 0)).getUTCDate(); }
+    if (t === 'datetime') { if (n === 'now') return dt(TODAY + ' ' + NOW + ':22'); if (n === 'today') return dt(TODAY + ' 00:00:00'); if (n === 'minvalue') return dt('01/01/0001 00:00:00'); if (n === 'maxvalue') return dt('31/12/9999 23:59:59'); if (n === 'daysinmonth') return new Date(Date.UTC(num(raw[0]), num(raw[1]), 0)).getUTCDate(); }
     if (/^int(32)?$/.test(t)) { if (n === 'maxvalue') return 2147483647; if (n === 'minvalue') return -2147483648; if (n === 'parse') return num6(raw[0], ctx); }
     return MISSING;
   }
@@ -6720,17 +6720,19 @@ var LOOP_WIN = (function () {
     var c = cls9(e.t, ctx), f = c ? c.name : SHORT6[e.t] || (/^system\./.test(e.t) ? name9(ctx, e.t) : null), o; if (!f && !KNOWN9.test(e.t)) throw lost9(ctx, name9(ctx, e.t), e); f = f || name9(ctx, e.t);
     o = obj('System.RuntimeType', { IsPublic: true, IsSerial: !c || !!c.vals, Name: f.split('.').pop(), BaseType: c ? c.vals ? 'System.Enum' : c.up ? c.up.name : 'System.Object' : BASE6[f] || 'System.Object', FullName: f }); o.str = f; o.t9 = e.t; if (c) Object.defineProperty(o, 'c9', { value: c, enumerable: false }); return o;
   }
-  var typeWas9 = typeName; typeName = function (v) { return v && v.list9 ? 'System.Collections.Generic.List`1[' + (SHORT6[v.list9] || v.list9) + ']' : v && v._en ? v._en : typeWas9(v); };
+  var typeWas9 = typeName; typeName = function (v) { return v && v.list9 ? 'System.Collections.Generic.' + (v.set9 ? 'HashSet' : 'List') + '`1[' + (SHORT6[v.list9] || v.list9) + ']' : v && v._en ? v._en : typeWas9(v); };
 
   /* ── lists that grow ── [System.Collections.Generic.List[string]]: a list like any other here, which also knows how to Add */
   function list9(t, gen, from, ctx) {
-    var c = cls9(gen, ctx), l; if (!/^(system\.)?(collections\.generic\.)list$/.test(t) && !(t === 'list' && ctx.scope.get('using:system.collections.generic'))) throw lost9(ctx, name9(ctx, t) + '[' + gen + ']');
-    l = from.map(function (x) { return /^(object|psobject|pscustomobject)$/.test(gen) ? x : cast6(x, gen, ctx); }); Object.defineProperty(l, 'list9', { value: c ? c.name : gen, enumerable: false }); return l;
+    var c = cls9(gen, ctx), l, kind = (/^(?:system\.)?collections\.generic\.(\w+)$/.exec(t) || [])[1] || ctx.scope.get('using:system.collections.generic') && t;
+    if (/^(dictionary|queue|stack|sortedset|sortedlist|sorteddictionary|linkedlist)$/.test(kind)) throw exprErr(ctx, '(Loop’s practice PC only has two of these: List and HashSet.)', 'NotImplemented: (:) [], RuntimeException', 'NotImplemented'); if (!/^(list|hashset)$/.test(kind)) throw lost9(ctx, name9(ctx, t) + '[' + gen + ']');
+    l = from.map(function (x) { return /^(object|psobject|pscustomobject)$/.test(gen) ? x : cast6(x, gen, ctx); }); if (kind === 'hashset') { l = l.filter(function (x, i) { return l.indexOf(x) === i; }); Object.defineProperty(l, 'set9', { value: true, enumerable: false }); } Object.defineProperty(l, 'list9', { value: c ? c.name : gen, enumerable: false }); return l;
   }
   function using9(s, ctx) { if (s.what === 'namespace') { ctx.scope.set('using:' + low(s.name), true); return; } throw exprErr(ctx, '(The practice PC can’t do `using module`. Dot-source the file with the class in it instead.)', 'NotImplemented: (:) [], ParseException', 'UsingModule'); }
   function listDo9(v, m, args, e, ctx, name) {
     var put = function (x) { try { return /^(object|psobject|pscustomobject)$/.test(v.list9) ? x : cast6(x, low(v.list9), ctx); } catch (er) { if (!er.raw9) throw er; throw exprErr(ctx, 'Cannot convert argument "item", with value: "' + cell(x) + '", for "' + name + '" to type "' + (SHORT6[v.list9] || v.list9) + '": "' + er.raw9 + '"', 'NotSpecified: (:) [], MethodException', 'MethodArgumentConversionInvalidCastArgument'); } }, i;
     ctx.pc.work9 += 1e-5;
+    if (v.set9) { if (m === 'add') { i = put(args[0]); if (v.indexOf(i) >= 0) return false; v.push(i); return true; } if (m === 'contains') return v.indexOf(put(args[0])) >= 0; if (/^(addrange|insert|reverse|sort|toarray|removeat)$/.test(m)) throw exprErr(ctx, 'Method invocation failed because [' + typeName(v) + '] does not contain a method named \'' + name + '\'.', 'InvalidOperation: (' + name + ':String) [], RuntimeException', 'MethodNotFound'); }
     if (m === 'add') { v.push(put(args[0])); return NONE9; } if (m === 'addrange') { flat(args[0]).forEach(function (x) { v.push(put(x)); }); return NONE9; } if (m === 'insert') { v.splice(num(args[0]), 0, put(args[1])); return NONE9; }
     if (m === 'clear') { v.length = 0; return NONE9; } if (m === 'reverse') { v.reverse(); return NONE9; } if (m === 'sort') { v.sort(sortKey); return NONE9; } if (m === 'toarray') return v.slice();
     if (m === 'remove') { for (i = 0; i < v.length; i++) if (v[i] === args[0] || order(v[i], args[0], true) === 0) { v.splice(i, 1); return true; } return false; }
@@ -6748,7 +6750,7 @@ var LOOP_WIN = (function () {
       if (m === 'tostring') return v.cls9.name; if (m === 'equals') return v === args[0]; if (m === 'gethashcode') return 46104728;
       throw exprErr(ctx, 'Method invocation failed because [' + v.cls9.name + '] does not contain a method named \'' + name + '\'.', 'InvalidOperation: (' + name + ':String) [], RuntimeException', 'MethodNotFound');
     }
-    if (v && v.list9 && m === 'gettype') { r = obj('System.RuntimeType', { IsPublic: true, IsSerial: true, Name: 'List`1', BaseType: 'System.Object', FullName: typeName(v) }); r.str = typeName(v); return r; }
+    if (v && v.list9 && m === 'gettype') { r = obj('System.RuntimeType', { IsPublic: true, IsSerial: true, Name: v.set9 ? 'HashSet`1' : 'List`1', BaseType: 'System.Object', FullName: typeName(v) }); r.str = typeName(v); return r; }
     if (v && v._en && m === 'gettype') return typeFor9({ t: low(v._en) }, ctx); if (v && v.cls9 && m === 'gettype') { r = typeFor9({ t: low(v.cls9.name) }, { scope: v.cls9.scope, src: '' }); return r; }
     if (v && v.c9 && v.c9.vals && /^getenum(names|values)$/.test(m)) return v.c9.vals.map(function (x) { return m === 'getenumnames' ? x[0] : enum9(v.c9, x[0], x[1]); });
     return methodWas9(v, name, args, e, ctx);
