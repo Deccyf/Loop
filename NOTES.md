@@ -3102,7 +3102,7 @@ Tests: `t_screens.py` (21).
 README, docs/loop-status-and-roadmap.md and the headings here brought up to date. `gen_card.py` now draws docs/gallery-card.png and icons/share.jpg
 from the app's own screens (the dashboard in light, a Linux task in the terminal in dark), so a new look needs one command. The clock in it says ten
 in the morning, whenever it is run. thumb.jpg in the Claude version is a copy of share.jpg.
-## IT support, Level 5 (22 December 2026, on the branch, not yet on main)
+## IT support, Level 5 (22 December 2026, live since Version 67)
 The last missing level: every course now has five. `ext-it5.js`, units it17 to it20, twelve lessons.
 - **it17 Setting PCs up at scale**: winget by exact ID, images and sysprep, Autopilot, update rings, a list of programs exported and imported; the
   build gives a PC that changes hands the office's programs and nothing else.

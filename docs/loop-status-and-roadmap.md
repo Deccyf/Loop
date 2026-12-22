@@ -1,8 +1,8 @@
 # Loop: status and roadmap (as of 22 December 2026)
 
-Loop is the learn-to-code app built in this Project. The live version is 66, on `main`: GitHub Pages builds and publishes it as the
-installable version at https://deccyf.github.io/Loop/, and the same commit is published inside Claude. What is listed under "Ready to
-publish" is on the working branch. NOTES.md has the full history.
+Loop is the learn-to-code app built in this Project. The live version is 67, on `main`: GitHub Pages builds and publishes it as the
+installable version at https://deccyf.github.io/Loop/, and the same commit is published inside Claude.
+NOTES.md has the full history.
 
 ## What exists
 - 21 courses, 1,334 lessons, 8,773 steps, 2,355 tasks where code really runs (code, fix and open briefs), 321 guided builds.
@@ -16,7 +16,7 @@ publish" is on the working branch. NOTES.md has the full history.
   and Next.js run in a real preview; TypeScript is checked by the real compiler.
 
 ## New since Version 59
-- **Levels 2 to 5** of Routers and switches, How computers work, Electronics and IT support (its Level 5 is ready to publish, below).
+- **Levels 2 to 5** of Routers and switches, How computers work, Electronics and IT support. Every course now goes up to expert.
 - **A real terminal** for the command-line courses: one command at a time, output straight away, and each course looks like its own tool
   (an Ubuntu terminal, a router's console, Command Prompt, PowerShell). It came from a friend's feedback.
 - **The premium redesign**: a new palette, soft depth, Loop's own icons, an illustration for every course, larger type, gentle motion,
@@ -26,9 +26,6 @@ publish" is on the working branch. NOTES.md has the full history.
 - **A bug hunt** through the whole interface. The two that mattered: finished builds past the sixtieth were deleted, and saving to a Claude
   account would have failed for anyone who finished most of the courses. Two devices on one account now agree about streaks and settings.
 - **An interface sweep**: a proper finish to each lesson, real switches in the settings, and a tidier Practice page.
-
-## Ready to publish (on the working branch)
-- IT support Level 5: PCs at scale, PowerShell for real jobs, hard faults, and running a help desk. With it every course goes up to expert.
 - Lists inside a card are drawn as lists. Ten cards had theirs run together.
 
 ## Proposed order of next work
