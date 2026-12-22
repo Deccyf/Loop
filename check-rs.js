@@ -11,7 +11,7 @@ c.COURSE_RS.units.forEach(u => u.lessons.forEach(l => {
   if (only.length && !only.includes(l.id)) return;
   l.steps.forEach((s, i) => {
     const id = l.id + '#' + (i + 1); steps++;
-    if (s.code && (s.t === 'learn' || s.t === 'do') && s.t !== 'do') {
+    if (s.code && s.t === 'learn' && !s.norun) {
       const r = RS.run(s.code, { setup: s.setup });
       if (r.sim.setupErr) bad(id, 'setup: ' + r.sim.setupErr);
       if (/Loop’s practice devices don’t have/.test(r.screen)) bad(id, 'example uses a command the practice devices lack');

@@ -48,6 +48,14 @@
    with the time; and traceroute. Every Level 4 setting is added to a device's settings only when it is used, so earlier lessons'
    settings look exactly as they did.
 
+   Level 5 added, in the same way: AAA (aaa new-model, method lists, a RADIUS server to ask, test aaa); login block-for and its quiet
+   mode; scrypt secrets; ip http server on or off; files, in each device's flash and on a TFTP server (copy with its questions, show
+   flash:, dir, delete, verify /md5, boot system, and a restart that starts the image it finds); a copy into running-config that adds
+   to it, and configure replace, which replaces it; and DHCP options. Its directions:
+     @radius ID KEY               that PC is a RADIUS server on port 1812     @user ID NAME PASSWORD [LEVEL]   a name it knows
+     @tftp ID                     that PC is a TFTP server                    @file ID NAME [bad]              an image it has, maybe damaged
+     @guess ID ADDRESS NAME N     N wrong passwords, tried over SSH from that device
+
    LOOP_RS.run(code, { setup }) -> { screen, err, sim, outs }      LOOP_RS.check(step, code) -> { ok } or { ok: false, kind, msg }
    LOOP_RS.goal(step) -> what a `show: true` task should show      LOOP_RS.help(sol, setup) -> what each command in an answer does */
 var LOOP_RS = (function () {
@@ -87,6 +95,11 @@ var LOOP_RS = (function () {
     for (k = 0; k < 26; k++) { for (i = 0; i < pw.length; i++) { h ^= pw.charCodeAt(i) + k * 31; h = (h * 16777619) >>> 0; } out += B64.charAt(h % 64); h = (h * 2654435761 + k) >>> 0; }
     return '$1$' + out.slice(0, 4) + '$' + out.slice(4, 26);
   }
+  function type89(pw, n) {                               // scrypt's (9) or PBKDF2's (8) layout, and a stand-in too
+    var a = type5(pw).replace(/\$/g, ''), b = type5(pw + n).replace(/\$/g, ''), c = type5(n + pw).replace(/\$/g, '');
+    return '$' + n + '$' + (a + b).slice(1, 15) + '$' + (b + c).slice(1, 44);
+  }
+  var hashed = function (pw, alg) { return alg ? alg + ' ' + type89(pw, alg) : '5 ' + type5(pw); };
 
   /* ── interfaces ── */
   var TYPES = ['GigabitEthernet', 'FastEthernet', 'Vlan', 'Port-channel'];
@@ -131,9 +144,10 @@ var LOOP_RS = (function () {
      psCount, psLast), NAT's translations (xl), each access list's matches (hits), DHCP snooping's bindings (snoopB), and the next ping's
      ICMP identifier (pingId). A reload clears them all. */
   /* Level 4: lg, the log messages counted and kept; orid, OSPF's router ID in use; hsrp and vip, each HSRP group's state and virtual
-     address; ntpSync, where the clock's time comes from. */
+     address; ntpSync, where the clock's time comes from. Level 5: fails, the sign-ins that failed; quiet, when quiet mode ends. */
   function runtime(d) { d.errdis = {}; d.secure = {}; d.psCount = {}; d.psLast = {}; d.xl = []; d.hits = {}; d.snoopB = []; d.pingId = 0;
-    d.lg = { con: 0, mon: 0, buf: 0, trap: 0, hosts: {}, lines: [] }; d.orid = null; d.ospfReset = false; d.hsrp = {}; d.vip = {}; d.ntpSync = null; }
+    d.lg = { con: 0, mon: 0, buf: 0, trap: 0, hosts: {}, lines: [] }; d.orid = null; d.ospfReset = false; d.hsrp = {}; d.vip = {}; d.ntpSync = null;
+    d.fails = []; d.quiet = 0; d.calm = 0; }
   function newDev(id, kind) {
     var d = { id: id, kind: kind, cfg: null, vlans: null, startup: null, arp: {}, talked: {}, macs: {}, leases: {} };
     runtime(d);
@@ -454,14 +468,19 @@ var LOOP_RS = (function () {
     'auto-cost': 'Calculate OSPF interface cost according to bandwidth', area: 'OSPF area parameters', 'log-adjacency-changes': 'Log changes in adjacency state',
     'maximum-paths': 'Forward packets over multiple paths', redistribute: 'Redistribute information from another routing protocol', standby: 'HSRP interface configuration commands',
     'unicast-routing': 'Enable unicast routing', buffered: 'Set buffered logging parameters', trap: 'Set syslog server logging level', preempt: 'Overthrow lower priority Active routers',
+    /* Level 5 */
+    archive: 'Archive the configuration', radius: 'RADIUS server configuration command', test: 'Test subsystems, memory, and interfaces', verify: 'Verify a file',
+    'new-model': 'Enable NEW access control commands and functions.(Disables OLD commands).', authentication: 'Authentication configurations parameters.', authorization: 'Authorization configurations parameters.',
+    'block-for': 'Set quiet-mode active time period', 'on-failure': 'Set options for failed login attempt', 'on-success': 'Set options for successful login attempt', 'quiet-mode': 'Set quiet-mode options',
+    system: 'System image file', key: 'Per-server encryption key', address: 'Specify the radius server address', 'flash:': 'display information about flash: file system', '/md5': 'Compute an md5 signature for a file',
     associations: 'NTP associations', 'eui-64': 'Use eui-64 interface identifier', 'link-local': 'Use link-local address', originate: 'Distribute a default route'
   };
   var ROUTERD = { network: 'Enable routing on an IP network', priority: 'OSPF topology priority', default: 'Set a command to its defaults', neighbor: 'Specify a neighbor router' };
   var LIST = {
     user: ['connect', 'disable', 'disconnect', 'enable', 'exit', 'logout', 'ping', 'resume', 'show', 'ssh', 'telnet', 'terminal', 'traceroute'],
-    priv: ['clear', 'clock', 'configure', 'connect', 'copy', 'debug', 'delete', 'dir', 'disable', 'disconnect', 'enable', 'erase', 'exit', 'logout', 'more', 'no', 'ping', 'reload', 'resume', 'setup', 'show', 'ssh', 'telnet', 'terminal', 'traceroute', 'undebug', 'vlan', 'write'],
-    router: ['aaa', 'access-list', 'banner', 'boot', 'cdp', 'class-map', 'clock', 'config-register', 'crypto', 'do', 'enable', 'end', 'exit', 'hostname', 'interface', 'ip', 'ipv6', 'key', 'license', 'line', 'lldp', 'logging', 'login', 'no', 'ntp', 'policy-map', 'privilege', 'router', 'security', 'service', 'snmp-server', 'spanning-tree', 'username'],
-    switch: ['aaa', 'access-list', 'banner', 'boot', 'cdp', 'class-map', 'clock', 'crypto', 'do', 'enable', 'end', 'exit', 'hostname', 'interface', 'ip', 'ipv6', 'line', 'lldp', 'logging', 'mac', 'mls', 'monitor', 'no', 'ntp', 'port-channel', 'privilege', 'service', 'snmp-server', 'spanning-tree', 'username', 'vlan', 'vtp'],
+    priv: ['clear', 'clock', 'configure', 'connect', 'copy', 'debug', 'delete', 'dir', 'disable', 'disconnect', 'enable', 'erase', 'exit', 'logout', 'more', 'no', 'ping', 'reload', 'resume', 'setup', 'show', 'ssh', 'telnet', 'terminal', 'test', 'traceroute', 'undebug', 'verify', 'vlan', 'write'],
+    router: ['aaa', 'access-list', 'archive', 'banner', 'boot', 'cdp', 'class-map', 'clock', 'config-register', 'crypto', 'do', 'enable', 'end', 'exit', 'hostname', 'interface', 'ip', 'ipv6', 'key', 'license', 'line', 'lldp', 'logging', 'login', 'no', 'ntp', 'policy-map', 'privilege', 'radius', 'router', 'security', 'service', 'snmp-server', 'spanning-tree', 'username'],
+    switch: ['aaa', 'access-list', 'archive', 'banner', 'boot', 'cdp', 'class-map', 'clock', 'crypto', 'do', 'enable', 'end', 'exit', 'hostname', 'interface', 'ip', 'ipv6', 'line', 'lldp', 'logging', 'login', 'mac', 'mls', 'monitor', 'no', 'ntp', 'port-channel', 'privilege', 'radius', 'service', 'snmp-server', 'spanning-tree', 'username', 'vlan', 'vtp'],
     ifRouter: ['arp', 'bandwidth', 'cdp', 'channel-group', 'crypto', 'delay', 'description', 'do', 'duplex', 'encapsulation', 'end', 'exit', 'ip', 'ipv6', 'lldp', 'mac-address', 'mtu', 'no', 'shutdown', 'speed', 'standby'],
     ifSwitch: ['arp', 'bandwidth', 'cdp', 'channel-group', 'delay', 'description', 'do', 'duplex', 'end', 'exit', 'ip', 'ipv6', 'lldp', 'mac-address', 'mdix', 'mls', 'mtu', 'no', 'shutdown', 'spanning-tree', 'speed', 'storm-control', 'switchport'],
     subif: ['arp', 'bandwidth', 'cdp', 'delay', 'description', 'do', 'encapsulation', 'end', 'exit', 'ip', 'ipv6', 'mtu', 'no', 'shutdown', 'standby'],
@@ -470,12 +489,14 @@ var LOOP_RS = (function () {
     line: ['access-class', 'do', 'end', 'exec-timeout', 'exit', 'history', 'logging', 'login', 'motd-banner', 'no', 'password', 'privilege', 'transport'],
     vlan: ['do', 'end', 'exit', 'name', 'no'],
     acl: ['default', 'deny', 'do', 'end', 'exit', 'no', 'permit', 'remark'],
+    /* Level 5: inside radius server */
+    radius: ['address', 'automate-tester', 'backoff', 'do', 'end', 'exit', 'key', 'no', 'non-standard', 'pac', 'retransmit', 'timeout'],
     /* Level 4: inside router ospf */
     ospf: ['address-family', 'area', 'auto-cost', 'bfd', 'capability', 'default', 'default-information', 'default-metric', 'discard-route', 'distance', 'distribute-list', 'do', 'end', 'exit', 'ignore',
       'log-adjacency-changes', 'max-lsa', 'max-metric', 'maximum-paths', 'neighbor', 'network', 'no', 'nsf', 'passive-interface', 'prefix-suppression', 'priority', 'redistribute', 'router-id', 'shutdown', 'summary-address', 'timers']
   };
   var SHOW_USER = ['arp', 'cdp', 'clock', 'crypto', 'dhcp', 'history', 'hosts', 'interfaces', 'ip', 'ipv6', 'lldp', 'logging', 'ntp', 'privilege', 'protocols', 'sessions', 'ssh', 'standby', 'tcp', 'terminal', 'users', 'version'];
-  var SHOW_PRIV = ['aaa', 'access-lists', 'arp', 'cdp', 'clock', 'controllers', 'crypto', 'debugging', 'dhcp', 'file', 'flash:', 'history', 'hosts', 'interfaces', 'ip', 'ipv6', 'lldp', 'logging', 'ntp', 'privilege', 'processes', 'protocols', 'running-config', 'sessions', 'snmp', 'ssh', 'standby', 'startup-config', 'tcp', 'terminal', 'users', 'version'];
+  var SHOW_PRIV = ['aaa', 'access-lists', 'arp', 'cdp', 'clock', 'controllers', 'crypto', 'debugging', 'dhcp', 'file', 'flash:', 'history', 'hosts', 'interfaces', 'ip', 'ipv6', 'lldp', 'logging', 'login', 'ntp', 'privilege', 'processes', 'protocols', 'running-config', 'sessions', 'snmp', 'ssh', 'standby', 'startup-config', 'tcp', 'terminal', 'users', 'version'];
   var SHOW_SWITCH = ['etherchannel', 'mac', 'mac-address-table', 'port-security', 'spanning-tree', 'vlan', 'vtp'];
   var MISSING = '% Loop’s practice devices don’t have that command. The lessons only need the ones they teach.';
   /* Level 4: words that mean something else after show */
@@ -487,8 +508,16 @@ var LOOP_RS = (function () {
     var L = ['!'], sw = d.kind === 'switch', pw = function (p) { return c.encrypt ? '7 ' + type7(p) : p; }, lc = c.log || {};
     if (c.stamps) L.push('service timestamps log ' + c.stamps);
     L.push(c.encrypt ? 'service password-encryption' : 'no service password-encryption', '!', 'hostname ' + c.host, '!');
+    if (c.boot) { L.push('boot-start-marker'); c.boot.forEach(function (n) { L.push('boot system flash:' + n); }); L.push('boot-end-marker', '!'); }
     if (lc.buf || lc.con) { if (lc.buf) L.push('logging buffered' + (lc.bufSize ? ' ' + lc.bufSize : '') + (lc.bufLvl ? ' ' + lc.bufLvl : '')); if (lc.con) L.push('logging console ' + lc.con); if (!c.secret && !c.enpw) L.push('!'); }
-    if (c.secret || c.enpw) { if (c.secret) L.push('enable secret 5 ' + type5(c.secret)); if (c.enpw) L.push('enable password ' + pw(c.enpw)); L.push('!'); }
+    if (c.secret || c.enpw) { if (c.secret) L.push('enable secret ' + hashed(c.secret, c.secAlg)); if (c.enpw) L.push('enable password ' + pw(c.enpw)); L.push('!'); }
+    if (c.aaa) {
+      L.push('aaa new-model', '!');
+      keys(c.aaa.login || {}).forEach(function (n) { L.push('aaa authentication login ' + n + ' ' + c.aaa.login[n].join(' ')); });
+      if (c.aaa.exec) L.push('aaa authorization exec default ' + c.aaa.exec.join(' '));
+      if (c.aaa.login || c.aaa.exec) L.push('!');
+      L.push('aaa session-id common', '!');
+    }
     if (c.excluded.length) { c.excluded.forEach(function (x) { L.push('ip dhcp excluded-address ' + x[0] + (x[1] !== x[0] ? ' ' + x[1] : '')); }); L.push('!'); }
     if (c.rtrust) L.push('ip dhcp relay information trust-all', '!');
     keys(c.pools).forEach(function (name) {
@@ -498,13 +527,22 @@ var LOOP_RS = (function () {
       if (p.routers.length) L.push(' default-router ' + p.routers.join(' '));
       if (p.dns.length) L.push(' dns-server ' + p.dns.join(' '));
       if (p.domain) L.push(' domain-name ' + p.domain);
+      if (p.opts) keys(p.opts).forEach(function (o) { L.push(' option ' + o + ' ' + p.opts[o]); });
       if (p.lease) L.push(' lease ' + p.lease);
       L.push('!');
     });
     if (c.v6uni) L.push('ipv6 unicast-routing', '!');
     var us = keys(c.users).sort();
-    if (us.length) { us.forEach(function (u) { var x = c.users[u]; L.push('username ' + u + (x.priv ? ' privilege ' + x.priv : '') + (x.secret ? ' secret 5 ' + type5(x.secret) : ' password ' + pw(x.pw))); }); L.push('!'); }
+    if (us.length) { us.forEach(function (u) { var x = c.users[u]; L.push('username ' + u + (x.priv ? ' privilege ' + x.priv : '') + (x.secret ? ' secret ' + hashed(x.secret, x.alg) : ' password ' + pw(x.pw))); }); L.push('!'); }
     if (!c.lookup || c.domain) { if (!c.lookup) L.push('no ip domain-lookup'); if (c.domain) L.push('ip domain-name ' + c.domain); L.push('!'); }
+    var bl = c.block;
+    if (bl) {
+      if (bl.secs) L.push('login block-for ' + bl.secs + ' attempts ' + bl.n + ' within ' + bl.win);
+      if (bl.delay) L.push('login delay ' + bl.delay);
+      if (bl.acl) L.push('login quiet-mode access-class ' + bl.acl);
+      if (bl.fail) L.push('login on-failure log'); if (bl.ok) L.push('login on-success log');
+      L.push('!');
+    }
     if (c.sshv2) L.push('ip ssh version 2', '!');
     var sn = c.snoop;
     if (sn.vlans.length || !sn.opt82 || sn.on) { if (sn.vlans.length) L.push('ip dhcp snooping vlan ' + vlanRange(sn.vlans)); if (!sn.opt82) L.push('no ip dhcp snooping information option'); if (sn.on) L.push('ip dhcp snooping'); L.push('!'); }
@@ -573,6 +611,7 @@ var LOOP_RS = (function () {
       if (o.dio) L.push(' default-information originate' + (o.dio === 'always' ? ' always' : ''));
       L.push('!');
     });
+    if (c.http !== undefined || c.https !== undefined) { if (c.http !== undefined) L.push((c.http ? '' : 'no ') + 'ip http server'); if (c.https !== undefined) L.push((c.https ? '' : 'no ') + 'ip http secure-server'); L.push('!'); }
     var nat = c.nat;
     if (nat.rules.length || nat.statics.length || keys(nat.pools).length) {
       keys(nat.pools).forEach(function (k) { var p = nat.pools[k]; L.push('ip nat pool ' + k + ' ' + p.start + ' ' + p.end + ' netmask ' + p.mask); });
@@ -586,6 +625,7 @@ var LOOP_RS = (function () {
     this.aclConfig(c, L);
     if (!c.cdp) L.push('no cdp run', '!');
     if (c.lldp) L.push('lldp run', '!');
+    keys(c.radius || {}).forEach(function (n) { var r = c.radius[n]; L.push('radius server ' + n); if (r.ip) L.push(' address ipv4 ' + r.ip + ' auth-port ' + r.auth + ' acct-port ' + r.acct); if (r.key) L.push(' key ' + pw(r.key)); L.push('!'); });
     if (c.banner) L.push('banner motd ^C' + c.banner + '^C', '!');
     var line = function (head, x, def) {
       L.push(head);
@@ -593,7 +633,7 @@ var LOOP_RS = (function () {
       if (x.timeout) L.push(' exec-timeout ' + x.timeout);
       if (x.pw) L.push(' password ' + pw(x.pw));
       if (x.sync) L.push(' logging synchronous');
-      if (x.local) L.push(' login local'); else if (x.login) L.push(' login');
+      if (x.list) L.push(' login authentication ' + x.list); else if (x.local) L.push(' login local'); else if (x.login) L.push(' login');
       if (x.transport) L.push(' transport input ' + x.transport);
       return def;
     };
@@ -711,7 +751,8 @@ var LOOP_RS = (function () {
   };
   Sim.prototype.version = function (d) {
     var r = d.kind === 'router';
-    return 'Loop practice ' + (r ? 'router' : 'switch') + ' software, Version 1.0\n' + d.cfg.host + ' uptime is 12 minutes\nSystem returned to ROM by power-on\nSystem image file is "flash:practice-' + d.kind + '.bin"\n\n' +
+    var im = d.image || 'practice-' + d.kind + '.bin';
+    return 'Loop practice ' + (r ? 'router' : 'switch') + ' software, Version ' + IMAGES[im].ver + '\n' + d.cfg.host + ' uptime is ' + (d.image ? '1 minute' : '12 minutes') + '\nSystem returned to ROM by ' + (d.image ? 'reload' : 'power-on') + '\nSystem image file is "flash:' + im + '"\n\n' +
       (r ? '3 Gigabit Ethernet interfaces' : '8 FastEthernet interfaces\n2 Gigabit Ethernet interfaces') + '\n256K bytes of non-volatile configuration memory.\n\nConfiguration register is 0x2102';
   };
   /* show interfaces trunk: the ports that are trunking now, in four blocks */
@@ -1794,7 +1835,7 @@ var LOOP_RS = (function () {
   Sim.prototype.prompt = function () {
     var d = this.dev(), h = d.cfg.host;
     if (d.kind === 'pc') return 'C:\\>';
-    return h + ({ user: '>', priv: '#', config: '(config)#', if: '(config-if)#', range: '(config-if-range)#', line: '(config-line)#', vlan: '(config-vlan)#', subif: '(config-subif)#', dhcp: '(dhcp-config)#', stdacl: '(config-std-nacl)#', extacl: '(config-ext-nacl)#', router: '(config-router)#' })[this.mode];
+    return h + ({ user: '>', priv: '#', config: '(config)#', if: '(config-if)#', range: '(config-if-range)#', line: '(config-line)#', vlan: '(config-vlan)#', subif: '(config-subif)#', dhcp: '(dhcp-config)#', stdacl: '(config-std-nacl)#', extacl: '(config-ext-nacl)#', router: '(config-router)#', radius: '(config-radius-server)#' })[this.mode];
   };
   Sim.prototype.fail = function (e, line, prompt) {
     var text = e.caret !== undefined ? spaces(prompt.length + e.caret) + '^\n% Invalid input detected at \'^\' marker.' : e.amb ? '% Ambiguous command:  "' + e.amb + '"' : e === INCOMPLETE ? '% Incomplete command.' : e.msg ? e.msg : String(e);
@@ -1825,9 +1866,9 @@ var LOOP_RS = (function () {
     return out;
   };
   Sim.prototype.after = function (d, po, st) {
-    var s = this, out = [], a = this.psTick(), b = this.stpTick(), c = this.hsrpTick(), e = this.ospfTick(), now;
+    var s = this, out = [], a = this.psTick(), b = this.stpTick(), c = this.hsrpTick(), e = this.ospfTick(), q = this.quietTick(), now;
     this.ntpTick();
-    if (a) out.push(a); if (b) out.push(b); if (c) out.push(c); if (e) out.push(e);
+    if (a) out.push(a); if (b) out.push(b); if (c) out.push(c); if (e) out.push(e); if (q) out.push(q);
     if (!d || this.dev() !== d) return out.join('\n');
     now = this.chanStates(d);
     keys(now).forEach(function (n) { if (po[n] !== undefined && po[n] === now[n]) return; if (po[n] === undefined && !now[n]) return; out.push(s.logIt(d, '%LINK-3-UPDOWN: Interface ' + n + ', changed state to ' + (now[n] ? 'up' : 'down')), s.logIt(d, '%LINEPROTO-5-UPDOWN: Line protocol on Interface ' + n + ', changed state to ' + (now[n] ? 'up' : 'down'))); });
@@ -1842,6 +1883,7 @@ var LOOP_RS = (function () {
   Sim.prototype.exec0 = function (line) {
     var prompt = this.prompt(), d = this.dev();
     if (this.pending) { var p = this.pending; this.pending = null; return p.call(this, line); }
+    if (this.yes) { this.yes = false; if (/^\s*y(es)?\s*$/i.test(line)) return ''; }
     this.hist.push(line); if (this.hist.length > 10) this.hist.shift();
     if (d.kind === 'pc') return this.pc(line);
     try {
@@ -1888,6 +1930,7 @@ var LOOP_RS = (function () {
     if (k === 'ssh') return this.ssh(c);
     if (k === 'configure') {
       var how = c.kw(['confirm', 'memory', 'network', 'overwrite-network', 'replace', 'revert', 'terminal'], true);
+      if (how === 'replace') return this.replaceCmd(c);
       if (how && how !== 'terminal') return MISSING;
       c.end(); this.key('configure terminal'); this.mode = 'config'; this.ctx = null;
       return (how ? '' : 'Configuring from terminal, memory, or network [terminal]? \n') + 'Enter configuration commands, one per line.  End with CNTL/Z.';
@@ -1899,13 +1942,11 @@ var LOOP_RS = (function () {
       if (ipNum(tt) === null) { if (v6Parse(tt) || /^ipv6$/i.test(tt)) return MISSING; return '% Unrecognized host or address, or protocol not running.'; }
       this.key('traceroute'); return this.trace(d, tt);
     }
-    if (k === 'copy') {
-      var from = c.kw(['flash:', 'ftp:', 'http:', 'nvram:', 'running-config', 'scp:', 'startup-config', 'tftp:']), dest = c.kw(['flash:', 'ftp:', 'http:', 'nvram:', 'running-config', 'scp:', 'startup-config', 'tftp:']);
-      c.end();
-      if (from === 'running-config' && dest === 'startup-config') { this.key('copy running-config startup-config'); d.startup = copy(d.cfg); return 'Destination filename [startup-config]? \nBuilding configuration...\n[OK]'; }
-      if (from === 'startup-config' && dest === 'running-config') { if (!d.startup) return '%% Non-volatile configuration memory invalid or not present'; d.cfg = copy(d.startup); return 'Destination filename [running-config]? \n' + this.config(d).length + ' bytes copied in 0.416 secs'; }
-      return MISSING;
-    }
+    if (k === 'copy') return this.copyCmd(c);
+    if (k === 'delete') return this.deleteCmd(c);
+    if (k === 'verify') return this.verifyCmd(c);
+    if (k === 'test') return this.testAaa(c);
+    if (k === 'dir') { if (c.more() && c.place().fs !== 'flash') { if (c.more()) c.rest(); return MISSING; } c.end(); this.key('show flash:'); return this.dirShow(d); }
     if (k === 'write') {
       var w = c.kw(['erase', 'memory', 'network', 'terminal'], true); c.end();
       if (!w || w === 'memory') { this.key('write memory'); d.startup = copy(d.cfg); return 'Building configuration...\n[OK]'; }
@@ -1961,18 +2002,23 @@ var LOOP_RS = (function () {
     var t = there.at, tc = t.cfg, vty = tc.vty;
     if (t.kind === 'pc' || !tc.rsa || (vty.transport && !/ssh|all/.test(vty.transport))) throw { msg: '% Connection refused by remote host' };
     if (vty.acl && !this.permits(t, vty.acl, syn, 1)) throw { msg: '% Connection refused by remote host' };      // access-class: not from there
-    var open = function () {
+    if (this.inQuiet(t, syn)) throw { msg: '% Connection refused by remote host' };                              // too many wrong passwords: quiet mode
+    var as = null, open = function () {
       s.stack.push({ on: s.on, mode: s.mode, ctx: s.ctx, addr: addr, mon: false, user: user, src: src });
-      var u = vty.local ? tc.users[user] : null;
+      var u = tc.aaa ? (tc.aaa.exec ? as : null) : vty.local ? tc.users[user] : null;
       s.on = t.id; s.mode = u && u.priv === 15 ? 'priv' : 'user'; s.ctx = null;
+      if (tc.block && tc.block.ok) s.logIt(t, '%SEC_LOGIN-5-LOGIN_SUCCESS: Login Success [user: ' + user + '] [Source: ' + src + '] [localport: 22] at ' + s.dayTime(t));
       return tc.banner ? '\n' + tc.banner + '\n' : '';
     };
-    if (!vty.local && !vty.login) return open();
-    if (!vty.local && !vty.pw) return '\n[Connection to ' + addr + ' closed by foreign host]';
+    if (!tc.aaa && !vty.local && !vty.login) return open();
+    if (!tc.aaa && !vty.local && !vty.pw) return '\n[Connection to ' + addr + ' closed by foreign host]';
     var ask = function (tries) {
       s.pending = function (pw) {
         var u = tc.users[user], ok = vty.local ? !!u && (u.secret || u.pw) === pw : pw === vty.pw;
+        if (tc.aaa) { as = s.aaaCheck(t, aaaList(tc, vty), user, pw, vty); ok = as.ok; }
         if (ok) return open();
+        s.failed(t, user, src);
+        if (tries < 2 && s.inQuiet(t, syn)) return s.said('[Connection to ' + addr + ' closed by foreign host]');
         if (tries >= 2) { if (!s.err) s.err = '% Authentication failed.'; return '% Authentication failed.'; }
         return ask(tries + 1);
       };
@@ -1995,6 +2041,8 @@ var LOOP_RS = (function () {
     if (k === 'standby') { var sb = c.kw(['all', 'brief', 'delay', 'internal', 'neighbors', 'redirect'], true); if (sb !== 'brief') { if (c.more()) c.rest(); return MISSING; } c.end(); this.key('show standby brief'); return this.standbyShow(d); }
     if (k === 'ntp') { var nw = c.kw(['associations', 'config', 'information', 'packets', 'status']); if (nw !== 'associations') { if (c.more()) c.rest(); return MISSING; } if (c.kw(['detail'], true)) { c.end(); return MISSING; } c.end(); this.key('show ntp associations'); return this.ntpShow(d); }
     if (k === 'logging') { if (c.more()) c.rest(); this.key('show logging'); return this.logShow(d); }
+    if (k === 'login') { var lf = c.kw(['failures'], true); c.end(); this.key(lf ? 'show login failures' : 'show login'); return lf ? this.failShow(d) : this.loginShow(d); }
+    if (k === 'flash:') { c.end(); this.key('show flash:'); return this.flashShow(d); }
     if (k === 'ip') {
       var k2 = c.kw(['access-lists', 'arp', 'bgp', 'cef', 'dhcp', 'eigrp', 'interface', 'nat', 'ospf', 'protocols', 'rip', 'route', 'ssh']);
       if (k2 === 'ospf' && d.kind === 'router') {
@@ -2090,6 +2138,22 @@ var LOOP_RS = (function () {
   Sim.prototype.startSession = function () {
     var d = this.dev(), c = d.cfg, out = c.banner ? c.banner + '\n' : '', s = this;
     this.mode = 'user';
+    var list = c.aaa ? aaaList(c, c.con) : null;
+    if (list && list[0] !== 'none') {
+      var askAaa = function (tries, name) {
+        var pass = function (user) {
+          s.pending = function (pw) {
+            if (s.aaaCheck(d, list, user, pw, c.con).ok) return '';
+            if (tries >= 2) return s.said('% Authentication failed') + '\n\n' + s.endSession();
+            return '% Authentication failed\n\n' + askAaa(tries + 1, name);
+          };
+          return 'Password: ';
+        };
+        if (!name) return pass('');
+        s.pending = pass; return 'Username: ';
+      };
+      return out + 'User Access Verification\n\n' + askAaa(0, list[0] !== 'enable' && list[0] !== 'line');
+    }
     if (c.con.local && keys(c.users).length) {
       var askUser = function (tries) {
         s.pending = function (user) {
@@ -2124,8 +2188,10 @@ var LOOP_RS = (function () {
       d.cfg = d.startup ? copy(d.startup) : factory(d);
       if (d.startup) d.cfg.order.forEach(function (n) { if (d.cfg.ifs[n].ip) d.cfg.ifs[n].method = 'NVRAM'; });
       d.arp = {}; d.talked = {}; d.leases = {}; runtime(d); s.mode = 'user'; s.ctx = null;
+      var im = s.pickImage(d);
+      s.yes = true;      // the [confirm] was taken as given, so a y typed next answers it, and isn't a command
       if (s.stack.length) return 'Proceed with reload? [confirm]\n' + s.hangUp();     // the connection goes with the device
-      var head ='Proceed with reload? [confirm]\n%SYS-5-RELOAD: Reload requested by console. Reload Reason: Reload Command.\n\n(The ' + d.kind + ' starts up again. A real one prints many lines here, and takes a few minutes.)\n';
+      var head ='Proceed with reload? [confirm]\n%SYS-5-RELOAD: Reload requested by console. Reload Reason: Reload Command.\n\n(The ' + d.kind + ' starts up again. A real one prints many lines here, and takes a few minutes.)\n' + im;
       if (!d.startup) {
         s.pending = function ask(ans) {
           if (/^no?$/i.test(ans)) return '\n\nPress RETURN to get started!\n\n' + s.startSession();
@@ -2154,6 +2220,7 @@ var LOOP_RS = (function () {
     if (m === 'dhcp') return LIST.dhcp;
     if (m === 'stdacl' || m === 'extacl') return LIST.acl;
     if (m === 'router') return LIST.ospf;
+    if (m === 'radius') return LIST.radius;
     if (m === 'if' || m === 'range') { if (d.kind === 'router') return LIST.ifRouter; return this.ctx.every(isSvi) ? LIST.ifSvi : LIST.ifSwitch; }
     return null;
   };
@@ -2189,6 +2256,7 @@ var LOOP_RS = (function () {
     this.mode = 'priv'; this.ctx = null;
     return '%SYS-5-CONFIG_I: Configured from console by ' + (top ? top.user + ' on vty0 (' + top.src + ')' : 'console');
   };
+  var ALGS = { md5: 0, sha256: 8, scrypt: 9 };
   Sim.prototype.globalCmd = function (k, c, neg) {
     var d = this.dev(), cf = d.cfg, s = this, x;
     if (k === 'do') { var at = c.at(), rest = c.rest(), keep = this.mode; this.mode = 'priv'; try { return this.execCmd(new Cur(rest, at)); } finally { if (this.mode === 'priv') this.mode = keep; } }
@@ -2230,12 +2298,12 @@ var LOOP_RS = (function () {
       this.mode = 'vlan'; this.ctx = id; return '';
     }
     if (k === 'enable') {
-      x = c.kw(['algorithm-type', 'password', 'secret']);
-      if (x === 'algorithm-type') return MISSING;
-      if (neg) { c.rest && c.more() && c.rest(); if (x === 'secret') cf.secret = ''; else cf.enpw = ''; return ''; }
+      x = c.kw(['algorithm-type', 'password', 'secret']); var alg = 0;
+      if (x === 'algorithm-type') { alg = ALGS[c.kw(['md5', 'scrypt', 'sha256'])]; x = c.kw(['secret']); }
+      if (neg) { c.rest && c.more() && c.rest(); if (x === 'secret') { cf.secret = ''; delete cf.secAlg; } else cf.enpw = ''; return ''; }
       if (c.more() && /^(0|5|7|8|9|level)$/.test(c.ws[c.i].w)) { if (c.ws[c.i].w === '0') c.i++; else return MISSING; }
-      var pw = c.word(); c.end(); this.key('enable ' + x);
-      if (x === 'secret') cf.secret = pw; else cf.enpw = pw;
+      var pw = c.word(); c.end(); this.key(alg ? 'enable algorithm-type' : 'enable ' + x);
+      if (x === 'secret') { cf.secret = pw; if (alg) cf.secAlg = alg; else delete cf.secAlg; } else cf.enpw = pw;
       return x === 'password' && pw === cf.secret ? 'The enable password you have chosen is the same as your enable secret.\nThis is not recommended.  Re-enter the enable password.' : '';
     }
     if (k === 'banner') {
@@ -2284,7 +2352,8 @@ var LOOP_RS = (function () {
         if (!neg) cf.routes.push({ net: net, mask: mk, hop: hop });
         return '';
       }
-      if (x === 'routing' || x === 'cef' || x === 'forward-protocol' || x === 'http') { if (c.more()) c.rest(); return ''; }
+      if (x === 'http') { var hw = c.kw(['access-class', 'authentication', 'client', 'max-connections', 'path', 'port', 'secure-port', 'secure-server', 'server', 'timeout-policy']); if (hw === 'server' || hw === 'secure-server') { c.end(); this.key((neg ? 'no ' : '') + 'ip http ' + hw); cf[hw === 'server' ? 'http' : 'https'] = !neg; return ''; } if (c.more()) c.rest(); return ''; }
+      if (x === 'routing' || x === 'cef' || x === 'forward-protocol') { if (c.more()) c.rest(); return ''; }
       if (x === 'dhcp') return this.dhcpGlobal(c, neg);
       if (x === 'access-list') {
         var at = c.kw(['extended', 'helper', 'log-update', 'logging', 'resequence', 'role-based', 'standard']), an;
@@ -2301,17 +2370,18 @@ var LOOP_RS = (function () {
       return MISSING;
     }
     if (k === 'username') {
-      var u = c.word(), priv = 0, sec = null, plain = null;
+      var u = c.word(), priv = 0, sec = null, plain = null, ual = 0;
       if (neg) { if (c.more()) c.rest(); delete cf.users[u]; return ''; }
       while (c.more()) {
         var o = c.kw(['algorithm-type', 'password', 'privilege', 'secret']);
         if (o === 'privilege') priv = c.num(0, 15);
+        else if (o === 'algorithm-type') { ual = ALGS[c.kw(['md5', 'scrypt', 'sha256'])]; if (!c.more() || pick(c.ws[c.i].w, ['secret']) !== 'secret') { if (c.more()) throw { caret: c.at() }; throw INCOMPLETE; } }
         else if (o === 'secret') { if (c.more() && c.ws[c.i].w === '0') c.i++; sec = c.word(); }
         else if (o === 'password') { if (c.more() && c.ws[c.i].w === '0') c.i++; plain = c.word(); }
         else return MISSING;
       }
       if (sec === null && plain === null) throw INCOMPLETE;
-      this.key('username'); cf.users[u] = { priv: priv, secret: sec || '', pw: sec ? '' : plain };
+      this.key(ual ? 'username algorithm-type' : 'username'); cf.users[u] = { priv: priv, secret: sec || '', pw: sec ? '' : plain }; if (ual) cf.users[u].alg = ual;
       return '';
     }
     if (k === 'crypto') {
@@ -2339,6 +2409,10 @@ var LOOP_RS = (function () {
       if (c.more()) c.rest(); return '';
     }
     if (k === 'logging') return this.logCmd(c, neg);
+    if (k === 'login') return this.loginCmd(c, neg);
+    if (k === 'aaa') return this.aaaCmd(c, neg);
+    if (k === 'radius') return this.radiusGlobal(c, neg);
+    if (k === 'boot') return this.bootCmd(c, neg);
     if (k === 'ntp') return this.ntpCmd(c, neg);
     if (k === 'router' && d.kind === 'router') return this.routerGlobal(c, neg);
     if (k === 'ipv6' && d.kind === 'router') return this.v6Global(c, neg);
@@ -2713,6 +2787,15 @@ var LOOP_RS = (function () {
       c.end(); if (!list.length) throw INCOMPLETE;
       this.key(k); p[f] = list; return '';
     }
+    if (k === 'option') {
+      var on = c.num(0, 254), ow;
+      if (neg) { if (c.more()) c.rest(); if (p.opts) { delete p.opts[on]; if (!keys(p.opts).length) delete p.opts; } return ''; }
+      ow = c.kw(['ascii', 'hex', 'instance', 'ip']);
+      if (ow === 'hex') { var hx = c.word().toLowerCase().replace(/\./g, ''); if (!/^([0-9a-f]{2})+$/.test(hx)) throw { caret: c.ws[c.i - 1].at + c.base }; ow = 'hex ' + hx.replace(/(.{4})(?=.)/g, '$1.'); }
+      else if (ow === 'ip') { while (c.more()) list.push(c.ip()); if (!list.length) throw INCOMPLETE; ow = 'ip ' + list.join(' '); }
+      else if (ow === 'ascii') ow = 'ascii ' + c.rest(); else { if (c.more()) c.rest(); return MISSING; }
+      c.end(); this.key('option dhcp'); p.opts = p.opts || {}; p.opts[on] = ow; return '';
+    }
     if (k === 'domain-name') { if (neg) { if (c.more()) c.rest(); p.domain = ''; return ''; } p.domain = c.word(); c.end(); this.key('domain-name dhcp'); return ''; }
     if (k === 'lease') {
       if (neg) { if (c.more()) c.rest(); p.lease = ''; return ''; }
@@ -2742,6 +2825,7 @@ var LOOP_RS = (function () {
     if (k === 'no' && !neg) { var k2 = c.kw(this.subList().filter(function (y) { return ['do', 'end', 'exit', 'no'].indexOf(y) < 0; })); return this.subCmd(k2, c, true); }
     if (this.mode === 'dhcp') return this.dhcpCmd(k, c, neg);
     if (this.mode === 'router') return this.routerCmd(k, c, neg);
+    if (this.mode === 'radius') return this.radiusCmd(k, c, neg);
     if (this.mode === 'vlan') {
       if (k === 'name') { var nm = neg ? 'VLAN' + ('000' + this.ctx).slice(-4) : c.word(); c.end(); this.key('name'); if (this.ctx === 1) throw { msg: 'Default VLAN 1 may not have its name changed.' }; d.vlans[this.ctx] = nm; return ''; }
       return MISSING;
@@ -2757,8 +2841,10 @@ var LOOP_RS = (function () {
     {
       if (k === 'password') { if (neg) { if (c.more()) c.rest(); ln.pw = ''; return ''; } if (c.more() && c.ws[c.i].w === '0' && c.ws.length > c.i + 1) c.i++; var p = c.rest(); this.key('password'); ln.pw = p.trim(); return ''; }
       if (k === 'login') {
-        var how = c.kw(['authentication', 'local'], true); c.end();
-        if (how === 'authentication') return MISSING;
+        var newm = this.dev().cfg.aaa, how = c.kw(newm ? ['authentication'] : ['local'], true);     // with aaa new-model on, login local is gone
+        if (how === 'authentication') { var ln5 = neg ? 'default' : c.word(); if (c.more() && neg) c.rest(); c.end(); this.key('login authentication'); if (/^default$/i.test(ln5)) { if (ln.list) ln.list = ''; } else ln.list = ln5; return ''; }
+        if (newm) throw INCOMPLETE;
+        c.end();
         this.key(how ? 'login local' : 'login');
         if (neg) { ln.login = false; ln.local = false; return ''; }
         if (how) { ln.local = true; ln.login = false; return ''; }
@@ -3015,7 +3101,7 @@ var LOOP_RS = (function () {
   Sim.prototype.help = function (line) {
     var d = this.dev(), body = line.slice(0, -1), c = new Cur(body), partial = !/\s$/.test(body) && body.length > 0, m = this.mode;
     var top = m === 'user' ? LIST.user : m === 'priv' ? LIST.priv : (this.subList() || (d.kind === 'router' ? LIST.router : LIST.switch));
-    var title = m === 'user' || m === 'priv' ? 'Exec commands:' : m === 'config' ? 'Configure commands:' : m === 'line' ? 'Line configuration commands:' : m === 'vlan' ? 'VLAN configuration commands:' : m === 'dhcp' ? 'DHCP pool configuration commands:' : m === 'stdacl' ? 'Standard Access List configuration commands:' : m === 'extacl' ? 'Ext Access List configuration commands:' : m === 'router' ? 'Router configuration commands:' : 'Interface configuration commands:';
+    var title = m === 'user' || m === 'priv' ? 'Exec commands:' : m === 'config' ? 'Configure commands:' : m === 'line' ? 'Line configuration commands:' : m === 'vlan' ? 'VLAN configuration commands:' : m === 'dhcp' ? 'DHCP pool configuration commands:' : m === 'stdacl' ? 'Standard Access List configuration commands:' : m === 'extacl' ? 'Ext Access List configuration commands:' : m === 'router' ? 'Router configuration commands:' : m === 'radius' ? 'RADIUS server sub-mode commands:' : 'Interface configuration commands:';
     var path = [], table = function (list) { var w = list.reduce(function (n, k) { return Math.max(n, k.length); }, 0), sd = path.join(' ') === 'show' ? SHOWD : m === 'router' && !path.length ? ROUTERD : {}; return list.map(function (k) { return '  ' + pad(k, w + 2) + (sd[k] || D[k] || ''); }).join('\n'); };
     var words = c.ws.map(function (x) { return x.w; });
     if (!words.length) return title + '\n' + table(top);
@@ -3023,10 +3109,10 @@ var LOOP_RS = (function () {
     var next = { show: m === 'user' ? SHOW_USER.concat(d.kind === 'switch' ? SHOW_SWITCH : []) : SHOW_PRIV.concat(d.kind === 'switch' ? SHOW_SWITCH : []),
       'show ip': ['access-lists', 'arp', 'dhcp', 'interface', 'nat', 'ospf', 'route', 'ssh'], 'show ip interface': ['brief'], 'show vlan': ['brief', 'id', 'name', 'summary'],
       copy: ['flash:', 'ftp:', 'nvram:', 'running-config', 'scp:', 'startup-config', 'tftp:'], configure: ['confirm', 'memory', 'network', 'replace', 'terminal'],
-      ip: m === 'config' ? (d.kind === 'router' ? ['access-list', 'dhcp', 'domain-lookup', 'domain-name', 'host', 'nat', 'route', 'routing', 'ssh'] : ['access-list', 'default-gateway', 'dhcp', 'domain-lookup', 'domain-name', 'host', 'ssh']) : ['address', 'access-group', 'dhcp', 'helper-address', 'nat'],
+      ip: m === 'config' ? (d.kind === 'router' ? ['access-list', 'dhcp', 'domain-lookup', 'domain-name', 'host', 'http', 'nat', 'route', 'routing', 'ssh'] : ['access-list', 'default-gateway', 'dhcp', 'domain-lookup', 'domain-name', 'host', 'http', 'ssh']) : ['address', 'access-group', 'dhcp', 'helper-address', 'nat'],
       switchport: ['access', 'mode', 'nonegotiate', 'port-security', 'trunk', 'voice'], 'switchport mode': ['access', 'dynamic', 'trunk'], line: d.kind === 'router' ? ['aux', 'console', 'vty'] : ['console', 'vty'],
       banner: ['exec', 'login', 'motd'], enable: m === 'config' ? ['algorithm-type', 'password', 'secret'] : [], service: ['password-encryption', 'timestamps'], transport: ['input', 'output', 'preferred'], 'transport input': ['all', 'none', 'ssh', 'telnet'],
-      interface: ['FastEthernet', 'GigabitEthernet', 'range', 'Vlan'], write: ['erase', 'memory', 'terminal'], erase: ['nvram:', 'startup-config'], login: ['local', 'authentication'],
+      interface: ['FastEthernet', 'GigabitEthernet', 'range', 'Vlan'], write: ['erase', 'memory', 'terminal'], erase: ['nvram:', 'startup-config'], login: m === 'config' ? ['block-for', 'delay', 'on-failure', 'on-success', 'quiet-mode'] : d.cfg.aaa ? ['authentication'] : ['local'],
       'show ip dhcp': ['binding', 'conflict', 'database', 'pool', 'server'], 'show cdp': ['entry', 'interface', 'neighbors', 'traffic'], 'show cdp neighbors': ['detail'], 'show lldp': ['entry', 'errors', 'interface', 'neighbors', 'traffic'],
       'switchport trunk': ['allowed', 'native', 'pruning'], 'switchport trunk allowed': ['vlan'], 'switchport trunk native': ['vlan'], encapsulation: ['dot1Q'], 'ip dhcp': ['excluded-address', 'pool'],
       ssh: ['-c', '-l', '-m', '-o', '-p', '-v', '-vrf', 'WORD'],
@@ -3041,7 +3127,10 @@ var LOOP_RS = (function () {
       'show ip route': d.kind === 'router' ? ['connected', 'ospf', 'static'] : [], ipv6: m === 'config' ? ['route', 'unicast-routing'] : ['address', 'enable'], 'show ipv6': ['interface', 'route'], 'show ipv6 interface': ['brief'],
       standby: ['<0-255>', 'ip', 'preempt', 'priority'], ntp: ['server'], 'show standby': ['brief'], 'show ntp': ['associations', 'status'], logging: m === 'config' ? ['buffered', 'console', 'host', 'trap'] : m === 'line' ? ['synchronous'] : [],
       'logging trap': SEV, 'logging console': SEV, 'service timestamps': ['debug', 'log'], 'service timestamps log': ['datetime', 'uptime'], 'service timestamps log datetime': ['localtime', 'msec', 'show-timezone', 'year'],
-      'passive-interface': ['default', 'GigabitEthernet'], 'default-information': ['originate'], 'default-information originate': ['always'], 'auto-cost': ['reference-bandwidth'], 'ip ospf': ['<1-65535>', 'cost'] };
+      'passive-interface': ['default', 'GigabitEthernet'], 'default-information': ['originate'], 'default-information originate': ['always'], 'auto-cost': ['reference-bandwidth'], 'ip ospf': ['<1-65535>', 'cost'],
+      /* Level 5 */
+      aaa: d.cfg.aaa ? ['accounting', 'authentication', 'authorization', 'new-model'] : ['new-model'], 'aaa authentication': ['dot1x', 'enable', 'login', 'ppp'], 'aaa authorization': ['commands', 'exec', 'network'], radius: ['server'],
+      address: m === 'radius' ? ['ipv4', 'ipv6'] : [], boot: ['config', 'system'], 'show login': ['failures'], 'ip http': ['secure-server', 'server'], verify: ['/md5', 'flash:'], test: ['aaa'], 'test aaa': ['group'], 'enable algorithm-type': ['md5', 'scrypt', 'sha256'] };
     for (i = 0; i < words.length; i++) {
       var last = i === words.length - 1;
       if (last && partial) {
@@ -3135,6 +3224,375 @@ var LOOP_RS = (function () {
     return fail;
   };
 
+  /* ── Level 5: who may sign in. aaa new-model hands every sign-in to AAA. A method list says where names are checked, in order: a
+     method that gives no answer passes the question to the next, and one that says no ends it. cfg.aaa: { login: { list: [methods] },
+     exec: [methods] }. cfg.radius: { NAME: { ip, auth, acct, key } }. A PC set up with @radius is the RADIUS server: it listens on
+     port 1812 only, and stays silent unless the key matches, since a router throws away an answer it can't check. ── */
+  Sim.prototype.radiusAsk = function (d, r, user, pw) {
+    if (!r.ip) return null;
+    var w = this.route(d, r.ip), src = w && !w.self ? d.cfg.ifs[w.n].ip : r.ip, pk = { p: 'udp', t: 'radius', src: src, sp: 1645, dp: r.auth }, there = w ? this.travel(d, r.ip, pk) : { ok: false }, srv = there.ok && there.at.radius;
+    if (!srv || r.auth !== 1812 || srv.key !== r.key || !this.travel(there.at, pk.src, { p: 'udp', t: 'radius', src: there.dst, sp: r.auth, dp: 1645 }).ok) return null;
+    var u = srv.users[user];
+    return u && u.pw === pw ? { ok: true, priv: u.priv } : { ok: false };
+  };
+  Sim.prototype.radiusGroup = function (d, user, pw) {
+    var s = this, got = null;
+    keys(d.cfg.radius || {}).forEach(function (n) { if (!got) got = s.radiusAsk(d, d.cfg.radius[n], user, pw); });
+    return got;
+  };
+  /* Whether a name and password are let in by a list of methods: { ok, priv }. ln: the line, for the method `line`. */
+  Sim.prototype.aaaCheck = function (d, methods, user, pw, ln) {
+    var c = d.cfg, i, r, u;
+    for (i = 0; i < methods.length; i++) {
+      if (methods[i] === 'group radius') { r = this.radiusGroup(d, user, pw); if (r) return r; continue; }
+      if (methods[i] === 'local') { u = c.users[user]; return { ok: !!u && (u.secret || u.pw) === pw, priv: u ? u.priv : 0 }; }
+      if (methods[i] === 'enable') { if (!c.secret && !c.enpw) continue; return { ok: pw === (c.secret || c.enpw), priv: 0 }; }
+      if (methods[i] === 'line') { if (!ln.pw) continue; return { ok: pw === ln.pw, priv: 0 }; }
+      if (methods[i] === 'none') return { ok: true, priv: 0 };
+    }
+    return { ok: false, priv: 0 };
+  };
+  /* The methods a line uses: its own list, or the default one. With no default list, the vty lines check local names, and the console
+     lets anyone in, as Cisco warns. */
+  var aaaList = function (c, ln) { var l = c.aaa.login || {}; return ln.list ? l[ln.list] || [] : l['default'] || (ln === c.con ? null : ['local']); };
+  Sim.prototype.aaaCmd = function (c, neg) {
+    var cf = this.dev().cfg, w = c.kw(cf.aaa ? ['accounting', 'authentication', 'authorization', 'group', 'new-model', 'server', 'session-id'] : ['new-model']), kind, name, list = [], a = cf.aaa, m;
+    if (w === 'new-model') {
+      c.end();
+      if (neg) { if (cf.aaa) { delete cf.aaa; [cf.vty, cf.vty2].forEach(function (l) { if (l) { l.login = true; l.local = false; } }); } return ''; }
+      this.key('aaa new-model');
+      if (!cf.aaa) { cf.aaa = {}; [cf.con, cf.vty, cf.vty2].forEach(function (l) { if (l) { l.login = false; l.local = false; } }); }
+      return '';
+    }
+    if (w !== 'authentication' && w !== 'authorization') { if (c.more()) c.rest(); return w === 'session-id' ? '' : MISSING; }
+    kind = c.kw(w === 'authentication' ? ['arap', 'attempts', 'banner', 'dot1x', 'enable', 'eou', 'fail-message', 'login', 'password-prompt', 'ppp', 'username-prompt'] : ['auth-proxy', 'commands', 'config-commands', 'configuration', 'console', 'exec', 'network']);
+    if (kind !== (w === 'authentication' ? 'login' : 'exec')) { if (c.more()) c.rest(); return MISSING; }
+    name = c.word(); if (/^default$/i.test(name)) name = 'default';
+    if (neg) {
+      if (c.more()) c.rest();
+      if (kind === 'exec') delete a.exec; else if (a.login) { delete a.login[name]; if (!keys(a.login).length) delete a.login; }
+      return '';
+    }
+    while (c.more()) {
+      if (list.length === 4) throw { caret: c.at() };
+      m = c.kw(kind === 'login' ? ['cache', 'enable', 'group', 'krb5', 'line', 'local', 'local-case', 'none', 'passwd-expiry'] : ['cache', 'group', 'if-authenticated', 'local', 'none']);
+      if (m === 'group') { m = c.more() && pick(c.ws[c.i].w, ['ldap', 'radius', 'tacacs+']); if (m !== 'radius') { if (c.more()) c.rest(); return MISSING; } c.i++; m = 'group radius'; }
+      else if (['enable', 'line', 'local', 'none', 'if-authenticated'].indexOf(m) < 0) { if (c.more()) c.rest(); return MISSING; }
+      list.push(m);
+    }
+    if (!list.length) throw INCOMPLETE;
+    if (kind === 'exec') { if (name !== 'default') return MISSING; this.key('aaa authorization exec'); a.exec = list; return ''; }
+    this.key('aaa authentication login'); a.login = a.login || {}; a.login[name] = list;
+    var o = {}; keys(a.login).sort(function (x, y) { return x === 'default' ? -1 : y === 'default' ? 1 : x < y ? -1 : 1; }).forEach(function (k) { o[k] = a.login[k]; }); a.login = o;
+    return '';
+  };
+  /* radius server NAME opens a mode of its own, (config-radius-server)#. The ports are 1645 and 1646 unless said, as on IOS. */
+  Sim.prototype.radiusGlobal = function (c, neg) {
+    var cf = this.dev().cfg, nm; c.kw(['server']); nm = c.word(); c.end();
+    if (neg) { if (cf.radius) { delete cf.radius[nm]; if (!keys(cf.radius).length) delete cf.radius; } return ''; }
+    this.key('radius server'); cf.radius = cf.radius || {};
+    if (!cf.radius[nm]) cf.radius[nm] = { ip: '', auth: 1645, acct: 1646, key: '' };
+    this.mode = 'radius'; this.ctx = nm; return '';
+  };
+  Sim.prototype.radiusCmd = function (k, c, neg) {
+    var r = this.dev().cfg.radius[this.ctx], a, au = 1645, ac = 1646, w;
+    if (k === 'address') {
+      if (neg) { if (c.more()) c.rest(); r.ip = ''; r.auth = 1645; r.acct = 1646; return ''; }
+      if (c.kw(['ipv4', 'ipv6']) === 'ipv6') { if (c.more()) c.rest(); return MISSING; }
+      a = c.ip();
+      while (c.more()) { w = c.kw(['acct-port', 'alias', 'auth-port']); if (w === 'auth-port') au = c.num(0, 65535); else if (w === 'acct-port') ac = c.num(0, 65535); else { c.rest(); return MISSING; } }
+      this.key('address ipv4'); r.ip = a; r.auth = au; r.acct = ac; return '';
+    }
+    if (k === 'key') {
+      if (neg) { if (c.more()) c.rest(); r.key = ''; return ''; }
+      if (c.more() && c.ws[c.i].w === '0' && c.ws.length > c.i + 1) c.i++;
+      r.key = c.rest().trim(); this.key('radius key'); return '';
+    }
+    if (c.more()) c.rest();
+    return '';
+  };
+  /* test aaa group radius USER PASSWORD legacy: ask the RADIUS servers about one name, without signing in */
+  Sim.prototype.testAaa = function (c) {
+    if (c.kw(['aaa', 'cable-diagnostics', 'platform']) !== 'aaa') { if (c.more()) c.rest(); return MISSING; }
+    c.kw(['group']); var g = c.kw(['radius', 'tacacs+']), u = c.word(), p = c.word(), how = c.kw(['legacy', 'new-code']), r; c.end();
+    if (g !== 'radius' || how !== 'legacy') return MISSING;
+    this.key('test aaa'); r = this.radiusGroup(this.dev(), u, p);
+    return 'Attempting authentication test to server-group radius using radius\n' + (!r ? this.said('No authoritative response from any server.') : r.ok ? 'User was successfully authenticated.' : this.said('User authentication request was rejected by server.'));
+  };
+  /* Something went wrong, said in a line that doesn't come from fail() */
+  Sim.prototype.said = function (text) { if (!this.err) this.err = text; return text; };
+
+  /* ── Level 5: people who guess. login block-for SECONDS attempts N within SECONDS: that many failed sign-ins over the network in
+     that time, and the device refuses every new one for a while (quiet mode), or all but those a list permits (login quiet-mode
+     access-class). cfg.block: { secs, n, win, acl, delay, fail, ok }. d.fails: each failure; d.quiet: when quiet mode ends. ── */
+  var TICK = 2.357;
+  Sim.prototype.dayTime = function (d) { return this.clockText(d).replace(/^\*/, '').replace(/\.\d{3}/, ''); };
+  Sim.prototype.inQuiet = function (d, pk) { var b = d.cfg.block; return !!(b && b.secs && d.quiet && this.t < d.quiet) && !(pk && b.acl && this.permits(d, b.acl, pk, 1)); };
+  Sim.prototype.failed = function (d, user, src) {
+    var b = d.cfg.block || {}, s = this, at = ' at ' + this.dayTime(d), who = '[user: ' + user + '] [Source: ' + src + '] [localport: 22]', recent;
+    d.fails.push({ t: this.t, user: user, src: src, at: this.dayTime(d) });
+    if (b.fail) this.logIt(d, '%SEC_LOGIN-4-LOGIN_FAILED: Login failed ' + who + ' [Reason: Login Authentication Failed]' + at);
+    if (!b.secs || (d.quiet && this.t < d.quiet)) return;
+    recent = d.fails.filter(function (f) { return (s.t - f.t) * TICK <= b.win && f.t >= (d.quiet || 0); });
+    if (recent.length < b.n) return;
+    var left = Math.max(0, Math.round(b.win - (this.t - recent[0].t) * TICK));
+    d.quiet = this.t + Math.ceil(b.secs / TICK);
+    this.logIt(d, '%SEC_LOGIN-1-QUIET_MODE_ON: Still timeleft for watching failures is ' + left + ' secs, ' + who + ' [Reason: Login Authentication Failed] [ACL: ' + (b.acl || 'sl_def_acl') + ']' + at);
+  };
+  Sim.prototype.quietTick = function () {
+    var s = this, out = '', here = this.dev();
+    keys(this.devs).forEach(function (id) {
+      var d = s.devs[id], l;
+      if (!d.quiet || s.t < d.quiet || d.calm === d.quiet) return;
+      d.calm = d.quiet; if (!d.cfg.block) return;
+      l = s.logIt(d, '%SEC_LOGIN-5-QUIET_MODE_OFF: Quiet Mode is OFF, because block period timed out at ' + s.dayTime(d));
+      if (d === here) out = l;
+    });
+    return out;
+  };
+  Sim.prototype.loginCmd = function (c, neg) {
+    var cf = this.dev().cfg, b = cf.block || {}, w = c.kw(['block-for', 'delay', 'on-failure', 'on-success', 'quiet-mode']), x, done = function () { if (keys(b).length) cf.block = b; else delete cf.block; return ''; };
+    if (w === 'block-for') {
+      if (neg) { if (c.more()) c.rest(); delete b.secs; delete b.n; delete b.win; return done(); }
+      x = [c.num(1, 65535)]; c.kw(['attempts']); x.push(c.num(1, 65535)); c.kw(['within']); x.push(c.num(1, 65535)); c.end();
+      this.key('login block-for'); b.secs = x[0]; b.n = x[1]; b.win = x[2]; return done();
+    }
+    if (w === 'quiet-mode') { c.kw(['access-class']); if (neg) { if (c.more()) c.rest(); delete b.acl; return done(); } b.acl = c.word(); c.end(); this.key('login quiet-mode'); return done(); }
+    if (w === 'delay') { if (neg) { if (c.more()) c.rest(); delete b.delay; return done(); } b.delay = c.num(1, 10); c.end(); return done(); }
+    if (c.kw(['log', 'trap'], true) && c.more()) { c.kw(['every']); c.num(1, 65535); } c.end();
+    if (neg) delete b[w === 'on-failure' ? 'fail' : 'ok']; else { b[w === 'on-failure' ? 'fail' : 'ok'] = true; this.key('login ' + w); }
+    return done();
+  };
+  Sim.prototype.loginShow = function (d) {
+    var b = d.cfg.block || {}, s = this, L = [''], now;
+    if (!b.secs) { L.push(b.delay ? '     A login delay of ' + b.delay + ' seconds is applied.' : '     No login delay has been applied.', '     No Quiet-Mode access list has been configured.', '', '     Router NOT enabled to watch for login Attacks'); return L.join('\n'); }
+    L.push('     A login delay of ' + (b.delay || 1) + ' seconds is applied.', b.acl ? '     Quiet-Mode access list ' + b.acl + ' is applied.' : '     No Quiet-Mode access list has been configured.');
+    if (b.ok) L.push('     All successful login is logged.'); if (b.fail) L.push('     All failed login is logged.');
+    L.push('', '     Router enabled to watch for login Attacks.', '     If more than ' + (b.n - 1) + ' login failures occur in ' + b.win + ' seconds or less,', '     logins will be disabled for ' + b.secs + ' seconds.', '');
+    if (d.quiet && this.t < d.quiet) L.push('     Router presently in Quiet-Mode.', '     Will remain in Quiet-Mode for ' + Math.round((d.quiet - this.t) * TICK) + ' seconds.', b.acl ? '     Restricted logins filtered by applied ACL ' + b.acl + '.' : '     Denying logins from all sources.');
+    else {
+      now = d.fails.filter(function (f) { return (s.t - f.t) * TICK <= b.win && f.t >= (d.quiet || 0); });
+      L.push('     Router presently in Normal-Mode.', '     Current Watch Window', '         Time remaining: ' + (now.length ? Math.max(0, Math.round(b.win - (this.t - now[0].t) * TICK)) : b.win) + ' seconds.', '         Login failures for current window: ' + now.length + '.', '     Total login failures: ' + d.fails.length + '.');
+    }
+    return L.join('\n');
+  };
+  Sim.prototype.failShow = function (d) {
+    var by = {}, L = ['Total failed logins: ' + d.fails.length, 'Detailed information about last 50 failures', '', 'Username        SourceIPAddr    lPort Count TimeStamp'];
+    if (!d.fails.length) return '*** No logged failed login attempts with the device.***';
+    d.fails.forEach(function (f) { var k = f.user + ' ' + f.src; (by[k] = by[k] || { f: f, n: 0 }).n++; by[k].f = f; });
+    keys(by).forEach(function (k) { var x = by[k]; L.push(pad(x.f.user, 16) + pad(x.f.src, 16) + pad(22, 6) + pad(x.n, 6) + x.f.at); });
+    return L.join('\n');
+  };
+
+  /* ── Level 5: files. Each device's flash holds the software it starts from; a PC set up with @tftp is a TFTP server. A file is an
+     image (one of IMAGES, or a damaged copy: another MD5), or a configuration: { name, size, md5, cfg }. d.flash is made when it's
+     first looked at, and d.image is the image running, once it isn't the first one. ── */
+  var IMAGES = {
+    'practice-router.bin': { kind: 'router', ver: '1.0', size: 33591768, md5: '3b1e6f0c94d25a7788e0c1fa52d9b647' }, 'practice-router-2.bin': { kind: 'router', ver: '2.0', size: 38284288, md5: 'a94f27d3c05b8e61f7702ec49d1b6538' },
+    'practice-switch.bin': { kind: 'switch', ver: '1.0', size: 11792247, md5: '5c07d81ab3f64e2990aa7f1be86d43c2' }, 'practice-switch-2.bin': { kind: 'switch', ver: '2.0', size: 13025280, md5: 'e2608b9f4c1d73a5560fb8d2937ce41a' }
+  };
+  var FLASH = 128237568, BADMD5 = '07c1f5b82e9a4d6613bb90e5d78a2f4c';
+  var imageFile = function (n, bad) { var im = IMAGES[n]; return { name: n, size: bad ? im.size - 1417216 : im.size, md5: bad ? BADMD5 : im.md5 }; };
+  var goodImage = function (f, kind) { return !!f && !!IMAGES[f.name] && IMAGES[f.name].md5 === f.md5 && IMAGES[f.name].kind === kind; };
+  var inFlash = function (d, n) { return flashOf(d).filter(function (f) { return f.name === n; })[0] || null; };
+  function flashOf(d) { if (!d.flash) { d.flash = [imageFile('practice-' + d.kind + '.bin')]; d.flash[0].when = 'Mar  1 1993 00:02:14'; } return d.flash; }
+  var flashUsed = function (d) { return flashOf(d).reduce(function (n, f) { return n + f.size; }, 0); };
+  Sim.prototype.store = function (d, f) {
+    var t = this.when(d), g = copy(f), l = flashOf(d), i;
+    g.when = MONTHS[t.getUTCMonth()] + ' ' + (t.getUTCDate() < 10 ? ' ' : '') + t.getUTCDate() + ' ' + t.getUTCFullYear() + ' ' + two(t.getUTCHours()) + ':' + two(t.getUTCMinutes()) + ':' + two(t.getUTCSeconds());
+    for (i = 0; i < l.length; i++) if (l[i].name === g.name) { l[i] = g; return; }
+    l.push(g);
+  };
+  Sim.prototype.flashShow = function (d) {
+    var out = ['-#- --length-- -----date/time------ path'];
+    flashOf(d).forEach(function (f, i) { var w = f.when.split(/ +/); out.push(pad(i + 1, 5) + pad(f.size, 11) + w[0] + ' ' + (w[1].length < 2 ? '0' : '') + w[1] + ' ' + w[2] + ' ' + w[3] + ' +00:00 ' + f.name); });
+    out.push('', (FLASH - flashUsed(d)) + ' bytes available (' + flashUsed(d) + ' bytes used)');
+    return out.join('\n');
+  };
+  Sim.prototype.dirShow = function (d) {
+    var out = ['Directory of flash:/', ''];
+    flashOf(d).forEach(function (f, i) { out.push(lpad(i + 1, 5) + '  -rw-' + lpad(f.size, 12) + '  ' + f.when + ' +00:00  ' + f.name); });
+    out.push('', FLASH + ' bytes total (' + (FLASH - flashUsed(d)) + ' bytes free)');
+    return out.join('\n');
+  };
+  /* A place a file comes from or goes to: running-config, startup-config, flash:, flash:NAME, tftp:, tftp://ADDRESS/NAME */
+  var PLACES = ['flash:', 'ftp:', 'http:', 'nvram:', 'running-config', 'scp:', 'startup-config', 'tftp:'];
+  Cur.prototype.place = function () {
+    if (!this.more()) throw INCOMPLETE;
+    var m = /^(flash|ftp|http|nvram|scp|tftp):(?:\/\/([^\/\s]+))?\/*(\S*)$/i.exec(this.ws[this.i].w);
+    if (m) { this.i++; if (/^nvram$/i.test(m[1]) && /^startup-config$/i.test(m[3])) return { fs: 'startup-config', host: '', file: '' }; return { fs: m[1].toLowerCase(), host: m[2] || '', file: m[3] }; }
+    return { fs: this.kw(PLACES).replace(':', ''), host: '', file: '' };
+  };
+  /* A question with an answer ready: Enter alone takes what's in the brackets */
+  Sim.prototype.ask = function (q, def, then) {
+    var s = this, go = function (a) { a = String(a).trim() || def; if (!a) return s.ask(q, def, then); return then.call(s, a); };
+    go.blank = true; this.pending = go;
+    return q + ' [' + def + ']? ';
+  };
+  Sim.prototype.tftpAt = function (d, host) {
+    var w = this.route(d, host), src = w && !w.self ? d.cfg.ifs[w.n].ip : host, pk = { p: 'udp', t: 'tftp', src: src, sp: 50231, dp: 69 }, there = w ? this.travel(d, host, pk) : { ok: false };
+    if (!there.ok || !there.at.tftp || !this.travel(there.at, src, { p: 'udp', t: 'tftp', src: there.dst, sp: 69, dp: 50231 }).ok) return null;
+    return { srv: there.at, via: w.n };
+  };
+  var took = function (n) { var s = n > 1e6 ? n / 397000 : 0.416 + n / 9000; return n + ' bytes copied in ' + s.toFixed(3) + ' secs (' + Math.round(n / s) + ' bytes/sec)'; };
+  var bangs = function (n) { return new Array(n > 1e6 ? 41 : 2).join('!'); };
+  Sim.prototype.cfgFile = function (d, c, name) { return { name: name, size: this.config(d, c).length + 1, md5: '', cfg: copy(c), from: d.id }; };
+  var lineFor = function (f) { return f.cfg ? '' : ' (a real one prints thousands of !)'; };
+  Sim.prototype.copyCmd = function (c) {
+    var d = this.dev(), s = this, from = c.place(), to = c.place(), fs = from.fs, ts = to.fs; c.end();
+    if (fs === 'running-config' && ts === 'startup-config') { this.key('copy running-config startup-config'); d.startup = copy(d.cfg); return 'Destination filename [startup-config]? \nBuilding configuration...\n[OK]'; }
+    if (fs === 'startup-config' && ts === 'running-config') { if (!d.startup) return '%% Non-volatile configuration memory invalid or not present'; mergeCfg(d, d.cfg, copy(d.startup)); return 'Destination filename [running-config]? \n' + this.config(d).length + ' bytes copied in 0.416 secs'; }
+    if (['running-config', 'startup-config', 'flash', 'tftp'].indexOf(fs) < 0 || ['running-config', 'startup-config', 'flash', 'tftp'].indexOf(ts) < 0 || (fs === ts && fs !== 'flash')) return MISSING;
+    this.key('copy ' + fs + ' ' + ts);
+    var askHost = function (p, then) { return s.ask('Address or name of remote host', p.host, function (h) { if (ipNum(h) === null) return s.said('(Loop’s practice network has no names to look up. Use the server’s address.)'); p.host = h; return then(); }); };
+    var askFrom = function (then) { return s.ask('Source filename', from.file, function (n) { from.file = n.replace(/^\/+/, ''); return then(); }); };
+    var askTo = function (def, then) { return s.ask('Destination filename', to.file || def, function (n) { to.file = n.replace(/^flash:/i, '').replace(/^\/+/, ''); return then(); }); };
+    var url = function (p) { return p.fs === 'tftp' ? 'tftp://' + p.host + '/' + p.file : 'flash:' + p.file; };
+    /* read the source: a file, or a line saying why not */
+    var read = function () {
+      if (fs === 'running-config') return { f: s.cfgFile(d, d.cfg, '') };
+      if (fs === 'startup-config') return d.startup ? { f: s.cfgFile(d, d.startup, '') } : { no: '%% Non-volatile configuration memory invalid or not present' };
+      if (fs === 'flash') { var g = inFlash(d, from.file); return g ? { f: g } : { no: '%Error opening flash:' + from.file + ' (File not found)' }; }
+      var at = s.tftpAt(d, from.host), h;
+      if (!at) return { no: '%Error opening ' + url(from) + ' (Timed out)' };
+      h = at.srv.tftp[from.file];
+      return h ? { f: h, said: 'Loading ' + from.file + ' from ' + from.host + ' (via ' + at.via + '): ' + bangs(h.size) + lineFor(h) + '\n[OK - ' + h.size + ' bytes]\n\n' } : { no: '%Error opening ' + url(from) + ' (No such file or directory)' };
+    };
+    var write = function () {
+      var head = fs === 'tftp' ? 'Accessing ' + url(from) + '...\n' : '', r = read(), f, at, g, done;
+      if (r.no) return head + s.said(r.no);
+      f = r.f; done = head + (r.said || '');
+      if (ts === 'running-config') {
+        if (!f.cfg) return s.said('(That file is software, not a configuration, so there’s nothing in it to type in.)');
+        mergeCfg(d, d.cfg, copy(f.cfg)); return done + took(f.size) + '\n%SYS-5-CONFIG_I: Configured from ' + url(from) + ' by console';
+      }
+      if (ts === 'startup-config') { if (!f.cfg) return s.said('(That file is software, not a configuration.)'); d.startup = copy(f.cfg); return done + took(f.size); }
+      g = copy(f); g.name = to.file;
+      if (ts === 'tftp') {
+        at = s.tftpAt(d, to.host); if (!at) return s.said('%Error opening ' + url(to) + ' (Timed out)');
+        at.srv.tftp[to.file] = g; return bangs(f.size) + (f.cfg ? '!' : '') + lineFor(f) + '\n' + took(f.size);
+      }
+      if (FLASH - flashUsed(d) + (inFlash(d, to.file) || { size: 0 }).size < f.size) return head + s.said('%Error copying ' + url(from) + ' (Not enough space on device)');
+      s.store(d, g); return done + took(f.size);
+    };
+    /* the questions, in the order IOS asks them */
+    var last = function () {
+      var name = to.file || (fs === 'running-config' || fs === 'startup-config' ? (ts === 'tftp' ? d.cfg.host.toLowerCase() + '-confg' : fs) : from.file);
+      if (ts === 'running-config' || ts === 'startup-config') return s.ask('Destination filename', ts, function () { return write(); });
+      return askTo(name, function () {
+        if (ts !== 'flash' || !inFlash(d, to.file)) return write();
+        var go = function (a) { return /^n/i.test(a) ? '' : write(); }; go.blank = true; s.pending = go;
+        return '%Warning:There is a file already existing with this name\nDo you want to over write? [confirm]';
+      });
+    };
+    var second = function () { return ts === 'tftp' ? askHost(to, last) : last(); };
+    if (fs === 'tftp') return askHost(from, function () { return askFrom(second); });
+    if (fs === 'flash') return askFrom(second);
+    return second();
+  };
+  /* delete flash:NAME, with its two questions */
+  Sim.prototype.deleteCmd = function (c) {
+    var d = this.dev(), s = this, p = c.place(); c.end();
+    if (p.fs !== 'flash') return MISSING;
+    this.key('delete flash');
+    return this.ask('Delete filename', p.file, function (n) {
+      n = n.replace(/^flash:\/*/i, '');
+      var go = function (a) { if (/^n/i.test(a)) return ''; if (!inFlash(d, n)) return s.said('%Error deleting flash:' + n + ' (File not found)'); d.flash = flashOf(d).filter(function (f) { return f.name !== n; }); return ''; };
+      go.blank = true; s.pending = go; return 'Delete flash:/' + n + '? [confirm]';
+    });
+  };
+  /* verify /md5 flash:NAME [the MD5 it should have] */
+  Sim.prototype.verifyCmd = function (c) {
+    var d = this.dev(), w = c.word(), p, want, f, dots = new Array(41).join('.') + 'Done!\n';
+    if (!/^\/md5$/i.test(w)) { if (c.more()) c.rest(); return MISSING; }
+    p = c.place(); want = c.more() ? c.word().toLowerCase() : ''; c.end();
+    if (p.fs !== 'flash') return MISSING;
+    this.key('verify /md5');
+    f = inFlash(d, p.file); if (!f) throw { msg: '%Error verifying flash:' + p.file + ' (File not found)' };
+    var sum = f.md5 || BADMD5.split('').reverse().join('');
+    if (!want) return dots + 'verify /md5 (flash:' + p.file + ') = ' + sum;
+    if (want === sum) return dots + 'Verified (flash:' + p.file + ') = ' + sum;
+    return dots + this.said('%Error verifying flash:' + p.file + '\nComputed signature  = ' + sum + '\nSubmitted signature = ' + want);
+  };
+  /* boot system flash:NAME: the images to try at the next restart, in order. IOS takes any name, whether the file is there or not. */
+  Sim.prototype.bootCmd = function (c, neg) {
+    var cf = this.dev().cfg, w = c.kw(['bootstrap', 'config', 'host', 'network', 'system']), p, n;
+    if (w !== 'system') { if (c.more()) c.rest(); return MISSING; }
+    if (neg && !c.more()) { delete cf.boot; return ''; }
+    p = c.place(); n = p.file || (c.more() ? c.word() : ''); c.end();
+    if (p.fs !== 'flash') return MISSING;
+    if (!n) throw INCOMPLETE;
+    cf.boot = (cf.boot || []).filter(function (x) { return x !== n; });
+    if (!neg) { this.key('boot system'); cf.boot.push(n); }
+    if (!cf.boot.length) delete cf.boot;
+    return '';
+  };
+  /* At a restart: the first image named by boot system that's there and whole, or else the first one in flash */
+  Sim.prototype.pickImage = function (d) {
+    var said = '', got = null, seen = {};
+    if (!d.flash && !d.cfg.boot) return '';
+    (d.cfg.boot || []).concat(flashOf(d).map(function (f) { return f.name; })).forEach(function (n) {
+      if (got || seen[n]) return; seen[n] = 1;
+      var f = inFlash(d, n);
+      if (goodImage(f, d.kind)) { got = n; return; }
+      if (!f) said += '(flash:' + n + ' isn’t there, so the ' + d.kind + ' tries the next one.)\n';
+      else if (IMAGES[n]) said += '(flash:' + n + ' is ' + (IMAGES[n].kind === d.kind ? 'damaged' : 'for another kind of device') + ', so the ' + d.kind + ' tries the next one.)\n';
+    });
+    if (!got) return said + '(There’s no software in flash it can start. A real one stops at its rescue prompt, rommon 1 >. This one starts as it was.)\n';
+    d.image = got; return said;
+  };
+
+  /* ── Level 5: configure replace. Every setting becomes the file's, whatever that takes, unlike a copy into running-config, which
+     only types the file's lines in on top of what's there. ── */
+  Sim.prototype.replaceCmd = function (c) {
+    var d = this.dev(), s = this, p = c.place(), force = !!c.kw(['force'], true), f = null, load = '', at; c.end();
+    if (p.fs === 'startup-config') { if (!d.startup) return '%% Non-volatile configuration memory invalid or not present'; f = { cfg: d.startup }; }
+    else if (p.fs === 'flash') { if (!p.file) throw INCOMPLETE; f = inFlash(d, p.file); if (!f) throw { msg: '%Error opening flash:' + p.file + ' (File not found)' }; }
+    else if (p.fs === 'tftp') {
+      if (ipNum(p.host) === null || !p.file) throw INCOMPLETE;
+      at = this.tftpAt(d, p.host); if (!at) throw { msg: '%Error opening tftp://' + p.host + '/' + p.file + ' (Timed out)' };
+      f = at.srv.tftp[p.file]; if (!f) throw { msg: '%Error opening tftp://' + p.host + '/' + p.file + ' (No such file or directory)' };
+      load = 'Loading ' + p.file + ' from ' + p.host + ' (via ' + at.via + '): !\n[OK - ' + f.size + ' bytes]\n';
+    } else return MISSING;
+    if (!f.cfg) return this.said('(That file is software, not a configuration.)');
+    this.key('configure replace');
+    var go = function (a) {
+      if (!/^y/i.test(a)) return '';
+      var old = d.cfg; d.cfg = copy(f.cfg);
+      d.cfg.order.forEach(function (n) { if (old.ifs[n] && old.ifs[n].ip === d.cfg.ifs[n].ip) d.cfg.ifs[n].method = old.ifs[n].method; });
+      return load + 'Total number of passes: 1\nRollback Done';
+    };
+    if (force) return go('y');
+    go.blank = true; this.pending = go;
+    return 'This will apply all necessary additions and deletions\nto replace the current running configuration with the\ncontents of the specified configuration file, which is\nassumed to be a complete configuration, not a partial\nconfiguration. Enter Y if you are sure you want to proceed. ? [no]: ';
+  };
+  /* A saved configuration's lines, typed into the one that's running: what the file says is set or added, and nothing else goes. A file
+     never says no shutdown (it isn't written when an interface is on), so an interface that's off stays off, as on a real router. */
+  function mergeCfg(d, c, f) {
+    var blank = { i: iface(false), l: lineCfg() }, k, union = function (a, b) { (b || []).forEach(function (x) { if (!a.some(function (y) { return JSON.stringify(y) === JSON.stringify(x); })) a.push(x); }); return a; };
+    c.host = f.host; c.encrypt = f.encrypt;
+    ['secret', 'enpw', 'banner', 'domain', 'gateway', 'stamps', 'v6uni', 'sshv2', 'lldp', 'rtrust', 'http', 'https'].forEach(function (x) { if (f[x]) c[x] = f[x]; });
+    if (f.secret) { if (f.secAlg) c.secAlg = f.secAlg; else delete c.secAlg; }
+    if (!f.lookup) c.lookup = false; if (!f.cdp) c.cdp = false;
+    ['users', 'pools', 'ospf', 'radius', 'aaa', 'block', 'log'].forEach(function (x) { if (!f[x]) return; c[x] = c[x] || {}; keys(f[x]).forEach(function (n) { c[x][n] = f[x][n]; }); });
+    ['routes', 'excluded'].forEach(function (x) { union(c[x], f[x]); });
+    ['ntp', 'v6routes', 'boot'].forEach(function (x) { if (f[x]) c[x] = union(c[x] || [], f[x]); });
+    keys(f.acls).forEach(function (n) { if (!c.acls[n]) c.acls[n] = f.acls[n]; else f.acls[n].list.forEach(function (e) { if (!c.acls[n].list.some(function (y) { return sameEntry(y, e); })) { e.seq = c.acls[n].list.reduce(function (m, y) { return Math.max(m, y.seq || 0); }, 0) + 10; c.acls[n].list.push(e); } }); });
+    keys(f.nat.pools).forEach(function (n) { c.nat.pools[n] = f.nat.pools[n]; }); union(c.nat.rules, f.nat.rules); union(c.nat.statics, f.nat.statics);
+    if (f.stp.mode !== 'pvst') c.stp.mode = f.stp.mode; keys(f.stp.prio).forEach(function (v) { c.stp.prio[v] = f.stp.prio[v]; }); union(c.stp.off, f.stp.off);
+    f.order.forEach(function (n) {
+      var a = c.ifs[n], b = f.ifs[n];
+      if (!a) { c.ifs[n] = b; c.order.push(n); if (!d.macs[n]) d.macs[n] = isSub(n) ? d.macs[parentOf(n)] : d.macs.Vlan1; return; }
+      for (k in b) { if (k === 'shut') a.shut = a.shut || b.shut; else if (k === 'ip' || k === 'mask' || k === 'method') a[k] = b[k]; else if (JSON.stringify(b[k]) !== JSON.stringify(blank.i[k])) a[k] = b[k]; }
+    });
+    if (d.kind === 'router') tidy(c);
+    ['con', 'vty', 'vty2'].forEach(function (n) {
+      var a = c[n], b = f[n]; if (!a || !b) return;
+      ['pw', 'transport', 'timeout', 'acl', 'list'].forEach(function (x) { if (b[x]) a[x] = b[x]; }); if (b.sync) a.sync = true;
+      if (b.local || b.login) { a.local = b.local; a.login = b.login; }
+    });
+  }
+
   /* ── setting up a step's network ── */
   Sim.prototype.prepare = function (setup) {
     var s = this, lines = String(setup || '').split('\n'), on = null, startMode = 'user', i, line, m;
@@ -3154,6 +3612,11 @@ var LOOP_RS = (function () {
       if ((m = /^@ip\s+(\S+)\s+(\S+)(?:\s+(\S+))?$/.exec(line))) { s.address(s.devs[m[1]], m[2], m[3]); continue; }
       if ((m = /^@ip6\s+(\S+)\s+([0-9a-fA-F:]+)\/(\d+)(?:\s+(\S+))?$/.exec(line))) { s.address6(s.devs[m[1]], m[2], +m[3], m[4]); continue; }
       if ((m = /^@ntp\s+(\S+)$/.exec(line))) { if (!s.devs[m[1]]) throw new Error('setup: no device ' + m[1]); s.devs[m[1]].ntpSrc = true; continue; }
+      if ((m = /^@radius\s+(\S+)\s+(\S+)$/.exec(line))) { s.devs[m[1]].radius = { key: m[2], users: {} }; continue; }
+      if ((m = /^@user\s+(\S+)\s+(\S+)\s+(\S+)(?:\s+(\d+))?$/.exec(line))) { s.devs[m[1]].radius.users[m[2]] = { pw: m[3], priv: +(m[4] || 1) }; continue; }
+      if ((m = /^@tftp\s+(\S+)$/.exec(line))) { s.devs[m[1]].tftp = {}; continue; }
+      if ((m = /^@file\s+(\S+)\s+(\S+)(\s+bad)?$/.exec(line))) { s.devs[m[1]].tftp[m[2]] = imageFile(m[2], !!m[3]); continue; }
+      if ((m = /^@guess\s+(\S+)\s+(\S+)\s+(\S+)\s+(\d+)$/.exec(line))) { s.guess(m[1], m[2], m[3], +m[4]); continue; }
       if ((m = /^@dhcp\s+(.+)$/.exec(line))) { m[1].trim().split(/\s+/).forEach(function (id) { if (!s.devs[id] || s.devs[id].kind !== 'pc') throw new Error('setup: no PC ' + id); s.address(s.devs[id], 'dhcp'); }); continue; }
       if ((m = /^@cable\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)$/.exec(line))) { s.cable(m[1], s.port(m[1], m[2]), m[3], s.port(m[3], m[4])); continue; }
       if (line.charAt(0) === '@') throw new Error('setup: unknown direction ' + line);
@@ -3166,6 +3629,12 @@ var LOOP_RS = (function () {
     this.after(null);
     this.pending = null; this.on = on || 'R1'; this.mode = this.dev().kind === 'pc' ? 'user' : startMode; this.ctx = null; this.hist = []; this.keys = []; this.err = null;
     this.stack = []; this.home = this.on;
+  };
+  /* @guess: wrong passwords for NAME, tried over SSH from another device */
+  Sim.prototype.guess = function (id, addr, user, n) {
+    var me = this.devs[id], r = this.route(me, addr), src = me.cfg.ifs[r.n].ip, syn = { p: 'tcp', t: 'syn', src: src, sp: 49152, dp: 22 }, there = this.travel(me, addr, syn), i;
+    if (!there.ok) throw new Error('setup: ' + id + ' can’t reach ' + addr);
+    for (i = 0; i < n; i++) { this.t++; if (!this.inQuiet(there.at, syn)) this.failed(there.at, user, src); }
   };
   /* @ip6 PC ADDRESS/LEN [GATEWAY]: a PC's IPv6 address, typed in. Windows makes its link-local address up at random; here it is
      worked out from the PC's name, so that every run gives the same one. */
@@ -3220,12 +3689,13 @@ var LOOP_RS = (function () {
       var d = sim.devs[id]; if (d.kind === 'pc') return;
       var c = copy(d.cfg); c.order.forEach(function (n) { delete c.ifs[n].method; });
       var st = d.startup ? copy(d.startup) : null; if (st) st.order.forEach(function (n) { delete st.ifs[n].method; });
-      out[id] = { kind: d.kind, cfg: c, vlans: copy(d.vlans), startup: st, err: copy(d.errdis) };
+      out[id] = { kind: d.kind, cfg: c, vlans: copy(d.vlans), startup: st, err: copy(d.errdis), files: d.flash ? copy(d.flash) : null, image: d.image || '', saved: same(st, c) };
     });
-    return { devs: out, mode: sim.mode, on: sim.on, ctx: sim.ctx, home: sim.home };
+    var srv = {}; keys(sim.devs).forEach(function (id) { if (sim.devs[id].tftp) srv[id] = { ip: sim.devs[id].cfg.ifs.FastEthernet0.ip, files: copy(sim.devs[id].tftp) }; });
+    return { srv: srv, devs: out, mode: sim.mode, on: sim.on, ctx: sim.ctx, home: sim.home };
   }
   var same = function (a, b) { return JSON.stringify(a) === JSON.stringify(b); };
-  var MODES = { user: 'user mode, with the prompt ending in >', priv: 'privileged mode, with the prompt ending in #', config: 'configuration mode, (config)#', if: 'interface configuration mode, (config-if)#', range: 'interface configuration mode, (config-if-range)#', line: 'line configuration mode, (config-line)#', vlan: 'VLAN configuration mode, (config-vlan)#', subif: 'subinterface configuration mode, (config-subif)#', dhcp: 'DHCP pool configuration mode, (dhcp-config)#', stdacl: 'the standard access list’s configuration mode, (config-std-nacl)#', extacl: 'the extended access list’s configuration mode, (config-ext-nacl)#', router: 'OSPF’s configuration mode, (config-router)#' };
+  var MODES = { user: 'user mode, with the prompt ending in >', priv: 'privileged mode, with the prompt ending in #', config: 'configuration mode, (config)#', if: 'interface configuration mode, (config-if)#', range: 'interface configuration mode, (config-if-range)#', line: 'line configuration mode, (config-line)#', vlan: 'VLAN configuration mode, (config-vlan)#', subif: 'subinterface configuration mode, (config-subif)#', dhcp: 'DHCP pool configuration mode, (dhcp-config)#', stdacl: 'the standard access list’s configuration mode, (config-std-nacl)#', extacl: 'the extended access list’s configuration mode, (config-ext-nacl)#', router: 'OSPF’s configuration mode, (config-router)#', radius: 'the RADIUS server’s configuration mode, (config-radius-server)#' };
   function differ(got, want, where) {
     var ids = keys(want.devs), j, msg;
     /* What differs on one device. On a device other than the one the console is plugged into, the message says which. */
@@ -3266,6 +3736,8 @@ var LOOP_RS = (function () {
         if (!wc[lines[n][0]]) continue;
         var wl = wc[lines[n][0]], gl = gc[lines[n][0]], what = 'On the ' + lines[n][1] + ', ';
         if (gl.pw !== wl.pw) return what + (wl.pw ? (gl.pw ? 'the password isn’t the one asked for.' : 'there’s no password yet. Go in with `' + lines[n][2] + '`, then use `password`.') : 'there shouldn’t be a password.');
+        var aw = !!wc.aaa !== !!gc.aaa;                                      // turning AAA on or off changes the lines, so that comes first
+        if (aw) return wc.aaa ? 'AAA isn’t on yet. Turn it on with `aaa new-model` in configuration mode.' : 'AAA should be off: `no aaa new-model`.';
         if (gl.local !== wl.local) return what + (wl.local ? 'log-ins should check the user names on the device, with `login local`.' : 'log-ins shouldn’t use `login local`.');
         if (gl.login !== wl.login) return what + (wl.login ? 'the password isn’t being asked for yet. Add `login`.' : 'the password shouldn’t be asked for.');
         if (gl.transport !== wl.transport) return what + (wl.transport ? 'the ways in should be limited with `transport input ' + wl.transport + '`.' : 'the ways in shouldn’t be limited.');
@@ -3276,7 +3748,7 @@ var LOOP_RS = (function () {
       if (gc.encrypt !== wc.encrypt) return wc.encrypt ? 'Passwords are still shown as plain text. Turn on `service password-encryption`.' : 'Password encryption should be off.';
       if (gc.lookup !== wc.lookup) return wc.lookup ? 'Name look-ups should be on.' : 'Mistyped words are still taken as names to look up. Turn that off with `no ip domain-lookup`.';
       if (gc.domain !== wc.domain) return wc.domain ? 'The domain name should be ' + wc.domain + '. Use `ip domain-name ' + wc.domain + '`.' : 'There shouldn’t be a domain name.';
-      for (k in wc.users) { if (!gc.users[k]) return 'There should be a user called ' + k + '. Add it with `username ' + k + ' secret` and its password.'; if (!same(gc.users[k], wc.users[k])) return 'The user ' + k + ' isn’t set up quite as asked: check the password, and use `secret` rather than `password`.'; }
+      for (k in wc.users) { if (!gc.users[k]) return 'There should be a user called ' + k + '. Add it with `username ' + k + (wc.users[k].alg ? ' algorithm-type scrypt' : '') + ' secret` and its password.'; var ba = copy(gc.users[k]), bb = copy(wc.users[k]); if (bb.alg && !ba.alg && ba.secret === bb.secret) return 'The user ' + k + '’s password is stored as an MD5 hash. Type it again with `algorithm-type scrypt` before `secret`.'; delete ba.alg; delete bb.alg; if (!same(ba, bb)) return 'The user ' + k + ' isn’t set up quite as asked: check the password, and use `secret` rather than `password`.'; }
       for (k in gc.users) if (!wc.users[k]) return 'There’s a user called ' + k + ' that shouldn’t be there.';
       if (!!gc.rsa !== !!wc.rsa) return wc.rsa ? 'There are no keys for SSH yet. Make them with `crypto key generate rsa modulus 2048`.' : 'There shouldn’t be any SSH keys.';
       if (wc.rsa && gc.rsa < Math.min(wc.rsa, 2048)) return 'The SSH keys are only ' + gc.rsa + ' bits. Make them again with `modulus 2048`.';
@@ -3302,23 +3774,76 @@ var LOOP_RS = (function () {
       if (gc.lldp !== wc.lldp) return wc.lldp ? 'LLDP isn’t on yet. Turn it on with `lldp run` in configuration mode.' : 'LLDP should be off.';
       var lv3d = differDev(w, g);
       if (lv3d) return lv3d;
-      var lv4 = differL4(w, g);
+      var lv4 = differL4(w, g) || differL5(w, g);
       if (lv4) return lv4;
       for (k in g.err || {}) if (!(w.err || {})[k]) return 'Port ' + k + ' is still err-disabled' + (g.err[k] === 'bpduguard' ? ', by BPDU guard.' : ', by port security.') + ' Inside it, use `shutdown` and then `no shutdown`' + (g.err[k] === 'bpduguard' ? ', once whatever sent the BPDU has gone.' : ', once the stranger has gone.');
       /* from Level 4: both saved what they're running, and what's running was judged above, where two ways of setting OSPF up pass alike */
-      if (!same(g.startup, w.startup) && !(w.startup && g.startup && same(w.startup, w.cfg) && same(g.startup, g.cfg))) {
-        if (w.startup && same(w.startup, w.cfg)) return g.startup ? 'What’s saved isn’t the latest. Save again once everything is set: `copy running-config startup-config`.' : 'Everything’s set, but nothing is saved yet, so a restart would lose it. Save it with `copy running-config startup-config`.';
+      if (!same(g.startup, w.startup) && !(w.startup && g.startup && w.saved && g.saved)) {
+        if (w.startup && w.saved) return g.startup ? 'What’s saved isn’t the latest. Save again once everything is set: `copy running-config startup-config`.' : 'Everything’s set, but nothing is saved yet, so a restart would lose it. Save it with `copy running-config startup-config`.';
         if (!w.startup) return 'Nothing should be saved yet.';
         return 'What’s saved in the startup configuration isn’t what was asked for.';
       }
       return '';
     };
     for (j = 0; j < ids.length; j++) if ((msg = one(ids[j]))) return ids[j] !== want.home ? 'On ' + want.devs[ids[j]].cfg.host + ': ' + msg : msg;
+    msg = differFiles(got, want); if (msg) return msg;
     var host = function (id) { return got.devs[id] ? got.devs[id].cfg.host : id; };
     if (got.on !== want.on) return got.on !== got.home ? 'Everything’s set, but you’re still connected to ' + host(got.on) + '. Type `exit` to close the connection and come back to ' + host(want.on) + '.' : 'Everything’s set, but you should finish connected to ' + host(want.on) + ', with `ssh -l`.';
     if (where && (got.mode !== want.mode || !same(got.ctx, want.ctx))) return 'Everything’s set, but you should finish in ' + MODES[want.mode] + (want.ctx && want.mode !== 'vlan' && want.mode !== 'line' ? ', for ' + [].concat(want.ctx).join(', ') : '') + '.';
     return '';
   }
+  /* What differs in what Level 5 added: who may sign in, then software and saved copies */
+  function differL5(w, g) {
+    var wc = w.cfg, gc = g.cfg, k, n, wa = wc.aaa || {}, ga = gc.aaa || {}, wl = wa.login || {}, gl = ga.login || {}, wr = wc.radius || {}, gr = gc.radius || {}, wb = wc.block || {}, gb = gc.block || {};
+    for (k in wr) {
+      if (!gr[k]) return 'There should be a RADIUS server called ' + k + '. Make it with `radius server ' + k + '`, then give it its address and its key.';
+      if (gr[k].ip !== wr[k].ip) return 'The RADIUS server ' + k + ' should be at ' + wr[k].ip + ': inside `radius server ' + k + '`, use `address ipv4 ' + wr[k].ip + ' auth-port ' + wr[k].auth + ' acct-port ' + wr[k].acct + '`.';
+      if (gr[k].auth !== wr[k].auth || gr[k].acct !== wr[k].acct) return 'The RADIUS server listens on ports ' + wr[k].auth + ' and ' + wr[k].acct + ', and the router is asking on ' + gr[k].auth + ' and ' + gr[k].acct + '. Say so after the address: `auth-port ' + wr[k].auth + ' acct-port ' + wr[k].acct + '`.';
+      if (gr[k].key !== wr[k].key) return gr[k].key ? 'The key for ' + k + ' isn’t the one the server has. It’s case-sensitive.' : 'The router and ' + k + ' need the same key: inside `radius server ' + k + '`, use `key ' + wr[k].key + '`.';
+    }
+    for (k in gr) if (!wr[k]) return 'There’s a RADIUS server called ' + k + ' that shouldn’t be there.';
+    for (k in wl) if (!same(gl[k], wl[k])) return 'Sign-ins should be checked with ' + wl[k].join(', then ').replace('group radius', 'the RADIUS server').replace('local', 'the device’s own users') + ': `aaa authentication login ' + k + ' ' + wl[k].join(' ') + '`.' + (gl[k] ? ' The order matters.' : '');
+    for (k in gl) if (!wl[k]) return 'There’s a list of sign-in methods called ' + k + ' that shouldn’t be there.';
+    if (!same(ga.exec, wa.exec)) return wa.exec ? 'The mode people start in should come from ' + (wa.exec[0] === 'local' ? 'the device’s own users' : 'the RADIUS server') + ': `aaa authorization exec default ' + wa.exec.join(' ') + '`.' : 'There shouldn’t be `aaa authorization exec`.';
+    var lines = [['con', 'console line'], ['vty', 'remote lines (vty 0 to 4)'], ['vty2', 'remote lines (vty 5 to 15)']];
+    for (n = 0; n < lines.length; n++) { var wv = wc[lines[n][0]], gv = gc[lines[n][0]]; if (wv && (wv.list || '') !== (gv.list || '')) return 'On the ' + lines[n][1] + ', ' + (wv.list ? 'sign-ins should use the list ' + wv.list + ', with `login authentication ' + wv.list + '`.' : 'sign-ins should use the default list: `login authentication default`.'); }
+    if (gb.secs !== wb.secs || gb.n !== wb.n || gb.win !== wb.win) return wb.secs ? (gb.secs ? 'After ' + wb.n + ' wrong passwords within ' + wb.win + ' seconds, sign-ins should stop for ' + wb.secs + ' seconds' : 'Nothing stops someone guessing passwords yet') + ': `login block-for ' + wb.secs + ' attempts ' + wb.n + ' within ' + wb.win + '`.' : 'There shouldn’t be `login block-for`.';
+    if ((gb.acl || '') !== (wb.acl || '')) return wb.acl ? 'While sign-ins are blocked, list ' + wb.acl + ' should still get in: `login quiet-mode access-class ' + wb.acl + '`.' : 'There shouldn’t be a quiet-mode access list.';
+    if (!!gb.fail !== !!wb.fail) return wb.fail ? 'Failed sign-ins should be logged: `login on-failure log`.' : 'There shouldn’t be `login on-failure log`.';
+    if (!!gb.ok !== !!wb.ok) return wb.ok ? 'Successful sign-ins should be logged: `login on-success log`.' : 'There shouldn’t be `login on-success log`.';
+    if (wc.secAlg && !gc.secAlg) return 'The enable secret is stored as an MD5 hash. Type it again as `enable algorithm-type scrypt secret`, and the password.';
+    if (!!gc.http !== !!wc.http) return wc.http ? 'The web server should be on: `ip http server`.' : 'The router’s web page is still on, and it isn’t encrypted. Turn it off with `no ip http server`.';
+    if (!!gc.https !== !!wc.https) return wc.https ? 'The encrypted web server should be on: `ip http secure-server`.' : 'The router’s encrypted web page is still on. Turn it off with `no ip http secure-server`.';
+    for (k in wc.pools) if (!same((gc.pools[k] || {}).opts, wc.pools[k].opts)) { for (n in wc.pools[k].opts || {}) if (((gc.pools[k] || {}).opts || {})[n] !== wc.pools[k].opts[n]) return 'The pool ' + k + ' should hand out option ' + n + ': inside it, use `option ' + n + ' ' + wc.pools[k].opts[n].replace(/\./g, wc.pools[k].opts[n].indexOf('hex') === 0 ? '' : '.') + '`.'; return 'The pool ' + k + ' has a DHCP option that shouldn’t be there.'; }
+    if (!same(gc.boot, wc.boot)) {
+      if (!wc.boot) return 'There shouldn’t be a `boot system` line.';
+      return 'At the next restart, the device should try ' + wc.boot.join(', then ') + ': `boot system flash:' + wc.boot[0] + '`' + (wc.boot.length > 1 ? ' and then the other' : '') + '.' + (gc.boot ? ' It has ' + gc.boot.join(', then ') + '. Clear them with `no boot system`, and type them in order.' : '');
+    }
+    return '';
+  }
+  function differFiles(got, want) {
+    var id, k, f, h, name = function (d) { return d.cfg.host; }, whole = function (x, side) { return x.cfg && side.devs[x.from] && same(plain(x.cfg), side.devs[x.from].cfg); };
+    var match = function (gf, wf) { return wf.cfg ? !!gf.cfg && gf.from === wf.from && (same(plain(gf.cfg), plain(wf.cfg)) || (whole(gf, got) && whole(wf, want))) : gf.md5 === wf.md5; };
+    for (id in want.srv) for (k in want.srv[id].files) {
+      f = want.srv[id].files[k]; h = (got.srv[id] || { files: {} }).files[k];
+      if (!h) return f.cfg ? 'There should be a copy of ' + name(want.devs[f.from]) + '’s settings on the server at ' + want.srv[id].ip + ', called ' + k + ': `copy running-config tftp:`, then answer its questions.' : 'There should be a copy of ' + k + ' on the server at ' + want.srv[id].ip + '.';
+      if (!match(h, f)) return 'The copy called ' + k + ' on the server isn’t what was asked for. Copy it again once everything’s set.';
+    }
+    for (id in want.devs) {
+      var w = want.devs[id], g = got.devs[id], who = name(w), gn = {};
+      (g.files || []).forEach(function (x) { gn[x.name] = x; });
+      for (k = 0; k < (w.files || []).length; k++) {
+        f = w.files[k]; h = g.files ? gn[f.name] : f.name === 'practice-' + w.kind + '.bin' ? f : null;
+        if (!h) return f.cfg ? 'There should be a copy of the settings in ' + who + '’s flash, called ' + f.name + ': `copy running-config flash:' + f.name + '`.' : f.name + ' isn’t in ' + who + '’s flash yet: `copy tftp: flash:`, then answer its questions.';
+        if (!match(h, f)) return f.name + ' in ' + who + '’s flash isn’t the one asked for.' + (f.cfg ? '' : ' Check it with `verify /md5`, and copy it again.');
+      }
+      if (w.files) for (k in gn) if (IMAGES[k] && !w.files.some(function (x) { return x.name === k; })) return k + ' should be gone from ' + who + '’s flash: `delete flash:' + k + '`.';
+      var first = 'practice-' + w.kind + '.bin';
+      if ((g.image || first) !== (w.image || first)) return w.image ? who + ' is still running ' + (g.image || first) + ', and it should be running ' + w.image + '. Once `boot system` is set and saved, `reload` starts it.' : who + ' should still be running ' + first + '.';
+    }
+    return '';
+  }
+  var plain = function (c) { var x = copy(c); x.order.forEach(function (n) { delete x.ifs[n].method; }); return x; };
   /* What differs in the settings Level 3 added: on an interface, then on the device */
   function differIf(name, wi, gi) {
     var dir, wa, ga, io;
@@ -3354,14 +3879,14 @@ var LOOP_RS = (function () {
       if (gl.type !== wl.type) return 'Access list ' + k + ' should be ' + (std ? 'a standard' : 'an extended') + ' one.';
       var we = wl.list.filter(function (e) { return e.act !== 'remark'; }), ge = gl.list.filter(function (e) { return e.act !== 'remark'; });
       /* when every line permits (or every line denies), their order makes no difference */
-      var one = function (l) { return l.every(function (e) { return e.act === l[0].act; }); }, byText = function (a, b) { var x = entryText(a, std, true), y = entryText(b, std, true); return x < y ? -1 : x > y ? 1 : 0; };
+      var one = function (l) { return l.every(function (e) { return e.act === l[0].act; }); }, byText = function (a, b) { var x = entryText(a, std), y = entryText(b, std); return x < y ? -1 : x > y ? 1 : 0; };
       if (we.length && one(we) && one(ge)) { we = we.slice().sort(byText); ge = ge.slice().sort(byText); }
       for (n = 0; n < we.length; n++) {
-        var wt = entryText(we[n], std, true).replace(/ +/g, ' ');
+        var wt = entryText(we[n], std).replace(/ +/g, ' ');
         if (!ge[n]) return 'Access list ' + k + ' is missing a line' + (n ? ' after its first ' + n : '') + ': `' + wt + '`.';
-        if (!sameEntry(ge[n], we[n])) return 'In access list ' + k + ', line ' + (n + 1) + ' should be `' + wt + '`, and it’s `' + entryText(ge[n], std, true).replace(/ +/g, ' ') + '`. The order matters: the first line that matches decides.';
+        if (!sameEntry(ge[n], we[n])) return 'In access list ' + k + ', line ' + (n + 1) + ' should be `' + wt + '`, and it’s `' + entryText(ge[n], std).replace(/ +/g, ' ') + '`. The order matters: the first line that matches decides.';
       }
-      if (ge.length > we.length) return 'Access list ' + k + ' has a line too many: `' + entryText(ge[we.length], std, true).replace(/ +/g, ' ') + '`.';
+      if (ge.length > we.length) return 'Access list ' + k + ' has a line too many: `' + entryText(ge[we.length], std).replace(/ +/g, ' ') + '`.';
     }
     for (k in gc.acls) if (!wc.acls[k]) return 'There’s an access list ' + k + ' that shouldn’t be there.';
     return '';
@@ -3458,11 +3983,23 @@ var LOOP_RS = (function () {
     return '';
   }
   var tidyOut = function (t) { return String(t || '').split('\n').map(function (l) { return l.replace(/\s+$/, ''); }).join('\n').replace(/^\n+|\n+$/g, ''); };
+  /* A fault can be put right in more than one way. `free` in a step names what may differ from the model answer, since `verify` shows
+     whether it works: trunk (the VLANs a trunk allows), acl (access lists) and nat (NAT rules). The rest is compared as always. */
+  function freed(got, want, free) {
+    (free || []).forEach(function (f) {
+      keys(want.devs).forEach(function (id) {
+        var g = got.devs[id].cfg, w = want.devs[id].cfg;
+        if (f === 'trunk') w.order.forEach(function (n) { if (g.ifs[n]) g.ifs[n].allowed = w.ifs[n].allowed; });
+        else g[f === 'acl' ? 'acls' : f] = w[f === 'acl' ? 'acls' : f];
+      });
+    });
+    return got;
+  }
   function check(s, code) {
     var i, src = String(code || '');
     for (i = 0; i < (s.must || []).length; i++) if (!s.must[i][0].test(src)) return { ok: false, kind: 'dom', msg: s.must[i][1] };
     for (i = 0; i < (s.mustNot || []).length; i++) if (s.mustNot[i][0].test(src)) return { ok: false, kind: 'dom', msg: s.mustNot[i][1] };
-    var want = run(s.sol, { setup: s.setup }), mine = run(src, { setup: s.setup }), msg = differ(shape(mine.sim), shape(want.sim), s.where);
+    var want = run(s.sol, { setup: s.setup }), mine = run(src, { setup: s.setup }), ws = shape(want.sim), msg = differ(freed(shape(mine.sim), ws, s.free), ws, s.where);
     if (msg) return { ok: false, kind: 'dom', msg: msg };
     if (s.show) {
       var last = tidyOut(want.outs[want.outs.length - 1]);
@@ -3526,6 +4063,12 @@ var LOOP_RS = (function () {
     [/No valid route for destination/, 'The router has no IPv6 route to that address. `show ipv6 route` lists the ones it has: add one with `ipv6 route`, or give an interface an address in that network.'],
     [/is already in area/, 'A network statement can only be in one area. Take the old one out with `no network`, then type it with the right area.'],
     [/not within subnet/, 'HSRP’s virtual address has to be in the same network as the interface’s own address.'],
+    [/\(Timed out\)/, 'The TFTP server didn’t answer. Check its address, and that the device can `ping` it.'],
+    [/No such file or directory|File not found/, 'There’s no file with that name there. Names are case-sensitive: `show flash:` lists the ones on this device.'],
+    [/Error verifying/, 'The file’s MD5 isn’t the one its maker gives, so it was damaged on the way, or it isn’t the file you think. Copy it again before you start anything from it.'],
+    [/Not enough space/, 'The file is bigger than the free space in flash. `show flash:` says how much there is.'],
+    [/rejected by server/, 'The server answered, and said no: the name or the password isn’t one it knows. The link and the key are fine.'],
+    [/No authoritative response/, 'No server gave an answer the router could use. Check its address, the ports (1812 and 1813 here), the key, and that the router can `ping` it.'],
     [/Invalid link-local address|Prefix length must be 64/, 'A link-local address starts FE80, and eui-64 needs a prefix of 64 bits or fewer.']
   ];
   function friendly(err) {
@@ -3646,6 +4189,24 @@ var LOOP_RS = (function () {
     'service timestamps': 'service timestamps log datetime msec: put the date and time on every log message', 'logging buffered': 'logging buffered: keep log messages in memory, for show logging',
     'logging host': 'logging host: send log messages to a syslog server\nlogging host 192.168.2.20', 'logging trap': 'logging trap: send the syslog server only messages this severe or worse\nlogging trap warnings  levels 0 to 4',
     'logging console': 'logging console: show only messages this severe or worse at the console', 'show logging': 'show logging: where log messages go, how many, and the ones kept in memory',
+    /* Level 5 */
+    'aaa new-model': 'aaa new-model: hand every sign-in to AAA. From then on the remote lines ask for a user name, so add a user first',
+    'aaa authentication login': 'aaa authentication login: where sign-ins are checked, in order. The next place is tried only if the one before gives no answer\naaa authentication login default group radius local',
+    'aaa authorization exec': 'aaa authorization exec: let the server, or the user’s own settings, decide which mode someone starts in', 'radius server': 'radius server: name a RADIUS server and go into its settings\nradius server OFFICE  the prompt becomes (config-radius-server)#',
+    'address ipv4': 'address ipv4: the server’s address and its two ports\naddress ipv4 192.168.2.20 auth-port 1812 acct-port 1813', 'radius key': 'key: the secret the router and the server share. It must match exactly',
+    'test aaa': 'test aaa group radius: ask the server about one name and password, without signing in\ntest aaa group radius sam Pa55word legacy', 'login authentication': 'login authentication: the list of methods this line uses',
+    'login block-for': 'login block-for: refuse sign-ins for a while after too many wrong passwords\nlogin block-for 120 attempts 3 within 60  3 misses in a minute, and it’s closed for two',
+    'login quiet-mode': 'login quiet-mode access-class: the addresses that still get in while sign-ins are blocked', 'login on-failure': 'login on-failure log: write each failed sign-in in the log', 'login on-success': 'login on-success log: write each sign-in in the log',
+    'show login': 'show login: whether sign-ins are being watched, and whether they’re blocked now', 'show login failures': 'show login failures: who tried and failed, from where',
+    'enable algorithm-type': 'enable algorithm-type scrypt secret: the enable secret, stored as a type 9 hash, which is slow to guess', 'username algorithm-type': 'username ... algorithm-type scrypt secret: a user whose password is stored as a type 9 hash\nusername admin privilege 15 algorithm-type scrypt secret Blue7Kite',
+    'no ip http server': 'no ip http server: turn the device’s web page off', 'no ip http secure-server': 'no ip http secure-server: turn its encrypted web page off', 'ip http server': 'ip http server: turn the device’s web page on', 'ip http secure-server': 'ip http secure-server: turn its encrypted web page on',
+    'option dhcp': 'option: anything else a pool should tell its clients, by number\noption 43 hex f104c0a8010a  the wireless controller’s address',
+    'copy running-config tftp': 'copy running-config tftp: send a copy of the settings to a TFTP server. It asks for the address and a name', 'copy tftp running-config': 'copy tftp: running-config: fetch settings, and type them in on top of what’s there',
+    'copy running-config flash': 'copy running-config flash: keep a copy of the settings on the device\ncopy running-config flash:before.cfg', 'copy flash running-config': 'copy flash: running-config: type a saved copy in on top of what’s there',
+    'copy tftp flash': 'copy tftp: flash: fetch a file, such as new software. It asks for the address and the name', 'copy flash tftp': 'copy flash: tftp: send a file to a TFTP server', 'copy startup-config tftp': 'copy startup-config tftp: send a copy of the saved settings to a TFTP server',
+    'configure replace': 'configure replace: make the settings exactly what a file says, taking out anything that isn’t in it\nconfigure replace tftp://192.168.2.20/r1-confg', 'show flash:': 'show flash: the files on the device, and how much room is left',
+    'delete flash': 'delete flash: remove a file from the device', 'verify /md5': 'verify /md5: work out a file’s MD5, and compare it if you give the right one\nverify /md5 flash:FILE  then the MD5 its maker gives',
+    'boot system': 'boot system flash: the software to start from at the next restart. Several lines are tried in order',
     traceroute: 'traceroute: list the routers on the way to an address, hop by hop\n*  no answer from that hop\n!H  that router has no route on\n!A  an access list refused it'
   };
   function help(sol, setup) {
@@ -3660,7 +4221,8 @@ var LOOP_RS = (function () {
     'ip dhcp snooping', 'show spanning-tree', 'spanning-tree portfast', 'channel-group', 'show etherchannel summary',
     'router ospf 1', 'router-id', 'network', 'passive-interface', 'default-information originate', 'show ip ospf neighbor', 'show ip ospf interface brief', 'ip ospf cost', 'ipv6 unicast-routing', 'ipv6 address', 'ipv6 route',
     'show ipv6 interface brief', 'show ipv6 route', 'standby 1 ip', 'standby 1 priority', 'standby 1 preempt', 'show standby brief', 'ntp server', 'show ntp associations', 'show clock', 'service timestamps log datetime msec',
-    'logging buffered', 'logging host', 'logging trap', 'show logging', 'traceroute']; }
+    'logging buffered', 'logging host', 'logging trap', 'show logging', 'traceroute',
+    'aaa new-model', 'aaa authentication login default group radius local', 'radius server', 'login block-for', 'show login', 'no ip http server', 'copy running-config tftp:', 'copy tftp: flash:', 'configure replace', 'show flash:', 'verify /md5', 'boot system flash:', 'reload']; }
   return { run: run, check: check, goal: goal, friendly: friendly, help: help, words: words, shape: shape, differ: differ, Sim: Sim, type7: type7 };
 })();
 if (typeof module !== 'undefined') module.exports = LOOP_RS;

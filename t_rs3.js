@@ -202,7 +202,7 @@ const step = (setup, sol) => ({ setup, sol });
 const jA = step(ACL, 'enable\nconfigure terminal\naccess-list 10 deny 192.168.20.0 0.0.0.255\naccess-list 10 permit any\ninterface g0/1\nip access-group 10 out\nend');
 t('judge: passes', RS.check(jA, jA.sol).ok, true);
 t('judge: short forms pass', RS.check(jA, 'en\nconf t\naccess-list 10 deny 192.168.20.0 0.0.0.255\naccess-list 10 permit any\nint g0/1\nip access-group 10 out').ok, true);
-t('judge: the lines in the wrong order', RS.check(jA, 'en\nconf t\naccess-list 10 permit any\naccess-list 10 deny 192.168.20.0 0.0.0.255\nint g0/1\nip access-group 10 out').msg, /^In access list 10, line 1 should be `deny 192\.168\.20\.0, wildcard bits 0\.0\.0\.255`, and it’s `permit any`\. The order matters/);
+t('judge: the lines in the wrong order', RS.check(jA, 'en\nconf t\naccess-list 10 permit any\naccess-list 10 deny 192.168.20.0 0.0.0.255\nint g0/1\nip access-group 10 out').msg, /^In access list 10, line 1 should be `deny 192\.168\.20\.0 0\.0\.0\.255`, and it’s `permit any`\. The order matters/);
 t('judge: no permit any', RS.check(jA, 'en\nconf t\naccess-list 10 deny 192.168.20.0 0.0.0.255\nint g0/1\nip access-group 10 out').msg, /^Access list 10 is missing a line after its first 1: `permit any`\./);
 t('judge: the wrong direction', RS.check(jA, 'en\nconf t\naccess-list 10 deny 192.168.20.0 0.0.0.255\naccess-list 10 permit any\nint g0/1\nip access-group 10 in').msg, /GigabitEthernet0\/1 should check access list 10 on the way out/);
 t('judge: no list at all', RS.check(jA, 'en').msg, /^There should be a standard access list 10\. Its lines start `access-list 10`\./);

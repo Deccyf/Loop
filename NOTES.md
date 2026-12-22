@@ -3015,3 +3015,31 @@ way under load (the seeded save is planted again on the reload, so the setting i
 test needed changing for the redesign. check-all and check-spell clean; walk.py right every tenth lesson (131 of 131) and wrong every
 fortieth (33, 143 wrong answers), console clean. Before-and-after pictures of 22 screens in both themes were taken with Math.random
 seeded so that both sets show the same shuffles.
+## Routers and switches, Level 5 (22 December 2026, on the branch, not yet on main)
+Level 5, Expert, completes the course: looking after a network as a professional does. ext-rs5.js has units rs17 to rs20, 13 lessons, 97
+steps, 26 tasks. Who's allowed in: AAA with a RADIUS server and local users as the fallback, RADIUS and TACACS+ compared, test aaa,
+the order of methods and why a no is final, exec authorisation, login block-for with show login and its quiet-mode list, scrypt secrets,
+the web servers off, SNMPv3 and 802.1X in outline; build: locking R1 down. Wi-Fi on a wired network: bands, channels 1, 6 and 11, WPA2
+and WPA3, SSIDs as VLANs, a trunk or an access port for an access point, controllers and CAPWAP, PoE, option 43; build: staff and guest
+Wi-Fi with a wall between them. Backups and upgrades: TFTP copies, a merge against configure replace, archive, images, verify /md5, boot
+system, reload; build: an upgrade you can undo, with the undoing as its last stage. Networks run by programs: JSON, REST, RESTCONF and
+status codes, Ansible and idempotence, the three planes and controllers, settings in git; builds: an office from nothing, and the same
+office with three faults. Eight diagrams, four stages of A router of your own, four Try it for real cards, 54 more cases in rscases.json
+and t_rs5.js (50 tests).
+Engine (sim-rs.js, the parts headed Level 5): aaa new-model, method lists, radius server mode, test aaa, sign-ins over SSH and at the
+console through them; login block-for and its logs; algorithm-type; ip http server and secure-server; files in flash and on a TFTP server;
+copy with IOS's questions; configure replace; images with sizes and MD5s; boot system and reload; DHCP option. Set-ups gained @radius,
+@user, @tftp, @file and @guess (the file's header lists them). Copying a file into running-config now merges, as IOS does.
+A step may have `free: ['trunk', 'acl', 'nat']`: those settings may then differ from the model answer, because `verify` shows whether the
+fault is put right. The fault-finding build uses it, so a wider list or a trunk that carries every VLAN passes when it works. The judge now
+gives a standard list's line as it's typed (`permit 192.168.20.0 0.0.0.255`), not as show access-lists prints it. A `y` typed after
+`reload` answers the [confirm] and isn't taken for a command. A learn card with `norun` shows code from another system (JSON, YAML, a web
+request, archive) with no Run button, and check-rs.js skips it.
+Checked against Cisco's documents: AAA on an access server (10384), what aaa new-model does to login local (200173), RADIUS and TACACS+
+(13838), the hardening guide (13608: types 5, 7, 8 and 9, the web servers, exec-timeout, archive), login block-for's messages (226645),
+TFTP copies, configure replace and upgrades (46741, 49044), option 43 for access points, access-point ports, WPA3, RESTCONF on IOS XE
+17.3. Against others: ntc-templates for show power inline, Ansible's own pages for ios_vlans and the recap.
+Not confirmed at a source: the layout of show login and show login failures, "No authoritative response from any server.", what verify
+/md5 prints for a mismatch, and CAPWAP's ports (5246 and 5247), all from memory. The practice routers' images, sizes and MD5s are made up,
+and the lesson says so.
+Simpler than real: reload takes [confirm] as given, an access point is stood in for by a small switch, and TFTP prints one row of `!`.

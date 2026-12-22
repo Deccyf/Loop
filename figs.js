@@ -895,6 +895,51 @@ var LOOP_FIGS = (function () {
     'Check from the bottom up. A fault low down breaks every layer above it.',
     B(40, 150, 240, 40, 'cable and interface', 'k', 'show ip interface brief') + B(40, 104, 240, 40, 'switching', 'r', 'show vlan brief, interfaces trunk') +
     B(40, 58, 240, 40, 'routing', 'r', 'show ip route, ospf, traceroute') + B(40, 12, 240, 40, 'what filters', 'r', 'show access-lists') + A(20, 176, 20, 18, 'cool') + T(20, 190, 'start', 's m'));
+  F['rs-aaa'] = fig(320, 206, 'Sam signs in to router R1 over SSH. R1 asks SRV, the RADIUS server at 192.168.2.20, whether the name and password are right, and SRV answers yes or no. Under R1 is its own list of users, with admin on it, which is used only if SRV doesn’t answer.',
+    'The router asks the server. Its own users are for when no answer comes.',
+    B(6, 40, 74, 44, 'Sam', 'r', 'at a PC') + B(122, 40, 76, 44, 'R1', 'k', 'asks') + B(240, 40, 74, 44, 'SRV', 'k', 'RADIUS') +
+    A(80, 62, 120, 62) + A(198, 54, 238, 54) + A(240, 72, 200, 72, 'cool') + T(100, 26, 'ssh', 's mono m') + T(219, 26, 'yes or no?', 's m') +
+    L(160, 84, 160, 128, 'dash') + B(98, 128, 124, 40, 'own users', 'dash', 'admin') + T(168, 108, 'only if no answer', 's m l') + T(160, 190, 'group radius local', 's mono'));
+  F['rs-channels'] = fig(320, 158, 'The 2.4 GHz band, with channels 1 to 13 marked along it. Three humps stand side by side, over channels 1, 6 and 11, without touching. A dashed hump over channel 3 overlaps the humps on both sides of it.',
+    'Channels 1, 6 and 11 fit side by side. One on channel 3 would spoil two of them.',
+    (function () {
+      var x = function (c) { return 46 + (c - 1) * 20; }, hump = function (c, k) { var a = x(c); return '<path class="fl ' + k + '" style="fill:none" d="M' + (a - 40) + ' 104C' + (a - 36) + ' 34 ' + (a + 36) + ' 34 ' + (a + 40) + ' 104"/>'; };
+      var o = L(2, 104, 318, 104), c;
+      for (c = 1; c <= 13; c++) o += L(x(c), 104, x(c), 108) + T(x(c), 118, String(c), 's mono' + (c === 1 || c === 6 || c === 11 ? ' b' : ' m'));
+      return o + hump(1, 'k') + hump(6, 'k') + hump(11, 'k') + hump(3, 'dash') + T(x(1), 40, 'AP 1', 's b') + T(x(6), 40, 'AP 2', 's b') + T(x(11), 40, 'AP 3', 's b') + T(160, 142, 'each is about 20 MHz wide, four channels', 's m');
+    })());
+  F['rs-capwap'] = fig(320, 188, 'Two ways to connect an access point. On the left, with a controller: the access point is on an access port, and all its traffic goes through a CAPWAP tunnel to the controller, whose own port is a trunk. On the right, on its own: the access point puts each network’s traffic in its VLAN, so its port is a trunk.',
+    'With a controller, the AP’s port is an access port. On its own, it needs a trunk.',
+    T(80, 12, 'with a controller', 's b') + T(240, 12, 'on its own', 's b') + L(160, 6, 160, 182, 'dash') +
+    B(46, 24, 68, 32, 'AP', 'k') + B(46, 84, 68, 32, 'S1', 'r') + B(46, 144, 68, 32, 'WLC', 'k') + L(80, 56, 80, 84) + L(80, 116, 80, 144) + T(88, 70, 'access', 's m l') + T(88, 130, 'trunk', 's m l') +
+    A(38, 40, 38, 160, 'cool') + T(33, 100, 'tunnel', 's m e') +
+    B(206, 24, 68, 32, 'AP', 'k') + B(206, 84, 68, 32, 'S1', 'r') + L(240, 56, 240, 84) + T(248, 70, 'trunk', 's m l') + T(240, 134, 'VLANs 10 and 20,', 's m') + T(240, 150, 'and its own, untagged', 's m'));
+  F['rs-wifi'] = fig(320, 214, 'LAPTOP joins the Staff network and PHONE joins the Guest network, both on the access point AP1. A trunk goes from AP1 to switch S1, and another from S1 to router R1, which has a gateway for VLAN 10, 192.168.10.1, and one for VLAN 20, 192.168.20.1.',
+    'Two names in the air become two VLANs on the wire, and two gateways on the router.',
+    B(14, 8, 96, 40, 'LAPTOP', 'r', 'Staff') + B(210, 8, 96, 40, 'PHONE', 'r', 'Guest') + L(80, 48, 134, 72, 'dash') + L(240, 48, 186, 72, 'dash') + B(116, 72, 88, 32, 'AP1', 'k') +
+    L(160, 104, 160, 122) + T(168, 113, 'trunk', 's m l') + B(116, 122, 88, 30, 'S1', 'r') + L(160, 152, 160, 170) + T(168, 161, 'trunk', 's m l') + B(116, 170, 88, 34, 'R1', 'k') +
+    T(54, 180, 'VLAN 10', 's b') + T(54, 195, '192.168.10.1', 's mono m') + T(266, 180, 'VLAN 20', 's b') + T(266, 195, '192.168.20.1', 's mono m'));
+  F['rs-merge'] = fig(320, 222, 'The backup file has lines A and B. The router is running A and a wrong line, X. Copying the file in is a merge, and gives A, X and B: the wrong line stays. configure replace gives A and B, the same as the file.',
+    'A merge only adds. A replacement also takes away what isn’t in the file.',
+    B(90, 6, 140, 40, 'A  B', 'dash', 'the backup') + T(80, 66, 'running now', 's m') + T(240, 66, 'running now', 's m') + L(160, 56, 160, 214, 'dash') +
+    B(20, 76, 120, 32, 'A  X', 'r') + B(180, 76, 120, 32, 'A  X', 'r') + A(80, 110, 80, 156) + A(240, 110, 240, 156) + T(88, 132, 'copy', 's mono l') + T(248, 132, 'configure', 's mono l') + T(248, 144, 'replace', 's mono l') +
+    B(20, 158, 120, 32, 'A  X  B', 'r') + B(180, 158, 120, 32, 'A  B', 'k') + T(80, 206, 'X stays', 's b') + T(240, 206, 'X is gone', 's b'));
+  F['rs-api'] = fig(320, 132, 'A script on your computer sends router R1 a request over HTTPS, with a method, GET, and an address for the interface g0/1. R1 answers with a status code, 200, and the interface’s settings as JSON.',
+    'A request has a method and an address. The answer has a number, and often some data.',
+    B(6, 40, 82, 52, 'script', 'r', 'yours') + B(232, 40, 82, 52, 'R1', 'k', 'the router') + A(90, 54, 230, 54) + A(230, 80, 90, 80, 'cool') +
+    T(160, 42, 'GET …/interface=…', 's mono') + T(160, 96, '200 OK, and JSON', 's mono') + T(160, 120, 'over HTTPS, signed in', 's m'));
+  F['rs-planes'] = fig(320, 208, 'Two pictures. On the left, each router decides for itself: R1 and R2 both have a control plane above a data plane. On the right, a controller sits above two routers and decides for both, and the routers only move packets.',
+    'The control plane decides, the data plane moves. A controller can do the deciding for all.',
+    T(80, 12, 'each for itself', 's b') + T(240, 12, 'with a controller', 's b') + L(160, 6, 160, 200, 'dash') +
+    B(8, 48, 68, 36, 'control', 'k') + B(8, 90, 68, 36, 'data', 'r') + B(84, 48, 68, 36, 'control', 'k') + B(84, 90, 68, 36, 'data', 'r') + T(42, 142, 'R1', 's b') + T(118, 142, 'R2', 's b') + A(20, 162, 140, 162, 'cool') +
+    B(184, 30, 112, 38, 'controller', 'k', 'decides') + A(214, 70, 202, 100) + A(266, 70, 278, 100) + B(168, 102, 68, 36, 'data', 'r') + B(244, 102, 68, 36, 'data', 'r') + T(202, 152, 'R1', 's b') + T(278, 152, 'R2', 's b') + A(180, 170, 300, 170, 'cool') + T(80, 184, 'packets', 's m') + T(240, 190, 'packets', 's m'));
+  F['rs-office'] = fig(320, 232, 'The office’s plan. WEB, 198.51.100.10, is on the internet, behind the provider’s router at 203.0.113.1. R1 has 203.0.113.2 outside, and inside it is the gateway for VLAN 10, the staff, 192.168.10.1, and VLAN 20, the guests, 192.168.20.1. A trunk goes to switch S1, at 192.168.1.2. PC1 and PC2 are staff, and PC3 and PC4 are guests.',
+    'The plan: two VLANs, one trunk, and one way out.',
+    B(100, 6, 120, 30, 'WEB', 'dash') + L(160, 36, 160, 60) + T(168, 48, '203.0.113.0/30', 's mono m l') + B(110, 60, 100, 36, 'R1', 'k', 'NAT, DHCP') +
+    T(54, 70, 'VLAN 10', 's b') + T(54, 85, '192.168.10.1', 's mono m') + T(266, 70, 'VLAN 20', 's b') + T(266, 85, '192.168.20.1', 's mono m') +
+    L(160, 96, 160, 120) + T(168, 108, 'trunk', 's m l') + B(110, 120, 100, 36, 'S1', 'r', '192.168.1.2') +
+    L(122, 156, 40, 180) + L(142, 156, 116, 180) + L(178, 156, 204, 180) + L(198, 156, 280, 180) + B(6, 180, 68, 28, 'PC1') + B(82, 180, 68, 28, 'PC2') + B(170, 180, 68, 28, 'PC3') + B(246, 180, 68, 28, 'PC4') +
+    T(78, 222, 'staff', 's b') + T(242, 222, 'guests', 's b'));
   /* ── How computers work ── */
   F['cw-places'] = fig(320, 150, 'Four boxes in a row, holding the binary digits 1, 0, 1 and 1. Above them, from the left, is what each place is worth: 8, 4, 2 and 1, each twice the one to its right. Underneath, 1011 is worked out as 8 + 0 + 2 + 1, which is 11.',
     'In binary, each place is worth twice the one to its right, so 1011 is 8 + 2 + 1 = 11.',

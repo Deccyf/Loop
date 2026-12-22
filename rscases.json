@@ -1030,5 +1030,315 @@
   "code": "enable\nshow ip interface brief\nconfigure terminal\ninterface g0/2\nno shutdown\ndo show ip ospf interface brief\nrouter ospf 1\nno network 10.0.0.0 0.0.0.3 area 1\nnetwork 10.0.0.0 0.0.0.3 area 0\ninterface g0/2\nno ip access-group 10 out\nend",
   "ok": false,
   "msg": "nothing is saved"
+ },
+ {
+  "step": "rs17l1#10",
+  "code": "enable\nconfigure terminal\naaa new-model\nradius server OFFICE\naddress ipv4 192.168.2.20 auth-port 1812 acct-port 1813\nkey Loop-Key-7\nexit\naaa authentication login default local group radius\nend\ntest aaa group radius sam Green5Lamp legacy",
+  "ok": false,
+  "msg": "Sign-ins should be checked with the RADIUS server, then the"
+ },
+ {
+  "step": "rs17l1#10",
+  "code": "enable\nconfigure terminal\naaa new-model\nradius server OFFICE\naddress ipv4 192.168.2.20 auth-port 1812 acct-port 1813\nkey Loop-Key-7\nexit\nend\ntest aaa group radius sam Green5Lamp legacy",
+  "ok": false,
+  "msg": "Sign-ins should be checked with the RADIUS server, then the"
+ },
+ {
+  "step": "rs17l1#10",
+  "code": "enable\nconfigure terminal\naaa new-model\nradius server OFFICE\naddress ipv4 192.168.2.20\nkey Loop-Key-7\nexit\naaa authentication login default group radius local\nend\ntest aaa group radius sam Green5Lamp legacy",
+  "ok": false,
+  "msg": "The RADIUS server listens on ports 1812 and 1813, and the ro"
+ },
+ {
+  "step": "rs17l1#10",
+  "code": "enable\nconfigure terminal\naaa new-model\nradius server OFFICE\naddress ipv4 192.168.2.20 auth-port 1812 acct-port 1813\nkey loop-key-7\nexit\naaa authentication login default group radius local\nend\ntest aaa group radius sam Green5Lamp legacy",
+  "ok": false,
+  "msg": "The key for OFFICE isn’t the one the server has\\. It’s case-s"
+ },
+ {
+  "step": "rs17l1#10",
+  "code": "en\nconf t\naaa new-model\naaa authentication login default group radius local\nradius server OFFICE\nkey Loop-Key-7\naddress ipv4 192.168.2.20 auth-port 1812 acct-port 1813\nend\ntest aaa group radius sam Green5Lamp legacy",
+  "ok": true
+ },
+ {
+  "step": "rs17l1#10",
+  "code": "enable\nconfigure terminal\naaa new-model\nradius server OFFICE\naddress ipv4 192.168.2.20 auth-port 1812 acct-port 1813\nkey Loop-Key-7\nexit\naaa authentication login default group radius local\nend",
+  "ok": false,
+  "msg": "Your commands ran, but none of them showed what was asked fo"
+ },
+ {
+  "step": "rs17l2#10",
+  "code": "enable\nconfigure terminal\nlogin block-for 60 attempts 3 within 120\nlogin on-failure log\nno ip http server\nno ip http secure-server\nend\nshow login",
+  "ok": false,
+  "msg": "After 3 wrong passwords within 60 seconds, sign-ins should s"
+ },
+ {
+  "step": "rs17l2#10",
+  "code": "enable\nconfigure terminal\nlogin block-for 120 attempts 3 within 60\nlogin on-failure log\nno ip http server\nend\nshow login",
+  "ok": false,
+  "msg": "The router’s encrypted web page is still on\\. Turn it off wit"
+ },
+ {
+  "step": "rs17l2#10",
+  "code": "enable\nconfigure terminal\nlogin block-for 120 attempts 3 within 60\nno ip http server\nno ip http secure-server\nend\nshow login",
+  "ok": false,
+  "msg": "Failed sign-ins should be logged:"
+ },
+ {
+  "step": "rs17l2#10",
+  "code": "en\nconf t\nno ip http secure-server\nno ip http server\nlogin on-failure log\nlogin block-for 120 attempts 3 within 60\ndo show login",
+  "ok": true
+ },
+ {
+  "step": "rs17l3#2",
+  "code": "enable\nconfigure terminal\naaa new-model\nradius server OFFICE\naddress ipv4 192.168.2.20 auth-port 1812 acct-port 1813\nkey Loop-Key-7\nexit\naaa authentication login default group radius local\nend\ntest aaa group radius sam Green5Lamp legacy",
+  "ok": false,
+  "msg": "The user admin’s password is stored as an MD5 hash\\. Type it"
+ },
+ {
+  "step": "rs17l3#3",
+  "code": "enable\nconfigure terminal\nusername admin algorithm-type scrypt secret Blue7Kite\naaa new-model\nradius server OFFICE\naddress ipv4 192.168.2.20 auth-port 1812 acct-port 1813\nkey Loop-Key-7\nexit\naaa authentication login default group radius local\nend\ntest aaa group radius sam Green5Lamp legacy\nconfigure terminal\nip access-list standard ADMINS\npermit host 192.168.1.2\nexit\nlogin block-for 120 attempts 3 within 60\nlogin on-failure log\nend\nshow login",
+  "ok": false,
+  "msg": "While sign-ins are blocked, list ADMINS should still get in:"
+ },
+ {
+  "step": "rs17l3#3",
+  "code": "enable\nconfigure terminal\nusername admin algorithm-type scrypt secret Blue7Kite\naaa new-model\nradius server OFFICE\naddress ipv4 192.168.2.20 auth-port 1812 acct-port 1813\nkey Loop-Key-7\nexit\naaa authentication login default group radius local\nend\ntest aaa group radius sam Green5Lamp legacy\nconfigure terminal\nip access-list standard ADMINS\npermit 192.168.1.2\nexit\nlogin block-for 120 attempts 3 within 60\nlogin quiet-mode access-class ADMINS\nlogin on-failure log\nend\nshow login",
+  "ok": true
+ },
+ {
+  "step": "rs17l3#4",
+  "code": "enable\nconfigure terminal\nusername admin algorithm-type scrypt secret Blue7Kite\naaa new-model\nradius server OFFICE\naddress ipv4 192.168.2.20 auth-port 1812 acct-port 1813\nkey Loop-Key-7\nexit\naaa authentication login default group radius local\nend\ntest aaa group radius sam Green5Lamp legacy\nconfigure terminal\nip access-list standard ADMINS\npermit host 192.168.1.2\nexit\nlogin block-for 120 attempts 3 within 60\nlogin quiet-mode access-class ADMINS\nlogin on-failure log\nend\nshow login\nconfigure terminal\nno ip http server\nno ip http secure-server\nline vty 0 4\nexec-timeout 0 5\nend\ncopy running-config startup-config",
+  "ok": false,
+  "msg": "On the remote lines \\(vty 0 to 4\\), the time-out should be"
+ },
+ {
+  "step": "rs17l3#4",
+  "code": "enable\nconfigure terminal\nusername admin algorithm-type scrypt secret Blue7Kite\naaa new-model\nradius server OFFICE\naddress ipv4 192.168.2.20 auth-port 1812 acct-port 1813\nkey Loop-Key-7\nexit\naaa authentication login default group radius local\nend\ntest aaa group radius sam Green5Lamp legacy\nconfigure terminal\nip access-list standard ADMINS\npermit host 192.168.1.2\nexit\nlogin block-for 120 attempts 3 within 60\nlogin quiet-mode access-class ADMINS\nlogin on-failure log\nend\nshow login\nconfigure terminal\nno ip http server\nno ip http secure-server\nline vty 0 4\nexec-timeout 5 0\nend\nwr",
+  "ok": true
+ },
+ {
+  "step": "rs17l3#4",
+  "code": "enable\nconfigure terminal\nusername admin algorithm-type scrypt secret Blue7Kite\naaa new-model\nradius server OFFICE\naddress ipv4 192.168.2.20 auth-port 1812 acct-port 1813\nkey Loop-Key-7\nexit\naaa authentication login default group radius local\nend\ntest aaa group radius sam Green5Lamp legacy\nconfigure terminal\nip access-list standard ADMINS\npermit host 192.168.1.2\nexit\nlogin block-for 120 attempts 3 within 60\nlogin quiet-mode access-class ADMINS\nlogin on-failure log\nend\nshow login\nconfigure terminal\nno ip http server\nno ip http secure-server\nline vty 0 4\nexec-timeout 5 0\nend",
+  "ok": false,
+  "msg": "Everything’s set, but nothing is saved yet, so a restart wou"
+ },
+ {
+  "step": "rs18l1#9",
+  "code": "enable\nconfigure terminal\nvlan 10\nname STAFF\nvlan 20\nname guests\nvlan 99\nname APS\nend\nshow vlan brief",
+  "ok": false,
+  "msg": "VLAN 20 should be called GUESTS, and it’s called guests\\. Go"
+ },
+ {
+  "step": "rs18l2#9",
+  "code": "enable\nconfigure terminal\ninterface g0/2\nswitchport mode trunk\nswitchport trunk allowed vlan 10,20,99\nend\nshow interfaces trunk",
+  "ok": false,
+  "msg": "On GigabitEthernet0/2, the native VLAN should be 99, and it’"
+ },
+ {
+  "step": "rs18l2#9",
+  "code": "enable\nconfigure terminal\ninterface g0/2\nswitchport mode trunk\nswitchport trunk native vlan 99\nswitchport trunk allowed vlan 10,99\nend\nshow interfaces trunk",
+  "ok": false,
+  "msg": "GigabitEthernet0/2 should carry only VLANs 10,20,99, and it"
+ },
+ {
+  "step": "rs18l2#9",
+  "code": "en\nconf t\nint g0/2\nswitchport trunk allowed vlan 99,10,20\nswitchport trunk native vlan 99\nswitchport mode trunk\ndo sh int trunk",
+  "ok": true
+ },
+ {
+  "step": "rs18l3#2",
+  "code": "enable\nconfigure terminal\ninterface g0/0\nno shutdown\ninterface g0/0.10\nencapsulation dot1Q 10\nip address 192.168.10.1 255.255.255.0\ninterface g0/0.20\nencapsulation dot1Q 30\nip address 192.168.20.1 255.255.255.0\ninterface g0/0.99\nencapsulation dot1Q 99\nip address 192.168.99.1 255.255.255.0\nend\nshow ip interface brief",
+  "ok": false,
+  "msg": "GigabitEthernet0/0\\.20 should carry VLAN 20’s tag\\. Inside it,"
+ },
+ {
+  "step": "rs18l3#3",
+  "code": "enable\nconfigure terminal\ninterface g0/0\nno shutdown\ninterface g0/0.10\nencapsulation dot1Q 10\nip address 192.168.10.1 255.255.255.0\ninterface g0/0.20\nencapsulation dot1Q 20\nip address 192.168.20.1 255.255.255.0\ninterface g0/0.99\nencapsulation dot1Q 99\nip address 192.168.99.1 255.255.255.0\nend\nshow ip interface brief\nconfigure terminal\nip dhcp excluded-address 192.168.10.1 192.168.10.9\nip dhcp excluded-address 192.168.20.1 192.168.20.9\nip dhcp pool STAFF\nnetwork 192.168.10.0 255.255.255.0\ndefault-router 192.168.10.1\ndns-server 1.1.1.1\nip dhcp pool GUESTS\nnetwork 192.168.20.0 255.255.255.0\ndefault-router 192.168.10.1\ndns-server 1.1.1.1\nend",
+  "ok": false,
+  "msg": "The pool GUESTS should give each PC the gateway 192\\.168\\.20\\.1"
+ },
+ {
+  "step": "rs18l3#3",
+  "code": "enable\nconfigure terminal\ninterface g0/0\nno shutdown\ninterface g0/0.10\nencapsulation dot1Q 10\nip address 192.168.10.1 255.255.255.0\ninterface g0/0.20\nencapsulation dot1Q 20\nip address 192.168.20.1 255.255.255.0\ninterface g0/0.99\nencapsulation dot1Q 99\nip address 192.168.99.1 255.255.255.0\nend\nshow ip interface brief\nconfigure terminal\nip dhcp excluded-address 192.168.10.1 192.168.10.9\nip dhcp pool STAFF\nnetwork 192.168.10.0 255.255.255.0\ndefault-router 192.168.10.1\ndns-server 1.1.1.1\nip dhcp pool GUESTS\nnetwork 192.168.20.0 255.255.255.0\ndefault-router 192.168.20.1\ndns-server 1.1.1.1\nend",
+  "ok": false,
+  "msg": "DHCP should keep back the addresses from 192\\.168\\.20\\.1 to 192"
+ },
+ {
+  "step": "rs18l3#4",
+  "code": "enable\nconfigure terminal\ninterface g0/0\nno shutdown\ninterface g0/0.10\nencapsulation dot1Q 10\nip address 192.168.10.1 255.255.255.0\ninterface g0/0.20\nencapsulation dot1Q 20\nip address 192.168.20.1 255.255.255.0\ninterface g0/0.99\nencapsulation dot1Q 99\nip address 192.168.99.1 255.255.255.0\nend\nshow ip interface brief\nconfigure terminal\nip dhcp excluded-address 192.168.10.1 192.168.10.9\nip dhcp excluded-address 192.168.20.1 192.168.20.9\nip dhcp pool STAFF\nnetwork 192.168.10.0 255.255.255.0\ndefault-router 192.168.10.1\ndns-server 1.1.1.1\nip dhcp pool GUESTS\nnetwork 192.168.20.0 255.255.255.0\ndefault-router 192.168.20.1\ndns-server 1.1.1.1\nend\nconfigure terminal\nip access-list extended GUESTS\ndeny ip 192.168.20.0 0.0.0.255 192.168.10.0 0.0.0.255\ndeny ip 192.168.20.0 0.0.0.255 192.168.99.0 0.0.0.255\ninterface g0/0.20\nip access-group GUESTS in\nend\ncopy running-config startup-config",
+  "ok": false,
+  "msg": "Access list GUESTS is missing a line after its first 2:"
+ },
+ {
+  "step": "rs18l3#4",
+  "code": "enable\nconfigure terminal\ninterface g0/0\nno shutdown\ninterface g0/0.10\nencapsulation dot1Q 10\nip address 192.168.10.1 255.255.255.0\ninterface g0/0.20\nencapsulation dot1Q 20\nip address 192.168.20.1 255.255.255.0\ninterface g0/0.99\nencapsulation dot1Q 99\nip address 192.168.99.1 255.255.255.0\nend\nshow ip interface brief\nconfigure terminal\nip dhcp excluded-address 192.168.10.1 192.168.10.9\nip dhcp excluded-address 192.168.20.1 192.168.20.9\nip dhcp pool STAFF\nnetwork 192.168.10.0 255.255.255.0\ndefault-router 192.168.10.1\ndns-server 1.1.1.1\nip dhcp pool GUESTS\nnetwork 192.168.20.0 255.255.255.0\ndefault-router 192.168.20.1\ndns-server 1.1.1.1\nend\nconfigure terminal\nip access-list extended GUESTS\ndeny ip 192.168.20.0 0.0.0.255 192.168.10.0 0.0.0.255\ndeny ip 192.168.20.0 0.0.0.255 192.168.99.0 0.0.0.255\npermit ip any any\ninterface g0/0.20\nip access-group GUESTS out\nend\ncopy running-config startup-config",
+  "ok": false,
+  "msg": "GigabitEthernet0/0\\.20 should check access list GUESTS on the"
+ },
+ {
+  "step": "rs19l1#8",
+  "code": "enable\ncopy running-config tftp:\n192.168.2.20\nbackup\ncopy running-config flash:before-change\nbefore-change\nshow flash:",
+  "ok": false,
+  "msg": "There should be a copy of R1’s settings on the server at 192"
+ },
+ {
+  "step": "rs19l1#8",
+  "code": "enable\ncopy running-config tftp:\n192.168.2.20\nr1-confg\nshow flash:",
+  "ok": false,
+  "msg": "There should be a copy of the settings in R1’s flash, called"
+ },
+ {
+  "step": "rs19l1#8",
+  "code": "en\ncopy run tftp:\n192.168.2.20\n\ncopy run flash:before-change\n\nshow flash",
+  "ok": true
+ },
+ {
+  "step": "rs19l1#9",
+  "code": "enable\ncopy tftp: running-config\n192.168.2.20\nr1-confg\nrunning-config",
+  "ok": false,
+  "msg": "GigabitEthernet0/1 shouldn’t have a description\\."
+ },
+ {
+  "step": "rs19l1#9",
+  "code": "en\nconf t\nno ip route 0.0.0.0 0.0.0.0 192.168.2.99\nint g0/1\nno description\nend",
+  "ok": true
+ },
+ {
+  "step": "rs19l2#9",
+  "code": "enable\nverify /md5 flash:practice-router-2.bin a94f27d3c05b8e61f7702ec49d1b6538\nconfigure terminal\nboot system flash:practice-router.bin\nboot system flash:practice-router-2.bin\nend\nwrite memory",
+  "ok": false,
+  "msg": "At the next restart, the device should try practice-router-2"
+ },
+ {
+  "step": "rs19l2#9",
+  "code": "enable\nconfigure terminal\nboot system flash:practice-router-2.bin\nboot system flash:practice-router.bin\nend\nwrite memory",
+  "ok": false,
+  "msg": "Check the new image against its MD5 as well:"
+ },
+ {
+  "step": "rs19l2#9",
+  "code": "enable\nverify /md5 flash:practice-router-2.bin a94f27d3c05b8e61f7702ec49d1b6538\nconfigure terminal\nboot system flash:practice-router-2.bin\nboot system flash:practice-router.bin\nend",
+  "ok": false,
+  "msg": "Everything’s set, but nothing is saved yet, so a restart wou"
+ },
+ {
+  "step": "rs19l3#4",
+  "code": "enable\ncopy running-config tftp:\n192.168.2.20\nr1-confg\ncopy tftp: flash:\n192.168.2.20\npractice-router-2.bin\npractice-router-2.bin\nshow flash:\nverify /md5 flash:practice-router-2.bin a94f27d3c05b8e61f7702ec49d1b6538\nconfigure terminal\nboot system flash:practice-router-2.bin\nboot system flash:practice-router.bin\nend\nwrite memory\nshow version",
+  "ok": false,
+  "msg": "R1 is still running practice-router\\.bin, and it should be ru"
+ },
+ {
+  "step": "rs19l3#4",
+  "code": "enable\ncopy running-config tftp:\n192.168.2.20\nr1-confg\ncopy tftp: flash:\n192.168.2.20\npractice-router-2.bin\npractice-router-2.bin\nshow flash:\nverify /md5 flash:practice-router-2.bin a94f27d3c05b8e61f7702ec49d1b6538\nconfigure terminal\nboot system flash:practice-router-2.bin\nboot system flash:practice-router.bin\nend\nwrite memory\nreload\ny\nenable\nshow version",
+  "ok": true
+ },
+ {
+  "step": "rs19l3#5",
+  "code": "enable\ncopy running-config tftp:\n192.168.2.20\nr1-confg\ncopy tftp: flash:\n192.168.2.20\npractice-router-2.bin\npractice-router-2.bin\nshow flash:\nverify /md5 flash:practice-router-2.bin a94f27d3c05b8e61f7702ec49d1b6538\nconfigure terminal\nboot system flash:practice-router-2.bin\nboot system flash:practice-router.bin\nend\nwrite memory\nreload\nenable\nshow version\nconfigure terminal\nno boot system\nboot system flash:practice-router.bin\nend\nwr\nreload\nen\nsh ver",
+  "ok": true
+ },
+ {
+  "step": "rs19l3#5",
+  "code": "enable\ncopy running-config tftp:\n192.168.2.20\nr1-confg\ncopy tftp: flash:\n192.168.2.20\npractice-router-2.bin\npractice-router-2.bin\nshow flash:\nverify /md5 flash:practice-router-2.bin a94f27d3c05b8e61f7702ec49d1b6538\nconfigure terminal\nboot system flash:practice-router-2.bin\nboot system flash:practice-router.bin\nend\nwrite memory\nreload\nenable\nshow version\nshow version",
+  "ok": false,
+  "msg": "At the next restart, the device should try practice-router\\.b"
+ },
+ {
+  "step": "rs20l1#9",
+  "code": "enable\nconfigure terminal\ninterface g0/1\nip address 192.168.2.1 255.255.255.0\nno shutdown\nend\nshow ip interface brief",
+  "ok": false,
+  "msg": "GigabitEthernet0/1 should have the description “Server room”"
+ },
+ {
+  "step": "rs20l1#9",
+  "code": "enable\nconfigure terminal\ninterface g0/1\ndescription Server room\nip address 192.168.2.1 255.255.255.0\nend\nshow ip interface brief",
+  "ok": false,
+  "msg": "GigabitEthernet0/1 is still shut down\\. Bring it up with"
+ },
+ {
+  "step": "rs20l2#9",
+  "code": "enable\nshow vlan brief\nconfigure terminal\nvlan 30\nname VOICE\nend\nshow vlan brief",
+  "ok": false,
+  "msg": "VLAN 20 should be called GUESTS, and it’s called Visitors\\. G"
+ },
+ {
+  "step": "rs20l2#9",
+  "code": "enable\nshow vlan brief\nconfigure terminal\nvlan 10\nname STAFF\nvlan 20\nname GUESTS\nvlan 30\nname VOICE\nend\nshow vlan brief",
+  "ok": true
+ },
+ {
+  "step": "rs20l3#2",
+  "code": "enable\nconfigure terminal\ninterface g0/0\nip address 192.168.1.1 255.255.255.0\nno shutdown\nend\nssh -l admin 192.168.1.2\nBlue7Kite\nconfigure terminal\nvlan 10\nname STAFF\nvlan 20\nname GUESTS\ninterface range fa0/1 - 2\nswitchport mode access\nswitchport access vlan 10\ninterface range fa0/3 - 4\nswitchport mode access\nswitchport access vlan 20\ninterface g0/1\nend\nwrite memory\nexit",
+  "ok": false,
+  "msg": "On S1: Port GigabitEthernet0/1 should be set as a trunk port"
+ },
+ {
+  "step": "rs20l3#2",
+  "code": "enable\nconfigure terminal\ninterface g0/0\nip address 192.168.1.1 255.255.255.0\nno shutdown\nend\nssh -l admin 192.168.1.2\nBlue7Kite\nconfigure terminal\nvlan 10\nname STAFF\nvlan 20\nname GUESTS\ninterface range fa0/1 - 2\nswitchport mode access\nswitchport access vlan 10\ninterface range fa0/3 - 4\nswitchport mode access\nswitchport access vlan 20\ninterface g0/1\nswitchport mode trunk\nend\nexit",
+  "ok": false,
+  "msg": "On S1: What’s saved isn’t the latest\\. Save again once everyt"
+ },
+ {
+  "step": "rs20l3#4",
+  "code": "enable\nconfigure terminal\ninterface g0/0\nip address 192.168.1.1 255.255.255.0\nno shutdown\nend\nssh -l admin 192.168.1.2\nBlue7Kite\nconfigure terminal\nvlan 10\nname STAFF\nvlan 20\nname GUESTS\ninterface range fa0/1 - 2\nswitchport mode access\nswitchport access vlan 10\ninterface range fa0/3 - 4\nswitchport mode access\nswitchport access vlan 20\ninterface g0/1\nswitchport mode trunk\nend\nwrite memory\nexit\nconfigure terminal\ninterface g0/0.10\nencapsulation dot1Q 10\nip address 192.168.10.1 255.255.255.0\ninterface g0/0.20\nencapsulation dot1Q 20\nip address 192.168.20.1 255.255.255.0\nexit\nip dhcp excluded-address 192.168.10.1 192.168.10.9\nip dhcp excluded-address 192.168.20.1 192.168.20.9\nip dhcp pool STAFF\nnetwork 192.168.10.0 255.255.255.0\ndefault-router 192.168.10.1\ndns-server 1.1.1.1\nip dhcp pool GUESTS\nnetwork 192.168.20.0 255.255.255.0\ndefault-router 192.168.20.1\ndns-server 1.1.1.1\nend\nconfigure terminal\ninterface g0/2\nip address 203.0.113.2 255.255.255.252\nip nat outside\nno shutdown\ninterface g0/0.10\nip nat inside\ninterface g0/0.20\nip nat inside\nexit\naccess-list 1 permit 192.168.10.0 0.0.0.255\naccess-list 1 permit 192.168.20.0 0.0.0.255\nip nat inside source list 1 interface g0/2 overload\nend",
+  "ok": false,
+  "msg": "The router needs the route"
+ },
+ {
+  "step": "rs20l3#4",
+  "code": "enable\nconfigure terminal\ninterface g0/0\nip address 192.168.1.1 255.255.255.0\nno shutdown\nend\nssh -l admin 192.168.1.2\nBlue7Kite\nconfigure terminal\nvlan 10\nname STAFF\nvlan 20\nname GUESTS\ninterface range fa0/1 - 2\nswitchport mode access\nswitchport access vlan 10\ninterface range fa0/3 - 4\nswitchport mode access\nswitchport access vlan 20\ninterface g0/1\nswitchport mode trunk\nend\nwrite memory\nexit\nconfigure terminal\ninterface g0/0.10\nencapsulation dot1Q 10\nip address 192.168.10.1 255.255.255.0\ninterface g0/0.20\nencapsulation dot1Q 20\nip address 192.168.20.1 255.255.255.0\nexit\nip dhcp excluded-address 192.168.10.1 192.168.10.9\nip dhcp excluded-address 192.168.20.1 192.168.20.9\nip dhcp pool STAFF\nnetwork 192.168.10.0 255.255.255.0\ndefault-router 192.168.10.1\ndns-server 1.1.1.1\nip dhcp pool GUESTS\nnetwork 192.168.20.0 255.255.255.0\ndefault-router 192.168.20.1\ndns-server 1.1.1.1\nend\nconfigure terminal\ninterface g0/2\nip address 203.0.113.2 255.255.255.252\nip nat outside\nno shutdown\ninterface g0/0.10\nip nat inside\ninterface g0/0.20\nip nat inside\nexit\nip route 0.0.0.0 0.0.0.0 203.0.113.1\naccess-list 1 permit 192.168.10.0 0.0.0.255\nip nat inside source list 1 interface g0/2 overload\nend",
+  "ok": false,
+  "msg": "Access list 1 is missing a line after its first 1:"
+ },
+ {
+  "step": "rs20l3#5",
+  "code": "enable\nconfigure terminal\ninterface g0/0\nip address 192.168.1.1 255.255.255.0\nno shutdown\nend\nssh -l admin 192.168.1.2\nBlue7Kite\nconfigure terminal\nvlan 10\nname STAFF\nvlan 20\nname GUESTS\ninterface range fa0/1 - 2\nswitchport mode access\nswitchport access vlan 10\ninterface range fa0/3 - 4\nswitchport mode access\nswitchport access vlan 20\ninterface g0/1\nswitchport mode trunk\nend\nwrite memory\nexit\nconfigure terminal\ninterface g0/0.10\nencapsulation dot1Q 10\nip address 192.168.10.1 255.255.255.0\ninterface g0/0.20\nencapsulation dot1Q 20\nip address 192.168.20.1 255.255.255.0\nexit\nip dhcp excluded-address 192.168.10.1 192.168.10.9\nip dhcp excluded-address 192.168.20.1 192.168.20.9\nip dhcp pool STAFF\nnetwork 192.168.10.0 255.255.255.0\ndefault-router 192.168.10.1\ndns-server 1.1.1.1\nip dhcp pool GUESTS\nnetwork 192.168.20.0 255.255.255.0\ndefault-router 192.168.20.1\ndns-server 1.1.1.1\nend\nconfigure terminal\ninterface g0/2\nip address 203.0.113.2 255.255.255.252\nip nat outside\nno shutdown\ninterface g0/0.10\nip nat inside\ninterface g0/0.20\nip nat inside\nexit\nip route 0.0.0.0 0.0.0.0 203.0.113.1\naccess-list 1 permit 192.168.10.0 0.0.0.255\naccess-list 1 permit 192.168.20.0 0.0.0.255\nip nat inside source list 1 interface g0/2 overload\nend\nconfigure terminal\nip access-list extended GUESTS\ndeny ip 192.168.20.0 0.0.0.255 192.168.10.0 0.0.0.255\ndeny ip 192.168.20.0 0.0.0.255 192.168.1.0 0.0.0.255\ninterface g0/0.20\nip access-group GUESTS in\nend\nwrite memory",
+  "ok": false,
+  "msg": "Access list GUESTS is missing a line after its first 2:"
+ },
+ {
+  "step": "rs20l4#3",
+  "code": "enable\nssh -l admin 192.168.1.2\nBlue7Kite\nshow vlan brief\nshow interfaces trunk\nconfigure terminal\ninterface g0/1\nswitchport trunk allowed vlan 20\nend\nwrite memory\nexit",
+  "ok": false,
+  "msg": "PC3 should get an address, with PC1 still getting one and re"
+ },
+ {
+  "step": "rs20l4#3",
+  "code": "enable\nssh -l admin 192.168.1.2\nBlue7Kite\nshow vlan brief\nshow interfaces trunk\nconfigure terminal\ninterface g0/1\nswitchport trunk allowed vlan 1,10,20\nend\nwrite memory\nexit",
+  "ok": true
+ },
+ {
+  "step": "rs20l4#3",
+  "code": "enable\nssh -l admin 192.168.1.2\nBlue7Kite\nshow vlan brief\nshow interfaces trunk\nconfigure terminal\ninterface g0/1\nno switchport trunk allowed vlan\nend\nwrite memory\nexit",
+  "ok": true
+ },
+ {
+  "step": "rs20l4#4",
+  "code": "enable\nssh -l admin 192.168.1.2\nBlue7Kite\nshow vlan brief\nshow interfaces trunk\nconfigure terminal\ninterface g0/1\nswitchport trunk allowed vlan add 20\nend\nwrite memory\nexit\nshow running-config | section dhcp\nconfigure terminal\nip dhcp pool GUESTS\ndefault-router 192.168.10.1\nend",
+  "ok": false,
+  "msg": "The pool GUESTS should give each PC the gateway 192\\.168\\.20\\.1"
+ },
+ {
+  "step": "rs20l4#5",
+  "code": "enable\nssh -l admin 192.168.1.2\nBlue7Kite\nshow vlan brief\nshow interfaces trunk\nconfigure terminal\ninterface g0/1\nswitchport trunk allowed vlan add 20\nend\nwrite memory\nexit\nshow running-config | section dhcp\nconfigure terminal\nip dhcp pool GUESTS\ndefault-router 192.168.20.1\nend\nshow running-config | include nat\nshow access-lists\nconfigure terminal\naccess-list 1 permit 192.168.0.0 0.0.255.255\nend\nwrite memory",
+  "ok": true
+ },
+ {
+  "step": "rs20l4#5",
+  "code": "enable\nssh -l admin 192.168.1.2\nBlue7Kite\nshow vlan brief\nshow interfaces trunk\nconfigure terminal\ninterface g0/1\nswitchport trunk allowed vlan add 20\nend\nwrite memory\nexit\nshow running-config | section dhcp\nconfigure terminal\nip dhcp pool GUESTS\ndefault-router 192.168.20.1\nend\nshow running-config | include nat\nshow access-lists\nconfigure terminal\nno access-list 1\naccess-list 1 permit 192.168.10.0 0.0.0.255\naccess-list 1 permit 192.168.20.0 0.0.0.255\nend\nwrite memory",
+  "ok": true
+ },
+ {
+  "step": "rs20l4#5",
+  "code": "enable\nssh -l admin 192.168.1.2\nBlue7Kite\nshow vlan brief\nshow interfaces trunk\nconfigure terminal\ninterface g0/1\nswitchport trunk allowed vlan add 20\nend\nwrite memory\nexit\nshow running-config | section dhcp\nconfigure terminal\nip dhcp pool GUESTS\ndefault-router 192.168.20.1\nend\nshow running-config | include nat\nshow access-lists\nconfigure terminal\nno access-list 1\naccess-list 1 permit 192.168.10.0 0.0.0.255\nend\nwrite memory",
+  "ok": false,
+  "msg": "PC1 and PC3 don’t both reach WEB yet\\. Private addresses only"
+ },
+ {
+  "step": "rs20l4#5",
+  "code": "enable\nssh -l admin 192.168.1.2\nBlue7Kite\nshow vlan brief\nshow interfaces trunk\nconfigure terminal\ninterface g0/1\nswitchport trunk allowed vlan add 20\nend\nexit\nshow running-config | section dhcp\nconfigure terminal\nip dhcp pool GUESTS\ndefault-router 192.168.20.1\nend\nshow running-config | include nat\nshow access-lists\nconfigure terminal\naccess-list 1 permit 192.168.10.0 0.0.0.255\nend",
+  "ok": false,
+  "msg": "What’s saved isn’t the latest\\. Save again once everything is"
  }
 ]
