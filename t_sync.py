@@ -66,12 +66,13 @@ with sync_playwright() as p:
             if (l.build) { const c = l.steps.filter(s => s.sol).pop(); X.proj[l.id] = c ? c.sol + '\\n// mine' : 'mine'; } });
           X.days[LOOP_LOGIC.dkey(new Date())] = 20; X.pg.py = 'print("kept")\\n'; }""")
         builds = pg.evaluate("Object.keys(window.__loop.state().proj).length")
+        courses = sorted(pg.evaluate("[...new Set(window.__loop.all().map(l => l.course.id))]"))
         pg.evaluate("window.__loop.saveNow()"); pg.wait_for_timeout(1500)
         names = sorted(k.rsplit('/', 1)[1] for k in st.docs)
         size = {k.rsplit('/', 1)[1]: len(v.encode()) for k, v in st.docs.items()}
         check('there are more builds than the 60 that used to be kept', builds > 300, builds)
         check('a learner who has finished everything can still save to the account: no document is over the limit', not st.too_big and size.get('progress', 0) > 100000, (st.too_big, size.get('progress')))
-        check('the builds are kept by course, and the Playground apart', 'playground' in names and len([n for n in names if n.startswith('builds-')]) == 21, names)
+        check('the builds are kept by course, and the Playground apart', 'playground' in names and [n[7:] for n in names if n.startswith('builds-')] == courses, names)
         check('the progress document holds neither', 'proj' not in doc(st, 'progress')['state'] and 'pg' not in doc(st, 'progress')['state'])
         n0 = len(st.writes); pg.evaluate("() => { window.__loop.state().sound = true; window.__loop.saveNow(); }"); pg.wait_for_timeout(400)
         check('a small change writes only the part it is in', st.writes[n0:] == ['progress'], st.writes[n0:])

@@ -3153,5 +3153,6 @@ and `rs-secure` (Routers and switches) were drawn plain. Now green and red.
 and how 5.1 and 7 sit side by side. No page read there mentions the Recycle Bin, or says outright that `-Scope CurrentUser` needs no administrator.
 Tests: `t_ps.js` (134), `check-ps.js` (109 steps, 23 tasks) with 123 other answers in `pscases.json`; all 14 lessons walked right, wrong and in the
 script view.
+The full suite passed on cf4672b but for one check in `t_sync.py`, which expected exactly 21 courses. It now counts the app's own courses.
 **Next, if wanted:** Levels 2 to 5. Functions, `try` and `catch`, CSV files and
 `Invoke-Command` are in the engine already, from IT support Level 5. Modules, regular expressions' own cmdlets (`Select-String`) and JSON are not.
