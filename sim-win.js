@@ -1582,7 +1582,7 @@ var LOOP_WIN = (function () {
     if (v._e !== undefined) return v._e;
     if (v._d !== undefined) return v._d;
     if (v.k === 'sb') return v.src;
-    if (v.cls9 && v.cls9.says) return says9(v); if (v.t === 'Overload9') return v.OverloadDefinitions || prop(v, 'OverloadDefinitions');
+    if (v.cls9 && v.cls9.says) return says9(v); if (v._t === 'Overload9') return prop(v, 'OverloadDefinitions');
     if (isObj(v)) return v.str || (v._t === PSCO ? '@{' + keys(v.p).map(function (k) { return k + '=' + cell(v.p[k]); }).join('; ') + '}' : v._t);
     if (v._hash) return 'System.Collections.Hashtable';
     return String(v);
@@ -6760,6 +6760,25 @@ var LOOP_WIN = (function () {
   /* ── how long it takes ── The practice PC doesn't time itself: each kind of work a script does adds to a count of seconds, from what
      Microsoft's page on performance measured and from trying the same things in PowerShell. So the figures come out the same for everybody,
      and they aren't your PC's. Under a hundredth of a second is lost in the time that measuring takes. */
+  /* What two lists don't have in common: what only the second has first (=>), then what only the first has (<=). Objects need -Property, or all of them look alike. */
+  def7('Compare-Object', 'u', { pos: ['ReferenceObject', 'DifferenceObject'], named: ['Property', 'SyncWindow'], sw: ['IncludeEqual', 'ExcludeDifferent', 'PassThru', 'CaseSensitive'] }, function (el, ctx, input) {
+    var b = bind(el, this.spec, ctx), must = function (n) { var v = n === 'DifferenceObject' && b[n] === undefined && input && input.length ? input : b[n]; if (v === undefined || v === null) ctx.stop(el, 'Cannot bind argument to parameter \'' + n + '\' because it is null.', 'InvalidData: (:) [Compare-Object], ParameterBindingValidationException', 'ParameterArgumentValidationErrorNullNotAllowed,' + CLASS('Compare-Object')); return flat(v); };
+    var l = must('ReferenceObject'), r = must('DifferenceObject'), by = b.Property === undefined ? null : names(b.Property), out = [], left = [], right = [], j, hit;
+    var alike = function (x, y) { if (!by) return isObj(x) && isObj(y) && x._t === PSCO ? true : isObj(x) || isObj(y) ? cell(x) === cell(y) : compare('eq', x, y, b.CaseSensitive) === true; return by.every(function (p) { var u = prop(x, p), v = prop(y, p); u = u === undefined ? null : u; v = v === undefined ? null : v; return compare('eq', u, v, b.CaseSensitive) === true; }); };
+    var row = function (x, side) { var o = {}; if (b.PassThru && isObj(x)) { keys(x.p).forEach(function (k) { o[k] = x.p[k]; }); } else if (by) by.forEach(function (p) { var v = prop(x, p); o[p] = v === undefined ? null : v; }); else o.InputObject = x; o.SideIndicator = side; return obj(b.PassThru && isObj(x) ? x._t : PSCO, o); };
+    var find = function (x, list) { for (var k = 0; k < list.length; k++) if (alike(x, list[k])) { list.splice(k, 1); return true; } return false; };
+    ctx.pc.work9 += 2e-5 * (l.length + r.length);
+    for (j = 0; j < Math.max(l.length, r.length); j++) {
+      if (j < l.length && j < r.length && alike(l[j], r[j])) { if (b.IncludeEqual) out.push(row(l[j], '==')); continue; }
+      if (j < l.length) { if (find(l[j], right)) { if (b.IncludeEqual) out.push(row(l[j], '==')); } else left.push(l[j]); } if (j < r.length) { hit = find(r[j], left); if (hit) { if (b.IncludeEqual) out.push(row(r[j], '==')); } else right.push(r[j]); }
+    }
+    return b.ExcludeDifferent ? out : out.concat(right.map(function (x) { return row(x, '=>'); }), left.map(function (x) { return row(x, '<='); }));
+  });
+  ALIAS.compare = ALIAS.diff = 'Compare-Object';
+  /* To the screen, whatever else is going on: inside Measure-Command, say. */
+  ['Out-Host', 'Out-Default'].forEach(function (name) {
+    def7(name, 'c', { named: ['InputObject'], sw: ['Paging'] }, function (el, ctx, input) { var b = bind(el, this.spec, ctx), l = b.InputObject === undefined ? input || [] : flat(b.InputObject), t = outDefault(l.filter(function (x) { return !(x && x._host !== undefined); })); return l.filter(function (x) { return x && x._host !== undefined; }).concat(t ? [{ _host: t.replace(/\n$/, '') }] : []); });
+  });
   more7('Measure-Command', function (el, ctx, input, old) {
     var pc = ctx.pc, was = pc.work9, got = old(), w = pc.work9 - was; return w < 0.01 || !isObj(got[0]) ? got : [span7(Math.round((got[0].p.TotalSeconds + w) * 1e4) / 1e4)];
   });
@@ -6770,7 +6789,7 @@ var LOOP_WIN = (function () {
   var BIKES9 = null, bikes9 = function () {
     if (BIKES9) return BIKES9; var r = 20261209, next = function (n) { r = (r * 1103515245 + 12345) % 2147483648; return Math.floor(r / 65536) % n; }, b = [], t = [], i, docks = ['Station', 'Market Square', 'Mill Lane', 'Park'];
     for (i = 1; i <= 40; i++) b.push({ id: 'B' + two(i), model: i % 8 === 0 ? 'Cargo' : i % 3 === 0 ? 'Electric' : 'City', dock: docks[next(4)] });
-    for (i = 1; i <= 2000; i++) t.push({ trip: i, bike: b[next(40)].id, day: '2026-12-0' + Math.ceil(i / 250), minutes: 4 + next(28) + next(28) }); return (BIKES9 = { bikes: b, trips: t });
+    for (i = 1; i <= 2000; i++) t.push({ trip: i, bike: b[next(40)].id, day: '2026-12-0' + (1 + [214, 445, 713, 1000, 1301, 1547, 1766].filter(function (x) { return i > x; }).length), minutes: 4 + next(28) + next(28) }); return (BIKES9 = { bikes: b, trips: t });
   };
   function csv9(l) { var ks = keys(l[0]); return ks.join(',') + '\n' + l.map(function (x) { return ks.map(function (k) { return x[k]; }).join(','); }).join('\n') + '\n'; }
 
@@ -7026,6 +7045,10 @@ var LOOP_WIN = (function () {
     'Wait-Job': 'Waits until one or all of the PowerShell jobs running in the session are in a terminating state.', 'Receive-Job': 'Gets the results of the PowerShell background jobs in the current session.', 'Stop-Job': 'Stops a PowerShell background job.', 'Remove-Job': 'Deletes a PowerShell background job.', 'Read-Host': 'Reads a line of input from the console.', 'Get-Credential': 'Gets a credential object based on a user name and password.',
     'ConvertFrom-SecureString': 'Converts a secure string to an encrypted standard string.', 'Export-Clixml': 'Creates an XML-based representation of an object or objects and stores it in a file.', 'Import-Clixml': 'Imports a CLIXML file and creates corresponding objects in PowerShell.', 'Start-Transcript': 'Creates a record of all or part of a PowerShell session to a text file.', 'Stop-Transcript': 'Stops a transcript.',
     'Invoke-Expression': 'Runs commands or expressions on the local computer.', 'ConvertTo-Html': 'Converts .NET objects into HTML that can be displayed in a Web browser.' };
+  /* Level 5 */
+  SYN7['Compare-Object'] = 'Compares two sets of objects.'; SYN7['Out-Host'] = 'Sends output to the command line.'; SYN7['Out-Default'] = 'Sends the output to the default formatter and to the default output cmdlet.'; SYN7['New-Object'] = 'Creates an instance of a Microsoft .NET Framework or COM object.';
+  HELP6['Compare-Object'] = ['[-ReferenceObject] <PSObject[]> [-DifferenceObject] <PSObject[]> [-Property <Object[]>] [-IncludeEqual] [-ExcludeDifferent] [-PassThru]', ['What’s changed?', 'Compare-Object $before $after -Property Name, Length', '=> is only in the second list, and <= only in the first. Nothing at all means that they’re the same.']];
+  HELP6['Out-Host'] = ['[-InputObject <PSObject>] [-Paging]', ['Show it, and time it', 'Measure-Command { .\\report.ps1 | Out-Host }', '']]; HELP6['New-Object'] = ['[-TypeName] <String> [[-ArgumentList] <Object[]>] [-Property <IDictionary>]', ['One of your own', 'New-Object Laptop -ArgumentList "LAP-01"', 'The same as [Laptop]::new("LAP-01").']];
   NEW7.forEach(function (n) { if (SYN7[n]) SYN[n] = SYN7[n]; CMDLETS[low(n)].only6 = true; });
   HELP6['Invoke-RestMethod'] = ['[-Uri] <Uri> [-Method <WebRequestMethod>] [-Body <Object>] [-Headers <IDictionary>] [-ContentType <String>] [-OutFile <String>] [-TimeoutSec <Int32>]', ['Ask a site for data', 'Invoke-RestMethod https://api.town.example/weather', 'JSON comes back as objects.'], ['Send some', 'Invoke-RestMethod $url -Method Post -Body $json -ContentType "application/json"', '']];
   HELP6['Invoke-WebRequest'] = ['[-Uri] <Uri> [-UseBasicParsing] [-Method <WebRequestMethod>] [-Body <Object>] [-Headers <IDictionary>] [-OutFile <String>] [-TimeoutSec <Int32>]', ['Download a file', 'Invoke-WebRequest https://api.town.example/map.pdf -OutFile map.pdf -UseBasicParsing', 'Without -UseBasicParsing, it stops and asks first.']];

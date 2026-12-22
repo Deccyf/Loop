@@ -42,6 +42,16 @@ var PS5_L_DO = '  [void] Renew([int]$days) {\n    if ($this.DaysLeft() -lt 0) {\
 var PS5_L2 = '# loans.ps1\n' + PS5_L_TOP + PS5_L_NEW + PS5_L_DO + '}\n' + PS5_L_ALL + '$loans[0].Renew(7)\nforeach ($loan in $loans) {\n  "$loan"\n}';
 var PS5_L3 = '# loans.ps1\nparam($Renew)\n' + PS5_L_TOP + PS5_L_NEW + PS5_L_DO + '}\n$file = "$PSScriptRoot\\loans.csv"\n$loans = Import-Csv $file | ForEach-Object {\n  [Loan]::new($_.Item, $_.Who, $_.Due)\n}\nif ($Renew) {\n  $one = $loans | Where-Object Item -eq $Renew\n  $one.Renew(7)\n  $due = @{\n    Name       = "Due"\n    Expression = { $_.Due.ToString("yyyy-MM-dd") }\n  }\n  $loans | Select-Object Item, Who, $due |\n    Export-Csv $file -NoTypeInformation\n}\nforeach ($loan in $loans) {\n  "$loan"\n}';
 var PS5_LCSV = 'Item,Who,Due\nLAP-03,Priya,2026-12-16\nLAP-07,Tom,2026-12-06\nCAM-01,Aisha,2026-12-11';
+/* speed: the build is a report on the bike hire, which starts out taking nearly seven minutes */
+var PS5_SEC = function (file, limit) { return '(Measure-Command { & $HOME\\' + file + ' }).TotalSeconds -lt ' + limit; };
+var PS5_R_END = '$rides | Group-Object Model | Sort-Object Name |\n  ForEach-Object {\n    $sum = $_.Group | Measure-Object Minutes -Sum\n    [PSCustomObject]@{\n      Model   = $_.Name\n      Trips   = $_.Count\n      Minutes = $sum.Sum\n    }\n  }';
+var PS5_R0 = '# report.ps1\n$api = "https://api.town.example"\n$trips = Invoke-RestMethod "$api/trips"\n$rides = @()\nforeach ($t in $trips) {\n  $bike = Invoke-RestMethod "$api/bikes/$($t.bike)"\n  $rides += [PSCustomObject]@{\n    Model   = $bike.model\n    Minutes = $t.minutes\n  }\n}\n' + PS5_R_END;
+var PS5_R1 = PS5_R0.replace('$rides = @()\n', '$bikes = Invoke-RestMethod "$api/bikes"\n$rides = @()\n').replace('Invoke-RestMethod "$api/bikes/$($t.bike)"', '$bikes | Where-Object id -eq $t.bike');
+var PS5_R2 = PS5_R1.replace('$rides = @()\nforeach', '$model = @{}\nforeach ($b in $bikes) { $model[$b.id] = $b.model }\n$rides = foreach').replace('  $bike = $bikes | Where-Object id -eq $t.bike\n', '').replace('$rides += [', '[').replace('$bike.model', '$model[$t.bike]');
+var PS5_R3 = PS5_R2.replace('# report.ps1\n', '# report.ps1\nparam($Day)\n').replace('$trips = Invoke-RestMethod "$api/trips"', '$ask = @{}\nif ($Day) { $ask.day = $Day }\n$trips = Invoke-RestMethod "$api/trips" -Body $ask');
+var PS5_DAYS = '# days.ps1\n$api = "https://api.town.example"\nforeach ($n in 1..8) {\n  $day = "2026-12-0$n"\n  $trips = Invoke-RestMethod "$api/trips"\n  $rides = @($trips | Where-Object day -eq $day)\n  "$($rides.Count) rides on $day"\n}';
+var PS5_HOURS = '# hours.ps1\n$trips = Import-Csv $HOME\\trips.csv\n$rides = @()\nforeach ($t in $trips) {\n  $rides += [PSCustomObject]@{\n    Bike  = $t.bike\n    Hours = [math]::Round($t.minutes / 60, 2)\n  }\n}\n$rides | Sort-Object Hours -Descending |\n  Select-Object -First 3';
+var PS5_DOCKS1 = '# docks.ps1\n$bikes = Import-Csv $HOME\\bikes.csv\n$trips = Import-Csv $HOME\\trips.csv\n$from = foreach ($t in $trips) {\n  $b = $bikes | Where-Object id -eq $t.bike\n  $b.dock\n}\n$from | Group-Object | Sort-Object Name |\n  Select-Object Name, Count';
 COURSE_PS.units.push(
   /* ───────────────────────── Unit 17 ───────────────────────── */
   {
@@ -291,6 +301,125 @@ COURSE_PS.units.push(
             hint: '`Import-Csv $file | ForEach-Object { [Loan]::new($_.Item, $_.Who, $_.Due) }`. To save: `Select-Object Item, Who, @{ Name = "Due"; Expression = { $_.Due.ToString("yyyy-MM-dd") } } | Export-Csv $file -NoTypeInformation`.',
             sol: PS5_L3,
             why: 'The rules live in one place now. Whatever part of a script gets hold of a `Loan`, it can’t renew a late one, or give it a date that isn’t a date.' }
+        ]
+      }
+    ]
+  },
+  /* ───────────────────────── Unit 19 ───────────────────────── */
+  {
+    id: 'ps19', title: 'Make it quick',
+    lessons: [
+      {
+        id: 'ps19l1', title: 'Find the slow part', blurb: 'Measure first, ask for less, and know when to leave it alone',
+        steps: [
+          { t: 'learn', h: 'Don’t guess',
+            md: 'The town hires out bikes, and trips.csv has 2,000 rides in it. `Measure-Command` runs a block and says how long it took.\n\nThis practice PC counts the work instead, so your figures are the same as everybody’s. On a real PC they change from run to run, so time things more than once.',
+            setup: '@bikes', code: '(Measure-Command {\n  $trips = Import-Csv trips.csv\n}).TotalSeconds\n(Measure-Command {\n  $trips | Sort-Object minutes\n}).TotalSeconds\n$trips | Select-Object -First 3' },
+          { t: 'learn', h: 'Going out is what’s slow',
+            md: 'The town’s site has the same rides. Fetching them takes nearly a hundred times as long as reading the file.\n\nIt’s nearly always like this. A website or another PC is slowest by far, then a file, and what a script does with things it already has comes last. People who guess tend to mend the wrong part.',
+            setup: '@bikes', code: '$api = "https://api.town.example"\n(Measure-Command {\n  $web = Invoke-RestMethod "$api/trips"\n}).TotalSeconds\n(Measure-Command {\n  $file = Import-Csv trips.csv\n}).TotalSeconds' },
+          { t: 'choice', q: 'A script takes 4.4 seconds. You make the sorting twice as fast. How long does it take now?', code: 'Ask the website   4.21\nRead a file       0.05\nSort              0.02\nEverything else   0.12',
+            opts: ['About 4.4 seconds, since sorting was hardly any of it', 'About 2.2 seconds, since half of the work has gone', 'About 3.3 seconds, since sorting is one part of four', 'It can’t be known until you’ve timed it a second time'], a: 0,
+            why: 'You’ve saved a hundredth of a second. There’s only one line in that list worth your afternoon.' },
+          { t: 'learn', h: 'Ask for less',
+            md: 'You wanted one day’s rides, and the site sent all eight days’, for you to throw most of them away.\n\nWhoever has the data can usually do the choosing. This site takes a `day` or a `bike`, and sends only those. It’s the same idea as `-Filter` with `Get-ChildItem` and `Get-CimInstance`.',
+            setup: PS4_API, code: '$url = "$api/trips"\n$ask = @{ day = "2026-12-08" }\n(Measure-Command {\n  $all = Invoke-RestMethod $url\n  $day = $all | Where-Object day -eq $ask.day\n}).TotalSeconds\n(Measure-Command {\n  $day = Invoke-RestMethod $url -Body $ask\n}).TotalSeconds\n$day.Count' },
+          { t: 'code', asScript: true, setup: '@script bike.ps1', show: true, say: true, only: true, q: 'How many rides has bike B07 had? Find out in less than half a second.',
+            md: 'It’s right already, and takes over four seconds. Leave the choosing to the site.', starter: '# bike.ps1\n$api = "https://api.town.example"\n$all = Invoke-RestMethod "$api/trips"\n$rides = $all | Where-Object bike -eq "B07"\n"B07 has had $($rides.Count) rides"',
+            must: [[/-body\b|\?\s*bike=/i, 'Tell the site which bike you want, with `-Body @{ bike = "B07" }`.']],
+            also: [[PS5_SEC('bike.ps1', 0.5), 'It still takes more than half a second. Is it asking for all the rides as well?']],
+            nudge: 'The hash table goes to `-Body`, as it did for the bins. The site’s word for it is `bike`.',
+            hint: '`$rides = Invoke-RestMethod "$api/trips" -Body @{ bike = "B07" }`. Then there’s nothing left for `Where-Object` to do.',
+            sol: '# bike.ps1\n$api = "https://api.town.example"\n$ask = @{ bike = "B07" }\n$rides = Invoke-RestMethod "$api/trips" -Body $ask\n"B07 has had $($rides.Count) rides"' },
+          { t: 'learn', h: 'Filter first, then sort',
+            md: 'Every part of a pipeline works on whatever gets that far. So send as little as you can down it, as early as you can.\n\nThese give the same answer. The first sorts 2,000 rides, and keeps the few that B07 had. The second only sorts the few.',
+            setup: '@bikes', code: '$trips = Import-Csv trips.csv\n(Measure-Command {\n  $trips | Sort-Object minutes |\n    Where-Object bike -eq "B07"\n}).TotalSeconds\n(Measure-Command {\n  $trips | Where-Object bike -eq "B07" |\n    Sort-Object minutes\n}).TotalSeconds' },
+          { t: 'order', q: 'B07’s three longest rides. Put these in the order that does the least work',
+            lines: ['Import-Csv trips.csv |', '  Where-Object bike -eq "B07" |', '  Sort-Object { [int]$_.minutes } |', '  Select-Object -Last 3'],
+            why: 'The cheap test that throws away the most goes first. A CSV’s numbers are text, so without `[int]`, 9 would sort above 41.' },
+          { t: 'fix', asScript: true, setup: '@script days.ps1', show: true, say: true, only: true, q: 'This takes 35 seconds. Make it take less than five.',
+            md: 'Its answers are right. Only when it asks is wrong.', starter: PS5_DAYS,
+            also: [[PS5_SEC('days.ps1', 5), 'It still takes five seconds or more. Count how many times the site is asked, and how much it sends each time.']],
+            nudge: 'Every time round the loop, it asks for the same 2,000 rides.',
+            hint: 'Move the line with `Invoke-RestMethod` above the `foreach`. It only has to run once.',
+            sol: PS5_DAYS.replace('  $trips = Invoke-RestMethod "$api/trips"\n', '').replace('foreach ($n', '$trips = Invoke-RestMethod "$api/trips"\nforeach ($n'),
+            why: 'Asking for one day at a time, inside the loop, takes nearly six seconds, since it goes to the site eight times. When you need all of it anyway, ask once.' },
+          { t: 'choice', q: 'Which of these is worth making faster?',
+            opts: ['A login script that 40 people wait a minute for each morning', 'A backup that takes 20 minutes at 3 in the morning, on its own', 'A tidying script that takes a minute, and will only run once', 'A weekly report that somebody starts, and has in two seconds'], a: 0,
+            why: 'Quick code is often harder to read, and somebody has to look after it. Spend the effort where people are waiting, and leave the rest plain.' }
+        ]
+      },
+      {
+        id: 'ps19l2', title: 'Lists and look-ups', blurb: 'Two habits that turn seconds into nothing',
+        steps: [
+          { t: 'learn', h: 'What += really does', fig: 'ps-grow',
+            md: 'An array can’t grow. So `+=` makes a new one, a place longer, copies everything into it, and throws the old one away. Then it does that again for the next.\n\nFor ten things you’d never know. For 10,000, that’s 50 million copies.',
+            code: '$numbers = 1..10000\n(Measure-Command {\n  $list = @()\n  foreach ($n in $numbers) {\n    $list += $n * 2\n  }\n}).TotalSeconds' },
+          { t: 'learn', h: 'Let the loop hand them over',
+            md: 'A `foreach` can go on the right of an `=`. Whatever the loop says is gathered up, and made into an array once, at the end.\n\nIt’s shorter, and more than 50 times as fast. If there might be only one thing, or none, put `@( )` round the whole loop, so that it’s still a list.',
+            code: '$numbers = 1..10000\n(Measure-Command {\n  $list = foreach ($n in $numbers) {\n    $n * 2\n  }\n}).TotalSeconds\n$list.Count' },
+          { t: 'code', asScript: true, setup: '@bikes\n@script hours.ps1', show: true, q: 'Get rid of the `+=`.',
+            md: 'hours.ps1 shows the three longest rides, in hours. Keep its answer as it is.', starter: PS5_HOURS,
+            must: [[/\$rides\s*=\s*@?\(?\s*(foreach|\$trips\s*\|)/i, 'Put the loop itself after the `=`: `$rides = foreach ($t in $trips) { … }`.']],
+            mustNot: [[/\+=/, 'There’s still a `+=`. Inside the loop, just say the object, and the `=` in front of the loop collects it.']],
+            nudge: 'The object is all the loop has to say. The line that made an empty list has nothing to do any more.',
+            hint: '`$rides = foreach ($t in $trips) { [PSCustomObject]@{ … } }`',
+            sol: PS5_HOURS.replace('$rides = @()\nforeach', '$rides = foreach').replace('$rides += [', '[') },
+          { t: 'learn', h: 'A list that can grow',
+            md: 'A loop that fills two lists can’t hand both over. For that, .NET has a `List`, which leaves room for more. `.Add()` puts something on the end, with no copying.\n\n`[int]` is what goes in it. The first line saves writing out `System.Collections.Generic.List`. In a script, it has to come before everything but comments.',
+            code: 'using namespace System.Collections.Generic\n$short = [List[int]]::new()\n$long = [List[int]]::new()\nforeach ($m in 12, 48, 7, 55) {\n  if ($m -le 30) {\n    $short.Add($m)\n  } else {\n    $long.Add($m)\n  }\n}\n"Free: $short"\n"Paid: $long"' },
+          { t: 'learn', h: 'Old habits', oops: true,
+            md: 'Use `+=` on a `List`, and it makes a new array, just as it always does. Your `List` is gone, and nothing says so until the next `.Add()`.\n\nPick one way and keep to it: `.Add()` for a `List`.',
+            code: 'using namespace System.Collections.Generic\n$list = [List[string]]::new()\n$list.Add("B01")\n$list += "B02"\n$list.GetType().Name\n$list.Add("B03")' },
+          { t: 'learn', h: 'Look it up',
+            md: 'Which model was each ride on? The first way reads through all 40 bikes, for each of 2,000 rides. That’s 80,000 looks.\n\nThe second puts the bikes in a hash table once. From then on it goes straight to the right one, however many there are.',
+            setup: '@bikes', code: '$bikes = Import-Csv bikes.csv\n$trips = Import-Csv trips.csv\n(Measure-Command {\n  $a = foreach ($t in $trips) {\n    $b = $bikes | Where-Object id -eq $t.bike\n    $b.model\n  }\n}).TotalSeconds\n(Measure-Command {\n  $model = @{}\n  foreach ($b in $bikes) {\n    $model[$b.id] = $b.model\n  }\n  $a = foreach ($t in $trips) {\n    $model[$t.bike]\n  }\n}).TotalSeconds' },
+          { t: 'blank', q: 'Finish the look-up: a person’s phone number, from their name', code: '$phone = ___\nforeach ($p in $people) {\n  $phone[$p.___] = $p.number\n}\n$phone[___]', gaps: ['@{}', 'name', '"Priya"'], opts: ['@{}', 'name', '"Priya"', '@()', 'number', '$people'],
+            why: 'What you’ll look up by goes in the brackets, and what you want back goes after the `=`. If two people have the same name, the last one wins.' },
+          { t: 'code', asScript: true, setup: '@bikes\n@script docks.ps1', show: true, q: 'Which dock’s bikes are ridden most? Find out in less than a fifth of a second.',
+            md: 'docks.ps1 counts the rides on bikes from each dock. It’s right, and it takes over half a second. Look the docks up instead.', starter: PS5_DOCKS1,
+            must: [[/@\{|-ashashtable/i, 'Make a hash table first, with each bike’s `id` and its `dock`.']],
+            also: [[PS5_SEC('docks.ps1', 0.2), 'It’s still slow. There should be no `Where-Object` inside the loop: go straight to `$dock[$t.bike]`.']],
+            nudge: 'Before the loop, put every bike in a hash table. Inside it, there’s only one thing to say.',
+            hint: '`$dock = @{}`, then `foreach ($b in $bikes) { $dock[$b.id] = $b.dock }`. The loop is `$from = foreach ($t in $trips) { $dock[$t.bike] }`.',
+            sol: PS5_DOCKS1.replace('$from = foreach', '$dock = @{}\nforeach ($b in $bikes) { $dock[$b.id] = $b.dock }\n$from = foreach').replace('  $b = $bikes | Where-Object id -eq $t.bike\n  $b.dock\n', '  $dock[$t.bike]\n') },
+          { t: 'spot', q: 'One line makes this take two minutes. Which?', code: '$names = Get-Content names.txt\n$found = foreach ($name in $names) {\n  $staff = Import-Csv staff.csv\n  $who = $staff | Where-Object name -eq $name\n  $who.email\n}\n$found | Set-Content emails.txt', a: 3,
+            why: 'The same file is read again for every name. Move it above the loop. After that you could look the names up, though for a few hundred people you may never notice.' }
+        ]
+      },
+      {
+        id: 'ps19l3', title: 'Build: seven minutes to one second', blurb: 'A report that’s right, and that nobody has the patience for', build: true,
+        steps: [
+          { t: 'learn', h: 'Right, and very slow',
+            md: 'The bike hire’s report says how many minutes each model of bike was ridden for. It’s been right every week, and it takes nearly seven minutes.\n\n`Out-Host` puts the report on the screen while it’s being timed. Read the script before you change anything: where does it go to the site, and how often?',
+            setup: '@policy RemoteSigned\n' + PS5_TEXT('report.ps1', PS5_R0), code: 'Get-Content report.ps1\n(Measure-Command {\n  .\\report.ps1 | Out-Host\n}).TotalSeconds' },
+          { t: 'code', asScript: true, setup: '@script report.ps1', show: true, q: 'Stage 1. Ask about the bikes once.',
+            md: 'It asks the site about one bike, 2,000 times, and there are only 40 bikes. `$api/bikes` sends all of them, each with its `id` and `model`.\n\nGet it under 10 seconds, with the same answer.', starter: PS5_R0,
+            must: [[/\/bikes["'\s]/i, 'Ask for all the bikes at once: `Invoke-RestMethod "$api/bikes"`.']],
+            also: [[PS5_SEC('report.ps1', 10), 'It still takes 10 seconds or more. Nothing inside the loop should go to the site.']],
+            nudge: 'Fetch the bikes above the loop. Inside it, find the right one in what you’ve already got.',
+            hint: '`$bikes = Invoke-RestMethod "$api/bikes"` above the loop, and `$bike = $bikes | Where-Object id -eq $t.bike` in it.',
+            sol: PS5_R1,
+            why: 'From 404 seconds to 5, by moving one line. It’s often like that: one thing in the wrong place, and the rest hardly matters.' },
+          { t: 'code', asScript: true, carry: true, setup: '@script report.ps1', show: true, q: 'Stage 2. Tidy the loop.',
+            md: '- Look each bike’s model up in a hash table.\n- Let the loop hand over its objects, with no `+=`.\n\nThe site takes 4.5 seconds of it, so aim for less than 4.8 in all.', starter: PS5_R1,
+            must: [[/\$rides\s*=\s*@?\(?\s*(foreach|\$trips\s*\|)|\.add\(/i, 'Put the loop itself after the `=`: `$rides = foreach ($t in $trips) { … }`.']],
+            mustNot: [[/\$rides\s*\+=/i, 'There’s still a `+=`, which copies the whole list for every ride.']],
+            also: [[PS5_SEC('report.ps1', 4.8), 'It’s still 4.8 seconds or more. Is `Where-Object` still going through all the bikes for each ride?']],
+            nudge: 'The hash table is made once, above the loop. After that, the loop has only one thing in it: the object.',
+            hint: '`$model = @{}`, `foreach ($b in $bikes) { $model[$b.id] = $b.model }`, then `$rides = foreach ($t in $trips) { [PSCustomObject]@{ Model = $model[$t.bike]; Minutes = $t.minutes } }`.',
+            sol: PS5_R2 },
+          { t: 'learn', h: 'Quick, and still right?',
+            md: 'A fast wrong answer is worse than a slow right one. So keep the old script until you’ve put the two side by side.\n\n`Compare-Object` shows what’s different. Here it shows nothing at all, which is what you want.',
+            setup: '@policy RemoteSigned\n' + PS5_TEXT('old.ps1', PS5_R0) + '\n' + PS5_TEXT('report.ps1', PS5_R2), code: '$old = .\\old.ps1\n$new = .\\report.ps1\n$same = "Model", "Trips", "Minutes"\nCompare-Object $old $new -Property $same\n$new' },
+          { t: 'code', asScript: true, carry: true, setup: '@script report.ps1 -Day 2026-12-08', show: true, q: 'Stage 3. One day at a time.',
+            md: 'What’s left is waiting for eight days of rides. Most mornings, people only want yesterday’s.\n\n- `.\\report.ps1 -Day 2026-12-08` reports on that day, in less than 1.3 seconds.\n- With no `-Day`, it reports on everything, as before.', starter: PS5_R2,
+            must: [[/^\s*(\[cmdletbinding\(\)\]\s*)?param\s*\(/i, 'Start with `param($Day)`, above everything but comments.']],
+            also: [['(Measure-Command { & $HOME\\report.ps1 -Day 2026-12-08 }).TotalSeconds -lt 1.3', 'It’s right, and it takes too long. Have the site do the choosing: give it the `day`, with `-Body`.'], ['& $HOME\\report.ps1 | Format-Table', 'With no `-Day`, it should report on all eight days, as it did before.'], ['& $HOME\\report.ps1 -Day 2026-12-03 | Format-Table', 'Loop asked for the 3rd of December, and got the wrong rides. Use `$Day`.']],
+            nudge: 'Start with an empty hash table of questions, and only put the day in if there is one.',
+            hint: '`$ask = @{}`, then `if ($Day) { $ask.day = $Day }`, then `Invoke-RestMethod "$api/trips" -Body $ask`.',
+            sol: PS5_R3,
+            why: '404 seconds, then 5, then 4.6, then 1. The biggest saving came first, because you looked for it first. And you can prove that the answer hasn’t changed.' }
         ]
       }
     ]
