@@ -3043,3 +3043,20 @@ Not confirmed at a source: the layout of show login and show login failures, "No
 /md5 prints for a mismatch, and CAPWAP's ports (5246 and 5247), all from memory. The practice routers' images, sizes and MD5s are made up,
 and the lesson says so.
 Simpler than real: reload takes [confirm] as given, an access point is stood in for by a small switch, and TFTP prints one row of `!`.
+## Fact-check of Routers and switches 3 and 4, and IT support 3 and 4 (22 December 2026, on the branch, not yet on main)
+Every claim in the four levels read against a source. Put right: System Protection is off by default on a new PC (Microsoft's System
+Protection page; it12l1 said "on some new PCs"); a lock-out, 4740, is an Audit Success and only the failed tries, 4625, are Audit Failure
+(the Keywords values in Microsoft's event pages; it11l2); an err-disabled port can be told to recover by itself (errdisable recovery, the
+Catalyst 2960 guide; rs11l1); and a router's unset clock starts from "a date long gone", not always 1993 (rs15l2).
+Confirmed at Cisco: port security's defaults, modes and sticky addresses; option 82 on by default and every port untrusted; spanning tree's
+costs, timers, 24576 and 28672; LACP and PAgP modes; PAT's port ranges; access-list numbers and the deny at the end; distances 1 and 110;
+the DR election; HSRP's tie-break and virtual MAC; the eight severities, and informational as logging trap's default; NTP on UDP 123.
+Real captures (ntc-templates) match the layouts of show standby brief, show ip ospf neighbor and interface brief, show ipv6 route, show
+port-security interface and show clock. Wikipedia: OSPF's 10-second hello, stratum 16, syslog's port 514, modified EUI-64, 802.1w.
+Confirmed at Microsoft: icacls letters and flags, /inheritance:d, robocopy /s, /e, /mir and /l, gpupdate /force, Checkpoint-Computer's one
+a day, what System Restore touches, Defender's 1116, 1117 and 1118, Defender Offline's 15 minutes, the three firewall profiles and Public as
+the default, manage-bde -status's lines, Suspend-BitLocker's RebootCount, the recovery key's digits and ID, dsregcmd's join states, Remote
+Desktop not on Home, Quick Assist's keys and permissions, remoting on by default on Windows Server, the update release cycle.
+Still from memory: OSPF's reference bandwidth and passive-interface, HSRP's default priority and preempt, the virtual MAC's group number in
+hexadecimal, and `!H` and `!A` (the Cisco pages that say so were not found or not readable).
+suite.sh now runs in three rounds, with the three phone widths side by side, and prints the failing lines of a browser test.

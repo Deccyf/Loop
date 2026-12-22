@@ -274,7 +274,7 @@ COURSE_RS.units.push(
             opts: ['`restrict`', '`protect`', '`shutdown`', '`sticky`'], a: 0, mono: true,
             why: '`protect` drops them too, without counting or a word. `shutdown`, the default, err-disables the port. `sticky` isn’t a violation mode: it’s how cards are remembered.' },
           { t: 'learn', h: 'Bringing a port back', setup: RS3_STRANGER + '\n@unplug LAPTOP fa0\n@cable PC2 fa0 S1 fa0/2',
-            md: 'The laptop has gone, and PC2 is back. An err-disabled port stays down until someone deals with it: `shutdown`, then `no shutdown`, inside it. It comes back up, hears PC2’s card, which it knows, and carries on.\n\nBring a port back before the stranger has gone, and it shuts again at once.',
+            md: 'The laptop has gone, and PC2 is back. An err-disabled port stays down until someone deals with it, unless the switch has been told to try again by itself. Inside the port, type `shutdown`, then `no shutdown`. It comes back up, hears PC2’s card, which it knows, and carries on.\n\nBring a port back before the stranger has gone, and it shuts again at once.',
             code: 'enable\nconfigure terminal\ninterface fa0/2\nshutdown\nno shutdown' },
           { t: 'blank', q: 'Remember the cards a port learns', code: `switchport port-security ___ sticky`, gaps: ['mac-address'],
             opts: ['mac-address', 'maximum', 'violation', 'learn'],

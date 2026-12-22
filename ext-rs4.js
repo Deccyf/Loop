@@ -296,7 +296,7 @@ COURSE_RS.units.push(
         id: 'rs15l2', title: 'The right time', blurb: 'NTP, and timestamps on log messages',
         steps: [
           { t: 'learn', h: 'A clock nobody set', setup: RS4_NTP,
-            md: 'A router has a clock, and a new one has never been set: it thinks it’s 1993. The `*` in front of the time means nothing vouches for it.\n\nTime matters more than it seems. Log messages from ten devices can only be put in order if their clocks agree, and security certificates are refused by a device whose clock is wrong.',
+            md: 'A router has a clock, and one that nobody has set starts from a date long gone: here, 1993. The `*` in front of the time means nothing vouches for it.\n\nTime matters more than it seems. Log messages from ten devices can only be put in order if their clocks agree, and security certificates are refused by a device whose clock is wrong.',
             code: 'show clock' },
           { t: 'learn', h: 'NTP', fig: 'rs-ntp', setup: RS4_NTP,
             md: 'NTP, the Network Time Protocol, sets clocks from a time server, over UDP port 123. TIME, at 192.0.2.123, is one out on the internet. `ntp server 192.0.2.123` tells R1 to take its time from there, and the star goes. A real router takes a few minutes to trust a server, and these practice ones are quicker.',
