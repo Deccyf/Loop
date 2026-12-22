@@ -31,7 +31,7 @@
    For the PowerShell course (LOOP_WIN.ps is this same PC, opened in PowerShell with the course's own help):
      @lang                       that help: Get-Help with examples, and the language itself in "Help with the commands"
      @files                      eleven files of several kinds and sizes in Downloads
-     @text PATH | [dd/mm/yyyy hh:mm |] TEXT\nMORE   a text file, with a date if one is given
+     @text PATH | [dd/mm/yyyy hh:mm |] TEXT\nMORE   a text file, with a date if one is given (\\n is a backslash and an n)
      @script NAME.ps1 [ARGS]     the learner's code is that script: saved in the folder they are in, and run from there
      @script NAME.ps1 > COMMAND  the same, but once it's saved that command is run, not the script (Invoke-Pester, say)
      @bikes                      bikes.csv and trips.csv, the town's bike hire, in the user's folder
@@ -5819,11 +5819,11 @@ var LOOP_WIN = (function () {
   PC.prototype.dir6 = function (line) {
     var m, d;
     if (line === '@files') { d = this.node(['C:', 'Users', 'Sam', 'Downloads']); d.k = {}; DL6.forEach(function (f) { d.k[low(f[0])] = F(f[0], f[1], f[3] ? { t: f[2], text: f[3] } : { t: f[2] }); }); return true; }
-    if ((m = /^@text\s+([^|]+?)\s*\|(?:\s*(\d\d\/\d\d\/\d{4}) +(\d\d:\d\d)\s*\|)?\s?(.*)$/.exec(line))) { var p = this.parts(m[1]), up = this.node(p.slice(0, -1)); if (!up) throw new Error('setup: no folder for ' + m[1]); up.k[low(p[p.length - 1])] = F(p[p.length - 1], 0, { t: m[2] ? m[2] + '  ' + m[3] : '07/12/2026  14:30', text: m[4].replace(/\\n/g, '\n') + '\n' }); return true; }
+    if ((m = /^@text\s+([^|]+?)\s*\|(?:\s*(\d\d\/\d\d\/\d{4}) +(\d\d:\d\d)\s*\|)?\s?(.*)$/.exec(line))) { var p = this.parts(m[1]), up = this.node(p.slice(0, -1)); if (!up) throw new Error('setup: no folder for ' + m[1]); up.k[low(p[p.length - 1])] = F(p[p.length - 1], 0, { t: m[2] ? m[2] + '  ' + m[3] : '07/12/2026  14:30', text: m[4].replace(/(\\?)\\n/g, function (all, two) { return two ? '\\n' : '\n'; }) + '\n' }); return true; }
     if ((m = /^@script\s+(\S+\.psm?1)(.*)$/.exec(line))) { this.script6 = { name: m[1], args: m[2].trim() }; return true; }
     if (line === '@lang') { this.lang6 = true; return true; }
     if (line === '@bikes') { d = this.node(['C:', 'Users', 'Sam']); [['bikes.csv', bikes9().bikes], ['trips.csv', bikes9().trips]].forEach(function (x) { d.k[x[0]] = F(x[0], 0, { t: '08/12/2026  23:55', text: csv9(x[1]) }); d.k[x[0]].size = bytes(d.k[x[0]].text); }); return true; }      // Level 5
-    if (line === '@pester' || line === '@analyzer') { d = this; GALLERY6.forEach(function (g) { if (low(g[0]) === { '@pester': 'pester', '@analyzer': 'psscriptanalyzer' }[line]) putMod9(d, 'C:\\Users\\Sam\\Documents\\WindowsPowerShell\\Modules', g); }); return true; }      // Level 5
+    if (line === '@pester' || line === '@analyzer') { d = this; this.policy.CurrentUser = 'RemoteSigned'; GALLERY6.forEach(function (g) { if (low(g[0]) === { '@pester': 'pester', '@analyzer': 'psscriptanalyzer' }[line]) putMod9(d, 'C:\\Users\\Sam\\Documents\\WindowsPowerShell\\Modules', g); }); return true; }      // Level 5
     return false;
   };
   var dir4_6 = PC.prototype.dir4; PC.prototype.dir4 = function (line) { return dir4_6.call(this, line) || this.dir6(line); };
@@ -6851,11 +6851,13 @@ var LOOP_WIN = (function () {
         } k.items.forEach(function (x) { if (!x || x._host === undefined || x.err6 || quiet) return; out.push(x); });
       });
       P.phase = 'run'; roots.forEach(function (r) { mark(r); });
-      if (ask) { if (opt.name) note('Filter \'FullName\' set to (' + opt.name.map(function (x) { return '\'' + x + '\''; }).join(', ') + ').'); if (opt.tag) note('Filter \'Tag\' set to (' + opt.tag.map(function (x) { return '\'' + x + '\''; }).join(', ') + ').'); if (opt.not) note('Filter \'ExcludeTag\' set to (' + opt.not.map(function (x) { return '\'' + x + '\''; }).join(', ') + ').'); note('Filters selected ' + P.tests.filter(function (t) { return t.run; }).length + ' tests to run.'); }
+      if (ask && full) { if (opt.name) note('Filter \'FullName\' set to (' + opt.name.map(function (x) { return '\'' + x + '\''; }).join(', ') + ').'); if (opt.tag) note('Filter \'Tag\' set to (' + opt.tag.map(function (x) { return '\'' + x + '\''; }).join(', ') + ').'); if (opt.not) note('Filter \'ExcludeTag\' set to (' + opt.not.map(function (x) { return '\'' + x + '\''; }).join(', ') + ').'); note('Filters selected ' + P.tests.filter(function (t) { return t.run; }).length + ' tests to run.'); }
       roots.forEach(function (r) {
-        var s, mine; if (!r.run) return; if (full) { say(''); say('Running tests from \'' + r.file + '\''); } first = true; s = new Scope(ctx.scope); s.set('TestDrive', temp); keys(r.scope.vars).forEach(function (n) { if (/^class:/.test(n)) s.vars[n] = r.scope.vars[n]; }); frame.drives = frame.drives || {}; mine = frame.drives.testdrive; frame.drives.testdrive = temp; P.frames.push({ of: r, mocks: [] });
+        var s, mine, from = total, was9 = R.blocks.length; if (!r.run) return; total += 0.012; if (full) { say(''); say('Running tests from \'' + r.file + '\''); } first = true; s = new Scope(ctx.scope); s.set('TestDrive', temp); keys(r.scope.vars).forEach(function (n) { if (/^class:/.test(n)) s.vars[n] = r.scope.vars[n]; }); frame.drives = frame.drives || {}; mine = frame.drives.testdrive; frame.drives.testdrive = temp; P.frames.push({ of: r, mocks: [] });
         try { go(r.all, r, s); r.kids.forEach(function (x) { block(x, s, 1); }); go(r.endAll, r, s); } catch (e) { if (!(e instanceof PsErr)) throw e; r.bad = e; fail(r); R.boxes.push(r); note('[-] ' + r.file + ' failed with:'); reasons9(e, r.file).forEach(note); r.said = true; } finally { P.frames.pop(); if (mine === undefined) delete frame.drives.testdrive; else frame.drives.testdrive = mine; wipe9(pc, temp, {}); }
         if (r.bad && !(r.bad instanceof PsSyntax) && r.said !== true) { note('[-] ' + r.file + ' failed with:'); reasons9(r.bad, r.file).forEach(note); }
+        var mine9 = P.tests.filter(function (t) { return t.src === r.src && t.file === r.file; }), did = took9(total - from - 0.004);      // a file with nothing wrong in it gets one line, unless every test has its own
+        if (!full && !r.bad && R.blocks.length === was9 && !mine9.some(function (t) { return t.result === 'Failed'; })) { note('[+] ' + r.file + ' ' + did + ' (' + mine9.length + (mine9.length === 1 ? ' test)' : ' tests)')); if (!mine9.some(function (t) { return t.result === 'Passed'; })) note('[!] ' + r.file + ' ' + did); }
       });
     } finally { pc.pest9 = was; if (made.undo) made.undo(); pc.err = errs; }
     var first, num9 = function (w) { return P.tests.filter(function (t) { return t.result === w; }); }, by = { Passed: num9('Passed'), Failed: num9('Failed'), Skipped: num9('Skipped'), NotRun: P.tests.filter(function (t) { return !t.result; }) };
