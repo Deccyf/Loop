@@ -3225,7 +3225,7 @@ messages; HKCU: and HKLM: as drives; CIM with WQL filters; the office's other PC
 open for the person and PC that made them; transcripts; #Requires; ConvertTo-Html. The practice PC has a clock of its own, which moves on when
 something would take time, so nobody waits and Measure-Command still tells the truth.
 **New set-up lines:** `@web down`, `@web busy 2`, `@web slow 30`, `@up <date>`, `@cred <file> | <name> | <password> [| <whose>]`, `@var $name = value`.
-A hidden check can begin with an `@web` line; it stays that way for the checks after it, so those go last.
+A hidden check can begin with an `@web` line. (Since Level 5 the PC is put back after each one, so their order doesn't matter.)
 **Also put right in the engine:** every file command says so when a drive isn't there (Copy-Item from D: used to say "Copied"), a script block can be
 kept in a variable, a line ending in a comma carries on, a list that comes down the pipe in one lump acts as it does in 5.1, and a date
 knows its seconds and its day of the year.
@@ -3242,3 +3242,29 @@ words of some messages, and what ConvertTo-Html writes when nothing is piped in.
 Tests: `t_ps4.js` (115), `check-ps.js` (375 steps, 105 tasks) with 558 other answers, two for bold in `t_screens.py`; all twelve lessons walked right,
 wrong and in the script view.
 **Next, if wanted:** Level 5: Pester tests, classes, speed, signing, a style checker, and a release of the module.
+
+## PowerShell, Level 5 (22 December 2026, on the branch, not yet on main)
+Twelve lessons, four of them builds, in `ext-ps5.js`: "Trust it". That completes the course, and every course now has five levels.
+- **ps17 Prove it works**: Pester 6.2 tests, one test for many cases, TestDrive, Mock and Should -Invoke; the build tests the bin reminder and finds
+  the mistake that only shows at the end of a month.
+- **ps18 Things of your own**: classes, constructors, methods, enums, ToString; the build is the office's lending list.
+- **ps19 Make it quick**: Measure-Command first, asking the site for less, what `+=` really does, hash tables; the build takes a report from nearly seven minutes to about one second.
+- **ps20 Ready to share**: PSScriptAnalyzer, signatures and AllSigned, a shared folder as a repository; the build is a release.ps1 that tests, checks,
+  versions, signs and publishes SamTools 1.1.0.
+Four project stages and four "Try it for real" cards (ext-zzyours2.js), and five diagrams (ps-test, ps-mock, ps-class, ps-grow, ps-sign).
+**The engine** (`sim-win.js`, "Trust it"). Pester that finds tests and then runs them, each in a scope of its own; classes and enums; List and HashSet; what
+each kind of work costs, so that slow code takes longer on the practice PC's clock; 18 of PSScriptAnalyzer's rules, read from the parsed script; a
+certificate, signatures and AllSigned; version numbers; repositories, with Publish-, Install- and Update-Module.
+**New set-up lines:** `@pester`, `@analyzer`, `@bikes`, `@shelf [office]`, `@script x.ps1 > COMMAND` (run this instead of the script).
+**Hidden checks start afresh.** One that swaps a file or takes the site down used to leave the PC that way for the checks after it, so some of them
+tested nothing. Trying 112 other answers showed it. The PC is now put back after each (`probe`), and `Set-ExecutionPolicy -Scope Process` counts for that window.
+**The help sheet** in the PowerShell course now lists only what the answer itself says, and not what its tests or modules use.
+**Checked against real PowerShell.** PowerShell 7.5.5 and Pester 6.2.0 (from Microsoft's and NuGet's package servers) ran the cards and answers of ps17 to
+ps19 and 48 of the engine's tests. What still differs is what 7 words differently from 5.1, and folder paths. Also read: Microsoft Learn on classes,
+enums, performance, signing, execution policies, Publish-Module, Register-PSRepository and local repositories, and PSScriptAnalyzer's rules.
+**Not confirmed:** PSScriptAnalyzer's exact messages, order and column widths (the module is only on www.powershellgallery.com, which this environment
+doesn't reach); that PowerShellGet 1.0.0.1, which comes with Windows, needs no -NuGetApiKey for a folder (2.2.5's own code says so); and how 5.1 lays out
+its signature and certificate tables.
+**Left out on purpose:** the question about an untrusted publisher, and the one about installing NuGet; a real signature block is several times longer; and
+the rule about unused variables looks at a whole function at once.
+Tests: `t_ps5.js` (110), `check-ps.js` (469 steps, 135 tasks) with 670 other answers; all twelve lessons walked right and wrong.
