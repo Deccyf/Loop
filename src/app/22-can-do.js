@@ -73,7 +73,7 @@
         (sizeHeld() ? '<p class="d-note">On a screen this narrow the size is held back a little, so that nothing is cut off.</p>' : '') + '</section>' +
       '<section class="sec"><h2>Preferences</h2><div class="rows">' +
       sw('hcset', 'High contrast', 'Stronger text, borders and colours, in light and dark', S.hc) +
-      sw('sound', 'Sounds', 'Chimes for right and wrong answers', S.sound) +
+      sw('sound', 'Sounds', 'Chimes for right and wrong answers, and small noises when Blink moves', S.sound) +
       sw('wrapset', 'Wrap long lines', 'In the editor, a line too long for the screen folds on to the next row', S.wrap !== false) +
       sw('termset', 'Terminal, a command at a time', 'In the terminal courses, type one command and press Enter to see what it does. Off shows a script to write and run instead.', !S.script) +
       sw('calmset', 'Calm mode', 'Hides streaks, XP, quests and combos. Everything you learn is still saved.', S.calm) +
@@ -95,7 +95,7 @@
       const rs = e.target.closest('.rowset'); if (rs && !e.target.closest('button')) { const b = $('.tog', rs); if (b) b.click(); return; }
       const flip = on => { const b = e.target.closest('.tog'); b.setAttribute('aria-checked', String(!!on)); $('span', b).textContent = on ? 'On' : 'Off'; save(true); };      // the switch slides where it is: nothing else on the page changes
       const ft = e.target.closest('[data-fit]');
-      if (ft) { if (!ft.disabled) { S.fit = ft.dataset.fit; save(true); again(); } return; }
+      if (ft) { if (!ft.disabled) { S.fit = ft.dataset.fit; save(true); again(); moveSound('nod'); } return; }
       const sz = e.target.closest('[data-size]');
       if (sz) { S.size = +sz.dataset.size; applyLook(); save(true); again(); fit(); return; }
       if (e.target.closest('[data-hcset]')) { S.hc = !S.hc; applyLook(); flip(S.hc); toast(S.hc ? 'High contrast is on' : 'High contrast is off'); return; }

@@ -18,7 +18,7 @@ fi
 wait
 # 2. the interface's own tests in two groups, and the engines' tests beside them. Some of these time things, so the machine isn't filled.
 T() { for t in "$@"; do o=$(python3 $t 2>&1); echo "$t: $(echo "$o" | grep -c '^PASS') pass, $(echo "$o" | grep -c '^FAIL') fail"; echo "$o" | grep '^FAIL' | head -8 | cut -c1-240; done; }
-( T e2e_sets.py e2e_opt.py pwa_test.py t_editor.py t_wrap.py t_blink.py t_help.py t_project.py t_sync.py t_screens.py ) > "$P/5" 2>&1 &
+( T e2e_sets.py e2e_opt.py pwa_test.py t_editor.py t_wrap.py t_blink.py t_sound.py t_help.py t_project.py t_sync.py t_screens.py ) > "$P/5" 2>&1 &
 ( T t_term.py t_rebuild.py t_yours.py t_hello.py
   python3 t_back.py 2>&1 | tail -1
   python3 t_can.py 2>&1 | tail -1 ) > "$P/6" 2>&1 &

@@ -111,12 +111,15 @@
 
   /* ───────── sound ───────── */
   let actx = null;
+  function ears() {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    if (actx.state !== 'running') actx.resume();       // suspended until the first tap, or interrupted by a phone call
+    return actx;
+  }
   function beep(seq) {
     if (!S.sound) return;
     try {
-      actx = actx || new (window.AudioContext || window.webkitAudioContext)();
-      if (actx.state === 'suspended') actx.resume();
-      let t = actx.currentTime + 0.01;
+      let t = ears().currentTime + 0.01;
       seq.forEach(n => {
         const o = actx.createOscillator(), g = actx.createGain();
         o.type = 'triangle'; o.frequency.value = n[0];
@@ -130,4 +133,39 @@
     bad: () => { beep([[208, .13], [156, .22]]); try { navigator.vibrate && navigator.vibrate(35); } catch (e) { } },
     done: () => beep([[523, .1], [659, .1], [784, .1], [1047, .28]])
   };
+
+  /* ───────── the sounds of Blink moving ─────────
+     Soft pops and slides, each made for one of Blink's movements in style.css and as long as it: a hop, a nod, a wave, a cheer, a spin, a droop, and
+     waking up. An ordinary answer has its chime and nothing else. Each part is [when it starts, how long, pitch at the start, pitch at the end, how loud]. */
+  const MOVES = {
+    hop: [[0, .13, 370, 760, 1], [.3, .06, 520, 350, .5]],
+    nod: [[0, .06, 540, 410, .8], [.2, .06, 610, 470, .6]],
+    wave: [[.08, .07, 520, 780, .7], [.26, .07, 780, 520, .7], [.44, .07, 520, 780, .7]],
+    cheer: [[.1, .07, 392, 620, .8], [.24, .07, 494, 780, .9], [.38, .16, 620, 1175, 1]],
+    spin: [[.05, .3, 330, 990, .7], [.33, .34, 990, 440, .6]],
+    droop: [[.15, .42, 590, 350, .6]],
+    wake: [[0, .07, 330, 560, .8], [.12, .12, 440, 880, 1]]
+  };
+  let moving = null, moved = [];      // moved: what has been heard, for the tests
+  function bop(ac, parts, wait) {
+    const out = ac.createGain(), k = 0.97 + Math.random() * 0.06, t0 = ac.currentTime + 0.01 + (wait || 0);      // never quite the same twice
+    out.connect(ac.destination);
+    parts.forEach(n => {
+      const o = ac.createOscillator(), g = ac.createGain(), t = t0 + n[0], end = t + n[1];
+      o.type = 'sine'; o.frequency.setValueAtTime(n[2] * k, t); o.frequency.exponentialRampToValueAtTime(n[3] * k, end);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.2 * n[4], t + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, end + 0.05);
+      o.connect(g); g.connect(out); o.start(t); o.stop(end + 0.07);
+    });
+    return out;
+  }
+  /* wait: seconds to leave for a chime that comes first. A browser lets no page make a sound before the first tap, so nothing is tried until then. */
+  function moveSound(name, wait) {
+    const ua = navigator.userActivation;
+    if (!S.sound || !MOVES[name] || !(touched || ua && ua.hasBeenActive)) return;
+    try {
+      const ac = ears();
+      if (moving) moving.gain.setTargetAtTime(0.0001, ac.currentTime, 0.015);       // one at a time, however fast Blink is tapped
+      moving = bop(ac, MOVES[name], wait); moved = moved.concat(name).slice(-20);
+    } catch (e) { }
+  }
 

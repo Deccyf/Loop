@@ -45,6 +45,8 @@
   function fbBlink(ok) {
     if (!L) return '';
     L.bad = ok ? 0 : (L.bad || 0) + 1;
+    if (ok && !S.calm && L.combo && L.combo % 5 === 0 && L.hopped !== L.combo) moveSound('hop', .28);      // five in a row, ten in a row: heard after the chime
+    L.hopped = L.combo;
     const mood = ok ? (!S.calm && L.combo >= 5 ? 'wow hop' : 'happy nod') : L.bad >= 2 ? 'kind nod' : 'oops no';
     return '<span class="fb-b">' + blink(mood, 'none') + '</span>';
   }
@@ -86,7 +88,8 @@
       '<div class="hl-acts"><button type="button" class="key wide" data-next><span>' + (nx ? 'Start the lesson' : 'Open Loop') + '</span></button>' + (nx ? '<button type="button" class="linkish plain" data-close>Look around first</button>' : '') + '</div></div>');
     sh.el.classList.add('hello');
     $('[data-next]', sh.el).onclick = () => { sh.close(); if (nx) startLesson(nx); };
-    if (asleep) setTimeout(() => { const b = $('.blink', sh.el); if (b) b.className = b.className.replace('sleepy', 'happy wake'); }, 1300);
+    if (asleep) setTimeout(() => { const b = $('.blink', sh.el); if (b) { b.className = b.className.replace('sleepy', 'happy wake'); moveSound('wake'); } }, 1300);
+    else moveSound('wave');
     S.hi = Date.now();
     try { sessionStorage.setItem('loop.hi', '1'); } catch (e) { /* see helloDue */ }
     save(true, true);

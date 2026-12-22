@@ -62,7 +62,7 @@
     fitTabs();
     let said = 0;                 // tap Blink for another line about this course
     $('[data-blink]', main).onclick = e => { const b = $('.blink', e.currentTarget), k = ++said, form = formSay(), line = k % 3 === 1 ? hourSay(k) : k % 3 === 2 && form ? form[0] : blinkSay(C, 'go', k), moves = ['hop', 'wave', 'nod', 'cheer'];
-      if (line) $('.say p', main).textContent = line; moves.forEach(m => b.classList.remove(m)); void b.offsetWidth; b.classList.add(moves[k % moves.length]); };
+      if (line) $('.say p', main).textContent = line; moves.forEach(m => b.classList.remove(m)); void b.offsetWidth; b.classList.add(moves[k % moves.length]); moveSound(moves[k % moves.length]); };
     if (S.calm) $$('.goal-top, .today > .bar, .quests', main).forEach(x => x.remove());
     if (isSql(C.lang)) loadSql();
     if (isRx(C.lang)) loadReact();

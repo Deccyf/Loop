@@ -1587,3 +1587,6 @@ samp:is(.pserr, .pswarn, .psfold) { font: inherit; }
 .sheet .day:not(.on):not(.fz) { background: var(--raise); box-shadow: none; color: var(--muted); }
 .sheet .day.now:not(.on) { box-shadow: inset 0 0 0 2px var(--text); }
 .sheet .nrow.crs:not(.on) { box-shadow: var(--card-edge), var(--ring), var(--sh-1); }
+/* ── Blink waits for the chime, so that its own sound and movement come together (moveSound, 05-extras.js) ── */
+.res-top .blink[class] { animation-delay: .5s; }
+.fb-b .blink.hop { animation-delay: .28s; }

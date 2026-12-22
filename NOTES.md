@@ -3277,3 +3277,13 @@ Answers that differ on purpose are kept beside the real ones: 5.1 has no `&&`, `
 Windows, needs no -NuGetApiKey for a folder (2.2.5's own code says so); and how 5.1 lays out its signature and certificate tables.
 **Left out on purpose:** the question about an untrusted publisher, and the one about installing NuGet; and a real signature block is several times longer.
 Tests: `t_ps5.js` (144), `t_ps_real.js` (1,846), `check-ps.js` (469 steps, 135 tasks) with 672 other answers; all twelve lessons walked right and wrong.
+
+## Sounds for Blink (22 December 2026, on the branch, not yet on main)
+Asked for by the owner: sounds, and no speaking. Seven soft pops and slides (`MOVES`, `bop` and `moveSound`, 05-extras.js), each made for one of Blink's movements and as
+long as it: a hop, nod, wave, cheer, spin, droop, and waking up. They are heard when Blink is tapped or given an outfit, on every fifth right answer in a row, at the
+end of a lesson, and when Blink says hello or wakes. An ordinary answer keeps its chime and has nothing added. Where a chime comes first, Blink's
+movement and sound both wait for it.
+- One switch, Sounds, turns everything off. Calm mode leaves out the sound for a run.
+- A browser lets no page make a sound before the first tap, so the opening screen is silent when Loop has only just been opened.
+- Pitches keep above 350 Hz, which a phone's speaker can play. Their loudness was measured against the chimes'; nobody but the owner has listened yet.
+Tests: `t_sound.py` (19).

@@ -51,6 +51,7 @@
       (r.froze ? row('freeze', '+1 for a 5-day run') : '') + (r.level ? row('level', r.level + ', ' + titleOf(r.level)) : '') + (r.theme ? row('unlocked', esc(r.theme) + ' key colour') : '') + (r.fit ? row('unlocked', 'Blink’s ' + esc(r.fit.toLowerCase())) : '') + (r.weekWon ? row('week', 'challenge done') : '') +
       '</div></div><div class="week">' + weekHtml() + '</div>' +
       (nx ? '<button type="button" class="d-act res-next" data-on><span class="d-ic">' + ICON.arrow + '</span><span class="d-at"><b>Next: ' + esc(nx.title) + '</b><small>' + esc(nx.blurb) + '</small></span>' + ICON.chev + '</button>' : '') + '</div>';
+    moveSound(fail ? 'droop' : lu || r.weekWon ? 'spin' : r.perfect ? 'cheer' : 'hop', .5);      // after the chime
     countUp($$('[data-n]', main));
     const on = $('[data-on]', main); if (on) on.onclick = () => startLesson(nx);
     if (S.calm) {
