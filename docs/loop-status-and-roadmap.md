@@ -1,8 +1,8 @@
 # Loop: status and roadmap (as of 22 December 2026)
 
-Loop is the learn-to-code app built in this Project. The live version is 67, on `main`: GitHub Pages builds and publishes it as the
+Loop is the learn-to-code app built in this Project. The live version is 68, on `main`: GitHub Pages builds and publishes it as the
 installable version at https://deccyf.github.io/Loop/, and the same commit is published inside Claude.
-NOTES.md has the full history. The figures below count the PowerShell course, which is on the branch and not yet live.
+NOTES.md has the full history.
 
 ## What exists
 - 22 courses, 1,348 lessons, 8,882 steps, 2,378 tasks where code really runs (code, fix and open briefs), 325 guided builds.
@@ -28,7 +28,7 @@ NOTES.md has the full history. The figures below count the PowerShell course, wh
 - **An interface sweep**: a proper finish to each lesson, real switches in the settings, and a tidier Practice page.
 - Lists inside a card are drawn as lists. Ten cards had theirs run together.
 
-- **PowerShell, Level 1**: a 22nd course, for people who want Windows to do the boring jobs. Fourteen lessons. Not yet live.
+- **PowerShell, Level 1**: a 22nd course, for people who want Windows to do the boring jobs. Fourteen lessons.
 
 ## Proposed order of next work
 1. A trial with a real learner, on a real phone. Only the owner can do it, and it remains the most useful next step: the first friend to

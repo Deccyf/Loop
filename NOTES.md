@@ -3133,7 +3133,7 @@ Tests: `t_it5.js` (195), 50 more answers in `itcases.json`, `check-it.js` (467 s
 **A test put right.** `t_hello.py` failed now and then on "not shown again in the same session". Opened as a file, Chromium dropped the tab's
 sessionStorage on 13 of 42 reloads; served from a web address it kept it on all 14. The test now serves the page itself. Loop needed no change.
 
-## PowerShell, Level 1 (22 December 2026, on the branch, not yet on main)
+## PowerShell, Level 1 (22 December 2026, live since Version 68)
 A 22nd course, id and language `ps`: PowerShell for its own sake, on the practice PC that IT support uses. `course-ps.js`, units ps1 to ps4,
 twelve lessons, three of them builds, then the project (`ps4lp`, in ext-qopen.js) and "Now for real" (`ps4lr`, in ext-rbridge.js).
 - **ps1 Commands that say what they do**: verb and noun, Get-Command and Get-Help, folders and files.
