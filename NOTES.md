@@ -3060,3 +3060,27 @@ Desktop not on Home, Quick Assist's keys and permissions, remoting on by default
 Still from memory: OSPF's reference bandwidth and passive-interface, HSRP's default priority and preempt, the virtual MAC's group number in
 hexadecimal, and `!H` and `!A` (the Cisco pages that say so were not found or not readable).
 suite.sh now runs in three rounds, with the three phone widths side by side, and prints the failing lines of a browser test.
+## Bug hunt: the app read from end to end (22 December 2026, on the branch, not yet on main)
+Every part in src/app but the web, React and Next.js engines was read for faults. Tests for what was found: `t_sync.py` (three parts, run side by side).
+**Progress that could be lost.**
+- `tidy` kept only the first 60 finished builds and deleted the rest, the newest ones, each time Loop opened. There are 317 to finish. All are kept
+  now, up to 1.5 million characters, and past that the oldest go first.
+- One document in a Claude account holds 256 KiB, and Loop kept everything in one. A learner who had finished every course would have had about
+  406 KiB, and every save to the account fails once it is over. It is now in parts under data/users/<id>: `progress`, `playground`, and
+  `builds-<course>`. The largest that `progress` gets is about 170 KiB. A document from an older version is still read, then split. Only the parts
+  that changed are written.
+- Joining two devices' progress kept speed-round bests for Python and JavaScript only, forgot the day a lesson was finished (so its rebuild was
+  offered at once, and its certificate had no date), and let an old right answer hide a newer wrong one.
+- An uncertain read of the account (its cache, or no answer) can no longer be followed by a write that replaces what's there. A failed read used to
+  switch saving to the account off for the session: it is now tried again.
+**Two devices.** Opening Loop used to count as a change, so the device opened last won back its older settings, course and Playground: `save(true, true)`
+is for what the app saves by itself. Inside Claude the streak is settled after the account's copy is read, so a day practised on the phone doesn't
+cost a freeze on the laptop, and one spent already is handed back. Loop reads the account again when it is brought back after five minutes.
+**Late answers.** A run, a check, a review being put together, or the tutor's marking, finishing after the learner had moved on, could act on the
+next lesson (a Continue button, a question marked). Each now checks that its own step is still on the screen. A second press of Check while one
+is under way is ignored, and Check says so if it takes long.
+**Smaller.** The tutor's follow-ups carry what it first said. Enter on a link or a fold no longer presses Check. The page behind a sheet is out of
+reach of the keyboard and screen readers (`inert`), and focus goes back to where the first sheet was opened from. "Step through a program" is a quest
+only in courses that can be stepped. Reset keeps calm mode, the daily goal and the opening-screen choice, as it did sound and text size. The dashboard
+is drawn again on a new day. "An 8-day streak"; "Level with last week".
+`t_wrap.py` measures twenty editors for each frame, not one: the same 22,848 checks in 80 seconds, not 390.

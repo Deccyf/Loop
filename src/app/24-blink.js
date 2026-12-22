@@ -85,7 +85,8 @@
     if (asleep) setTimeout(() => { const b = $('.blink', sh.el); if (b) b.className = b.className.replace('sleepy', 'happy wake'); }, 1300);
     S.hi = Date.now();
     try { sessionStorage.setItem('loop.hi', '1'); } catch (e) { /* see helloDue */ }
-    save(true);
+    save(true, true);
     try { $('[data-next]', sh.el).focus({ preventScroll: true }); } catch (e) { }
   }
+  const helloAgain = () => { if (sheetNow && sheetNow.el.classList.contains('hello')) { sheetNow.close(); helloScreen(); } };      // what it says has changed since it opened
   const helloMaybe = back => { if (helloDue(back)) helloScreen(); };

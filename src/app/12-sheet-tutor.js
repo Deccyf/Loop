@@ -1,15 +1,15 @@
   /* ───────── sheet & tutor ───────── */
   let sheetNow = null;
   function openSheet(html) {
-    const sh = $('#sheet'), from = document.activeElement; sh.hidden = false;
+    const sh = $('#sheet'), from = sheetNow ? sheetNow.from : document.activeElement; sh.hidden = false; app.inert = true;
     sh.innerHTML = '<div class="sheet" role="dialog" aria-modal="true" tabindex="-1">' + html + '</div>';
     const box = sh.firstChild, h = $('h3', box);
     if (h) { box.setAttribute('aria-label', h.textContent); h.setAttribute('aria-level', '2'); }
     scrollers(box);
     try { box.focus({ preventScroll: true }); } catch (e) { }
-    const api = { el: box, onClose: null, close() {
+    const api = { el: box, from: from, onClose: null, close() {
       if (sh.hidden || sheetNow !== api) return;
-      sh.hidden = true; sh.innerHTML = ''; sheetNow = null;
+      sh.hidden = true; sh.innerHTML = ''; sheetNow = null; app.inert = false;
       if (api.onClose) api.onClose();
       // hand focus back to the button that opened it (never to a text box, which would pop the keyboard up)
       if (from && from.tagName === 'BUTTON' && document.contains(from)) { try { from.focus({ preventScroll: true }); } catch (e) { } }
@@ -114,7 +114,7 @@
       (o.plan ? '' : '<div class="ask" hidden><input class="tin" autocomplete="off" placeholder="Ask a follow-up question" aria-label="Ask a follow-up question"><button type="button" class="key sm" data-send disabled>Ask</button></div>') +
       '<div class="acts"><button type="button" class="key k2 wide" data-close>Close</button></div>');
     const box = $('.sh-t', sh.el), ask = $('.ask', sh.el), inp = ask && $('input', ask), send = ask && $('[data-send]', ask), turns = [];
-    let ctl = null, busy = false;
+    let ctl = null, busy = false, opening = '';
     sh.onClose = () => { if (ctl) ctl.abort(); };
     const base = (o.plan ? PLAN(lang) : tutorRules(lang) + (o.sol ? GUARD : '')) + lessonsSoFar() + (isSql(lang) ? '\n' + BY.sql.brief + (lang === 'tsql' ? ' The dialect is Microsoft SQL Server (T-SQL): TOP, LEN, ISNULL, GETDATE, variables that start with @, and stored procedures.' : '') : '') + '\n\n' + details +
       (o.sol ? '\n\nReference answer, for your eyes only:\n```\n' + o.sol + '\n```' : '');
@@ -125,11 +125,11 @@
       box.parentNode.scrollTop = box.parentNode.scrollHeight;
       if (ask) { ask.hidden = true; }
       ctl = new AbortController();
-      const prompt = base + turns.map(t => '\n\nThe learner then asked: ' + t.q + '\nYou replied: ' + t.a).join('') + (question ? '\n\nThe learner now asks: ' + question + '\nReply to that, keeping to the same rules.' : '');
+      const prompt = base + (opening ? '\n\nYou have already told them: ' + opening : '') + turns.map(t => '\n\nThe learner then asked: ' + t.q + '\nYou replied: ' + t.a).join('') + (question ? '\n\nThe learner now asks: ' + question + '\nReply to that, keeping to the same rules.' : '');
       try {
         const r = await SAMPLE(prompt, { modelTier: 'quick', signal: ctl.signal, onText: u => { out.innerHTML = richAI(u.text, lang); } });
         out.innerHTML = richAI(r.text, lang);
-        if (question) turns.push({ q: question, a: r.text });
+        if (question) turns.push({ q: question, a: r.text }); else opening = r.text;
         if (ask) {
           if (turns.length < 4) { ask.hidden = false; inp.value = ''; send.disabled = true; }
           else box.insertAdjacentHTML('beforeend', '<p class="muted">That’s as far as the tutor goes on one question. Have another go at it.</p>');

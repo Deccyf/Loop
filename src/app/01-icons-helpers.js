@@ -10,7 +10,6 @@
     home: ico('<path d="M3.5 10.8 12 4l8.5 6.8"/><path d="M5.8 9.2v10a1.3 1.3 0 0 0 1.3 1.3H10v-5.3h4v5.3h2.9a1.3 1.3 0 0 0 1.3-1.3v-10"/>', 20),
     tune: ico('<path d="M4 7.5h8.5M18.5 7.5H20M4 16.5h1.5M11.5 16.5H20"/><circle cx="15.5" cy="7.5" r="2.7"/><circle cx="8.5" cy="16.5" r="2.7"/>', 20),
     chev: ico('<path d="m9.5 6 6 6-6 6"/>', 16),
-    brain: ico('<path d="M12 5.6a3.1 3.1 0 0 0-5.9 1 3.1 3.1 0 0 0-1.9 5.4 3.3 3.3 0 0 0 3.5 5.6A2.7 2.7 0 0 0 12 18.8"/><path d="M12 5.6a3.1 3.1 0 0 1 5.9 1 3.1 3.1 0 0 1 1.9 5.4 3.3 3.3 0 0 1-3.5 5.6 2.7 2.7 0 0 1-4.3 1.2"/><path d="M12 5.6v13.2M9 10.5c1 0 1.8.5 2.2 1.3M15 10.5c-1 0-1.8.5-2.2 1.3"/>', 20),
     puzzle: ico('<path d="M5 9h3.3a2.3 2.3 0 1 1 4.4 0H16v3.3a2.3 2.3 0 1 1 0 4.4V20H5z"/>', 20),
     play: ico('<path d="M8 5.6v12.8a.9.9 0 0 0 1.4.8l10-6.4a.9.9 0 0 0 0-1.6l-10-6.4A.9.9 0 0 0 8 5.6z" fill="currentColor"/>', 16),
     check: ico('<path d="M5 12.5l4.5 4.5L19 7.5"/>', 20),
@@ -45,6 +44,7 @@
      So does a goal box, which keeps its columns in the terminal courses. */
   const scrollers = root => $$('.code, .goal-box pre', root).forEach(p => { if (p.scrollWidth > p.clientWidth + 1 && !p.hasAttribute('tabindex')) { p.tabIndex = 0; p.setAttribute('role', 'group'); p.setAttribute('aria-label', (p.classList.contains('code') ? 'Code' : 'What it should show') + '. It’s wider than the screen, and scrolls sideways.'); } });
   const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
+  const aDay = n => (/^(8|1[18]$)/.test(n) ? 'an ' : 'a ') + n + '-day';          // an 8-day streak, a 9-day one
   const coarse = () => { try { return matchMedia('(pointer: coarse)').matches; } catch (e) { return false; } };
   /* One element per line. The indent is drawn as padding, not as spaces, so that a line too long for the screen wraps under its own start (see v22 in the styles). */
   const codeLines = (code, lang) => {

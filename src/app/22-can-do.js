@@ -109,7 +109,7 @@
       if (e.target.closest('[data-reset]')) {
         const sh = openSheet('<h3>Reset all progress?</h3><div class="sh-t"><p>This wipes your streak, XP and finished lessons in every language. It can’t be undone.</p></div>' +
           '<div class="acts"><button type="button" class="key bad" data-yes>Reset</button><button type="button" class="key k2 wide" data-close>Cancel</button></div>');
-        $('[data-yes]', sh.el).onclick = () => { sh.close(); const snd = S.sound, wr = S.wrap, sz = S.size, hc = S.hc, sc = S.script; S = fresh(); S.sound = snd; S.wrap = wr; S.size = sz; S.hc = hc; S.script = sc; S.ob = 1; note = null; applyTheme(); save(true); go('home'); toast('Progress reset'); };
+        $('[data-yes]', sh.el).onclick = () => { sh.close(); const was = S; S = fresh(); ['sound', 'wrap', 'size', 'hc', 'script', 'calm', 'goal', 'nohello', 'hialways'].forEach(k => { S[k] = was[k]; }); S.ob = 1; note = null; applyTheme(); save(true); go('home'); toast('Progress reset'); };
       }
     };
   }

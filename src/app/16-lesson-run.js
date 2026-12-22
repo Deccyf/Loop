@@ -116,7 +116,7 @@
           'Reply with only a JSON object with three string fields: "verdict" (yes, partly or no), "note" (one short, kind sentence to the learner in British English about what was right or missing), "model" (one plain sentence saying what the code does overall).',
           { modelTier: 'quick', cache: false });
       } catch (e) { if (e && GONE.indexOf(e.code) >= 0) SAMPLE = null; }
-      if (!L) return;
+      if (!L || !el.isConnected) return;
       if (!v || !/^(yes|partly|no)$/.test(String(v.verdict))) { toast('The tutor couldn’t mark that one, so it’s been skipped'); pass(); return; }
       const body = '<p>' + esc(String(v.note || '')) + '</p><p><b>One way to put it:</b> ' + esc(String(v.model || '')) + '</p>';
       if (v.verdict === 'no') { SND.bad(); L.miss[idx] = 1; L.combo = 0; showCombo(); footFb(false, 'Not quite', body, [{ label: 'Continue', cls: 'bad wide', fn: pass }]); }

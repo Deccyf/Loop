@@ -2,12 +2,13 @@
   document.addEventListener('keydown', e => {
     if (e.key !== 'Enter' || e.ctrlKey || e.metaKey) return;
     const t = e.target.tagName;
-    if (t === 'TEXTAREA' || t === 'INPUT' || t === 'BUTTON' || !$('#sheet').hidden) return;
+    if (t === 'TEXTAREA' || t === 'INPUT' || t === 'BUTTON' || t === 'A' || t === 'SUMMARY' || !$('#sheet').hidden) return;
     const b = $('#foot .key.wide'); if (b && !b.disabled) { e.preventDefault(); b.click(); }
   });
   let lastDay = dkey(), obSheet = null;
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden && dkey() !== lastDay) { lastDay = dkey(); settle(); if (view === 'home' || view === 'stats' || view === 'practice') go(view); }
+    if (!document.hidden && dkey() !== lastDay) { lastDay = dkey(); settle(); if (/^(dash|home|practice|stats)$/.test(view)) go(view); }
+    if (!document.hidden && ACCT && Date.now() - pullAt > PULL_AGAIN) pullCloud();      // back after a while: another device may have moved things on
     if (!document.hidden) helloMaybe(true);              // back after a few hours: Blink says hello again
   });
   /* First run: a small commitment up front. Choosing a goal yourself is what makes it stick. */
@@ -48,7 +49,9 @@
   }
   loadLocal();
   applyTheme();
-  settle();
+  /* What missed days have done to the streak. Inside Claude another device may have practised on them, so the account's copy is read first
+     (for a few seconds at most): a freeze isn't spent, or a streak called lost, on a day that was practised after all. */
+  if (!window.claude) settle();
   go(totalXp() > 0 ? 'dash' : 'home');   // returning learners land on the dashboard; a first visit goes straight to lesson one
   document.addEventListener('pointerdown', () => { if (!touched) { touched = true; pushCloud(); } }, true);
   if (PWA) {
@@ -79,7 +82,8 @@
     } catch (e) { }
   }
   if (!S.ob) { if (Object.keys(S.done).length || Object.keys(S.days).length) { S.ob = 1; saveLocal(); } else onboard(); }
-  initCloud();
+  const readIn = pullCloud();
+  if (window.claude) Promise.race([readIn, waitFor(5000)]).then(() => { settle(); if (note && /^(dash|home)$/.test(view)) { go(view); helloAgain(); } });
   helloMaybe();
   splashOut();
   /* The splash (index.src.html): Blink beside the name while Loop starts. It stays a little over a second from the first byte, so it is seen
@@ -99,6 +103,6 @@
       if (window.claude && window.claude.use) { const d = await window.claude.use('downloads'); if (d && d.save) { DL = d; if (view === 'stats') { const y = main.scrollTop; go('stats'); main.scrollTop = y; } } }
     } catch (e) { }
   })();
-  window.__loop = { term: () => termNow && termNow.box.isConnected ? termNow : null, hello: () => helloScreen(), merge: R => { mergeState(R); return S; }, tidy: tidy, weekly: weekly, look: applyLook, finishNow: () => { if (L) { L.queue = []; finish(); } }, pwa: () => ({ on: PWA, standalone: standalone(), canPrompt: !!installEvt }), state: () => S, go: go, run: runCode, tier: () => engineTier, L: () => L, view: () => view, start: id => startLesson(ALL.find(l => l.id === id)), lessons: () => ALL.map(l => l.id), checkHtml: checkHtml, checkJsx: checkJsx, mountJsx: mountJsx, checkNext: checkNext, mountNext: mountNext, Editor: Editor, rebuild: { can: canRebuild, start: startRebuild, list: rebuilds, step: rebuildStep }, openTest: (id, code) => { const l = ALL.find(x => x.id === id), lang = l.course.lang, st = l.steps.find(x => x.t === 'open'); return (isRx(lang) ? Promise.resolve({}) : runCode(lang, code, lang === 'cf' ? cfOf(st, st.reqs) : st.setup ? { setup: st.setup } : {})).then(r => openTest(lang, st, code, r)); }, all: () => ALL,
+  window.__loop = { term: () => termNow && termNow.box.isConnected ? termNow : null, hello: () => helloScreen(), merge: R => { mergeState(R); return S; }, saveNow: () => save(true), pull: pullCloud, tidy: tidy, weekly: weekly, look: applyLook, finishNow: () => { if (L) { L.queue = []; finish(); } }, pwa: () => ({ on: PWA, standalone: standalone(), canPrompt: !!installEvt }), state: () => S, go: go, run: runCode, tier: () => engineTier, L: () => L, view: () => view, start: id => startLesson(ALL.find(l => l.id === id)), lessons: () => ALL.map(l => l.id), checkHtml: checkHtml, checkJsx: checkJsx, mountJsx: mountJsx, checkNext: checkNext, mountNext: mountNext, Editor: Editor, rebuild: { can: canRebuild, start: startRebuild, list: rebuilds, step: rebuildStep }, openTest: (id, code) => { const l = ALL.find(x => x.id === id), lang = l.course.lang, st = l.steps.find(x => x.t === 'open'); return (isRx(lang) ? Promise.resolve({}) : runCode(lang, code, lang === 'cf' ? cfOf(st, st.reqs) : st.setup ? { setup: st.setup } : {})).then(r => openTest(lang, st, code, r)); }, all: () => ALL,
     settle: () => { note = null; settle(); return note; }, streak: streak, review: startReview, weak: startWeak, quests: quests,
     puzzle: () => todaysPuzzle(cur()), bonus: () => traceBonus(cur()), speed: () => SP, speedPool: () => speedPool(cur()).length };

@@ -81,7 +81,7 @@
     const ed = Editor(edHost, {
       value: o.value, file: o.file, lang: o.lang, min: o.min || 4, max: o.max || 12, typeOnly: !!o.typeOnly, swap: swap,
       onRun: () => api.run('live'),
-      onStep: o.lang !== 'py' && o.lang !== 'js' && o.lang !== 'ts' && o.lang !== 'lua' && o.lang !== 'cw' ? null : async () => {
+      onStep: !canStep(o.lang) ? null : async () => {
         if (busy) return;
         const code = ed.value;
         if (!code.trim()) { toast(o.lang === 'pc' ? 'Write a parts list first' : isTerm(o.lang) ? 'Type a command first' : 'Write some code first'); return; }
@@ -120,11 +120,11 @@
     if ((isSh(lang) || lang === 'git' || lang === 'rs' || lang === 'cw' || lang === 'win') && !s.hideGoal && !s.goal && s.sol) { const want = lang === 'git' ? K.git.goal(s) : lang === 'rs' || lang === 'win' ? K[lang].goal(s) : lang === 'cw' ? K.cw.goal(s) : K.sh.goal(s, lang); if (want) $('.pane-l', el).insertAdjacentHTML('beforeend', goalBox(s.goalNote || 'It should show', want)); }
     // the practice Pico: the goal is what the model answer does on the board, as a timeline, and what it prints
     if (lang === 'mpy' && !s.hideGoal && !s.goal && s.expect === undefined && s.sol) runCode(lang, s.sol, { setup: s.setup }).then(r => {
-      const pl = $('.pane-l', el); if (!L || !pl || !pl.isConnected || r.err) return;
+      const pl = $('.pane-l', el); if (!pl || !pl.isConnected || r.err) return;
       const g = K.el.goal(r); if (g) pl.insertAdjacentHTML('beforeend', '<div class="goal-box brd-goal"><span>' + esc(s.goalNote || (r.board && (r.board.log.length || r.board.fs || r.board.visits || r.board.mqtt) ? 'It should do this' : 'It should print')) + '</span>' + g + '</div>');
     });
     if (lang === 'tsql' && !s.hideGoal && s.sol) runCode(lang, s.sol + (s.verify ? '\n;\n' + s.verify : '')).then(r => {
-      const eh = $('.ed-host', el); if (!L || !eh || !eh.isConnected || r.err) return;
+      const eh = $('.ed-host', el); if (!eh || !eh.isConnected || r.err) return;
       const shown = s.verify || s.last ? ((r.parts || []).slice(-1)[0] || {}) : null, text = K.norm(shown ? (shown.table || shown.text || '') : r.out);
       if (text) $('.pane-l', el).insertAdjacentHTML('beforeend', goalBox(s.goalNote || 'It should show', text));
     });
@@ -143,7 +143,7 @@
       $('.thelp', el).onclick = () => termHelp(s, lang, false, () => { shown = true; });
     }
     const reset = () => footBtn('Check', check);
-    let done = false, quietN = 0;
+    let done = false, quietN = 0, judging = false;
     /* In a terminal the task is judged quietly after each command, with the same checker as the Check button. The moment it passes, the
        task completes as if Check had been pressed. A command that doesn't get there is not a miss: only a pressed Check can be. */
     const quiet = (code, sess) => {
@@ -185,13 +185,17 @@
       good(s, idx, s.sol && !same ? [{ label: 'Another way', cls: 'k2', fn: () => openSheet('<h3>Another way to write it</h3><div class="sh-t"><p>Yours works. Here’s a second version to compare it with.</p><pre class="code sm">' + hl(s.sol, lang) + '</pre></div><div class="acts"><button type="button" class="key k2 wide" data-close>Close</button></div>') }] : null);
     }
     async function check() {
-      if (bench.busy || done) return;
+      if (bench.busy || judging || done) return;
       if (bench.term) { quietN++; bench.term.box.classList.remove('judging'); bench.term.enter(true); }      // a command typed and not yet entered is entered first, and this press does the judging
       const code = bench.term ? bench.term.code : bench.ed.value;
       if (!code.trim()) { toast(lang === 'pc' ? 'Write a parts list first' : isTerm(lang) ? 'Type a command first' : 'Write some code first'); return; }
-      const r = await bench.run(s.ins || []); if (!r || !L || done) return;
-      const res = await judge(code, r);
-      if (!L || done) return;
+      // one check at a time, and its answer only counts if the learner is still on this step when it comes
+      judging = true;
+      const btn = $('.key.wide', foot), slow = setTimeout(() => { if (btn) { btn.disabled = true; $('span', btn).textContent = 'Checking…'; } }, 400);
+      let r = null, res = null;
+      try { r = await bench.run(s.ins || []); if (r && L && el.isConnected && !done) res = await judge(code, r); }
+      finally { clearTimeout(slow); judging = false; if (btn && btn.isConnected && btn.disabled) { btn.disabled = false; $('span', btn).textContent = 'Check'; } }
+      if (!res || !L || !el.isConnected || done) return;
       if (res.ok) { won(code); return; }
       if (res.kind === 'err' && /^ENGINE/.test(String(res.res.err))) {
         // nothing ran, so this isn't a wrong answer: no penalty, and the next press tries the download again
@@ -253,9 +257,11 @@
         draw();
       };
       async function run() {
+        if (judging) return; judging = true;
         const code = picked.map(p => p.t).join('\n');
-        const r = await runInto(bench.con, lang, code, s.ins || [], false); if (!L) return;
-        const res = await judge(code, r); if (!L) return;
+        let res = null;
+        try { const r = await runInto(bench.con, lang, code, s.ins || [], false); if (L && host.isConnected) res = await judge(code, r); } finally { judging = false; }
+        if (!res || !L || !host.isConnected) return;
         if (res.ok) { L.carry = code; bump('code', 1); good(s, idx); }
         else { SND.bad(); footFb(false, 'Not in the right order yet', '<p>Look at what it printed, move the lines around and try again.</p>', [{ label: 'Try again', cls: 'bad wide', fn: setCheck }]); }
       }

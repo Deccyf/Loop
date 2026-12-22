@@ -32,10 +32,10 @@
     const sub = xpToday >= goal ? 'Goal reached. Anything more today is a bonus.' : xpToday > 0 ? (goal - xpToday) + ' XP to go today.' : st > 0 ? 'One lesson today keeps your streak alive.' : total ? 'One lesson today starts a new streak.' : 'Your first lesson takes about five minutes.';
     // what to do next
     const acts = [];
-    let dueAll = 0, dueC = null, dueMax = 0, shaky = 0, mem = [0, 0, 0, 0];
+    let dueAll = 0, dueC = null, dueMax = 0, mem = [0, 0, 0, 0];
     started.forEach(c => {
       const t = dayNum(); let due = 0;
-      reviewPool(c).forEach(x => { const m = S.mem[x.s.sid]; if (x.due <= t) due++; if (!m) mem[0]++; else if (m[0] === 0) { mem[1]++; shaky++; } else if (m[0] < 3) mem[2]++; else mem[3]++; });
+      reviewPool(c).forEach(x => { const m = S.mem[x.s.sid]; if (x.due <= t) due++; if (!m) mem[0]++; else if (m[0] === 0) mem[1]++; else if (m[0] < 3) mem[2]++; else mem[3]++; });
       dueAll += due; if (due > dueMax) { dueMax = due; dueC = c; }
     });
     if (dueAll) acts.push(['review', ICON.review, dueAll + (dueAll === 1 ? ' question' : ' questions') + ' to review', 'A quick review stops what you’ve learned from fading', dueC.id]);
@@ -43,7 +43,6 @@
     if (pz && !puzzleSolved(C, pz)) acts.push(['practice', ICON.puzzle, 'Today’s puzzle', 'One short problem, new each day', C.id]);
     const rbd = rebuilds(C).ready[0];
     if (rbd) acts.push(['practice', ICON.code, 'Rebuild ' + esc(buildName(rbd.l)), 'From a blank page, with no stages this time', C.id]);
-    if (shaky && !dueAll) acts.push(['review', ICON.brain, shaky + (shaky === 1 ? ' answer' : ' answers') + ' you slipped on', 'Go over them while they’re fresh', C.id]);
     if (total && speedPool(C).length >= 8) acts.push(['practice', ICON.bolt, 'Speed round', 'Sixty seconds of quick questions', C.id]);
     if (PWA && !standalone()) acts.push(['stats', ICON.home, 'Put Loop on your home screen', 'It opens full screen, and works offline', C.id]);
     if (!acts.length) acts.push(['play', ICON.code, total ? 'You’re all caught up' : 'Try the Playground', total ? 'Try an idea of your own in the Playground' : 'Write and run anything you like', C.id]);
@@ -52,7 +51,7 @@
     const w0 = days.reduce((a, v) => a + (v || 0), 0); let w1 = 0; for (let i = 0; i < 7; i++) w1 += S.days[dkey(addDays(now, i - dow - 7))] || 0;
     const scale = Math.max(goal, Math.max.apply(null, days.map(v => v || 0))) * 1.12, active = days.filter(v => v > 0).length;
     const names = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-    const versus = !w1 ? (w0 ? 'Your first week on the board.' : 'Nothing yet this week.') : w0 >= w1 ? 'Up ' + (w0 - w1) + ' XP on last week.' : (w1 - w0) + ' XP behind last week, with ' + (6 - dow) + (6 - dow === 1 ? ' day' : ' days') + ' to go.';
+    const versus = !w1 ? (w0 ? 'Your first week on the board.' : 'Nothing yet this week.') : w0 === w1 ? 'Level with last week.' : w0 > w1 ? 'Up ' + (w0 - w1) + ' XP on last week.' : (w1 - w0) + ' XP behind last week, with ' + (dow === 6 ? 'only today' : plural(6 - dow, 'day')) + ' to go.';
     // pace: a rough forecast for the level in hand
     let last14 = 0; for (let i = 0; i < 14; i++) last14 += S.days[dkey(addDays(now, -i))] || 0;
     const perLesson = Math.min(40, Math.max(12, total ? xp / total : 21)), left = curLevel(C).lessons.filter(l => !S.done[l.id]).length;
@@ -91,7 +90,7 @@
       '<div class="fact"><b>' + best + '</b><span>' + (best === 1 ? 'day' : 'days') + ', best streak</span></div><div class="fact"><b>' + (acc === null ? '–' : acc + '%') + '</b><span>average best score</span></div></div></section>' +
       '<section class="sec"><h2>What you can do</h2><button type="button" class="d-act" data-can><span class="d-ic">' + ICON.check + '</span><span class="d-at"><b>' + (total ? plural(total, 'lesson') + ' of proof' : 'Nothing proved yet') + '</b><small>' + (total ? 'Each skill, with the task that proved it' : 'Your first skill is one lesson away') + '</small></span>' + ICON.chev + '</button></section>' +
       '<section class="sec"><h2>Milestones</h2>' + (nextM ? '<div class="d-mile"><p class="d-ml">Next</p><b>' + esc(nextM[0]) + '</b><small>' + esc(nextM[1]) + '</small>' + (nextM[4] ? '<span class="bar" role="img" aria-label="' + Math.min(nextM[3], nextM[4]) + ' of ' + nextM[4] + '"><i style="width:' + Math.round(Math.min(1, nextM[3] / nextM[4]) * 100) + '%"></i></span><small>' + Math.min(nextM[3], nextM[4]) + ' of ' + nextM[4] + '</small>' : '') + '</div>' : '') +
-      '<button type="button" class="d-act" data-set><span class="d-ic">' + ICON.flag + '</span><span class="d-at"><b>' + got.length + ' of ' + miles.length + ' reached</b><small>' + (got.length ? 'Latest: ' + esc(got[got.length - 1][0]) : 'Your first is one lesson away') + '</small></span>' + ICON.chev + '</button></section>' +
+      '<button type="button" class="d-act" data-set><span class="d-ic">' + ICON.flag + '</span><span class="d-at"><b>' + got.length + ' of ' + miles.length + ' reached</b><small>' + (got.length ? 'Including ‘' + esc(got[got.length - 1][0]) + '’' : 'Your first is one lesson away') + '</small></span>' + ICON.chev + '</button></section>' +
       '<section class="sec"><h2>Last 12 weeks</h2><div class="cal" role="img" aria-label="Practice calendar for the last 12 weeks">' + cells + '</div><p class="cal-note">Each square is a day, Monday at the top. Bright squares are days you reached your goal.</p></section></div>';
     if (S.calm) {   // the same dashboard, without the streak, XP and goal furniture
       const top = $('.d-top', main), facts = $$('.d-facts .fact', main), wn = $('.d-week + .d-note', main), gl = $('.d-goal', main), rank = $('.d-rank', main);

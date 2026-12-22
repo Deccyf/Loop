@@ -50,6 +50,7 @@
       if (sb) sb.onclick = async () => {
         sb.disabled = true;
         const tr = await runCode(lang, s.code, Object.assign({ trace: true, inputs: s.ins || [] }, lang === 'cw' && s.setup ? { setup: s.setup } : {}));
+        if (!L || !host.isConnected) return;
         if (tr.steps.length < 2) { sb.disabled = false; toast('This one can’t be stepped through'); return; }
         Stepper(host, tr, { lang: lang, code: s.code, onLine: markLine, onDone: showOut });
         peek(host);
@@ -72,13 +73,14 @@
         host.innerHTML = '<div class="snip-out pvw"><span>Preview</span><div class="pv-frame"></div><pre class="pv-log" hidden></pre></div>';
         const logEl = $('.pv-log', host);
         const m = await (lang === 'next' ? mountNext : mountJsx)($('.pv-frame', host), s.code, { css: s.css, net: s.net, env: s.env, cookies: s.cookies, headers: s.headers, path: s.path, show: s.show, onLog: t => { logEl.hidden = false; logEl.textContent += t + '\n'; } });
-        if (!L) return;
+        if (!L || !host.isConnected) return;
         if (m.err) { $('.pv-frame', host).hidden = lang !== 'next' || !m.page; logEl.hidden = false; logEl.textContent = friendlyNext(m.err, s.code, m.line).tip.replace(/`/g, ''); }
         peek(host); footBtn('Continue', pass);
         return;
       }
       $('.snip-out pre', el).textContent = 'Running…';
       const r = await runCode(lang, s.code, Object.assign({ inputs: s.ins || [] }, s.setup ? { setup: s.setup } : {}, lang === 'cf' ? cfOf(s, s.req) : {}));
+      if (!L || !host.isConnected) return;
       shown = isTerm(lang) || lang === 'pc' || lang === 'cf' || lang === 'tsql' || lang === 'cw' ? K.norm(r.screen) : (r.err || !r.screen) ? s.out : K.norm(r.screen);
       if (lang === 'tsql' && r.err && r.err !== 'ENGINE') shown = (shown ? shown.replace(/\s+$/, '') + '\n\n' : '') + 'Error: ' + K.friendly(lang, r.err).detail;      // an example that is stopped on purpose shows what SQL Server said
       if (lang === 'cf' && r.err && r.err !== 'ENGINE' && /^[A-Za-z]*Error:/.test(String(r.err))) { const fe = K.friendly(lang, r.err, s.code); shown = (shown ? shown.replace(/\s+$/, '') + '\n' : '') + 'The Worker threw an error:\n' + fe.name + ': ' + fe.detail; }      // and a Worker that falls over shows what it threw
@@ -175,7 +177,7 @@
       if (pressed && bench.term) bench.term.enter(true);
       const code = bench.term ? bench.term.code : bench.ed.value, mine = ++testN;
       if (!code.trim()) { if (pressed) toast(bench.term ? 'Type a command first' : 'Write something first'); return; }
-      const r = await bench.run([]); if (!r || !L || done || mine !== testN) return;
+      const r = await bench.run([]); if (!r || !L || !el.isConnected || done || mine !== testN) return;
       if (r.err && /^ENGINE/.test(String(r.err))) { if (pressed) toast('That couldn’t be checked just now. Try again in a moment.'); return; }
       const res = await openTest(lang, s, code, r);
       if (!L || !el.isConnected || done || mine !== testN) return;

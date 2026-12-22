@@ -9,9 +9,10 @@
   function settle() {
     const r = LG.settle(S, new Date());
     if (!r) return;
-    if (r.t === 'froze') { r.keys.forEach(k => { S.fz[k] = 1; }); S.frz -= r.n; note = { t: 'froze', n: r.n, streak: r.streak }; save(true); }
+    if (r.t === 'froze') { r.keys.forEach(k => { S.fz[k] = 1; }); S.frz -= r.n; note = { t: 'froze', n: r.n, streak: r.streak }; save(true, true); }
     else { note = { t: 'lost', streak: r.streak }; S.lost = r.key; saveLocal(); }
   }
+  const canStep = lang => /^(py|js|ts|lua|cw)$/.test(lang);
   const TIERS = LG.TIERS, nextTiers = LG.nextTiers;
   const cur = () => BY[S.course] || COURSES[0];
   const nextLesson = c => c.lessons.find(l => !S.done[l.id]);
@@ -60,7 +61,8 @@
     const k = dkey();
     if (!S.q || S.q.d !== k || !S.q.ids || S.q.ids.some(id => !QUESTS[id])) {
       const C = cur(), any = ALL.some(l => S.done[l.id]);
-      const pool = any ? ['perfect', 'combo', 'code', 'step', 'play'] : ['lesson', 'combo'];
+      const pool = any ? ['perfect', 'combo', 'code', 'play'] : ['lesson', 'combo'];
+      if (any && canStep(C.lang)) pool.push('step');       // only where there is something to step through
       if (any && nextLesson(C)) pool.push('lesson');
       if (any && reviewPool(C).length) pool.push('review');
       if (any && speedPool(C).length >= 8) pool.push('speed');

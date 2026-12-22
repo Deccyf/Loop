@@ -69,6 +69,9 @@ var LOOP_LOGIC = (function () {
     return ok ? [Math.min(5, m[0] + 1), today + GAPS[m[0]]] : [0, today];
   }
   function isDue(m, today) { return !m || m[1] <= today; }
+  /* The day a question was last answered, worked back from what is saved. At strength 5 the gap may have been 16 days or 32: the longer is taken,
+     so that when two devices disagree, a slip is never hidden by an old success. */
+  function reviewedOn(m) { return m[0] ? m[1] - GAPS[m[0] === 5 ? 5 : m[0] - 1] : m[1]; }
 
   /* Levels follow a gentle curve, so the early ones come quickly: level n starts at 40 × (n − 1)² XP. */
   function levelOf(xp) { return Math.floor(Math.sqrt(xp / 40)) + 1; }
@@ -77,7 +80,7 @@ var LOOP_LOGIC = (function () {
   function nextTiers(st) { var a = TIERS.filter(function (t) { return t > st; }).slice(0, 3); return a.length ? a : [365]; }
 
   return { dkey: dkey, addDays: addDays, dayNum: dayNum, streakFrom: streakFrom, streak: streak, bestStreak: bestStreak, daysAway: daysAway,
-    settle: settle, earnsFreeze: earnsFreeze, MAX_FREEZES: MAX_FREEZES, goalHit: goalHit, GAPS: GAPS, remember: remember, isDue: isDue,
+    settle: settle, earnsFreeze: earnsFreeze, MAX_FREEZES: MAX_FREEZES, goalHit: goalHit, GAPS: GAPS, remember: remember, isDue: isDue, reviewedOn: reviewedOn,
     levelOf: levelOf, levelStart: levelStart, TIERS: TIERS, nextTiers: nextTiers };
 })();
 if (typeof module !== 'undefined') module.exports = LOOP_LOGIC;

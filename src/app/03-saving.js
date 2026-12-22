@@ -30,7 +30,7 @@
     if (!BY[s.course]) s.course = COURSES[0].id;
     ['days', 'done', 'mem', 'cp', 'fz', 'pz', 'sr', 'rb'].forEach(k => { if (!plain(s[k])) s[k] = {}; });
     Object.keys(s.days).forEach(k => { const v = +s.days[k]; if (!/^\d{4}-\d\d-\d\d$/.test(k) || !(v > 0)) delete s.days[k]; else s.days[k] = Math.min(5000, Math.round(v)); });
-    Object.keys(s.done).forEach(k => { const d = s.done[k]; if (!plain(d)) delete s.done[k]; else { d.n = Math.max(1, +d.n || 1); d.best = Math.max(0, Math.min(100, +d.best || 0)); } });
+    Object.keys(s.done).forEach(k => { const d = s.done[k]; if (!plain(d)) delete s.done[k]; else { d.n = Math.max(1, +d.n || 1); d.best = Math.max(0, Math.min(100, +d.best || 0)); if (+d.d > 0 && isFinite(d.d)) d.d = Math.round(+d.d); else delete d.d; } });
     Object.keys(s.mem).forEach(k => { const m = s.mem[k]; if (!Array.isArray(m) || !isFinite(m[0]) || !isFinite(m[1])) delete s.mem[k]; else s.mem[k] = [Math.max(0, Math.min(5, Math.round(m[0]))), Math.round(m[1])]; });
     Object.keys(s.cp).forEach(k => { if (!(+s.cp[k] > 0)) delete s.cp[k]; else s.cp[k] = Math.min(100, +s.cp[k]); });
     Object.keys(s.sr).forEach(k => { s.sr[k] = Math.max(0, +s.sr[k] || 0); });
@@ -42,7 +42,8 @@
     s.frz = Math.max(0, Math.min(LG.MAX_FREEZES, +s.frz || 0));
     s.calm = s.calm === true; s.exp = [0, 1, 2].indexOf(+s.exp) >= 0 ? +s.exp : 0;
     if (!plain(s.proj)) s.proj = {};
-    Object.keys(s.proj).forEach((k, i) => { if (typeof s.proj[k] !== 'string' || !s.proj[k].trim() || i >= 60) delete s.proj[k]; else s.proj[k] = s.proj[k].slice(0, 20000); });
+    let room = PROJ_MAX;                                     // the newest builds are kept if there is ever too much for the browser's store to hold
+    Object.keys(s.proj).reverse().forEach(k => { const t = s.proj[k]; if (typeof t !== 'string' || !t.trim() || (room -= Math.min(t.length, 20000)) < 0) delete s.proj[k]; else s.proj[k] = t.slice(0, 20000); });
     ['pj', 'real'].forEach(k => { if (!plain(s[k])) s[k] = {}; Object.keys(s[k]).forEach(u => { const n = Math.round(+s[k][u]); if (!(n > 0) || n > 255) delete s[k][u]; else s[k][u] = n; }); });
     s.fit = ['none', 'cap', 'specs', 'bow', 'crown'].indexOf(s.fit) >= 0 ? s.fit : 'none'; s.size = [0, 1, 2].indexOf(+s.size) >= 0 ? +s.size : 0; s.hc = s.hc === true;
     s.name = typeof s.name === 'string' ? s.name.slice(0, 40) : '';
@@ -53,71 +54,115 @@
     s.v = 4;
     return s;
   };
+  const PROJ_MAX = 1500000;                                  // characters of finished builds: many times what every build in every course comes to
   let S = fresh();
   function loadLocal() { try { const r = localStorage.getItem(KEY); if (r) S = tidy(JSON.parse(r)); } catch (e) { } }
   /* Saving can fail without a sound: a private window, a full disk, a blocked cookie setting. The learner is told once, and settings says so. */
   let saveOk = true, cloudOk = true, saveWarned = false;
   function saveLocal() {
     try { localStorage.setItem(KEY, JSON.stringify(S)); saveOk = true; }
-    catch (e) { saveOk = false; if (!cloud && !saveWarned && typeof toast === 'function') { saveWarned = true; setTimeout(() => toast('This browser isn’t letting Loop save your progress'), 600); } }
+    catch (e) { saveOk = false; if (!cloud && !saveWarned && typeof toast === 'function') { saveWarned = true; setTimeout(() => { if (!cloud) toast('This browser isn’t letting Loop save your progress'); }, window.claude ? 9000 : 600); } }
   }
 
-  let cloud = null, cloudBusy = false, cloudDirty = false, touched = false;
+  /* ── the account's copy (inside Claude only) ──
+     One document there holds 256 KiB at most, and everything a keen learner saves comes to more. So it is kept in parts, all under the learner's own
+     data/users/<id>: `progress` (everything but the two below), `playground` (what is in the Playground in each language, where it has been changed)
+     and `builds-<course>` for each course with a finished build. Older versions kept the lot in `progress`, which is still read.
+     ACCT is where the parts live, once Claude has said who this is. cloud is set once the account's copy has been read for certain and merged:
+     nothing is written before that, so a slow or failed read can't lead to the account's progress being replaced by an empty page's. */
+  const CLOUD_MAX = 250000, PULL_AGAIN = 5 * 60000;
+  let ACCT = null, cloud = null, cloudBusy = false, cloudDirty = false, touched = false, cloudSplit = false, cloudSent = {}, pullAt = 0, pulling = null;
+  const bytes = o => { const t = JSON.stringify(o); try { return new Blob([t]).size; } catch (e) { return t.length * 3; } };
+  /* Of two devices' records of a question, the one that was answered last; if both were on the same day, the one that brings it back sooner. */
+  const later = (a, b) => { const d = LG.reviewedOn(b) - LG.reviewedOn(a); return d > 0 || (!d && b[1] < a[1]) ? b : a; };
   function mergeState(R) {
     R = tidy(R);
-    const days = Object.assign({}, R.days);
-    Object.keys(S.days).forEach(k => { days[k] = Math.max(days[k] || 0, S.days[k]); });
-    const done = Object.assign({}, R.done);
-    Object.keys(S.done).forEach(k => {
-      const a = S.done[k], b = done[k];
-      done[k] = b ? { n: Math.max(a.n || 0, b.n || 0), best: Math.max(a.best || 0, b.best || 0) } : a;
-    });
-    const mem = Object.assign({}, R.mem);
-    Object.keys(S.mem).forEach(k => { if (!mem[k] || S.mem[k][1] > mem[k][1]) mem[k] = S.mem[k]; });
-    const cp = Object.assign({}, R.cp);
-    Object.keys(S.cp).forEach(k => { cp[k] = Math.max(cp[k] || 0, S.cp[k]); });
-    const newer = (R.at || 0) > (S.at || 0) ? R : S, older = newer === R ? S : R;
     const both = (a, b, f) => { const o = Object.assign({}, a); Object.keys(b || {}).forEach(k => { o[k] = k in o ? f(o[k], b[k]) : b[k]; }); return o; };
-    S = tidy({ days: days, done: done, mem: mem, cp: cp, fz: Object.assign({}, R.fz, S.fz), pz: Object.assign({}, R.pz, S.pz), pzd: newer.pzd, srd: newer.srd, theme: newer.theme,
-      sr: { py: Math.max(R.sr.py || 0, S.sr.py || 0), js: Math.max(R.sr.js || 0, S.sr.js || 0) }, frz: newer.frz, frzAt: newer.frzAt, sg: newer.sg, lost: newer.lost,
-      ob: Math.max(R.ob || 0, S.ob || 0), q: newer.q, goal: newer.goal || 20, sound: newer.sound !== false, course: newer.course, pg: newer.pg, pgLang: newer.pgLang, at: Math.max(R.at || 0, S.at || 0),
-      /* these used to be dropped here, so a merge with the account's copy switched calm mode off and lost the kept builds */
-      calm: newer.calm, exp: newer.exp, wrap: newer.wrap, proj: Object.assign({}, older.proj, newer.proj), rb: both(R.rb, S.rb, Math.max),
-      pj: both(R.pj, S.pj, (a, b) => a | b), real: Object.assign({}, R.real, S.real), fit: newer.fit, size: newer.size, hc: newer.hc, name: newer.name || older.name,
+    const newer = (R.at || 0) > (S.at || 0) ? R : S, older = newer === R ? S : R;
+    const days = both(R.days, S.days, Math.max), fz = Object.assign({}, R.fz, S.fz);
+    const back = Object.keys(newer.fz).filter(k => days[k] && !newer.days[k]).length;      // days that were practised after all, on the other device: they needed no freeze, so it is handed back
+    Object.keys(fz).forEach(k => { if (days[k]) delete fz[k]; });
+    S = tidy(Object.assign({}, newer, {
+      days: days, fz: fz, frz: newer.frz + back, mem: both(R.mem, S.mem, later), cp: both(R.cp, S.cp, Math.max), pz: Object.assign({}, R.pz, S.pz), sr: both(R.sr, S.sr, Math.max), rb: both(R.rb, S.rb, Math.max),
+      done: both(R.done, S.done, (a, b) => ({ n: Math.max(a.n || 0, b.n || 0), best: Math.max(a.best || 0, b.best || 0), d: Math.min(a.d || Infinity, b.d || Infinity) })),
+      proj: Object.assign({}, older.proj, newer.proj), pj: both(R.pj, S.pj, (a, b) => a | b), real: Object.assign({}, R.real, S.real), name: newer.name || older.name,
       wk: R.wk && S.wk && R.wk.w === S.wk.w ? { w: S.wk.w, n: Math.max(R.wk.n, S.wk.n) } : newer.wk,
-      rec: newer.rec, hi: Math.max(R.hi || 0, S.hi || 0), nohello: newer.nohello, hialways: newer.hialways, script: newer.script });
+      ob: Math.max(R.ob || 0, S.ob || 0), hi: Math.max(R.hi || 0, S.hi || 0), at: Math.max(R.at || 0, S.at || 0) }));
   }
-  async function initCloud() {
-    try {
-      if (!window.claude || !window.claude.use) return;
-      const got = await Promise.all([window.claude.use('db'), window.claude.use('user')]);
-      const db = got[0], user = got[1];
-      if (!db || !user) return;
-      const id = await user.id();
-      if (!id) return;
-      const ref = db.doc('data/users/' + id + '/progress');
-      const snap = await ref.get();
-      const before = JSON.stringify([S.days, S.done]);
-      let remote = '';
-      if (snap.exists) {
-        const d = snap.data();
-        if (d && d.state) { const R = JSON.parse(JSON.stringify(d.state)); remote = JSON.stringify([R.days || {}, R.done || {}]); mergeState(R); }
-      }
-      cloud = ref; saveLocal();
-      if (obSheet && (S.ob || Object.keys(S.done).length)) { S.ob = 1; obSheet.onClose = null; obSheet.close(); obSheet = null; }
-      const now = JSON.stringify([S.days, S.done]);
-      applyTheme();
-      if ((now !== remote && now !== '[{},{}]') || touched) pushCloud();
-      if (view === 'stats' || (now !== before && (view === 'home' || view === 'practice'))) go(view);
-    } catch (e) { }
+  /* The parts, as they would be written now. A set of texts too big for its document leaves out its longest ones, which stay on the device. */
+  function cloudParts() {
+    const st = JSON.parse(JSON.stringify(S)), out = {}, course = {};
+    const fits = t => { const o = Object.assign({}, t); while (bytes(o) > CLOUD_MAX) delete o[Object.keys(o).sort((a, b) => o[b].length - o[a].length)[0]]; return o; };
+    if (cloudSplit) {
+      Object.keys(st.pg).forEach(k => { if (st.pg[k] === PG[k]) delete st.pg[k]; });
+      out.playground = { pg: fits(st.pg) };
+      ALL.forEach(l => { if (typeof st.proj[l.id] === 'string') (course[l.course.id] || (course[l.course.id] = {}))[l.id] = st.proj[l.id]; });
+      Object.keys(course).forEach(id => { out['builds-' + id] = { proj: fits(course[id]) }; });
+      Object.keys(cloudSent).forEach(n => { if (/^builds-/.test(n) && !out[n]) out[n] = { proj: {} }; });      // builds that are gone from here (progress was reset) go from there too
+      delete st.proj; delete st.pg;
+    } else {                                                 // the other parts couldn't be read, so all that fits goes in the one document, as it used to
+      const left = { proj: st.proj }; st.proj = {}; const base = bytes(st);
+      while (Object.keys(left.proj).length && base + bytes(left.proj) > CLOUD_MAX) delete left.proj[Object.keys(left.proj)[0]];
+      st.proj = left.proj;
+    }
+    out.progress = { v: 4, state: st, engine: engineTier };
+    return out;
   }
+  const waitFor = ms => new Promise(r => setTimeout(r, ms));
+  /* Reads the account's copy and merges it in. True if it was read for certain (a copy the store marks fromCache may be old, or missing by mistake). */
+  async function pull() {
+    if (!window.claude || !window.claude.use) return false;
+    pullAt = Date.now();
+    if (!ACCT) {
+      const got = await Promise.all([window.claude.use('db'), window.claude.use('user')]), db = got[0], id = db && got[1] ? await got[1].id() : null;
+      if (!id) return false;
+      ACCT = { db: db, path: 'data/users/' + id };
+    }
+    const ref = ACCT.db.doc(ACCT.path + '/progress');
+    let snap = null, rest = null, sure = false;
+    for (let i = 0; i < 4 && !sure; i++) { if (i) await waitFor(700 * i); snap = await ref.get(); sure = !(snap.metadata && snap.metadata.fromCache); }
+    try { rest = await ACCT.db.collection(ACCT.path).get(); if (rest.metadata && rest.metadata.fromCache) rest = null; } catch (e) { rest = null; }
+    const before = JSON.stringify([S.days, S.done]), had = Object.keys(S.done).length + Object.keys(S.days).length;
+    let remote = '';
+    const d = snap.exists ? snap.data() : null, R = d && d.state ? JSON.parse(JSON.stringify(d.state)) : null;
+    if (R) {
+      if (!plain(R.proj)) R.proj = {};
+      if (!rest && !R.pg) R.pg = S.pg;                       // the Playground's own part couldn't be read: nothing is known about it, which isn't the same as empty
+      cloudSent.progress = JSON.stringify(d);
+      (rest ? rest.docs : []).forEach(x => {
+        const v = x.exists === false ? null : x.data(); if (!plain(v) || x.id === 'progress') return;
+        cloudSent[x.id] = JSON.stringify(v);
+        if (x.id === 'playground' && plain(v.pg)) R.pg = Object.assign({}, v.pg); else if (/^builds-/.test(x.id) && plain(v.proj)) Object.assign(R.proj, v.proj);
+      });
+      remote = JSON.stringify([R.days || {}, R.done || {}]); mergeState(R);
+    }
+    if (sure) { cloud = ref; cloudSplit = !!rest; }
+    saveLocal();
+    const now = JSON.stringify([S.days, S.done]);
+    if (obSheet && (S.ob || Object.keys(S.done).length)) { S.ob = 1; obSheet.onClose = null; obSheet.close(); obSheet = null; }
+    applyTheme();
+    if (sure && ((now !== remote && now !== '[{},{}]') || touched)) pushCloud();
+    if (now !== before || view === 'stats') {
+      if (view === 'home' && !had && !touched && totalXp() > 0) go('dash'); else if (/^(dash|home|practice|stats|can)$/.test(view)) go(view);
+      if (now !== before) helloAgain();
+    }
+    return sure;
+  }
+  const pullCloud = () => pulling || (pulling = pull().catch(() => false).then(ok => { pulling = null; return ok; }));
   async function pushCloud() {
-    if (!cloud) return;
+    if (!cloud) { if (window.claude && !pulling && pullAt && Date.now() - pullAt > 60000) pullCloud(); return; }      // it couldn't be read when Loop opened: try again, now and then
     if (cloudBusy) { cloudDirty = true; return; }
-    cloudBusy = true;
-    try { await cloud.set({ v: 4, state: JSON.parse(JSON.stringify(S)), engine: engineTier }); cloudOk = true; } catch (e) { cloudOk = false; }
+    cloudBusy = true; cloudDirty = false;
+    let ok = true;
+    const parts = cloudParts();
+    for (const n of Object.keys(parts)) {                    // one at a time, and only what has changed
+      const text = JSON.stringify(parts[n]); if (cloudSent[n] === text) continue;
+      try { await (n === 'progress' ? cloud : ACCT.db.doc(ACCT.path + '/' + n)).set(JSON.parse(text)); cloudSent[n] = text; } catch (e) { ok = false; }
+    }
+    cloudOk = ok;
     cloudBusy = false;
-    if (cloudDirty) { cloudDirty = false; pushCloud(); }
+    if (cloudDirty) pushCloud();
   }
-  function save(toCloud) { S.at = Date.now(); saveLocal(); if (toCloud) pushCloud(); }
+  /* quiet: saved by the app itself, not because of something the learner did. S.at stays as it was, since it decides which device's settings are the newer. */
+  function save(toCloud, quiet) { if (!quiet) S.at = Date.now(); saveLocal(); if (toCloud) pushCloud(); }
 

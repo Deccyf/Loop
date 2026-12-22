@@ -140,6 +140,10 @@ eq('never seen: due', L.isDue(undefined, 1000), true);
 eq('due today', L.isDue([2, 1000], 1000), true);
 eq('overdue', L.isDue([2, 990], 1000), true);
 eq('not yet', L.isDue([2, 1001], 1000), false);
+// the day it was last answered, worked back from what is saved: every strength, right and wrong
+[0, 1, 2, 3, 4].forEach(n => eq('answered right at strength ' + n, L.reviewedOn(L.remember([n, 0], true, 1000)), n === 4 ? 984 : 1000));      // 4 to 5 waits 16 days and 5 to 5 waits 32: the longer is taken for both
+eq('answered right at strength 5', L.reviewedOn(L.remember([5, 0], true, 1000)), 1000);
+eq('answered wrong', L.reviewedOn(L.remember([5, 0], false, 1000)), 1000);
 
 /* ── levels ── */
 eq('levels at their boundaries', [0, 39, 40, 159, 160, 359, 360, 4000].map(L.levelOf), [1, 1, 2, 2, 3, 3, 4, 11]);

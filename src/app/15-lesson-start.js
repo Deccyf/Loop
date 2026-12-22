@@ -58,12 +58,13 @@
   let starting = false;
   async function startSet(title, picks) {
     if (starting) return; starting = true;
-    const C = cur(), steps = [];
+    const C = cur(), steps = [], from = view;
+    for (const x of picks) { let s = x.s; try { s = await upgrade(x, C.lang); } catch (e) { } steps.push(s); }
     try {
-      for (const x of picks) steps.push(await upgrade(x, C.lang));
       if (title === 'Review') { const first = SAMPLE && Math.random() < 0.5 ? explainBonus : traceBonus, extra = (await first(C)) || (await (first === traceBonus ? explainBonus : traceBonus)(C)); if (extra) steps.push(extra); }
     } catch (e) { }
     starting = false;
+    if (view !== from) return;                           // left while it was being put together (the first set has to wait for Python to load)
     begin('practice', { id: 'practice', title: title, course: C }, shuffle(steps), C.lang);
   }
   function startReview() {
@@ -115,7 +116,7 @@
   }
   const PRE = { react: 'JavaScript', next: 'React', tsql: 'SQL', cf: 'JavaScript', sec: 'Linux', ai: 'Python', ts: 'JavaScript', el: 'Python' };   // courses that build on another
   const COURSE_SAYS = { tsql: 'T-SQL, variables and stored procedures', cf: 'Run your code close to every visitor', next: 'Turn React into a full website', git: 'Save, share and undo your work', excel: 'Formulas that do the sums for you', python: 'Programs, automation and data', js: 'Web pages that do things', sql: 'Ask questions of a database', web: 'How web pages are built and styled', react: 'Build interfaces from components' };
-  /* Fourteen courses are too many for one flat list, so they are shown in groups wherever a course is chosen. */
+  /* There are too many courses for one flat list, so they are shown in groups wherever a course is chosen. */
   const GROUPS = [['Programming', ['python', 'js', 'ts', 'lua']], ['Web', ['web', 'react', 'next', 'cf']], ['Data', ['sql', 'tsql', 'excel']], ['AI', ['ai']], ['Systems and security', ['git', 'linux', 'net', 'sec']], ['Hardware', ['pc', 'rs', 'it', 'cw', 'el']]];
   const grouped = () => { const seen = {}, out = GROUPS.map(g => [g[0], g[1].filter(id => BY[id]).map(id => (seen[id] = 1, BY[id]))]).filter(g => g[1].length), rest = COURSES.filter(c => !seen[c.id]); if (rest.length) out.push(['More', rest]); return out; };
   function firstThing() { const l = cur().lang; return l === 'pc' ? 'we’ll look inside a PC' : l === 'cw' ? 'we’ll switch on your first bits' : isTerm(l) ? 'we’ll type your first command' : l === 'xl' ? 'we’ll write your first formula' : 'we’ll write your first line of code'; }
