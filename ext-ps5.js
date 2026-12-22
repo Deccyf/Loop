@@ -52,6 +52,24 @@ var PS5_R3 = PS5_R2.replace('# report.ps1\n', '# report.ps1\nparam($Day)\n').rep
 var PS5_DAYS = '# days.ps1\n$api = "https://api.town.example"\nforeach ($n in 1..8) {\n  $day = "2026-12-0$n"\n  $trips = Invoke-RestMethod "$api/trips"\n  $rides = @($trips | Where-Object day -eq $day)\n  "$($rides.Count) rides on $day"\n}';
 var PS5_HOURS = '# hours.ps1\n$trips = Import-Csv $HOME\\trips.csv\n$rides = @()\nforeach ($t in $trips) {\n  $rides += [PSCustomObject]@{\n    Bike  = $t.bike\n    Hours = [math]::Round($t.minutes / 60, 2)\n  }\n}\n$rides | Sort-Object Hours -Descending |\n  Select-Object -First 3';
 var PS5_DOCKS1 = '# docks.ps1\n$bikes = Import-Csv $HOME\\bikes.csv\n$trips = Import-Csv $HOME\\trips.csv\n$from = foreach ($t in $trips) {\n  $b = $bikes | Where-Object id -eq $t.bike\n  $b.dock\n}\n$from | Group-Object | Sort-Object Name |\n  Select-Object Name, Count';
+/* ready to share: scripts for the checker, the office's certificate, and the toolbox that gets released */
+var PS5_SWEEP = '# sweep.ps1\nparam($Folder)\n$count = 0\ngci $Folder -File |\n  Where-Object Length -eq 0 |\n  Remove-Item';
+var PS5_PHONES = '# phones.ps1\n$count = 0\n$team = ipcsv Downloads\\team-list.csv\n$team | % {\n  if ($_.Extension -ne $null) {\n    "$($_.Name): $($_.Extension)"\n  }\n}';
+var PS5_MENU = '# menu.ps1\n[Diagnostics.CodeAnalysis.SuppressMessageAttribute(\'PSAvoidUsingWriteHost\', \'\', Justification = \'The colours are the point\')]\nparam()\nWrite-Host "1  Backup" -ForegroundColor Green\nWrite-Host "2  Tidy up" -ForegroundColor Yellow';
+var PS5_CERT = '(Get-ChildItem Cert:\\CurrentUser\\My -CodeSigningCert)';
+var PS5_SCRIPTS = '@policy RemoteSigned\nNew-Item -ItemType Directory Scripts | Out-Null\n' + PS5_TEXT('Scripts\\backup.ps1', '# backup.ps1\nCopy-Item $HOME\\Documents D:\\ -Recurse') + '\n' + PS5_TEXT('Scripts\\sweep.ps1', PS5_SWEEP) + '\n' + PS5_TEXT('Scripts\\greet.ps1', '# greet.ps1\n"Good morning, $env:USERNAME"');
+var PS5_SIGNED = PS5_SCRIPTS + '\nGet-ChildItem Scripts\\backup.ps1, Scripts\\sweep.ps1 | Set-AuthenticodeSignature -Certificate ' + PS5_CERT + ' | Out-Null\nAdd-Content Scripts\\sweep.ps1 "Remove-Item C:\\Backups -Recurse"';
+var PS5_CHECK = '# check.ps1\nparam($Folder)\nGet-ChildItem "$Folder\\*.ps1" |\n  Get-AuthenticodeSignature |\n  Where-Object Status -ne "Valid" |\n  ForEach-Object {\n    [PSCustomObject]@{\n      Script = Split-Path $_.Path -Leaf\n      Status = $_.Status\n    }\n  }';
+var PS5_TOOLS = '# SamTools.psm1\nfunction Format-Size {\n  <#\n  .SYNOPSIS\n  Turns a number of bytes into text.\n  #>\n  param([long]$Bytes)\n  if ($Bytes -lt 1MB) {\n    "$([math]::Round($Bytes / 1KB, 1)) KB"\n  } else {\n    "$([math]::Round($Bytes / 1MB, 1)) MB"\n  }\n}\nfunction Get-OldFile {\n  <#\n  .SYNOPSIS\n  Files nobody has changed for a while.\n  #>\n  param([string]$Path, [int]$Days = 90)\n  $before = (Get-Date).AddDays(-$Days)\n  Get-ChildItem $Path -File |\n    Where-Object LastWriteTime -lt $before\n}\nExport-ModuleMember -Function Format-Size, Get-OldFile';
+var PS5_TOOLST = '# SamTools.Tests.ps1\nBeforeAll {\n  Import-Module $PSScriptRoot\\SamTools -Force\n}\nDescribe "SamTools" {\n  It "shows <bytes> bytes as <say>" -ForEach @(\n    @{ bytes = 2048; say = "2 KB" }\n    @{ bytes = 5MB; say = "5 MB" }\n  ) {\n    Format-Size $bytes | Should -Be $say\n  }\n  It "leaves a new file alone" {\n    Set-Content TestDrive:\\new.txt "hello"\n    Get-OldFile TestDrive:\\ | Should -BeNullOrEmpty\n  }\n}';
+var PS5_KIT = '@pester\n@analyzer\n@shelf office\nNew-Item -ItemType Directory SamTools | Out-Null\n' + PS5_TEXT('SamTools\\SamTools.psm1', PS5_TOOLS) + '\n' + PS5_TEXT('SamTools.Tests.ps1', PS5_TOOLST) + '\nNew-ModuleManifest SamTools\\SamTools.psd1 -RootModule SamTools.psm1 -ModuleVersion 1.0.0 -Author "Sam Taylor" -Description "Tools for tidying folders" -FunctionsToExport Format-Size, Get-OldFile';
+var PS5_KRUN = PS5_KIT + '\n@script release.ps1 1.1.0';
+var PS5_KBAD = PS5_TEXT('SamTools\\SamTools.psm1', PS5_TOOLS.replace('-lt 1MB', '-gt 1MB')) + '\n', PS5_KRUDE = PS5_TEXT('SamTools\\SamTools.psm1', PS5_TOOLS.replace('Get-ChildItem $Path', 'gci $Path')) + '\n';
+var PS5_KTRY = 'try { & $HOME\\release.ps1 1.1.0 *> $null; "carried on" } catch { "stopped" }';
+var PS5_K0 = '# release.ps1\nparam([Parameter(Mandatory)][version]$Version)\n$ErrorActionPreference = "Stop"\n$module = "$PSScriptRoot\\SamTools"\n$tests = "$PSScriptRoot\\SamTools.Tests.ps1"\n\n';
+var PS5_K1 = PS5_K0 + '$run = Invoke-Pester $tests -PassThru -Output None\nif ($run.FailedCount -gt 0) {\n  throw "Tests that failed: $($run.FailedCount)"\n}\n$advice = Invoke-ScriptAnalyzer $module -Severity Warning, Error\nif ($advice) {\n  throw "Advice to look at: $(@($advice).Count)"\n}\n"Tests and advice: all clear"';
+var PS5_K2 = PS5_K1 + '\n\nUpdate-ModuleManifest "$module\\SamTools.psd1" -ModuleVersion $Version\n$cert = Get-ChildItem Cert:\\CurrentUser\\My -CodeSigningCert\nGet-ChildItem $module |\n  Set-AuthenticodeSignature -Certificate $cert |\n  ForEach-Object { "$(Split-Path $_.Path -Leaf): $($_.Status)" }';
+var PS5_K3 = PS5_K2 + '\n\nPublish-Module -Path $module -Repository Office\n"SamTools $Version is on the shelf"';
 COURSE_PS.units.push(
   /* ───────────────────────── Unit 17 ───────────────────────── */
   {
@@ -420,6 +438,123 @@ COURSE_PS.units.push(
             hint: '`$ask = @{}`, then `if ($Day) { $ask.day = $Day }`, then `Invoke-RestMethod "$api/trips" -Body $ask`.',
             sol: PS5_R3,
             why: '404 seconds, then 5, then 4.6, then 1. The biggest saving came first, because you looked for it first. And you can prove that the answer hasn’t changed.' }
+        ]
+      }
+    ]
+  },
+  /* ───────── UNIT 20 ───────── */
+  {
+    id: 'ps20', title: 'Ready to share', blurb: 'Advice, a signature, and a place for other people to get it',
+    lessons: [
+      {
+        id: 'ps20l1', title: 'A second opinion', blurb: 'PSScriptAnalyzer reads your script, and says what it would change',
+        steps: [
+          { t: 'learn', h: 'It’s read all the rules',
+            md: 'Tests tell you whether a script works. **PSScriptAnalyzer** tells you what somebody else would have trouble with. It’s Microsoft’s, and it reads your script without running it.\n\nInstall it once: `Install-Module PSScriptAnalyzer -Scope CurrentUser`. Then give `Invoke-ScriptAnalyzer` a file. Each thing it finds has a line number, the name of a rule, and a message.',
+            setup: '@analyzer\n' + PS5_TEXT('sweep.ps1', PS5_SWEEP), code: 'Get-Content sweep.ps1\nInvoke-ScriptAnalyzer .\\sweep.ps1 |\n  Format-List Line, RuleName, Message' },
+          { t: 'choice', q: 'That script deletes files. Did checking it delete any?',
+            opts: ['No: it reads the script, and runs none of it', 'No: it runs the script, with `-WhatIf` turned on', 'Yes, but only the empty ones in this folder', 'Yes, unless you check it in a folder with nothing in it'], a: 0,
+            why: 'So it’s a good first look at a script somebody’s sent you, too. A test is different: Pester does run your code.' },
+          { t: 'learn', h: 'Rules worth knowing',
+            md: '- An **alias** such as `gci` saves typing at the prompt. In a script, it’s one more thing for a reader to know.\n- A variable that’s **assigned but never used** is often left over. It can also be a spelling mistake somewhere else, as it is here.\n- A function’s name should be an approved verb, a dash, and a singular noun.\n- An **empty catch** hides every error, including the ones you’d want to hear about.',
+            setup: '@analyzer\n' + PS5_TEXT('count.ps1', '# count.ps1\n$total = (Get-ChildItem -File).Count\n"There are $totl files here"'), code: 'Get-Content count.ps1\n.\\count.ps1\nInvoke-ScriptAnalyzer .\\count.ps1 |\n  Format-List Line, Message' },
+          { t: 'spot', q: 'It says the variable `failed` is assigned but never used. Which line needs mending?', code: '$failed = @()\nforeach ($pc in $pcs) {\n  if (-not (Test-Connection $pc -Quiet)) {\n    $faild += $pc\n  }\n}', a: 4,
+            why: '`$faild` is a different variable, so `$failed` stays empty, and the script says that every PC answered. PowerShell itself never complains.' },
+          { t: 'learn', h: '`$null` goes on the left',
+            md: 'One rule looks fussy, and isn’t: `$null` should be on the left of a comparison.\n\nWith a list on its left, `-eq` doesn’t say True or False. It hands back the items that match. Two empty replies out of three match, so the first `if` thinks nobody replied. The second one is right.',
+            code: '$replies = "yes", $null, $null\nif ($replies -eq $null) { "No replies" }\nif ($null -eq $replies) { "Not this time" }' },
+          { t: 'code', asScript: true, setup: '@files\n@analyzer\n@script phones.ps1 > .\\phones.ps1; Invoke-ScriptAnalyzer .\\phones.ps1 | Select-Object Line, RuleName', show: true, q: 'Mend all four things it finds.',
+            md: '`phones.ps1` lists the office’s phone numbers, and it works. Run it as it is, to see the advice underneath. Then change the script until there’s no advice left, and the list is just the same.', starter: PS5_PHONES,
+            also: [['@(Invoke-ScriptAnalyzer $HOME\\phones.ps1 -Severity Warning, Error).Count -eq 0', 'The list is right, and there’s still some advice. Run it, and look at the line numbers.']],
+            nudge: 'Two of them are aliases: write out the whole names. One’s a variable that nothing uses.',
+            hint: '`ipcsv` is `Import-Csv`, `%` is `ForEach-Object`, and `$null -ne $_.Extension` puts `$null` first. `$count` can go.',
+            sol: '# phones.ps1\n$team = Import-Csv Downloads\\team-list.csv\n$team | ForEach-Object {\n  if ($null -ne $_.Extension) {\n    "$($_.Name): $($_.Extension)"\n  }\n}',
+            why: 'It does exactly what it did before. It’s the next person to open it who’ll notice, and that may be you.' },
+          { t: 'learn', h: 'When you don’t agree',
+            md: 'It gives general advice, and you know your script. `Write-Host` is the wrong way to hand over results. For a menu in colour, it’s just right.\n\nTo skip a rule once, use `-ExcludeRule`. To settle it for good, say so in the script, above `param()`: the rule’s name, an empty text, and your reason. The next person sees that you’d thought about it.',
+            setup: '@analyzer\n' + PS5_TEXT('menu.ps1', PS5_MENU), code: 'Get-Content menu.ps1\n$found = Invoke-ScriptAnalyzer .\\menu.ps1\n"Advice: $(@($found).Count)"' },
+          { t: 'blank', q: 'Turn off one rule for this script, and say why', code: '[Diagnostics.CodeAnalysis.SuppressMessageAttribute(\n  \'___\', \'\',\n  ___ = \'It asks a person questions\')]\n___()', gaps: ['PSAvoidUsingWriteHost', 'Justification', 'param'], opts: ['PSAvoidUsingWriteHost', 'Justification', 'param', 'Write-Host', 'ExcludeRule', 'function'],
+            why: 'It’s the rule’s name that goes in, not the command’s. And it has to have a `param()` to stand on, even an empty one.' },
+          { t: 'code', setup: '@analyzer\nNew-Item -ItemType Directory Scripts | Out-Null\n' + PS5_TEXT('Scripts\\sweep.ps1', PS5_SWEEP) + '\n' + PS5_TEXT('Scripts\\phones.ps1', PS5_PHONES) + '\n' + PS5_TEXT('Scripts\\greet.ps1', '# greet.ps1\ntry { gc $HOME\\greeting.txt } catch { }'), show: true, q: 'Which rules come up most in a whole folder?',
+            md: 'Give `Invoke-ScriptAnalyzer` the `Scripts` folder, and count what it finds: one line for each `RuleName`, with the commonest first. Show only the `Count` and the `Name`.', starter: '',
+            must: [[/group/i, '`Group-Object RuleName` counts how many there are of each.']],
+            nudge: 'Check the folder, group what comes out, sort the groups by `Count` with the biggest first, then pick two properties.',
+            hint: '`Invoke-ScriptAnalyzer Scripts | Group-Object RuleName | Sort-Object Count -Descending | Select-Object Count, Name`',
+            sol: 'Invoke-ScriptAnalyzer Scripts | Group-Object RuleName | Sort-Object Count -Descending | Select-Object Count, Name' },
+          { t: 'choice', q: 'It has nothing to say about your script. What do you know?',
+            opts: ['The script keeps to its rules, and might still be wrong', 'The script does what it’s meant to do', 'The script is safe for anybody to run', 'The script has been tested by Microsoft'], a: 0,
+            why: 'A script that deletes the wrong folder can be beautifully written. Advice and tests find different mistakes, so use both.' }
+        ]
+      },
+      {
+        id: 'ps20l2', title: 'Signed by you', blurb: 'Prove who wrote a script, and that nobody’s changed it since',
+        steps: [
+          { t: 'learn', h: 'Who wrote this?', fig: 'ps-sign',
+            md: 'A script is only text. Anybody who can open it can add a line, and it looks just the same from outside.\n\nA **signature** answers two questions: who signed this, and has a single letter changed since? `Get-AuthenticodeSignature` checks one. It works on programs as well as scripts.',
+            setup: '@files', code: '$file = "Downloads\\old-setup.exe"\nGet-AuthenticodeSignature $file |\n  Format-List Status, StatusMessage' },
+          { t: 'choice', q: 'A script has a valid signature from somebody you’ve never heard of. What does that tell you?',
+            opts: ['Who signed it, and that it hasn’t changed since', 'That it’s been checked, and is safe to run', 'That Microsoft knows who they are, and trusts them', 'That it came from a website with a padlock'], a: 0,
+            why: 'It’s still up to you whether you trust that person. A signature only proves that it’s really from them.' },
+          { t: 'learn', h: 'Signing one',
+            md: 'You sign with a **certificate** that’s allowed to sign code. PowerShell keeps yours on a drive of its own, `Cert:`. At work, IT gives you one: Sam’s came from the office, and the office’s PCs trust it.\n\nYou can make your own with `New-SelfSignedCertificate`, to practise with. No other PC will trust it.\n\nThe signature goes at the end of the file, as comments. A real one is much longer than this.',
+            setup: '@policy RemoteSigned\n' + PS5_TEXT('sweep.ps1', PS5_SWEEP), code: '$my = "Cert:\\CurrentUser\\My"\n$cert = Get-ChildItem $my -CodeSigningCert\n$cert.Subject\n$sign = @{ Certificate = $cert }\nSet-AuthenticodeSignature .\\sweep.ps1 @sign |\n  Select-Object Status, Path\nGet-Content sweep.ps1' },
+          { t: 'predict', q: 'The script is signed. Then somebody adds a line to it. What does the last line show?', setup: '@policy RemoteSigned\n' + PS5_TEXT('sweep.ps1', PS5_SWEEP), code: '$cert = Get-ChildItem Cert:\\CurrentUser\\My\n$s = Set-AuthenticodeSignature .\\sweep.ps1 $cert\n"$($s.Status)"\nAdd-Content sweep.ps1 "# Just a comment"\n(Get-AuthenticodeSignature .\\sweep.ps1).Status',
+            opts: ['HashMismatch', 'Valid', 'NotSigned', 'UnknownError'], a: 0,
+            why: 'The signature holds a hash of the script, as it was. One more line makes a different hash, even if it’s only a comment, and the two don’t match.' },
+          { t: 'code', setup: PS5_SCRIPTS, q: 'Sign every script in the `Scripts` folder.',
+            md: 'Get your certificate into a variable first. Then send the files down the pipe to `Set-AuthenticodeSignature`.', starter: '',
+            nudge: '`Set-AuthenticodeSignature` takes files from the pipe, as long as you give it `-Certificate`.',
+            hint: '`$cert = Get-ChildItem Cert:\\CurrentUser\\My -CodeSigningCert`, then `Get-ChildItem Scripts\\*.ps1 | Set-AuthenticodeSignature -Certificate $cert`',
+            sol: '$cert = Get-ChildItem Cert:\\CurrentUser\\My -CodeSigningCert\nGet-ChildItem Scripts\\*.ps1 | Set-AuthenticodeSignature -Certificate $cert' },
+          { t: 'learn', h: 'PCs that insist', oops: true,
+            md: '`RemoteSigned` only asks about scripts that were downloaded. With `AllSigned`, every script needs a signature this PC trusts, even one you’ve just typed. It’s for PCs where nothing should run that hasn’t been through somebody’s hands.\n\nA certificate runs out after a year or two. Sign with `-TimestampServer` and the address of one, and scripts signed before then carry on working.',
+            setup: PS5_SCRIPTS + '\nSet-AuthenticodeSignature Scripts\\greet.ps1 -Certificate ' + PS5_CERT + ' | Out-Null', code: 'Set-ExecutionPolicy AllSigned -Scope Process -Force\n.\\Scripts\\greet.ps1\n.\\Scripts\\backup.ps1' },
+          { t: 'code', asScript: true, setup: PS5_SIGNED + '\n@script check.ps1 Scripts', show: true, q: 'Write `check.ps1`, which finds the scripts nobody should trust.',
+            md: 'It’s given a folder. For each `.ps1` file in it whose signature isn’t `Valid`, hand back an object with:\n\n- `Script`, the file’s name without its folder\n- `Status`, what’s wrong with its signature', starter: '# check.ps1\nparam($Folder)\n',
+            must: [[/get-authenticodesignature/i, '`Get-AuthenticodeSignature` checks a file. It takes files from the pipe.']],
+            also: [['& $HOME\\check.ps1 C:\\Users\\Sam\\Scripts | Format-Table', 'Loop gave it the whole path of the folder, and got a different answer. Use `$Folder`.']],
+            nudge: 'Files, then signatures, then only those that aren’t `Valid`, then an object for each. What comes out of `Get-AuthenticodeSignature` has a `Path` and a `Status`.',
+            hint: '`Get-ChildItem "$Folder\\*.ps1" | Get-AuthenticodeSignature | Where-Object Status -ne "Valid"`, and `Split-Path $_.Path -Leaf` for the name.',
+            sol: PS5_CHECK,
+            why: 'Look at the end of `sweep.ps1`: somebody’s added a line that deletes the backups. From the outside, nothing showed.' },
+          { t: 'order', q: 'You’ve found a spelling mistake in a script that’s already signed. Put these in order',
+            items: ['Mend the spelling', 'Run the tests', 'Sign it again', 'Copy it to where people get it'],
+            why: 'Any change breaks the signature, so signing is the last thing you do to a file.' }
+        ]
+      },
+      {
+        id: 'ps20l3', title: 'Build: release the toolbox', blurb: 'One command that tests it, signs it, and puts it where everybody can get it', build: true,
+        steps: [
+          { t: 'learn', h: 'Everything, every time',
+            md: '`SamTools` has two commands that the whole office could use. It has tests, and a manifest that says it’s version 1.0.0.\n\nGetting it to people takes six or seven steps, and the day you’re in a hurry is the day you’ll miss one. So write them down as a script: `.\\release.ps1 1.1.0` does all of it, or stops and says why not.',
+            setup: PS5_KIT, code: 'Get-ChildItem SamTools | Select-Object Name\n$psd = "SamTools\\SamTools.psd1"\n(Test-ModuleManifest $psd).Version.ToString()\nInvoke-Pester .\\SamTools.Tests.ps1' },
+          { t: 'code', asScript: true, setup: PS5_KRUN, show: true, q: 'Stage 1. Stop if anything’s wrong.',
+            md: '- Run the tests with `-PassThru` and `-Output None`. If any failed, `throw`.\n- Ask PSScriptAnalyzer about `$module`, for anything that’s a `Warning` or an `Error`. If there’s any advice, `throw`.\n- If you get past both, say: Tests and advice: all clear', starter: PS5_K0,
+            must: [[/-passthru/i, '`Invoke-Pester` only hands back its results if you add `-PassThru`.'], [/\bthrow\b/i, 'Use `throw`: it stops the script, and anything that called it.']],
+            also: [['@pester\n' + PS5_KBAD + PS5_KTRY, 'Loop put a mistake in the module, so that a test failed, and the script carried on. Look at `FailedCount`.'], ['@pester\n' + PS5_KRUDE + PS5_KTRY, 'Loop put an alias in the module, and the script carried on. Is anything done with what `Invoke-ScriptAnalyzer` hands back?']],
+            nudge: 'Two checks, one after the other. Each puts what it finds in a variable, and then an `if` decides whether to `throw`.',
+            hint: '`$run = Invoke-Pester $tests -PassThru -Output None`, then `if ($run.FailedCount -gt 0) { throw "…" }`. Then `$advice = Invoke-ScriptAnalyzer $module -Severity Warning, Error`, and `if ($advice) { throw "…" }`.',
+            sol: PS5_K1 },
+          { t: 'choice', q: 'Next come the new version number and the signatures. Which goes first?',
+            opts: ['The version, because changing the manifest breaks its signature', 'The signatures, because an unsigned module can’t have a version', 'The signatures, because only a signed file can be changed', 'It doesn’t matter, because they’re in different files'], a: 0,
+            why: 'The version’s kept in `SamTools.psd1`, and that file gets signed too. `Update-ModuleManifest` writes it again from the top, signature and all.' },
+          { t: 'code', asScript: true, carry: true, setup: PS5_KRUN, show: true, q: 'Stage 2. The new version, then the signatures.',
+            md: '- Put `$Version` in the manifest, `SamTools.psd1`, with `Update-ModuleManifest`.\n- Sign both of the files in `$module` with your certificate.\n- For each one, say its name and the status, like this: `SamTools.psm1: Valid`', starter: PS5_K1,
+            must: [[/update-modulemanifest/i, '`Update-ModuleManifest`, with a path and `-ModuleVersion`, changes the version.']],
+            nudge: '`Set-AuthenticodeSignature` hands back an object for each file, with its `Path` and its `Status`. That’s what to show.',
+            hint: '`Update-ModuleManifest "$module\\SamTools.psd1" -ModuleVersion $Version`, then `Get-ChildItem $module | Set-AuthenticodeSignature -Certificate $cert | ForEach-Object { "$(Split-Path $_.Path -Leaf): $($_.Status)" }`.',
+            sol: PS5_K2 },
+          { t: 'learn', h: 'A shelf for the office',
+            md: '`Install-Module` gets modules from a **repository**. The Gallery is one, and the whole world can see what’s on it. A shared folder can be another, for the office alone.\n\nEach person registers it once. After that, `Install-Module SamTools -Repository Office` gets it, and `Update-Module` gets the next one.\n\n`Publish-Module` packs a module up and puts it there. A version can only go on the shelf once. The first time, it may ask to fetch NuGet, which does the packing.',
+            setup: '@shelf', code: '$shelf = @{\n  Name = "Office"\n  SourceLocation = "\\\\files\\Shared\\Modules"\n  InstallationPolicy = "Trusted"\n}\nRegister-PSRepository @shelf\nGet-PSRepository' },
+          { t: 'code', asScript: true, carry: true, setup: PS5_KRUN, show: true, q: 'Stage 3. Put it on the shelf.',
+            md: 'The `Office` repository is registered on Sam’s PC already.\n\n- Publish the module there.\n- Finish with: SamTools 1.1.0 is on the shelf', starter: PS5_K2,
+            must: [[/publish-module/i, '`Publish-Module`, with `-Path` and `-Repository`, packs it up and puts it there.']],
+            also: [['@pester\n@text C:\\Users\\Sam\\x.txt | x\n(Find-Module SamTools -Repository Office).Version.ToString()', 'The version on the shelf should be the one the script was given.'], ['Install-Module SamTools -Repository Office -Scope CurrentUser; (Get-ChildItem Documents\\WindowsPowerShell\\Modules\\SamTools -Recurse -File | Get-AuthenticodeSignature).Status', 'Loop installed it from the shelf, and its signatures weren’t right. Sign first, and publish what you signed.']],
+            nudge: 'Two lines. The first needs to know what to publish, and where to.',
+            hint: '`Publish-Module -Path $module -Repository Office`, then `"SamTools $Version is on the shelf"`.',
+            sol: PS5_K3,
+            why: 'That completes Level 5, and the PowerShell course. You started by typing `Get-Date`. Now you can write a tool, prove that it works, make it quick, sign your name to it, and hand it to people who’ll never need to know how it’s done. The next time you do a job by hand for the third time, you’ll know what to do about it.' }
         ]
       }
     ]

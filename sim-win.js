@@ -36,6 +36,7 @@
      @script NAME.ps1 > COMMAND  the same, but once it's saved that command is run, not the script (Invoke-Pester, say)
      @bikes                      bikes.csv and trips.csv, the town's bike hire, in the user's folder
      @pester, @analyzer          Pester, or PSScriptAnalyzer, already installed for the user
+     @shelf [office]             a folder for modules on the file server, and registered here as the repository Office
 
    LOOP_WIN.run(code, { setup }) -> { screen, err, sim, outs }     LOOP_WIN.check(step, code) -> { ok } or { ok: false, kind, msg }
    LOOP_WIN.goal(step) -> what a `show` task should show          LOOP_WIN.help(sol, setup) -> what each command in an answer does
@@ -1210,7 +1211,7 @@ var LOOP_WIN = (function () {
         var prm = { t: null, must: false, adv: false, set: null };
         while (peek() === '[') { m = square9(prm); if (m === true) continue; i += m; ws(true); }
         m = /^\$([A-Za-z_]\w*)/.exec(rest()); if (!m) throw new PsSyntax('Missing \')\' in function parameter list.', i, 'MissingEndParenthesisInFunctionParameterList');
-        prm.v = m[1]; i += m[0].length; ws(true);
+        prm.v = m[1]; prm.at = i; i += m[0].length; ws(true);
         if (peek() === '=') { i++; ws(true); var da = i; prm.def = logicNoComma(); prm.dt = src.slice(da, i).trim(); ws(true); }
         list.push(prm);
         if (peek() === ',') { i++; continue; }
@@ -1277,6 +1278,13 @@ var LOOP_WIN = (function () {
     function statement5(at) {
       var m, r = rest(), kw = /^(function|param|try|throw|return|break|continue|while|for|switch|do)(?![\w-])/i.exec(r), out;
       if ((m = /^\[OutputType\([^\n]*\)\][ \t]*\n/i.exec(r))) { i += m[0].length; ws(true); return statement(); }
+      if ((m = /^\[(?:System\.)?Diagnostics\.CodeAnalysis\.SuppressMessage(?:Attribute)?\s*\(/i.exec(r))) {      // a rule of PSScriptAnalyzer's, turned off for what follows (Level 5)
+        var qa = i, qt = r.slice(1, m[0].length).replace(/\s*\($/, ''), q; i += m[0].length; nest++; q = [];
+        for (;;) { ws(true); if (peek() === ')') { i++; break; } if ((m = /^([A-Za-z]\w*)\s*=\s*/.exec(rest()))) i += m[0].length; ws(true); q.push([m ? low(m[1]) : '', peek() === '\'' ? squote() : peek() === '"' ? dquote().parts.join('') : (function () { var w = /^\$null/i.exec(rest()); if (!w) throw new PsSyntax('Attribute argument must be a constant or a script block.', i, 'ParameterAttributeArgumentNeedsToBeConstantOrScriptBlock'); i += w[0].length; return ''; })()]); ws(true); if (peek() === ',') i++; else if (peek() !== ')') throw new PsSyntax('Missing \')\' in expression.', i, 'MissingEndParenthesisInExpression'); }
+        nest--; ws(true); if (peek() !== ']') throw new PsSyntax('Missing \']\' at end of attribute or type literal.', i, 'EndSquareBracketExpectedAtEndOfAttribute'); i++; ws(true); out = i < n && peek() !== '}' ? statement() : null;
+        if (!out || out.k !== 'param') { q = new PsSyntax('Unexpected attribute \'' + qt + '\'.', qa, 'UnexpectedAttribute'); q.len = qt.length + 2; throw q; }
+        var plain9 = q.filter(function (x) { return !x[0]; }).map(function (x) { return x[1]; }), name9 = function (k) { return (q.filter(function (x) { return x[0] === k; })[0] || [])[1] || ''; }; (out.quiet = out.quiet || []).push({ rule: plain9[0] || '', id: plain9[1] || '', why: name9('justification') }); return out;
+      }
       if ((m = /^\[CmdletBinding\(([^)]*)\)\]/i.exec(r))) { i += m[0].length; ws(true); out = statement(); if (out.k === 'param') { out.adv = true; out.bind = m[1]; } return out; }
       if ((m = /^(begin|process|end)(?=\s*\{)/i.exec(r))) { i += m[0].length; return { k: 'part6', name: low(m[0]), body: block(low(m[0])), at: at }; }
       if ((m = /^class\s+([A-Za-z_]\w*)\s*(?::\s*([A-Za-z_][\w.]*)[^{\n]*)?\s*\{/i.exec(r))) { i += m[0].length; return class9(m[1], m[2], at); }
@@ -1297,17 +1305,17 @@ var LOOP_WIN = (function () {
         var w = low(kw[1]); i += kw[0].length;
         if (w === 'function') {
           ws(false); m = /^[A-Za-z_][\w-]*/.exec(rest()); if (!m) throw new PsSyntax('Missing name after function keyword.', i, 'MissingNameAfterKeyword');
-          i += m[0].length; ws(true); out = { k: 'function', name: m[0], params: null, at: at, whole: src };
+          out = { k: 'function', name: m[0], params: null, at: at, whole: src, nat: i }; i += m[0].length; ws(true);
           if (peek() === '(') { i++; out.params = params5(); ws(true); }
           if (peek() !== '{') throw new PsSyntax('Missing function body in function declaration.', i, 'MissingFunctionBody');
-          out.sb = sblock(); return out;
+          out.sb = sblock(); out.end = i; return out;
         }
         if (w === 'param') { ws(true); if (peek() !== '(') { i = at; return null; } i++; return { k: 'param', params: params5(), at: at }; }
         if (w === 'try') {
           out = { k: 'try', body: block('try'), catches: [], fin: null, at: at };
           for (;;) {
             var back = i; ws(true);
-            if (/^catch(?![\w-])/i.test(rest())) { i += 5; ws(true); while ((m = /^\[[\w.]+\]\s*,?\s*/.exec(rest()))) i += m[0].length; out.catches.push(block('catch')); continue; }
+            if (/^catch(?![\w-])/i.test(rest())) { i += 5; ws(true); while ((m = /^\[[\w.]+\]\s*,?\s*/.exec(rest()))) i += m[0].length; var cb9 = block('catch'); cb9.at = back + src.slice(back).search(/catch/i); cb9.end = i; out.catches.push(cb9); continue; }
             if (/^finally(?![\w-])/i.test(rest())) { i += 7; out.fin = block('finally'); break; }
             i = back; break;
           }
@@ -1332,7 +1340,7 @@ var LOOP_WIN = (function () {
       var NAME = '\\$((?:(?:env|script|global|local):)?[A-Za-z_]\\w*)';
       if ((m = new RegExp('^(?:\\[([\\w.]+)(?:\\[([A-Za-z_][\\w.]*)\\])?(\\[\\])?\\]\\s*)?' + NAME + '\\s*([-+*/]?=)(?!=)').exec(r))) {
         i += m[0].length; ws(false);
-        out = { k: 'set', v: m[4].replace(/^(script|global|local):/i, ''), op: m[5].slice(0, -1), t: m[1] ? low(m[1]) : null, gen: m[2] ? low(m[2]) : null, at: at };
+        out = { k: 'set', v: m[4].replace(/^(script|global|local):/i, ''), op: m[5].slice(0, -1), t: m[1] ? low(m[1]) : null, gen: m[2] ? low(m[2]) : null, at: at, far: /^(script|global):/i.exec(m[4]) };
         if (/^(foreach\s*\(|if\s*\(|(switch|try|while|for|do)(?![\w-]))/i.test(rest())) out.st = statement(); else out.val = pipeline();
         return out;
       }
@@ -1433,8 +1441,8 @@ var LOOP_WIN = (function () {
       for (;;) { ws(false); if ((m = /^-(and|or|xor)(?![\w-])/i.exec(rest()))) { i += m[0].length; ws(true); l = { k: 'bin', op: low(m[1]), l: l, r: cmp() }; } else return l; }
     }
     function cmp() {
-      var l = add(), m;
-      for (;;) { ws(false); if ((m = CMPOPS.exec(rest()))) { i += m[0].length; ws(true); l = { k: 'cmp', op: low(m[2]), cs: low(m[1] || '') === 'c', l: l, r: add() }; } else if ((m = /^-(is|isnot|as)\s*\[([A-Za-z_][\w.]*)(\[\])?\]/i.exec(rest()))) { i += m[0].length; l = { k: 'is', op: low(m[1]), t: low(m[2]), many: !!m[3], l: l }; } else if ((m = /^-(join|split|i?replace)(?![\w-])/i.exec(rest()))) { i += m[0].length; ws(true); l = { k: 'txt', op: low(m[1]).replace('ireplace', 'replace'), l: l, r: add() }; } else return l; }
+      ws(false); var c9 = i, l = add(), m;
+      for (;;) { ws(false); if ((m = CMPOPS.exec(rest()))) { i += m[0].length; ws(true); l = { k: 'cmp', op: low(m[2]), cs: low(m[1] || '') === 'c', l: l, r: add() }; l.at = c9; l.end = i; } else if ((m = /^-(is|isnot|as)\s*\[([A-Za-z_][\w.]*)(\[\])?\]/i.exec(rest()))) { i += m[0].length; l = { k: 'is', op: low(m[1]), t: low(m[2]), many: !!m[3], l: l }; } else if ((m = /^-(join|split|i?replace)(?![\w-])/i.exec(rest()))) { i += m[0].length; ws(true); l = { k: 'txt', op: low(m[1]).replace('ireplace', 'replace'), l: l, r: add() }; } else return l; }
     }
     function add() {
       var l = mul();
@@ -1551,6 +1559,8 @@ var LOOP_WIN = (function () {
   var obj = function (t, p) { return { _t: t, p: p }; };
   var en = function (name, n) { return { _e: name, n: n }; };
   var dt = function (s) { return { _d: s }; };
+  /* A version number: 1.10 is after 1.9, which as text it wouldn't be. */
+  function ver9(t) { var n = /^\s*\d+(\.\d+){1,3}\s*$/.test(t) ? t.trim().split('.').map(Number) : null, o; if (!n) return null; o = obj('System.Version', { Major: n[0], Minor: n[1], Build: n.length > 2 ? n[2] : -1, Revision: n.length > 3 ? n[3] : -1 }); o.str = n.join('.'); return o; }
   var isObj = function (v) { return !!v && typeof v === 'object' && !!v._t; };
   var dkey = function (d) { var m = /^(\d\d)\/(\d\d)\/(\d{4}) (\d\d):(\d\d):(\d\d)/.exec(d._d) || []; return m.slice(3, 4).concat(m.slice(2, 3), m.slice(1, 2), m.slice(4)).join(''); };
   var LONGMONTH = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -1616,6 +1626,7 @@ var LOOP_WIN = (function () {
     if (typeof a === 'number') { var nb = num(b); if (isNaN(nb)) return order(String(a), cell(b), cs); return a < nb ? -1 : a > nb ? 1 : 0; }
     if (typeof a === 'boolean') { var bb = truthy(b); return a === bb ? 0 : a ? 1 : -1; }
     if (a._e !== undefined) { if (typeof b === 'number') return a.n - b; if (b && b._e !== undefined) return a.n - b.n; return low(a._e) === low(cell(b)) ? 0 : low(a._e) < low(cell(b)) ? -1 : 1; }
+    if (a._t === 'System.Version') { var va = a.p, vb = b._t === 'System.Version' ? b.p : (ver9(cell(b)) || { p: null }).p; if (vb) return va.Major - vb.Major || va.Minor - vb.Minor || va.Build - vb.Build || va.Revision - vb.Revision; }
     if (a._d !== undefined) { var ka = dkey(a), kb = b._d !== undefined ? dkey(b) : cell(b); return ka < kb ? -1 : ka > kb ? 1 : 0; }
     if (a.cls9 || b.cls9) return a === b ? 0 : 1;
     var x = cell(a), y = cell(b); if (!cs) { x = low(x); y = low(y); }
@@ -2038,7 +2049,7 @@ var LOOP_WIN = (function () {
     return [obj(T, { Name: 'Office printer', ComputerName: '', Type: 'Local', DriverName: 'Microsoft IPP Class Driver', PortName: '192.168.1.50', Shared: false, Published: false, DeviceType: 'Print', PrinterStatus: this.stuck && n ? 'Error' : 'Normal', JobCount: n }),
       obj(T, { Name: 'Microsoft Print to PDF', ComputerName: '', Type: 'Local', DriverName: 'Microsoft Print To PDF', PortName: 'PORTPROMPT:', Shared: false, Published: false, DeviceType: 'Print', PrinterStatus: 'Normal', JobCount: 0 })];
   };
-  PC.prototype.policyNow = function () { return this.policy.MachinePolicy && this.policy.MachinePolicy !== 'Undefined' ? this.policy.MachinePolicy : this.policy.Process && this.policy.Process !== 'Undefined' ? this.policy.Process : this.policy.CurrentUser !== 'Undefined' ? this.policy.CurrentUser : this.policy.LocalMachine !== 'Undefined' ? this.policy.LocalMachine : 'Restricted'; };
+  PC.prototype.policyNow = function () { return this.policy.MachinePolicy && this.policy.MachinePolicy !== 'Undefined' ? this.policy.MachinePolicy : this.policy.Process && this.policy.Process !== 'Undefined' && (!this.polIn || this.shells.indexOf(this.polIn) >= 0) ? this.policy.Process : this.policy.CurrentUser !== 'Undefined' ? this.policy.CurrentUser : this.policy.LocalMachine !== 'Undefined' ? this.policy.LocalMachine : 'Restricted'; };
   PC.prototype.driveObj = function (name, root, prov) {
     var c = name === 'C', share = !c && /^\\\\/.test(root || '');
     var o = obj('System.Management.Automation.PSDriveInfo', { Name: name, Used: c ? TOTAL - this.freeBytes() : share ? SHARE_VOL.total - SHARE_VOL.free : null, Free: c ? this.freeBytes() : share ? SHARE_VOL.free : null, Provider: prov || 'FileSystem', Root: root });
@@ -2566,7 +2577,7 @@ var LOOP_WIN = (function () {
     if (!scope) ctx.stop(el, 'Cannot bind parameter \'Scope\'. Cannot convert value "' + sc + '" to type "Microsoft.PowerShell.ExecutionPolicyScope". Error: "Unable to match the identifier name ' + sc + ' to a valid enumerator name. Specify one of the following enumerator names and try again:\nProcess, CurrentUser, LocalMachine, UserPolicy, MachinePolicy"', 'InvalidArgument: (:) [Set-ExecutionPolicy], ParameterBindingException', 'CannotConvertArgumentNoMessage,' + CLASS('Set-ExecutionPolicy'));
     var go = function () {
       if (scope === 'LocalMachine' && !pc.admin) { var t = psErrText(ctx, el.at, el.end, 'Set-ExecutionPolicy', 'Access to the registry key \'HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\PowerShell\\1\\ShellIds\\Microsoft.PowerShell\' is denied. To change the execution policy for the default (LocalMachine) scope, start Windows PowerShell with the "Run as administrator" option. To change the execution policy for the current user, run "Set-ExecutionPolicy -Scope CurrentUser".', 'PermissionDenied: (:) [Set-ExecutionPolicy], UnauthorizedAccessException', 'System.UnauthorizedAccessException,' + CLASS('Set-ExecutionPolicy')); pc.err = t; return t + '\n'; }
-      if (scope !== 'Process') pc.policy[scope] = pol === 'Default' ? 'Undefined' : pol;
+      pc.policy[scope] = pol === 'Default' ? 'Undefined' : pol; if (scope === 'Process') pc.polIn = pc.shells[pc.shells.length - 1];      // for this window only: it goes when the window does
       if (pc.policy.MachinePolicy && pc.policy.MachinePolicy !== 'Undefined') { var t2 = psErrText(ctx, el.at, el.end, 'Set-ExecutionPolicy', 'Windows PowerShell updated your execution policy successfully, but the setting is overridden by a policy defined at a more specific scope.  Due to the override, your shell will retain its current effective execution policy of ' + pc.policy.MachinePolicy + '. Type "Get-ExecutionPolicy -List" to view your execution policy settings. For more information please see "Get-Help Set-ExecutionPolicy".', 'PermissionDenied: (:) [Set-ExecutionPolicy], SecurityException', 'ExecutionPolicyOverride,' + CLASS('Set-ExecutionPolicy')); pc.err = t2; return t2 + '\n'; }
       return '';
     };
@@ -2586,7 +2597,7 @@ var LOOP_WIN = (function () {
     var full = pc.here(pc.canon(parts)), pol = pc.policyNow();
     pc.key('script');
     if (pol === 'Restricted') throw new PsErr(psErrText(ctx, el.at, el.end, raw, 'File ' + full + ' cannot be loaded because running scripts is disabled on this system. For more information, see about_Execution_Policies at https:/go.microsoft.com/fwlink/?LinkID=135170.', 'SecurityError: (:) [], PSSecurityException', 'UnauthorizedAccess'));
-    if (pol === 'AllSigned') throw new PsErr(psErrText(ctx, el.at, el.end, raw, 'File ' + full + ' cannot be loaded. The file ' + full + ' is not digitally signed. You cannot run this script on the current system. For more information about running scripts and setting execution policy, see about_Execution_Policies at https:/go.microsoft.com/fwlink/?LinkID=135170.', 'SecurityError: (:) [], PSSecurityException', 'UnauthorizedAccess'));
+    if (pol === 'AllSigned' && unsigned9(pc, f, full)) throw new PsErr(psErrText(ctx, el.at, el.end, raw, unsigned9(pc, f, full), 'SecurityError: (:) [], PSSecurityException', 'UnauthorizedAccess'));
     if (f.text === null) return [];
     var sub = ctx.child(f.text, full), stmts;
     try { stmts = psParse(f.text); } catch (e) { if (e instanceof PsSyntax) throw new PsErr(parseErrText(sub, e)); throw e; }
@@ -4797,6 +4808,7 @@ var LOOP_WIN = (function () {
     if (/^(int|int32|int64|long)$/.test(t)) return even6(num6(v, ctx, /64|long/.test(t) ? 'Int64' : 'Int32'));
     if (/^(double|decimal|single|float)$/.test(t)) return num6(v, ctx, 'Double');
     if (t === 'string') return str(v);
+    if (t === 'version' || t === 'system.version') { if (v === null || v === undefined || v && v._t === 'System.Version') return v; var vn = ver9(cell(v)); if (!vn) throw exprErr(ctx, 'Cannot convert value "' + cell(v) + '" to type "System.Version". Error: "' + (/^[\d]*$/.test(cell(v)) || cell(v).split('.').length > 4 || cell(v).indexOf('.') < 0 ? 'Version string portion was too short or too long.' : 'Input string was not in a correct format.') + '"', INVARG, 'InvalidCastParseTargetInvocation'); return vn; }
     if (t === 'bool' || t === 'boolean') return truthy(v);
     if (t === 'array') return flat(v);
     if (t === 'char') return typeof v === 'number' ? String.fromCharCode(v) : str(v).charAt(0);
@@ -5640,7 +5652,7 @@ var LOOP_WIN = (function () {
     var out = function (want) { all = all.filter(function (n) { return want.some(function (w) { return wildRe(w).test(n); }); }); }; out(keep); if (man && man.functionstoexport !== undefined) out(flat(man.functionstoexport).map(cell));
     return { man: man, psm: psm, version: man ? cell(man.moduleversion || '0.0') : '0.0', type: psm ? 'Script' : man ? 'Manifest' : 'Script', fns: all.sort(function (a, b) { return low(a) < low(b) ? -1 : 1; }) };
   }
-  function modObj6(m) { var o = obj(MOD_T, { ModuleType: m.type, Version: m.version, Name: m.name, Path: m.path, ModuleBase: m.base, Description: m.desc || '', Author: m.author || '', ExportedFunctions: m.fns, ExportedCommands: m.fns }); o.fns6 = m.fns; o.str = m.name; o.mod6 = m; return o; }
+  function modObj6(m) { var o = obj(MOD_T, { ModuleType: m.type, Version: ver9(m.version) || m.version, Name: m.name, Path: m.path, ModuleBase: m.base, Description: m.desc || '', Author: m.author || '', ExportedFunctions: m.fns, ExportedCommands: m.fns }); o.fns6 = m.fns; o.str = m.name; o.mod6 = m; return o; }
   function loadMod6(ctx, el, at, b) {
     var pc = ctx.pc, t = text6(pc, at), path = pc.here(at.at.concat([at.f.n])), g = ctx.scope, m, c, stmts, fail = function (msg, cat, fq) { throw new PsErr(psErrText(ctx, el.at, el.end, 'Import-Module', msg, cat, fq + ',Microsoft.PowerShell.Commands.ImportModuleCommand')); };
     while (g.parent) g = g.parent;
@@ -5649,6 +5661,7 @@ var LOOP_WIN = (function () {
     if (t.man && !t.psm && (t.man.rootmodule || t.man.moduletoprocess)) fail('The module to process \'' + cell(t.man.rootmodule || t.man.moduletoprocess) + '\', listed in field \'ModuleToProcess/RootModule\' of module manifest \'' + path + '\' was not processed because no valid module was found in any module directory.', 'ResourceUnavailable: (' + at.name + ':String) [Import-Module], PSInvalidOperationException', 'Modules_ModuleFileNotFound');
     if (t.psm) {
       if (pc.policyNow() === 'Restricted') fail('File ' + m.path + ' cannot be loaded because running scripts is disabled on this system. For more information, see about_Execution_Policies at https:/go.microsoft.com/fwlink/?LinkID=135170.', 'SecurityError: (:) [Import-Module], PSSecurityException', 'UnauthorizedAccess');
+      [at.f, t.psm].forEach(function (f) { var w = unsigned9(pc, f, pc.here(at.at.concat([f.n]))); if (w) fail(w, 'SecurityError: (:) [Import-Module], PSSecurityException', 'UnauthorizedAccess'); });
       if (b.Verbose) ctx.items.push({ _host: 'VERBOSE: Loading module from path \'' + m.path + '\'.' });
       c = new Ctx(pc, m.scope, t.psm.text || '', m.path); c.mod6 = m; c.items = [];
       try { stmts = psParse(t.psm.text || ''); } catch (e) { if (e instanceof PsSyntax) throw new PsErr(parseErrText(c, e)); throw e; }
@@ -5709,15 +5722,20 @@ var LOOP_WIN = (function () {
     ctx.mod6.only = (ctx.mod6.only || []).concat(b.Function === undefined ? [] : names(b.Function)); return [];
   });
   var guid6 = function (t) { var h = sha256('loop module ' + t).toLowerCase(); return h.slice(0, 8) + '-' + h.slice(8, 12) + '-4' + h.slice(13, 16) + '-a' + h.slice(17, 20) + '-' + h.slice(20, 32); };
-  def('New-ModuleManifest', 'c', { pos: ['Path'], named: ['RootModule', 'ModuleVersion', 'Author', 'CompanyName', 'Copyright', 'Description', 'FunctionsToExport', 'CmdletsToExport', 'VariablesToExport', 'AliasesToExport', 'PowerShellVersion', 'Guid', 'Tags', 'ProjectUri', 'LicenseUri', 'RequiredModules'], sw: ['PassThru'] }, function (el, ctx) {
-    var b = bind(el, this.spec, ctx), pc = ctx.pc; if (b.Path === undefined) asks6(ctx, 'New-ModuleManifest', [{ v: 'Path' }], function (p, v) { b.Path = v; });
-    var path = cell(b.Path), parts = pc.psParts(path), q = function (v) { return '\'' + cell(v).replace(/'/g, '\'\'') + '\''; }, list = function (v) { var l = flat(v); return l.length ? l.map(q).join(', ') : '@()'; }, who = b.Author === undefined ? pc.who() : cell(b.Author), name = parts ? parts[parts.length - 1].replace(/\.psd1$/i, '') : path;
-    if (!/\.psd1$/i.test(path)) ctx.stop(el, 'Cannot process argument \'Path\' because the value of argument \'' + path + '\' is not valid. The value must have a .psd1 file name extension. Change the value of argument \'Path\' and run the operation again.', 'InvalidArgument: (:) [New-ModuleManifest], PSArgumentException', 'InvalidArgument,Microsoft.PowerShell.Commands.NewModuleManifestCommand');
-    if (!room6(el, ctx, parts, null, 'NewItemUnauthorizedAccessError')) return [];
+  /* A manifest's lines, each setting with a comment that says what it's for. */
+  function manifest9(name, who, b) {
+    var q = function (v) { return '\'' + cell(v).replace(/'/g, '\'\'') + '\''; }, list = function (v) { var l = flat(v); return l.length ? l.map(q).join(', ') : '@()'; };
     var line = function (say, k, v, given) { return ['# ' + say, given === false ? '# ' + k + ' = \'\'' : k + ' = ' + v, '']; };
-    var t = ['#', '# Module manifest for module \'' + name + '\'', '#', '# Generated by: ' + who, '#', '# Generated on: ' + TODAY, '#', '', '@{', ''].concat(line('Script module or binary module file associated with this manifest.', 'RootModule', q(b.RootModule || ''), b.RootModule !== undefined), line('Version number of this module.', 'ModuleVersion', q(b.ModuleVersion === undefined ? '1.0' : b.ModuleVersion)), line('ID used to uniquely identify this module', 'GUID', q(b.Guid === undefined ? guid6(name) : b.Guid)), line('Author of this module', 'Author', q(who)),
+    return ['#', '# Module manifest for module \'' + name + '\'', '#', '# Generated by: ' + who, '#', '# Generated on: ' + TODAY, '#', '', '@{', ''].concat(line('Script module or binary module file associated with this manifest.', 'RootModule', q(b.RootModule || ''), b.RootModule !== undefined), line('Version number of this module.', 'ModuleVersion', q(b.ModuleVersion === undefined ? '1.0' : b.ModuleVersion)), line('ID used to uniquely identify this module', 'GUID', q(b.Guid === undefined ? guid6(name) : b.Guid)), line('Author of this module', 'Author', q(who)),
       line('Company or vendor of this module', 'CompanyName', q(b.CompanyName === undefined ? 'Unknown' : b.CompanyName)), line('Copyright statement for this module', 'Copyright', q(b.Copyright === undefined ? '(c) ' + TODAY.slice(6) + ' ' + who + '. All rights reserved.' : b.Copyright)), line('Description of the functionality provided by this module', 'Description', q(b.Description || ''), b.Description !== undefined), line('Minimum version of the Windows PowerShell engine required by this module', 'PowerShellVersion', q(b.PowerShellVersion || ''), b.PowerShellVersion !== undefined),
       line('Functions to export from this module', 'FunctionsToExport', list(b.FunctionsToExport === undefined ? '*' : b.FunctionsToExport)), line('Cmdlets to export from this module', 'CmdletsToExport', list(b.CmdletsToExport === undefined ? '*' : b.CmdletsToExport)), line('Variables to export from this module', 'VariablesToExport', list(b.VariablesToExport === undefined ? '*' : b.VariablesToExport)), line('Aliases to export from this module', 'AliasesToExport', list(b.AliasesToExport === undefined ? '*' : b.AliasesToExport)), ['}']);
+  }
+  def('New-ModuleManifest', 'c', { pos: ['Path'], named: ['RootModule', 'ModuleVersion', 'Author', 'CompanyName', 'Copyright', 'Description', 'FunctionsToExport', 'CmdletsToExport', 'VariablesToExport', 'AliasesToExport', 'PowerShellVersion', 'Guid', 'Tags', 'ProjectUri', 'LicenseUri', 'RequiredModules'], sw: ['PassThru'] }, function (el, ctx) {
+    var b = bind(el, this.spec, ctx), pc = ctx.pc; if (b.Path === undefined) asks6(ctx, 'New-ModuleManifest', [{ v: 'Path' }], function (p, v) { b.Path = v; });
+    var path = cell(b.Path), parts = pc.psParts(path), q = function (v) { return '\'' + cell(v).replace(/'/g, '\'\'') + '\''; }, t, who = b.Author === undefined ? pc.who() : cell(b.Author), name = parts ? parts[parts.length - 1].replace(/\.psd1$/i, '') : path;
+    if (!/\.psd1$/i.test(path)) ctx.stop(el, 'Cannot process argument \'Path\' because the value of argument \'' + path + '\' is not valid. The value must have a .psd1 file name extension. Change the value of argument \'Path\' and run the operation again.', 'InvalidArgument: (:) [New-ModuleManifest], PSArgumentException', 'InvalidArgument,Microsoft.PowerShell.Commands.NewModuleManifestCommand');
+    if (!room6(el, ctx, parts, null, 'NewItemUnauthorizedAccessError')) return [];
+    t = manifest9(name, who, b);
     if (b.WhatIf) return [{ _host: 'What if: Performing the operation "Creating the ' + q(pc.here(parts)) + ' module manifest file." on target "' + pc.here(parts) + '".' }];
     pc.writeFile(pc.here(parts), t.join('\n') + '\n', false); return [];
   });
@@ -5737,17 +5755,30 @@ var LOOP_WIN = (function () {
   var GALLERY6 = [['ImportExcel', '7.8.10', 'PowerShell module to import/export Excel spreadsheets, without Excel', ['Export-Excel', 'Import-Excel']], ['Pester', '6.2.0', 'Pester provides a framework for running BDD style Tests to execute and validate PowerShell commands', 'AfterAll AfterEach BeforeAll BeforeDiscovery BeforeEach Context Describe InModuleScope Invoke-Pester It Mock New-PesterConfiguration Should'.split(' ')], ['PSScriptAnalyzer', '1.25.0', 'PSScriptAnalyzer provides script analysis and checks for potential code defects in the scripts', ['Get-ScriptAnalyzerRule', 'Invoke-Formatter', 'Invoke-ScriptAnalyzer']]];
   var GAL_T = 'Microsoft.PowerShell.Commands.PSRepositoryItemInfo', GALNOTE6 = '(The practice PC’s Gallery has three modules. The real one has many thousands.)';
   TYPES[GAL_T] = { table: [['Version', 10, '', 'Version'], ['Name', 20, '', 'Name'], ['Repository', 12, '', 'Repository'], ['Description', null, '', function (o) { var t = o.p.Description; return t.length > 70 ? t.slice(0, 67) + '...' : t; }]], list: ['Name', 'Version', 'Type', 'Description', 'Repository'] };
-  var galObj6 = function (g) { var o = obj(GAL_T, { Name: g[0], Version: g[1], Type: 'Module', Description: g[2], Repository: 'PSGallery' }); o.str = g[0]; return o; };
-  var galFind6 = function (el, ctx, list) {
-    var out = []; list.forEach(function (n) { var h = GALLERY6.filter(function (g) { return wildRe(n).test(g[0]); }); if (!h.length && !/[*?]/.test(n)) throw new PsErr(wrapText('PackageManagement\\Find-Package : No match was found for the specified search criteria and module name \'' + n + '\'. Try Get-PSRepository to see all available registered module repositories.', WRAP) + '\n    + CategoryInfo          : ObjectNotFound: (Microsoft.Power...ets.FindPackage:FindPackage) [Find-Package], Exception\n    + FullyQualifiedErrorId : NoMatchFoundForCriteria,Microsoft.PowerShell.PackageManagement.Cmdlets.FindPackage'); out = out.concat(h); }); return out;
+  var galObj6 = function (g) { var o = obj(GAL_T, { Name: g[0], Version: ver9(g[1]) || g[1], Type: 'Module', Description: g[2], Repository: g[4] || 'PSGallery' }); o.str = g[0]; return o; };
+  /* The places modules come from: the Gallery, and any folder registered as one (Level 5). A folder's packages are the .nupkg files in it. */
+  function repos9(pc) { return pc.repos9 || (pc.repos9 = [{ name: 'PSGallery', src: 'https://www.powershellgallery.com/api/v2', policy: 'Untrusted' }]); }
+  function packs9(pc, r) {
+    if (r.name === 'PSGallery') return GALLERY6; var d = pc.node(pc.parts(r.src) || []); if (!d || !d.d) return [];
+    return keys(d.k).map(function (k) { return d.k[k].pkg9; }).filter(Boolean).sort(function (x, y) { return order(ver9(y[1]), ver9(x[1])); });
+  }
+  /* What Find-Module finds: [name, version, description, functions, repository, files], the newest of each unless a version or all of them were asked for. */
+  var galFind6 = function (el, ctx, list, b) {
+    var pc = ctx.pc, rs = repos9(pc), out = [], bad; b = b || {};
+    if (b.Repository !== undefined) { bad = names(b.Repository).filter(function (n) { return !rs.some(function (r) { return wildRe(n).test(r.name); }); })[0]; if (bad !== undefined) throw new PsErr(wrapText('PackageManagement\\Find-Package : Unable to find repository \'' + bad + '\'. Use Get-PSRepository to see all available repositories.', WRAP) + '\n    + CategoryInfo          : ObjectNotFound: (Microsoft.Power...ets.FindPackage:FindPackage) [Find-Package], Exception\n    + FullyQualifiedErrorId : SourceNotFound,Microsoft.PowerShell.PackageManagement.Cmdlets.FindPackage'); rs = rs.filter(function (r) { return names(b.Repository).some(function (n) { return wildRe(n).test(r.name); }); }); }
+    list.forEach(function (n) {
+      var h = []; rs.forEach(function (r) { var seen = {}; packs9(pc, r).forEach(function (g) { var k = low(g[0]); if (!wildRe(n).test(g[0])) return; if (b.RequiredVersion !== undefined ? order(ver9(g[1]), ver9(cell(b.RequiredVersion)) || cell(b.RequiredVersion)) !== 0 : !b.AllVersions && seen[k]) return; seen[k] = true; h.push([g[0], g[1], g[2], g[3], r.name, g[5]]); }); });
+      if (!h.length && !/[*?]/.test(n)) throw new PsErr(wrapText('PackageManagement\\Find-Package : No match was found for the specified search criteria and module name \'' + n + '\'. Try Get-PSRepository to see all available registered module repositories.', WRAP) + '\n    + CategoryInfo          : ObjectNotFound: (Microsoft.Power...ets.FindPackage:FindPackage) [Find-Package], Exception\n    + FullyQualifiedErrorId : NoMatchFoundForCriteria,Microsoft.PowerShell.PackageManagement.Cmdlets.FindPackage'); out = out.concat(h);
+    }); return out;
   };
   MODS.get = ['Function', 'PowerShellGet', '1.0.0.1'];
   def('Find-Module', 'get', { pos: ['Name'], named: ['Repository', 'Tag', 'Filter', 'Command', 'RequiredVersion', 'MinimumVersion'], sw: ['AllVersions', 'IncludeDependencies'] }, function (el, ctx) {
-    var b = bind(el, this.spec, ctx); if (!ctx.pc.net.cable) ctx.stop(el, 'Unable to resolve package source \'https://www.powershellgallery.com/api/v2\'.', 'ResourceUnavailable: (:) [Find-Module], WebException', 'SourceNotFound,Find-Module');
-    if (b.Name === undefined) return GALLERY6.map(galObj6).concat([GALNOTE6]); var l = names(b.Name); return galFind6(el, ctx, l).map(galObj6).concat(l.some(function (n) { return /[*?]/.test(n); }) ? [GALNOTE6] : []);
+    var b = bind(el, this.spec, ctx); if (!ctx.pc.net.cable && b.Repository === undefined) ctx.stop(el, 'Unable to resolve package source \'https://www.powershellgallery.com/api/v2\'.', 'ResourceUnavailable: (:) [Find-Module], WebException', 'SourceNotFound,Find-Module');
+    var l = b.Name === undefined ? ['*'] : names(b.Name), got = galFind6(el, ctx, l, b); return got.map(galObj6).concat(l.some(function (n) { return /[*?]/.test(n); }) && got.some(function (g) { return g[4] === 'PSGallery'; }) ? [GALNOTE6] : []);
   });
   function putMod9(pc, root, g) {
-    var p = pc.parts(root + '\\' + g[0] + '\\' + g[1]), k; for (k = 2; k <= p.length; k++) if (!pc.node(p.slice(0, k))) pc.node(p.slice(0, k - 1)).k[low(p[k - 1])] = D(p[k - 1], [], { t: TODAY + '  ' + NOW });
+    var p = pc.parts(root + '\\' + g[0] + '\\' + g[1]), k; (pc.got9 = (pc.got9 || []).filter(function (x) { return low(x[0]) !== low(g[0]) || x[1] !== g[1]; })).push(g); for (k = 2; k <= p.length; k++) if (!pc.node(p.slice(0, k))) pc.node(p.slice(0, k - 1)).k[low(p[k - 1])] = D(p[k - 1], [], { t: TODAY + '  ' + NOW });
+    if (g[5]) { g[5].forEach(function (f) { pc.writeFile(root + '\\' + g[0] + '\\' + g[1] + '\\' + f[0], f[1], false); }); return; }
     pc.writeFile(root + '\\' + g[0] + '\\' + g[1] + '\\' + g[0] + '.psd1', '@{\nRootModule = \'' + g[0] + '.psm1\'\nModuleVersion = \'' + g[1] + '\'\nDescription = \'' + g[2] + '\'\nFunctionsToExport = ' + g[3].map(function (f) { return '\'' + f + '\''; }).join(', ') + '\n}\n', false);
     pc.writeFile(root + '\\' + g[0] + '\\' + g[1] + '\\' + g[0] + '.psm1', g[3].map(function (f) { return 'function ' + f + ' {\n    \'(The practice PC has this module’s name and version, but not its insides. On a real PC, this command works.)\'\n}'; }).join('\n') + '\n', false);
   }
@@ -5755,12 +5786,12 @@ var LOOP_WIN = (function () {
     var b = bind(el, this.spec, ctx), pc = ctx.pc, mine = b.Scope !== undefined && /^currentuser$/i.test(cell(b.Scope)), root = modPaths6(pc)[mine ? 0 : 1], out = [];
     if (b.Scope !== undefined && !/^(currentuser|allusers)$/i.test(cell(b.Scope))) ctx.stop(el, 'Cannot validate argument on parameter \'Scope\'. The argument "' + cell(b.Scope) + '" does not belong to the set "CurrentUser,AllUsers" specified by the ValidateSet attribute. Supply an argument that is in the set and then try the command again.', 'InvalidData: (:) [Install-Module], ParameterBindingValidationException', 'ParameterArgumentValidationError,Install-Module');
     if (!mine && !pc.admin) ctx.stop(el, 'Administrator rights are required to install modules in \'' + modPaths6(pc)[1] + '\'. Log on to the computer with an account that has Administrator rights, and then try again, or install \'' + modPaths6(pc)[0] + '\' by adding "-Scope CurrentUser" to your command. You can also try running the Windows PowerShell session with elevated rights (Run as Administrator).', 'InvalidArgument: (:) [Install-Module], ArgumentException', 'InstallModuleNeedsCurrentUserScopeParameterForNonAdminUser,Install-Module');
-    galFind6(el, ctx, b.Name === undefined ? input.map(function (x) { return x && x.str || cell(x); }) : names(b.Name)).forEach(function (g) {
+    galFind6(el, ctx, b.Name === undefined ? input.map(function (x) { return x && x.str || cell(x); }) : names(b.Name), b).forEach(function (g) {
       if (inFolder6(pc, pc.parts(root + '\\' + g[0]) || [], g[0]) && !b.Force) return;
       if (b.WhatIf) { out.push({ _host: 'What if: Performing the operation "Install-Module" on target "Version \'' + g[1] + '\' of module \'' + g[0] + '\'".' }); return; }
       if (g[0] === 'Pester' && !b.SkipPublisherCheck) throw new PsErr(wrapText('PackageManagement\\Install-Package : The version \'' + g[1] + '\' of the module \'Pester\' being installed is not catalog signed. Ensure that the version \'' + g[1] + '\' of the module \'Pester\' has the catalog file \'Pester.cat\' and signed with the same publisher \'CN=Microsoft Root Certificate Authority 2010, O=Microsoft Corporation, L=Redmond, S=Washington, C=US\' as the previously-installed module \'Pester\' with version \'3.4.0\' under the directory \'C:\\Program Files\\WindowsPowerShell\\Modules\\Pester\\3.4.0\'. If you still want to install or update, use -SkipPublisherCheck parameter.', WRAP) + '\n    + CategoryInfo          : InvalidOperation: (Microsoft.Power....InstallPackage:InstallPackage) [Install-Package], Exception\n    + FullyQualifiedErrorId : ModuleIsNotCatalogSigned,Validate-ModuleAuthenticodeSignature,Microsoft.PowerShell.PackageManagement.Cmdlets.InstallPackage');
-      if (!b.Force) {
-        out.push({ _host: '\nUntrusted repository\n' + wrapText('You are installing the modules from an untrusted repository. If you trust this repository, change its InstallationPolicy value by running the Set-PSRepository cmdlet. Are you sure you want to install the modules from \'PSGallery\'?', WRAP) });
+      if (!b.Force && repos9(pc).filter(function (r) { return r.name === g[4]; })[0].policy !== 'Trusted') {
+        out.push({ _host: '\nUntrusted repository\n' + wrapText('You are installing the modules from an untrusted repository. If you trust this repository, change its InstallationPolicy value by running the Set-PSRepository cmdlet. Are you sure you want to install the modules from \'' + g[4] + '\'?', WRAP) });
         var ask = CHOICES + 'N"): ', a; try { a = answer6(ctx, ask); } catch (e) { if (e instanceof Wait6) e.out = out.slice(); throw e; } out.push({ _host: ask + a }); if (!/^(y|yes|a|yes to all)$/.test(low(a.trim()))) return;
       }
       putMod9(pc, root, g);
@@ -5768,7 +5799,7 @@ var LOOP_WIN = (function () {
     return out;
   });
   def('Get-InstalledModule', 'get', { pos: ['Name'], named: ['RequiredVersion'], sw: ['AllVersions'] }, function (el, ctx) {
-    var b = bind(el, this.spec, ctx), pc = ctx.pc, has = GALLERY6.filter(function (g) { return findMod6(pc, g[0]); });
+    var b = bind(el, this.spec, ctx), pc = ctx.pc, seen = {}, has = (pc.got9 || []).filter(function (g) { var l = findMod6(pc, g[0]); return !!l; }).sort(function (x, y) { return low(x[0]) < low(y[0]) ? -1 : low(x[0]) > low(y[0]) ? 1 : order(ver9(y[1]), ver9(x[1])); }).filter(function (g) { var k = low(g[0]); if (seen[k] && !b.AllVersions) return false; seen[k] = true; return true; });
     return (b.Name === undefined ? has : has.filter(function (g) { return names(b.Name).some(function (w) { return wildRe(w).test(g[0]); }); })).map(galObj6);
   });
 
@@ -5826,6 +5857,7 @@ var LOOP_WIN = (function () {
     if ((m = /^@script\s+(\S+\.psm?1)(.*)$/.exec(line))) { this.script6 = { name: m[1], args: m[2].trim() }; return true; }
     if (line === '@lang') { this.lang6 = true; return true; }
     if (line === '@bikes') { d = this.node(['C:', 'Users', 'Sam']); [['bikes.csv', bikes9().bikes], ['trips.csv', bikes9().trips]].forEach(function (x) { d.k[x[0]] = F(x[0], 0, { t: '08/12/2026  23:55', text: csv9(x[1]) }); d.k[x[0]].size = bytes(d.k[x[0]].text); }); return true; }      // Level 5
+    if (line === '@shelf' || line === '@shelf office') { this.shares.shared.k.modules = D('Modules', [], { t: '02/11/2026  10:15' }); if (/office/.test(line)) repos9(this).push({ name: 'Office', src: '\\\\files\\Shared\\Modules', policy: 'Trusted' }); return true; }      // Level 5
     if (line === '@pester' || line === '@analyzer') { d = this; this.policy.CurrentUser = 'RemoteSigned'; GALLERY6.forEach(function (g) { if (low(g[0]) === { '@pester': 'pester', '@analyzer': 'psscriptanalyzer' }[line]) putMod9(d, 'C:\\Users\\Sam\\Documents\\WindowsPowerShell\\Modules', g); }); return true; }      // Level 5
     return false;
   };
@@ -6799,7 +6831,7 @@ var LOOP_WIN = (function () {
   var PEST9 = {}, PESTV9 = '6.2.0', TEST9 = /\.Tests\.ps1$/i;
   MODS.pester = ['Function', 'Pester', PESTV9];
   var pest9 = function (l, ctx, fn) {      // its command of that name, if it has one and the module is here
-    if (!ctx.pc.lang6 || !PEST9[l] && !/^should-/.test(l) || fn && !(fn.mod6 && fn.mod6.name === 'Pester') || !findMod6(ctx.pc, 'Pester')) return null;
+    var own = PEST9[l] && PEST9[l].from || 'Pester'; if (!ctx.pc.lang6 || !PEST9[l] && !/^should-/.test(l) || fn && !(fn.mod6 && fn.mod6.name === own) || !findMod6(ctx.pc, own)) return null;
     return PEST9[l] || { name: 'Should', mod: 'pester', run: 'missing' };
   };
   var pdef9 = function (name, spec, run) { PEST9[low(name)] = { name: name, mod: 'pester', spec: spec, run: run }; };
@@ -7038,6 +7070,265 @@ var LOOP_WIN = (function () {
     show = function (x) { return '  ' + (hits.indexOf(x) >= 0 ? '[*] ' : '[ ] ') + c + keys(x.vars).filter(function (k) { return k !== '_given' && x.vars[k] !== null && x.vars[k] !== undefined && x.vars[k] !== false; }).sort().map(function (k) { var v = x.vars[k]; return ' -' + k + ' ' + (v && v._hash ? '@{' + hashKeys(v).map(function (h) { return h + '=' + fmt9(v[low(h)]); }).join('; ') + '}' : v && v.k === 'sb' ? '{' + v.src + '}' : fmt9(v)); }).join('') + ' from ' + x.at; };
     lines = [not ? 'Expected ' + c + ' not to be called' + (b.Times === undefined ? '' : exact ? ' exactly ' + plural(times) : ' ' + plural(times) + ' or more') + ',' + because9(b) + ' but it was called ' + plural(hits.length) : 'Expected ' + c + ' to be called ' + (exact ? plural(times) + ' exactly' : 'at least ' + plural(times)) + ',' + because9(b) + ' but was called ' + plural(hits.length), 'Performed invocations:'].concat(all.length ? all.map(show) : ['  <none>']); no9(ctx, el, lines);
   }
+
+  /* ── advice: PSScriptAnalyzer 1.25.0 ── It reads a script and never runs it. Of its rules, the ones a script here is likeliest to meet,
+     each a function that says what it found: find(at, length, message). */
+  var PSSAV9 = '1.25.0', DIAG9 = 'Microsoft.Windows.PowerShell.ScriptAnalyzer.Generic.DiagnosticRecord';
+  MODS.pssa = ['Cmdlet', 'PSScriptAnalyzer', PSSAV9];
+  var foldTo9 = function (t, w) { var out = [], cur = ''; String(t).split(' ').forEach(function (x) { while (x.length > w) { if (cur) { out.push(cur); cur = ''; } out.push(x.slice(0, w)); x = x.slice(w); } if (cur && (cur + ' ' + x).length > w) { out.push(cur); cur = x; } else cur = cur ? cur + ' ' + x : x; }); out.push(cur); return out; };
+  TYPES[DIAG9] = { custom: function (list) {
+    var cols = [['RuleName', 35], ['Severity', 12], ['ScriptName', 10], ['Line', 5], ['Message', WRAP - 66]], row = function (v) { var c = v.map(function (x, j) { return foldTo9(x, cols[j][1]); }), n = Math.max.apply(null, c.map(function (x) { return x.length; })), out = [], i; for (i = 0; i < n; i++) out.push(c.map(function (x, j) { return pad(x[i] || '', cols[j][1]); }).join(' ').replace(/\s+$/, '')); return out.join('\n'); };
+    return '\n' + row(cols.map(function (c) { return c[0]; })) + '\n' + row(cols.map(function (c) { return new Array(c[0].length + 1).join('-'); })) + '\n' + list.map(function (o) { return row([o.p.RuleName, cell(o.p.Severity), o.p.ScriptName || '', String(o.p.Line), o.p.Message]); }).join('\n') + '\n\n';
+  }, table: [['RuleName', 35, '', 'RuleName'], ['Severity', 12, '', 'Severity'], ['ScriptName', 10, '', 'ScriptName'], ['Line', 5, '', 'Line'], ['Message', null, '', 'Message']], list: ['RuleName', 'Severity', 'Line', 'Column', 'Message'] };
+  /* Every part of a script, with what it's inside. */
+  function walk9(x, fn, up) {
+    if (!x || typeof x !== 'object') return; if (Array.isArray(x)) return x.forEach(function (y) { walk9(y, fn, up); }); if (x.k) { fn(x, up); up = [x].concat(up); }
+    keys(x).forEach(function (k) { if (k !== 'whole' && k !== 'full' && k !== 'src') walk9(x[k], fn, up); });
+  }
+  var AUTO9 = {}; 'this _ psitem true false null args input matches error home pshome psscriptroot pscommandpath psversiontable pwd pid lastexitcode host executioncontext myinvocation profile ? foreach switch pscmdlet psboundparameters psculture psuiculture ofs erroractionpreference warningpreference verbosepreference debugpreference progresspreference informationpreference confirmpreference whatifpreference psdefaultparametervalues psemailserver pssessionoption outputencoding'.split(' ').forEach(function (v) { AUTO9[v] = true; });
+  var paramsOf9 = function (f) { var b = f.sb ? f.sb.body : f, p = b.filter(function (x) { return x.k === 'param'; })[0]; return { list: f.params || p && p.params || [], block: p || null }; };
+  var plural9 = function (n) { var w = (n.match(/[A-Z]?[a-z]+$/) || [n])[0]; return /s$/i.test(w) && !/(ss|us|is|ws)$/i.test(w) && !/^(data|windows|news|series|alias|bias|atlas|canvas|process|access|address)$/i.test(w); };
+  var used9 = function (tree) { var u = {}; walk9(tree, function (x) { if (x.k === 'var') u[low(x.v).replace(/^(script|local|global|using):/, '')] = true; if (x.k === 'cmd') x.args.forEach(function (a) { if (a.splat) u[low(a.splat)] = true; }); if (x.k === 'set' && x.op) u[low(x.v)] = true; }, []); return u; };
+  var RULES9 = {
+    PSAvoidUsingCmdletAliases: ['Warning', 'Avoid Using Cmdlet Aliases or omitting the \'Get-\' prefix.', function (a, find) { a.cmds.forEach(function (c) { var full = ALIAS[low(c.name)]; if (c.ne || !full || a.own[low(c.name)]) return; full = full === 'help' ? full : (CMDLETS[low(full)] || {}).name || full; find(c.nat, c.name.length, '\'' + c.name + '\' is an alias of \'' + full + '\'. Alias can introduce possible problems and make scripts hard to maintain. Please consider changing alias to its full content.', full); }); }],
+    PSAvoidUsingWriteHost: ['Warning', 'Avoid Using Write-Host', function (a, find) { a.cmds.forEach(function (c) { if (a.full(c) !== 'write-host' || c.up.some(function (f) { return f.k === 'function' && /^show-/i.test(f.name); })) return; find(c.at, c.end - c.at, (a.file ? 'File \'' + a.file + '\'' : 'Script definition') + ' uses Write-Host. Avoid using Write-Host because it might not work in all hosts, does not work when there is no host, and (prior to PS 5.0) cannot be suppressed, captured, or redirected. Instead, use Write-Output, Write-Verbose, or Write-Information.'); }); }],
+    PSAvoidUsingEmptyCatchBlock: ['Warning', 'Avoid Using Empty Catch Block', function (a, find) { a.all('try').forEach(function (t) { t.catches.forEach(function (c) { if (!c.length) find(c.at, c.end - c.at, 'Empty catch block is used. Please use Write-Error or throw statements in catch blocks.'); }); }); }],
+    PSAvoidUsingInvokeExpression: ['Warning', 'Avoid Using Invoke-Expression', function (a, find) { a.cmds.forEach(function (c) { if (a.full(c) === 'invoke-expression') find(c.at, c.end - c.at, 'Invoke-Expression is used. Please remove Invoke-Expression from script and find other options instead.'); }); }],
+    PSUseApprovedVerbs: ['Warning', 'Cmdlet Verbs', function (a, find) { a.fns.forEach(function (f) { var v = f.name.split('-'); if (v.length > 1 && !verbs6.some(function (x) { return low(x[0]) === low(v[0]); })) find(f.nat, f.name.length, 'The cmdlet \'' + f.name + '\' uses an unapproved verb.'); }); }],
+    PSUseSingularNouns: ['Warning', 'Cmdlet Singular Noun', function (a, find) { a.fns.forEach(function (f) { var v = f.name.split('-'); if (v.length > 1 && plural9(v[1])) find(f.nat, f.name.length, 'The cmdlet \'' + f.name + '\' uses a plural noun. A singular noun should be used instead.'); }); }],
+    PSUseDeclaredVarsMoreThanAssignments: ['Warning', 'Extra Variables', function (a, find) {
+      var done = {}; a.all('set').forEach(function (x) { var f = x.up.filter(function (y) { return y.k === 'function'; })[0], v = low(x.v), key = (f ? f.at : '') + ':' + v; if (x.op || x.far || /:/.test(v) || AUTO9[v] || used9(f ? f.sb.body : a.tree)[v]) return; if (done[key]) return; done[key] = true; find(x.vat, x.v.length + 1, 'The variable \'' + x.v + '\' is assigned but never used.'); });
+    }],
+    PSReviewUnusedParameter: ['Warning', 'ReviewUnusedParameter', function (a, find) {
+      a.fns.concat([a.tree]).forEach(function (f) { var body = f.sb ? f.sb.body : f, p = paramsOf9(f), u = used9(body); if (u.psboundparameters) return; p.list.forEach(function (x) { if (!u[low(x.v)] && !(x.pipe && (u._ || u.psitem || u.input))) find(x.at, x.v.length + 1, 'The parameter \'' + x.v + '\' has been declared but not used. '); }); });
+    }],
+    PSPossibleIncorrectComparisonWithNull: ['Warning', 'Null Comparison', function (a, find) { a.all('cmp').forEach(function (x) { if (/^(eq|ne)$/.test(x.op) && x.r.k === 'var' && low(x.r.v) === 'null' && !(x.l.k === 'var' && low(x.l.v) === 'null') && !/^(num|str|xstr)$/.test(x.l.k)) find(x.at, x.end - x.at, '$null should be on the left side of equality comparisons.'); }); }],
+    PSUseShouldProcessForStateChangingFunctions: ['Warning', 'Use ShouldProcess For State Changing Functions', function (a, find) { a.fns.forEach(function (f) { var p = paramsOf9(f).block; if (/^(new|set|remove|start|stop|restart|reset|update)-/i.test(f.name) && !(p && /SupportsShouldProcess(?!\s*=\s*\$false)/i.test(p.bind || ''))) find(f.nat, f.name.length, 'Function \'' + f.name + '\' has verb that could change system state. Therefore, the function has to support \'ShouldProcess\'.'); }); }],
+    PSUseUsingScopeModifierInNewRunspaces: ['Warning', 'Use \'Using:\' scope modifier in RunSpace ScriptBlocks', function (a, find) {
+      a.cmds.forEach(function (c) { var n = a.full(c); if (n !== 'start-job' && !(n === 'invoke-command' && c.args.some(function (g) { return g.p && /^(co|cn|se)/i.test(g.p); }))) return; c.args.forEach(function (g) { if (!g.v || g.v.k !== 'sb') return; var own = {}; walk9(g.v.body, function (x) { if ((x.k === 'set' || x.k === 'foreach') && x.v) own[low(x.v)] = true; if (x.k === 'param') x.params.forEach(function (p) { own[low(p.v)] = true; }); }, []); walk9(g.v.body, function (x) { if (x.k === 'var' && x.at !== undefined && !/:/.test(x.v) && !own[low(x.v)] && !AUTO9[low(x.v)]) find(x.at, x.v.length + 1, 'The variable \'$' + x.v + '\' is not declared within this ScriptBlock, and is missing the \'Using:\' scope modifier.'); }, []); }); });
+    }],
+    PSAvoidUsingPlainTextForPassword: ['Warning', 'Avoid Using Plain Text For Password Parameter', function (a, find) { a.fns.concat([a.tree]).forEach(function (f) { paramsOf9(f).list.forEach(function (x) { if (/password|passphrase|cred(ential)?$/i.test(x.v) && (!x.t || x.t === 'string')) find(x.at, x.v.length + 1, 'Parameter \'$' + x.v + '\' should not use String type but either SecureString or PSCredential, otherwise it increases the chance to expose this sensitive information.'); }); }); }],
+    PSAvoidGlobalVars: ['Warning', 'No Global Variables', function (a, find) { a.all('var').concat(a.all('set')).forEach(function (x) { var g = x.k === 'set' ? x.far && /global/i.test(x.far[1]) : /^global:/i.test(x.v); if (g) find(x.k === 'set' ? x.vat : x.at, x.v.length + (x.k === 'set' ? 8 : 1), 'Found global variable \'global:' + x.v.replace(/^global:/i, '') + '\'.'); }); }],
+    PSAvoidUsingComputerNameHardcoded: ['Error', 'Avoid Using ComputerName Hardcoded', function (a, find) { a.cmds.forEach(function (c) { c.args.forEach(function (g, j) { if (!g.p || !/^(cn|co\w*)$/i.test(g.p) || !/^(invoke-command|enter-pssession|new-pssession|get-ciminstance|test-connection|get-service|restart-computer|stop-computer)$/.test(a.full(c))) return; var v = g.colon ? g.v : (c.args[j + 1] || {}).v; if (v && v.k === 'str' && !/^(localhost|\.|127\.0\.0\.1|::1)$/i.test(v.v)) find(c.at, c.end - c.at, 'The ComputerName parameter of cmdlet \'' + c.name + '\' is hardcoded. This will expose sensitive information about the system if the script is shared.'); }); }); }],
+    PSAvoidUsingConvertToSecureStringWithPlainText: ['Error', 'Avoid Using SecureString With Plain Text', function (a, find) { a.cmds.forEach(function (c) { if (a.full(c) === 'convertto-securestring' && c.args.some(function (g) { return g.p && /^asp/i.test(g.p); })) find(c.at, c.end - c.at, (a.file ? 'File \'' + a.file + '\'' : 'Script definition') + ' uses ConvertTo-SecureString with plaintext. This will expose secure information. Encrypted standard strings should be used instead.'); }); }],
+    PSAvoidUsingPositionalParameters: ['Information', 'Avoid Using Positional Parameters', function (a, find) {
+      a.cmds.forEach(function (c) { var n = a.full(c), d = CMDLETS[n], fn = a.own[n], sw = d ? (d.spec.sw || []).map(low).concat(['verbose', 'debug', 'whatif', 'confirm']) : fn ? paramsOf9(fn).list.filter(function (p) { return p.t === 'switch'; }).map(function (p) { return low(p.v); }) : null, count = 0, skip = false; if (!sw) return;
+        c.args.forEach(function (g) { if (g.splat) return; if (g.p !== undefined) { skip = !g.colon && !sw.some(function (w) { return w.indexOf(low(g.p)) === 0; }); return; } if (skip) { skip = false; return; } count++; });
+        if (count > 2) find(c.at, c.end - c.at, 'Cmdlet \'' + c.name + '\' has positional parameter. Please use named parameters instead of positional parameters when calling a command.'); });
+    }],
+    PSProvideCommentHelp: ['Information', 'Basic Comment Help', function (a, find) {
+      var out = []; a.cmds.forEach(function (c) { if (a.full(c) === 'export-modulemember') walk9(c.args, function (x) { if (x.k === 'str') out.push(x.v); }, []); });
+      a.fns.forEach(function (f) { if (out.some(function (w) { return wildRe(w).test(f.name); }) && !told6(f)) find(f.nat, f.name.length, 'The cmdlet \'' + f.name + '\' does not have a help comment.'); });
+    }],
+    PSAvoidTrailingWhitespace: ['Information', 'Avoid trailing whitespace', function (a, find) { var at = 0; a.src.split('\n').forEach(function (l) { var m = /[ \t]+$/.exec(l); if (m) find(at + m.index, m[0].length, 'Line has trailing whitespace'); at += l.length + 1; }); }]
+  };
+  var RULEORDER9 = keys(RULES9).sort();
+  /* What the rules say about one script: { list of findings }, with those its own attributes turn off kept apart. */
+  function advice9(src, file, path) {
+    var tree, a, all = [], quiet = [], sev = { Information: 0, Warning: 1, Error: 2, ParseError: 3 };
+    var rec = function (rule, s, at, len, msg, fix) { var up = src.slice(0, at), ln = up.split('\n').length, col = at - up.lastIndexOf('\n'); return { at: at, len: len, fix: fix, o: obj(DIAG9, { Message: msg, RuleName: rule, Severity: en(s, sev[s]), ScriptName: file || '', ScriptPath: path || '', Line: ln, Column: col, Extent: src.slice(at, at + len), RuleSuppressionID: '' }) }; };
+    try { tree = psParse(src); } catch (e) { if (!(e instanceof PsSyntax)) throw e; return { on: [rec(e.id, 'ParseError', Math.min(e.at, src.length), e.len || 1, e.msg)], off: [] }; }
+    a = { src: src, tree: tree, file: file, cmds: [], fns: [], own: {}, kinds: {}, all: function (k) { return a.kinds[k] || []; }, full: function (c) { return c.ne ? '' : low(ALIAS[low(c.name)] || c.name); } };
+    walk9(tree, function (x, up) {
+      var y = {}; keys(x).forEach(function (k) { y[k] = x[k]; }); y.up = up; if (x.k === 'set') y.vat = x.at + src.slice(x.at).indexOf('$'); if (x.k === 'cmd') { y.nat = x.at + src.slice(x.at).indexOf(x.name); a.cmds.push(y); } if (x.k === 'function') { a.fns.push(y); a.own[low(x.name)] = y; }
+      (a.kinds[x.k] = a.kinds[x.k] || []).push(y); if (x.k === 'param' && x.quiet) { var f = up.filter(function (z) { return z.k === 'function'; })[0]; x.quiet.forEach(function (q) { quiet.push({ rule: low(q.rule), id: q.id, why: q.why, from: f ? f.at : 0, to: f ? f.end : src.length + 1 }); }); }
+    }, []);
+    RULEORDER9.forEach(function (r) { RULES9[r][2](a, function (at, len, msg, fix) { all.push(rec(r, RULES9[r][0], at, len, msg, fix)); }); });
+    all.forEach(function (x) { x.o.wrap = true; }); all.sort(function (x, y) { return x.at - y.at || (x.o.p.RuleName < y.o.p.RuleName ? -1 : 1); });
+    var off = all.filter(function (x) { return quiet.some(function (q) { return q.rule === low(x.o.p.RuleName) && x.at >= q.from && x.at < q.to && (!q.id || low(q.id) === low(x.o.p.Extent.replace(/^\$/, ''))); }); });
+    return { on: all.filter(function (x) { return off.indexOf(x) < 0; }), off: off };
+  }
+  var pssa9 = function (name, spec, run) { PEST9[low(name)] = { name: name, mod: 'pssa', from: 'PSScriptAnalyzer', spec: spec, run: run }; };
+  pssa9('Invoke-ScriptAnalyzer', { pos: ['Path', 'CustomRulePath'], named: ['ScriptDefinition', 'Severity', 'IncludeRule', 'ExcludeRule', 'Settings', 'LiteralPath'], sw: ['Recurse', 'Fix', 'SuppressedOnly', 'IncludeSuppressed', 'EnableExit', 'ReportSummary', 'IncludeDefaultRules'], type: { Severity: 'System.String[]' } }, function (el, ctx, input) {
+    var b = bind(el, this.spec, ctx), pc = ctx.pc, out = [], set = b.Settings, sev, only, less, files = [], bad;
+    if (set !== undefined && set && set._hash) { sev = prop(set, 'Severity'); only = prop(set, 'IncludeRules'); less = prop(set, 'ExcludeRules'); }
+    else if (set !== undefined) { var sp = pc.psParts(cell(set)), sf = sp && pc.node(sp), sh = sf && !sf.d && facts6(pc, sf); if (sh) { sev = sh.severity; only = sh.includerules; less = sh.excluderules; } else if (!/^(PSGallery|CodeFormatting|ScriptFunctions|ScriptSecurity|ScriptingStyle|CmdletDesign|DSC)$/i.test(cell(set))) ctx.stop(el, 'Cannot find path \'' + (sp ? pc.here(sp) : cell(set)) + '\' because it does not exist.', 'ObjectNotFound: (' + cell(set) + ':String) [Invoke-ScriptAnalyzer], ItemNotFoundException', 'PathNotFound,Microsoft.Windows.PowerShell.ScriptAnalyzer.Commands.InvokeScriptAnalyzerCommand'); }
+    if (b.Severity !== undefined) sev = b.Severity; if (b.IncludeRule !== undefined) only = b.IncludeRule; if (b.ExcludeRule !== undefined) less = b.ExcludeRule;
+    sev = sev === undefined || sev === null ? null : names(sev); bad = sev && sev.filter(function (x) { return !/^(information|warning|error|parseerror)$/i.test(x); })[0];
+    if (bad !== undefined && bad !== null) ctx.stop(el, 'Cannot validate argument on parameter \'Severity\'. The argument "' + bad + '" does not belong to the set "Warning,Error,Information,ParseError" specified by the ValidateSet attribute. Supply an argument that is in the set and then try the command again.', 'InvalidData: (:) [Invoke-ScriptAnalyzer], ParameterBindingValidationException', 'ParameterArgumentValidationError,Microsoft.Windows.PowerShell.ScriptAnalyzer.Commands.InvokeScriptAnalyzerCommand');
+    var wants = function (o) { var n = o.p.RuleName, hit = function (l) { return names(l).some(function (w) { return wildRe(w).test(n); }); }; return (!sev || sev.some(function (x) { return low(x) === low(cell(o.p.Severity)); })) && (only === undefined || only === null || hit(only)) && !(less !== undefined && less !== null && hit(less)); };
+    var take = function (r) { if (!b.SuppressedOnly) r.on.forEach(function (x) { if (wants(x.o)) out.push(x.o); }); if (b.SuppressedOnly || b.IncludeSuppressed) r.off.forEach(function (x) { if (wants(x.o)) out.push(x.o); }); };
+    if (b.ScriptDefinition !== undefined) { take(advice9(str(b.ScriptDefinition), '', '')); pc.work9 = (pc.work9 || 0) + 0.4; return out; }
+    if (b.LiteralPath !== undefined) b.Path = b.LiteralPath; if (b.Path === undefined && !input.length) asks6(ctx, 'Invoke-ScriptAnalyzer', [{ v: 'Path' }], function (p, v) { b.Path = v; });
+    (b.Path !== undefined ? names(b.Path) : paths6(input)).forEach(function (p) {
+      var hit = globs6(pc, p, false); if (!hit.length) { if (!/[*?]/.test(p)) pathErr(ctx, el, pc.psParts(p) ? pc.here(pc.psParts(p)) : p); return; }
+      hit.forEach(function (x) { (function down(n, parts, top) { if (!n.d) { if (top ? true : /\.ps[md]?1$/i.test(n.n)) files.push([n, parts]); return; } if (!top && !b.Recurse) return; keys(n.k).sort().forEach(function (k) { down(n.k[k], parts.concat([n.k[k].n]), false); }); })(x.n, x.parts, true); });
+    });
+    files.forEach(function (f) {
+      var src = bare9s(f[0].text || ''), r; if (!/\.ps[md]?1$/i.test(f[0].n)) return; r = advice9(src, f[0].n, pc.here(f[1]));
+      if (b.Fix) { var fx = r.on.filter(function (x) { return x.fix && wants(x.o); }).sort(function (x, y) { return y.at - x.at; }); if (fx.length) { fx.forEach(function (x) { src = src.slice(0, x.at) + x.fix + src.slice(x.at + x.len); }); pc.writeFile(pc.here(f[1]), src, false); r = advice9(src, f[0].n, pc.here(f[1])); } }
+      take(r);
+    });
+    pc.work9 = (pc.work9 || 0) + 0.6 + 0.2 * files.length;
+    if (b.ReportSummary) { var c9 = function (s) { return out.filter(function (o) { return cell(o.p.Severity) === s; }).length; }; out.push({ _host: out.length ? out.length + ' rule violation' + (out.length === 1 ? '' : 's') + ' found.    Severity distribution:  Error = ' + (c9('Error') + c9('ParseError')) + ', Warning = ' + c9('Warning') + ', Information = ' + c9('Information') : '0 rule violations found.' }); }
+    return out;
+  });
+  var RULE_T9 = 'Microsoft.Windows.PowerShell.ScriptAnalyzer.Generic.RuleInfo'; TYPES[RULE_T9] = { table: [['RuleName', 44, '', 'RuleName'], ['Severity', 12, '', 'Severity'], ['CommonName', null, '', 'CommonName']], list: ['RuleName', 'CommonName', 'Severity', 'SourceName'] };
+  pssa9('Get-ScriptAnalyzerRule', { pos: ['Name', 'CustomRulePath'], named: ['Severity'], sw: [] }, function (el, ctx) {
+    var b = bind(el, this.spec, ctx), sev = b.Severity === undefined ? null : names(b.Severity).map(low);
+    return RULEORDER9.filter(function (r) { return (b.Name === undefined || names(b.Name).some(function (w) { return wildRe(w).test(r); })) && (!sev || sev.indexOf(low(RULES9[r][0])) >= 0); }).map(function (r) { return obj(RULE_T9, { RuleName: r, CommonName: RULES9[r][1], Severity: en(RULES9[r][0], { Information: 0, Warning: 1, Error: 2 }[RULES9[r][0]]), SourceName: 'PS' }); }).concat(b.Name === undefined && !sev ? [{ _host: '(The practice PC has ' + RULEORDER9.length + ' of the real one’s rules, the ones you’re likeliest to meet.)' }] : []);
+  });
+
+  /* ── signatures ── A signed script ends in a block of its own: who signed it, and the hash of everything above. Change a letter, and the
+     two no longer match. The block here is a few lines; a real one is far longer. */
+  var SIGMARK9 = '\n# SIG # Begin signature block\n', CERT_T9 = 'System.Security.Cryptography.X509Certificates.X509Certificate2', SIG_T9 = 'System.Management.Automation.Signature', STOREP9 = 'Microsoft.PowerShell.Security\\Certificate::';
+  var bare9s = function (t) { var at = t.indexOf(SIGMARK9); return at < 0 ? t : t.slice(0, at); };
+  var thumb9 = function (t) { return sha256('certificate ' + t).toUpperCase().slice(0, 40); };
+  var OFFICE9 = { subject: 'CN=Sam Taylor, OU=Staff, DC=office, DC=example', issuer: 'CN=Office Issuing CA, DC=office, DC=example', from: '01/09/2026 09:00:00', to: '01/09/2028 09:00:00', code: true, trust: true, name: 'Scripts' }; OFFICE9.thumb = thumb9(OFFICE9.subject);
+  var MSCERT9 = { subject: 'CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington, C=US', issuer: 'CN=Microsoft Windows Production PCA 2011, O=Microsoft Corporation, L=Redmond, S=Washington, C=US', from: '19/06/2026 18:22:10', to: '17/06/2027 18:22:10', code: true, trust: true, name: '' }; MSCERT9.thumb = thumb9(MSCERT9.subject);
+  function certs9(pc) { return pc.certs9 || (pc.certs9 = [OFFICE9]); }
+  TYPES[CERT_T9] = { custom: function (list) { return '\n\n   PSParentPath: ' + STOREP9 + 'CurrentUser\\My\n\n' + table(list, viewCols([['Thumbprint', 40, '', 'Thumbprint'], ['Subject', null, '', 'Subject']]), false) + '\n\n\n'; }, table: [['Thumbprint', 40, '', 'Thumbprint'], ['Subject', null, '', 'Subject']], list: ['Subject', 'Issuer', 'Thumbprint', 'FriendlyName', 'NotBefore', 'NotAfter'] };
+  function certObj9(c) { var o = obj(CERT_T9, { PSPath: STOREP9 + 'CurrentUser\\My\\' + c.thumb, EnhancedKeyUsageList: c.code ? ['Code Signing (1.3.6.1.5.5.7.3.3)'] : [], FriendlyName: c.name, NotAfter: dt(c.to), NotBefore: dt(c.from), HasPrivateKey: c !== MSCERT9, Thumbprint: c.thumb, Issuer: c.issuer, Subject: c.subject }); o.cert9 = c; o.str = '[Subject]\n  ' + c.subject + '\n\n[Issuer]\n  ' + c.issuer + '\n\n[Thumbprint]\n  ' + c.thumb + '\n'; return o; }
+  var B64_9 = function (t, n) { var A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/', out = '', h = '', k = 0; while (out.length < n) { if (h.length < 3) h += sha256(t + '#' + k++); out += A.charAt(parseInt(h.slice(0, 3), 16) % 64); h = h.slice(3); } return out; };
+  var line64 = function (t) { return t.match(/.{1,64}/g).map(function (x) { return '# ' + x; }).join('\n'); };
+  var sigBlock9 = function (c, body) { return SIGMARK9 + line64('MIIFfwYJKoZIhvcNAQcCoIIFcDCCBWwCAQExDzANBglg' + B64_9('who ' + c.thumb, 84) + B64_9('what ' + c.thumb + body, 254) + '==') + '\n# SIG # End signature block\n'; };
+  /* A file's signature: { s: status, c: certificate, m: message }. */
+  function sigOf9(pc, f, path) {
+    var t = f.text || '', at = t.indexOf(SIGMARK9), body, c, none = { s: 'NotSigned', n: 2, c: null, m: 'The file ' + path + ' is not digitally signed. You cannot run this script on the current system. For more information about running scripts and setting execution policy, see about_Execution_Policies at https:/go.microsoft.com/fwlink/?LinkID=135170' };
+    if (/\.(exe|dll|msi|sys)$/i.test(f.n)) return /^C:\\Windows\\/i.test(path) ? { s: 'Valid', n: 0, c: MSCERT9, m: 'Signature verified.' } : none;
+    if (!/\.(ps1|psm1|psd1|ps1xml|cdxml|xaml|mof)$/i.test(f.n)) return { s: 'UnknownError', n: 1, c: null, m: 'The form specified for the subject is not one supported or known by the specified trust provider' };
+    if (at < 0) return none; body = t.slice(0, at);
+    c = certs9(pc).concat([OFFICE9]).concat(pc.oldcerts9 || []).filter(function (x) { return t.slice(at).indexOf(sigBlock9(x, '').split('\n')[2]) >= 0; })[0] || null;
+    if (!c || t.slice(at) !== sigBlock9(c, body)) return { s: 'HashMismatch', n: 3, c: c, m: 'The contents of file ' + path + ' might have been changed by an unauthorized user or process, because the hash of the file does not match the hash stored in the digital signature. The script cannot run on the specified system. For more information, run Get-Help about_Signing.' };
+    return c.trust ? { s: 'Valid', n: 0, c: c, m: 'Signature verified.' } : { s: 'UnknownError', n: 1, c: c, m: 'A certificate chain processed, but terminated in a root certificate which is not trusted by the trust provider' };
+  }
+  TYPES[SIG_T9] = { custom: function (list) {
+    var gs = []; list.forEach(function (o) { var d = o.p.Path.replace(/\\[^\\]*$/, ''), g = gs[gs.length - 1]; if (!g || g.d !== d) gs.push(g = { d: d, rows: [] }); g.rows.push(o); });
+    return gs.map(function (g) { return '\n\n    Directory: ' + g.d + '\n\n\n' + table(g.rows, viewCols([['SignerCertificate', 41, '', function (o) { return o.p.SignerCertificate ? o.p.SignerCertificate.p.Thumbprint : ''; }], ['Status', 37, '', 'Status'], ['Path', null, '', function (o) { return o.p.Path.split('\\').pop(); }]]), false) + '\n\n'; }).join('');
+  }, table: [['SignerCertificate', 41, '', 'SignerCertificate'], ['Status', 37, '', 'Status'], ['Path', null, '', 'Path']], list: ['SignerCertificate', 'TimeStamperCertificate', 'Status', 'StatusMessage', 'Path'] };
+  var sigObj9 = function (r, path, stamp) { var o = obj(SIG_T9, { SignerCertificate: r.c ? certObj9(r.c) : null, TimeStamperCertificate: stamp || null, Status: en(r.s, r.n), StatusMessage: r.m, Path: path, SignatureType: en(r.c ? 'Authenticode' : 'None', r.c ? 1 : 0), IsOSBinary: r.c === MSCERT9 }); o.wrap = true; return o; };
+  MODS.sec9 = ['Cmdlet', 'Microsoft.PowerShell.Security', '3.0.0.0']; MODS.pki9 = ['Cmdlet', 'PKI', '1.0.0.0'];
+  var sigFiles9 = function (el, ctx, b, input) {
+    var pc = ctx.pc, out = [], given = b.LiteralPath !== undefined ? b.LiteralPath : b.FilePath; if (given === undefined && !input.length) asks6(ctx, el.who, [{ v: 'FilePath' }], function (p, v) { given = v; });
+    (given !== undefined ? flat(given).map(function (x) { return isObj(x) && x.p.FullName !== undefined ? x.p.FullName : cell(x); }) : paths6(input)).forEach(function (p) {
+      var hit = globs6(pc, p, false); if (!hit.length) { ctx.error(el, 'File ' + (pc.psParts(p) ? pc.here(pc.psParts(p)) : p) + ' was not found.', 'ObjectNotFound: (:) [' + el.who + '], FileNotFoundException', 'SignatureCommandsBaseFileNotFound,' + (el.who === 'Get-AuthenticodeSignature' ? 'Microsoft.PowerShell.Commands.GetAuthenticodeSignatureCommand' : 'Microsoft.PowerShell.Commands.SetAuthenticodeSignatureCommand')); return; }
+      hit.forEach(function (x) { if (!x.n.d) out.push([x.n, pc.here(x.parts)]); });
+    }); return out;
+  };
+  def7('Get-AuthenticodeSignature', 'sec9', { pos: ['FilePath'], named: ['LiteralPath', 'SourcePathOrExtension', 'Content'], type: { FilePath: 'System.String[]' } }, function (el, ctx, input) {
+    var b = bind(el, this.spec, ctx); ctx.pc.key('Get-AuthenticodeSignature'); return sigFiles9(el, ctx, b, input).map(function (f) { return sigObj9(sigOf9(ctx.pc, f[0], f[1]), f[1]); });
+  });
+  def7('Set-AuthenticodeSignature', 'sec9', { pos: ['FilePath', 'Certificate'], named: ['LiteralPath', 'IncludeChain', 'TimestampServer', 'HashAlgorithm'], sw: ['Force'], type: { FilePath: 'System.String[]', Certificate: 'System.Security.Cryptography.X509Certificates.X509Certificate2' } }, function (el, ctx, input) {
+    var b = bind(el, this.spec, ctx), pc = ctx.pc, c = flat(b.Certificate)[0], cls = ',Microsoft.PowerShell.Commands.SetAuthenticodeSignatureCommand';
+    if (b.Certificate === undefined) asks6(ctx, 'Set-AuthenticodeSignature', [{ v: 'Certificate' }], function (p, v) { c = v; });
+    if (c === null || c === undefined) ctx.stop(el, 'Cannot bind argument to parameter \'Certificate\' because it is null.', 'InvalidData: (:) [Set-AuthenticodeSignature], ParameterBindingValidationException', 'ParameterArgumentValidationErrorNullNotAllowed' + cls);
+    if (!isObj(c) || !c.cert9) ctx.stop(el, 'Cannot bind parameter \'Certificate\'. Cannot convert value "' + cell(c) + '" to type "System.Security.Cryptography.X509Certificates.X509Certificate2".', 'InvalidArgument: (:) [Set-AuthenticodeSignature], ParameterBindingException', 'CannotConvertArgumentNoMessage' + cls);
+    if (!c.cert9.code) ctx.stop(el, 'Cannot sign code. The specified certificate is not suitable for code signing.', 'InvalidArgument: (:) [Set-AuthenticodeSignature], PSArgumentException', 'Argument' + cls);
+    if (b.TimestampServer !== undefined && !/^https?:\/\/[^/]/i.test(cell(b.TimestampServer))) ctx.stop(el, 'Cannot sign code.  The TimeStamp server URL must be fully qualified in the form of http://<server url> or https://<server url>.', 'InvalidArgument: (:) [Set-AuthenticodeSignature], PSArgumentException', 'Argument' + cls);
+    pc.key('Set-AuthenticodeSignature');
+    return sigFiles9(el, ctx, b, input).map(function (f) {
+      if (b.WhatIf) return { _host: 'What if: Performing the operation "Set-AuthenticodeSignature" on target "' + f[1] + '".' };
+      if (/\.(ps1|psm1|psd1|ps1xml|cdxml|xaml|mof)$/i.test(f[0].n) && (f[0].text || '').length) { var body = bare9s(f[0].text); if (!/\n$/.test(body)) body += '\n'; pc.writeFile(f[1], body + sigBlock9(c.cert9, body), false); }
+      return sigObj9(sigOf9(pc, pc.node(pc.parts(f[1])), f[1]), f[1]);
+    });
+  });
+  /* The Cert: drive: this user's own certificates, and nothing anywhere else. */
+  CMDLETS['get-childitem'].spec.sw.push('CodeSigningCert');
+  var CERTP9 = /^cert:/i, certPath9 = function (p) { var m = /^cert:[\\\/]*(?:(currentuser|localmachine)(?:[\\\/]+([^\\\/]+)(?:[\\\/]+([^\\\/]+))?)?)?[\\\/]*$/i.exec(p); return m ? { who: low(m[1] || ''), store: low(m[2] || ''), one: m[3] || '' } : null; };
+  ['Get-ChildItem', 'Get-Item', 'Remove-Item', 'Test-Path'].forEach(function (cmd) {
+    more7(cmd, function (el, ctx, input, old) {
+      var e = once7(el, ctx), code = false, b, ps, pc = ctx.pc, out = []; e.args.forEach(function (a) { if (a.p && /^codesigning/i.test(a.p)) code = true; }); if (!code && !e.args.some(function (a) { return a.v && a.v.k === 'val' && typeof a.v.v === 'string' && CERTP9.test(a.v.v); })) return old(e);
+      b = bind(e, CMDLETS[low(cmd)].spec, ctx); ps = b.Path !== undefined ? names(b.Path) : b.LiteralPath !== undefined ? names(b.LiteralPath) : []; if (!ps.length || !CERTP9.test(ps[0])) { if (code) ctx.stop(el, 'A parameter cannot be found that matches parameter name \'CodeSigningCert\'.', 'InvalidArgument: (:) [Get-ChildItem], ParameterBindingException', 'NamedParameterNotFound,' + CLASS('Get-ChildItem')); return old(e); }
+      ps.forEach(function (p) {
+        var w = certPath9(p), hit = !w ? [] : w.who !== 'localmachine' && (w.store === 'my' || !w.store) ? certs9(pc).filter(function (c) { return !w.one || wildRe(w.one).test(c.thumb); }) : [], there = w && (w.one ? hit.length > 0 : !w.store || /^(my|root|ca|trustedpublisher|trustedpeople|trust|authroot|disallowed|addressbook|userds|smartcardroot|clientauthissuer)$/.test(w.store));
+        if (cmd === 'Test-Path') { out.push(!!there); return; }
+        if (!there) { ctx.error(el, 'Cannot find path \'' + p + '\' because it does not exist.', 'ObjectNotFound: (' + p + ':String) [' + cmd + '], ItemNotFoundException', 'PathNotFound,' + CLASS(cmd)); return; }
+        if (cmd === 'Remove-Item') { pc.oldcerts9 = (pc.oldcerts9 || []).concat(hit); if (w.one) pc.certs9 = certs9(pc).filter(function (c) { return hit.indexOf(c) < 0; }); return; }
+        if (!w.store && !b.Recurse) { out.push({ _host: '(The practice PC keeps your own certificates in Cert:\\CurrentUser\\My.)' }); return; }
+        hit.forEach(function (c) { if (!code || c.code) out.push(certObj9(c)); });
+      }); return out;
+    });
+  });
+  def7('New-SelfSignedCertificate', 'pki9', { pos: [], named: ['Subject', 'Type', 'CertStoreLocation', 'HashAlgorithm', 'DnsName', 'FriendlyName', 'NotAfter', 'KeyUsage', 'KeyAlgorithm', 'KeyLength', 'KeyExportPolicy', 'TextExtension'], sw: [] }, function (el, ctx) {
+    var b = bind(el, this.spec, ctx), pc = ctx.pc, sub = b.Subject !== undefined ? cell(b.Subject) : b.DnsName !== undefined ? 'CN=' + names(b.DnsName)[0] : 'CN=' + HOST, at = b.CertStoreLocation === undefined ? 'Cert:\\LocalMachine\\My' : cell(b.CertStoreLocation), c;
+    if (/localmachine/i.test(at) && !pc.admin) ctx.stop(el, 'CertEnroll::CX509Enrollment::_CreateRequest: Access denied. 0x80090010 (-2146893808 NTE_PERM)', 'NotSpecified: (:) [New-SelfSignedCertificate], Exception', 'System.Exception,Microsoft.CertificateServices.Commands.NewSelfSignedCertificateCommand');
+    if (!/^cn=/i.test(sub)) sub = 'CN=' + sub; c = { subject: sub, issuer: sub, from: TODAY + ' ' + NOW + ':22', to: TODAY.slice(0, 6) + (+TODAY.slice(6) + 1) + ' ' + NOW + ':22', code: b.Type !== undefined && /^codesigning/i.test(cell(b.Type)), trust: false, name: b.FriendlyName === undefined ? '' : cell(b.FriendlyName), thumb: thumb9(sub + certs9(pc).length) };
+    pc.certs9 = certs9(pc).concat([c]); return [certObj9(c)];
+  });
+  /* Under AllSigned, a script or a module runs only with a signature that's right, from somebody this PC trusts. */
+  function unsigned9(pc, f, path) { var r; if (pc.policyNow() !== 'AllSigned') return ''; r = sigOf9(pc, f, path); return r.s === 'Valid' ? '' : 'File ' + path + ' cannot be loaded. ' + r.m.replace(/(LinkID=135170|trust provider)$/, '$1.'); }
+
+
+  /* ── a shelf of your own ── a shared folder can be a place modules come from: registered once on each PC, then published to and installed from. */
+  var REPO_T9 = 'Microsoft.PowerShell.Commands.PSRepository'; TYPES[REPO_T9] = { table: [['Name', 25, '', 'Name'], ['InstallationPolicy', 20, '', 'InstallationPolicy'], ['SourceLocation', null, '', 'SourceLocation']], list: ['Name', 'SourceLocation', 'Trusted', 'Registered', 'InstallationPolicy', 'PackageManagementProvider', 'PublishLocation', 'ScriptSourceLocation', 'ScriptPublishLocation', 'ProviderOptions'] };
+  var repoObj9 = function (r) { var g = r.name === 'PSGallery'; return obj(REPO_T9, { Name: r.name, SourceLocation: r.src, Trusted: r.policy === 'Trusted', Registered: true, InstallationPolicy: r.policy, PackageManagementProvider: 'NuGet', PublishLocation: g ? r.src + '/package/' : r.src, ScriptSourceLocation: g ? r.src + '/items/psscript' : r.src, ScriptPublishLocation: g ? r.src + '/package/' : r.src, ProviderOptions: [] }); };
+  var policy9 = function (el, ctx, v) { var t = v === undefined ? 'Untrusted' : cell(v), hit = ['Trusted', 'Untrusted'].filter(function (x) { return low(x) === low(t); })[0]; if (!hit) ctx.stop(el, 'Cannot validate argument on parameter \'InstallationPolicy\'. The argument "' + t + '" does not belong to the set "Trusted,Untrusted" specified by the ValidateSet attribute. Supply an argument that is in the set and then try the command again.', 'InvalidData: (:) [' + el.who + '], ParameterBindingValidationException', 'ParameterArgumentValidationError,' + el.who); return hit; };
+  var norepo9 = function (el, ctx, n) { ctx.error(el, 'No repository with the name \'' + n + '\' was found.', 'ObjectNotFound: (' + n + ':String) [' + el.who + '], ArgumentException', 'SourceNotFound,' + el.who); return []; };
+  def7('Get-PSRepository', 'get', { pos: ['Name'] }, function (el, ctx) {
+    var b = bind(el, this.spec, ctx), rs = repos9(ctx.pc); if (b.Name === undefined) return rs.map(repoObj9); return names(b.Name).reduce(function (out, n) { var h = rs.filter(function (r) { return wildRe(n).test(r.name); }); if (!h.length && !/[*?]/.test(n)) norepo9(el, ctx, n); return out.concat(h.map(repoObj9)); }, []);
+  });
+  def7('Register-PSRepository', 'get', { pos: ['Name', 'SourceLocation'], named: ['PublishLocation', 'ScriptSourceLocation', 'ScriptPublishLocation', 'InstallationPolicy', 'Credential', 'PackageManagementProvider'], sw: ['Default'] }, function (el, ctx) {
+    var b = bind(el, this.spec, ctx), pc = ctx.pc, rs = repos9(pc), n, src, d; if (b.Default) { if (!rs.some(function (r) { return r.name === 'PSGallery'; })) rs.push({ name: 'PSGallery', src: 'https://www.powershellgallery.com/api/v2', policy: policy9(el, ctx, b.InstallationPolicy) }); return []; }
+    if (b.Name === undefined || b.SourceLocation === undefined) asks6(ctx, el.who, ['Name', 'SourceLocation'].filter(function (k) { return b[k] === undefined; }).map(function (k) { return { v: k }; }), function (p, v) { b[p.v] = v; });
+    n = cell(b.Name); src = cell(b.SourceLocation).replace(/(.)\\+$/, '$1'); d = policy9(el, ctx, b.InstallationPolicy);
+    if (rs.some(function (r) { return low(r.name) === low(n) || low(r.src) === low(src); })) { ctx.error(el, 'Module Repository \'' + n + '\' exists.', 'ResourceExists: (Microsoft.Power...erPackageSource:RegisterPackageSource) [Register-PackageSource], Exception', 'PackageSourceExists,Microsoft.PowerShell.PackageManagement.Cmdlets.RegisterPackageSource'); return []; }
+    if (/^https?:/i.test(src) || !(pc.node(pc.parts(src) || []) || {}).d) ctx.stop(el, 'The specified Uri \'' + src + '\' for parameter \'SourceLocation\' is an invalid Web Uri. Please ensure that it meets the Web Uri requirements.', 'InvalidArgument: (' + src + ':String) [Register-PSRepository], ArgumentException', 'InvalidWebUri,Register-PSRepository');
+    if (b.ScriptSourceLocation !== undefined && low(cell(b.ScriptSourceLocation).replace(/(.)\\+$/, '$1')) !== low(src)) ctx.stop(el, 'SourceLocation \'' + src + '\' and ScriptSourceLocation \'' + cell(b.ScriptSourceLocation) + '\' should be same for SMB Share or Local directory based repositories.', 'InvalidOperation: (' + n + ':String) [Register-PSRepository], ArgumentException', 'SourceLocationPathsForModulesAndScriptsShouldBeEqual,Register-PSRepository');
+    if (!b.WhatIf) rs.push({ name: n, src: src, policy: d }); return [];
+  });
+  def7('Set-PSRepository', 'get', { pos: ['Name', 'SourceLocation'], named: ['InstallationPolicy', 'PublishLocation', 'ScriptSourceLocation'] }, function (el, ctx) {
+    var b = bind(el, this.spec, ctx), r = repos9(ctx.pc).filter(function (x) { return low(x.name) === low(cell(b.Name)); })[0]; if (!r) return norepo9(el, ctx, cell(b.Name)); if (b.InstallationPolicy !== undefined) r.policy = policy9(el, ctx, b.InstallationPolicy); if (b.SourceLocation !== undefined && r.name !== 'PSGallery') r.src = cell(b.SourceLocation); return [];
+  });
+  def7('Unregister-PSRepository', 'get', { pos: ['Name'] }, function (el, ctx, input) {
+    var b = bind(el, this.spec, ctx), pc = ctx.pc; (b.Name === undefined ? input.map(function (x) { return isObj(x) ? cell(x.p.Name) : cell(x); }) : names(b.Name)).forEach(function (n) { var had = repos9(pc).length; pc.repos9 = repos9(pc).filter(function (r) { return low(r.name) !== low(n); }); if (pc.repos9.length === had) ctx.error(el, 'The repository \'' + n + '\' was not removed because no repository was found with that name. Please run Get-PSRepository and ensure that a repository of that name is present.', 'InvalidOperation: (:) [Unregister-PSRepository], ArgumentException', 'RepositoryToBeUnregisteredNotFound,Unregister-PSRepository'); }); return [];
+  });
+  def7('Publish-Module', 'get', { pos: [], named: ['Name', 'Path', 'RequiredVersion', 'NuGetApiKey', 'Repository', 'Credential', 'FormatVersion', 'ReleaseNotes', 'Tags', 'LicenseUri', 'IconUri', 'ProjectUri', 'Exclude'], sw: ['Force', 'AllowPrerelease', 'SkipAutomaticTags'] }, function (el, ctx) {
+    var b = bind(el, this.spec, ctx), pc = ctx.pc, rn = b.Repository === undefined ? 'PSGallery' : cell(b.Repository), r = repos9(pc).filter(function (x) { return low(x.name) === low(rn); })[0], at, parts, n, f, t, shelf, v, old;
+    var bad = function (msg, cat, type, id) { ctx.stop(el, msg, cat + ': (:) [Publish-Module], ' + type, id + ',Publish-Module'); };
+    if (b.Name === undefined && b.Path === undefined) ctx.stop(el, 'Parameter set cannot be resolved using the specified named parameters.', 'InvalidArgument: (:) [Publish-Module], ParameterBindingException', 'AmbiguousParameterSet,Publish-Module');
+    if (!r) return norepo9(el, ctx, rn);
+    if (r.name === 'PSGallery') { if (b.NuGetApiKey === undefined) bad('NuGetApiKey is required for publishing a module or script file to the specified repository \'PSGallery\' whose publish location is \'https://www.powershellgallery.com/api/v2/package/\'. Try again after specifying a valid value for the NuGetApiKey parameter. To get your API key, view your profile page at https://www.powershellgallery.com.', 'InvalidArgument', 'ArgumentException', 'NuGetApiKeyIsRequiredForNuGetBasedGalleryService'); return [{ _host: '(The practice PC doesn’t send anything to the real Gallery. Publish to a folder of your own instead.)' }]; }
+    if (b.Path !== undefined) { parts = pc.psParts(cell(b.Path)); n = parts && parts[parts.length - 1]; if (parts && pc.node(parts) && /^\d+(\.\d+)+$/.test(n)) n = parts[parts.length - 2]; f = parts && pc.node(parts); at = f && f.d ? inFolder6(pc, parts, f.d && n) : null; } else { at = findMod6(pc, cell(b.Name)); n = cell(b.Name); }
+    if (!at) { if (b.Path === undefined) bad('The specified module \'' + n + '\' was not published because no module with that name was found in any module directory.', 'InvalidOperation', 'InvalidOperationException', 'ModuleNotAvailableLocallyToPublish'); ctx.stop(el, 'The specified module with path \'' + cell(b.Path) + '\' was not published because no valid module was found with that path.', 'InvalidArgument: (' + cell(b.Path) + ':String) [Publish-Module], ArgumentException', 'InvalidModulePathToPublish,Publish-Module'); }
+    t = text6(pc, at); if (!t.man) bad('Module \'' + at.name + '\' cannot be published because it does not have a module manifest file. Run New-ModuleManifest -Path <PathName> to create a module manifest with metadata before publishing.', 'InvalidOperation', 'InvalidOperationException', 'InvalidModuleToPublish');
+    if (!cell(t.man.author || '') || !cell(t.man.description || '')) bad('Module \'' + at.name + '\' cannot be published because it is missing required metadata. Verify that the module manifest specifies Description and Author.', 'InvalidOperation', 'InvalidOperationException', 'MissingRequiredModuleManifestKeys');
+    if (t.man.rootmodule && !t.psm) bad('The specified RootModule entry \'' + cell(t.man.rootmodule) + '\' in the module manifest \'' + pc.here(at.at.concat([at.f.n])) + '\' is invalid. Try again after updating this entry with valid values.', 'ObjectNotFound', 'PSInvalidOperationException', 'Modules_InvalidRootModuleInModuleManifest');
+    shelf = pc.node(pc.parts(r.src) || []); if (!shelf || !shelf.d) bad('Cannot find the path \'' + r.src + '\' because it does not exist.', 'InvalidArgument', 'ArgumentException', 'PathNotFound');
+    v = (ver9(t.version) || { str: t.version }).str; if (v.split('.').length === 2) v += '.0'; old = packs9(pc, r).filter(function (g) { return low(g[0]) === low(at.name); })[0];
+    if (old && order(ver9(old[1]), ver9(v)) === 0) bad('The module \'' + at.name + '\' with version \'' + v + '\' cannot be published as the current version \'' + old[1] + '\' is already available in the repository \'' + r.src + '\'.', 'InvalidOperation', 'InvalidOperationException', 'ModuleVersionIsAlreadyAvailableInTheGallery');
+    if (old && order(ver9(old[1]), ver9(v)) > 0 && !b.Force) bad('Module \'' + at.name + '\' with version \'' + v + '\' cannot be published. The version must exceed the current version \'' + old[1] + '\' that exists in the repository \'' + r.src + '\', or you must specify -Force.', 'InvalidOperation', 'InvalidOperationException', 'ModuleVersionShouldBeGreaterThanGalleryVersion');
+    if (b.WhatIf) return [{ _host: 'What if: Performing the operation "Publish-Module" on target "Version \'' + v + '\' of module \'' + at.name + '\'".' }];
+    var files = []; (function all(d, pre) { keys(d.k).sort().forEach(function (k) { var x = d.k[k]; if (x.d) all(x, pre + x.n + '\\'); else files.push([pre + x.n, x.text || '']); }); })(at.dir, '');
+    f = F(at.name + '.' + v + '.nupkg', 3000 + files.reduce(function (z, x) { return z + Math.round(bytes(x[1]) * 0.4); }, 0), { t: TODAY + '  ' + NOW }); f.pkg9 = [at.name, v, cell(t.man.description), t.fns, r.name, files]; shelf.k[low(f.n)] = f; pc.work9 = (pc.work9 || 0) + 3.2; return [];
+  });
+  def7('Update-Module', 'get', { pos: ['Name'], named: ['RequiredVersion', 'Scope'], sw: ['Force', 'AcceptLicense'] }, function (el, ctx) {
+    var b = bind(el, this.spec, ctx), pc = ctx.pc, got = pc.got9 || [], out = [], want = b.Name === undefined ? got.map(function (g) { return g[0]; }).filter(function (n, i, l) { return l.indexOf(n) === i; }) : names(b.Name);
+    want.forEach(function (n) {
+      var mine = got.filter(function (g) { return wildRe(n).test(g[0]); }), at = findMod6(pc, n), now, nw; if (!at && !/[*?]/.test(n)) { ctx.error(el, 'Module \'' + n + '\' was not updated because no valid module was found in the module directory. Verify that the module is located in the folder specified by $env:PSModulePath.', 'ObjectNotFound: (' + n + ':String) [Update-Module], ArgumentException', 'ModuleNotInstalledOnThisMachine,Update-Module'); return; }
+      if (!mine.length) { if (at) ctx.error(el, 'Module \'' + n + '\' was not installed by using Install-Module, so it cannot be updated.', 'InvalidOperation: (' + n + ':String) [Update-Module], InvalidOperationException', 'ModuleNotInstalledUsingPowerShellGet,Update-Module'); return; }
+      now = mine.sort(function (x, y) { return order(ver9(y[1]), ver9(x[1])); })[0]; nw = galFind6(el, ctx, [now[0]], { Repository: now[4] || 'PSGallery', RequiredVersion: b.RequiredVersion })[0]; if (!nw || order(ver9(nw[1]), ver9(now[1])) <= 0 && !b.Force) return;
+      if (b.WhatIf) { out.push({ _host: 'What if: Performing the operation "Update-Module" on target "Version \'' + now[1] + '\' of module \'' + now[0] + '\', updating to version \'' + nw[1] + '\'".' }); return; } putMod9(pc, findMod6(pc, now[0]).root, nw);
+    }); return out;
+  });
+  /* Update-ModuleManifest writes the whole file again, so comments of your own go, and so does a signature. */
+  def7('Update-ModuleManifest', 'get', { pos: ['Path'], named: CMDLETS['new-modulemanifest'].spec.named.concat(['ReleaseNotes', 'PrivateData', 'NestedModules']), sw: ['PassThru'] }, function (el, ctx) {
+    var b = bind(el, this.spec, ctx), pc = ctx.pc, parts, f, man;
+    if (b.Path === undefined) asks6(ctx, el.who, [{ v: 'Path' }], function (p, v) { b.Path = v; }); parts = pc.psParts(cell(b.Path)); f = parts && pc.node(parts);
+    if (!f || f.d || !/\.psd1$/i.test(f.n)) ctx.stop(el, 'The specified path \'' + (parts ? pc.here(parts) : cell(b.Path)) + '\' is not a valid path for a module manifest. Specify the path of a .psd1 file, and try again.', 'InvalidArgument: (' + cell(b.Path) + ':String) [Update-ModuleManifest], ArgumentException', 'UpdateModuleManifestPathNotFound,Update-ModuleManifest');
+    man = facts6(pc, f); if (!man) ctx.stop(el, 'Cannot update the manifest file \'' + pc.here(parts) + '\' because the manifest is not valid. Verify that the manifest file is valid, and then try again.', 'InvalidArgument: (:) [Update-ModuleManifest], ArgumentException', 'InvalidModuleManifestFile,Update-ModuleManifest');
+    if (b.ModuleVersion !== undefined && !(ver9(cell(b.ModuleVersion)))) ctx.stop(el, 'Cannot process argument transformation on parameter \'ModuleVersion\'. Cannot convert value "' + cell(b.ModuleVersion) + '" to type "System.Version". Error: "Version string portion was too short or too long."', 'InvalidData: (:) [Update-ModuleManifest], ParameterBindingArgumentTransformationException', 'ParameterArgumentTransformationError,Update-ModuleManifest');
+    if (b.WhatIf) return [{ _host: 'What if: Performing the operation "Update manifest file with new content:" on target "' + pc.here(parts) + '".' }];
+    ['RootModule', 'ModuleVersion', 'Guid', 'Author', 'CompanyName', 'Copyright', 'Description', 'PowerShellVersion', 'FunctionsToExport', 'CmdletsToExport', 'VariablesToExport', 'AliasesToExport'].forEach(function (k) { if (b[k] === undefined && man[low(k)] !== undefined && man[low(k)] !== null) b[k] = man[low(k)]; });
+    pc.writeFile(pc.here(parts), manifest9(f.n.replace(/\.psd1$/i, ''), b.Author === undefined ? pc.who() : cell(b.Author), b).join('\n') + '\n', false); return [];
+  });
+
+  /* What signing and publishing add to where the PC ends up: who has signed what, what's on the shelf, and which places modules come from. */
+  var shapeWas9s = shape; shape = function (sim) {
+    var o = shapeWas9s(sim), sh; if (!sim.lang6) return o; o.sigs9 = {}; keys(o.files).forEach(function (p) { var f = o.files[p], st; if (typeof f.text !== 'string' || f.text.indexOf(SIGMARK9) < 0) return; st = sigOf9(sim, { n: f.n, text: f.text }, p).s; o.files[p] = {}; keys(f).forEach(function (k) { o.files[p][k] = f[k]; }); o.files[p].text = bare9s(f.text); o.files[p].size = 0; o.sigs9[p] = { n: f.n, s: st }; });
+    sh = sim.shares.shared.k.modules; o.shelf9 = sh ? keys(sh.k).map(function (k) { return sh.k[k].pkg9 ? sh.k[k].pkg9[0] + ' ' + sh.k[k].pkg9[1] : sh.k[k].n; }).sort() : []; o.repos9 = repos9(sim).map(function (r) { return r.name + ' (' + r.policy + '): ' + low(r.src); }); return o;
+  };
+  var differWas9s = differ; differ = function (got, want, start, where) {
+    var k, g, w, m, i; if (want.sigs9 && got.sigs9) {
+      for (k in want.sigs9) { g = got.sigs9[k]; w = want.sigs9[k]; if (g && got.files[k] && want.files[k] && got.files[k].text === want.files[k].text) got.files[k].size = want.files[k].size; if (w.s === 'Valid' && got.files[k] && (!g || g.s !== 'Valid')) return !g ? '"' + w.n + '" isn’t signed yet: `Set-AuthenticodeSignature`, with your certificate.' : g.s === 'HashMismatch' ? '"' + w.n + '" was changed after it was signed, so the signature no longer matches. Signing comes last.' : '"' + w.n + '" is signed, but with a certificate this PC doesn’t trust.'; }
+      for (k in got.sigs9) if (!want.sigs9[k] && want.files[k]) return '"' + got.sigs9[k].n + '" was signed, and that wasn’t asked for.';
+    }
+    m = differWas9s(got, want, start, where); if (m || !want.shelf9 || !got.shelf9) return m;
+    for (i = 0; i < want.repos9.length; i++) if (got.repos9.indexOf(want.repos9[i]) < 0) { w = want.repos9[i].split(' (')[0]; g = got.repos9.filter(function (r) { return low(r.split(' (')[0]) === low(w); })[0]; return !g ? 'There’s no repository called ' + w + ' yet: `Register-PSRepository`.' : g.replace(/ \(.*?\)/, '') === want.repos9[i].replace(/ \(.*?\)/, '') ? 'The repository ' + w + ' should be ' + /\((.*?)\)/.exec(want.repos9[i])[1] + ': `-InstallationPolicy`.' : 'The repository ' + w + ' is there, but not quite as asked: check its name and its `-SourceLocation`.'; }
+    if (got.repos9.length > want.repos9.length) return 'There’s a repository registered that wasn’t asked for.';
+    for (i = 0; i < want.shelf9.length; i++) if (got.shelf9.indexOf(want.shelf9[i]) < 0) return want.shelf9[i] + ' isn’t on the shelf yet: `Publish-Module` puts it there.';
+    for (i = 0; i < got.shelf9.length; i++) if (want.shelf9.indexOf(got.shelf9[i]) < 0) return got.shelf9[i] + ' was put on the shelf, and that wasn’t asked for.';
+    return '';
+  };
 
 /*L5END*/  /* What Level 4's cmdlets are for, and how they're typed. */
   var SYN7 = { 'Invoke-RestMethod': 'Sends an HTTP or HTTPS request to a RESTful web service.', 'Invoke-WebRequest': 'Gets content from a web page on the Internet.', 'Measure-Command': 'Measures the time it takes to run script blocks and cmdlets.', 'Get-ItemPropertyValue': 'Gets the value for one or more properties of a specified item.', 'Set-ItemProperty': 'Creates or changes the value of a property of an item.',
