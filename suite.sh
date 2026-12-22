@@ -42,7 +42,7 @@ for w in 320 360 412; do ( echo "layout $w: $(python3 layout.py $w 2>&1 | tail -
 ( python3 t_rebuild.py all 2>&1 | tail -2 | head -1 | cut -c1-120
   W "file://$PWD/test_csp1.html" 0 9999 right 47
   W "file://$PWD/test_csp2.html" 0 9999 right 53 ) > "$P/9-b" 2>&1 &
-W - "^lx,nw,sc,g,rs,it" right 5 script > "$P/9-c" 2>&1 &      # the terminal courses in the script view: every fifth lesson
+W - "^lx,nw,sc,g,rs,it,ps" right 5 script > "$P/9-c" 2>&1 &      # the terminal courses in the script view: every fifth lesson
 wait
 cat "$P"/* > "$L"; rm -rf "$P"
 echo finished >> "$L"
