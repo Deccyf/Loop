@@ -1,6 +1,6 @@
 # Loop: status and roadmap (as of 22 December 2026)
 
-Loop is the learn-to-code app built in this Project. The live version is 69, on `main`: GitHub Pages builds and publishes it as the
+Loop is the learn-to-code app built in this Project. The live version is 70, on `main`: GitHub Pages builds and publishes it as the
 installable version at https://deccyf.github.io/Loop/, and the same commit is published inside Claude.
 NOTES.md has the full history.
 
@@ -35,7 +35,7 @@ NOTES.md has the full history.
   by itself; and modules. Twelve lessons. Long lines in PowerShell's example and goal boxes now wrap, so nothing runs off the side of a phone.
 - **PowerShell, Level 4**: data from websites, the registry, other PCs, jobs side by side, and scripts
   that can be left alone without giving away a key. Twelve lessons.
-- **PowerShell, Level 5** (finished on the working branch, not live yet): tests, classes, speed, signing, and a release of
+- **PowerShell, Level 5**: tests, classes, speed, signing, and a release of
   the module. Twelve lessons. Every course now has five levels.
 - **Bold text**: eleven cards in four courses showed asterisks round words that should have been bold.
 

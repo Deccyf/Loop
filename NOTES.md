@@ -3243,7 +3243,7 @@ Tests: `t_ps4.js` (115), `check-ps.js` (375 steps, 105 tasks) with 558 other ans
 wrong and in the script view.
 **Next, if wanted:** Level 5: Pester tests, classes, speed, signing, a style checker, and a release of the module.
 
-## PowerShell, Level 5 (22 December 2026, on the branch, not yet on main)
+## PowerShell, Level 5 (22 December 2026, live since Version 70)
 Twelve lessons, four of them builds, in `ext-ps5.js`: "Trust it". That completes the course, and every course now has five levels.
 - **ps17 Prove it works**: Pester 6.2 tests, one test for many cases, TestDrive, Mock and Should -Invoke; the build tests the bin reminder and finds
   the mistake that only shows at the end of a month.
