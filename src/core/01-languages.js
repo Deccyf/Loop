@@ -102,14 +102,16 @@
     KW: set('if else elseif foreach for while do until switch function param return break continue in try catch finally throw begin process end default'), BI: {},
     re: /(#[^\n]*)|("(?:`[\s\S]|[^"`])*"?|'(?:[^'])*'?)|(\b\d+(?:\.\d+)?(?:[kmgt]b)?\b)|([A-Za-z]+-[A-Za-z]\w*|\$(?:\{[^}\n]*\}|[A-Za-z_]\w*(?::\w+)?|_|\?)|-[A-Za-z]\w*|\[[A-Za-z][\w.]*(?:\[\])?\]|[A-Za-z_][\w.-]*)|(\s+)|([^\sA-Za-z_0-9"'$#\-\[]+|[$\-\[])/gi };
   LANG.ps.tok = function (code) {
-    var out = [], re = new RegExp(LANG.ps.re.source, 'gi'), src = String(code), m, w, prev = '';
+    var out = [], re = new RegExp(LANG.ps.re.source, 'gi'), src = String(code), m, w, prev = '', last = 0;
     while ((m = re.exec(src))) {
       if (m[0] === '') { re.lastIndex++; continue; }
+      if (m.index > last) { out.push({ t: 'p', s: prev = src.slice(last, m.index) }); }      // what no pattern takes, such as the 5 of 5pm, is shown as it is
       if (m[1] && prev && !/[\s;{(|]$/.test(prev)) { re.lastIndex = m.index + 1; m[0] = '#'; m[1] = ''; }      // a # inside a word is only a character
       w = m[4] ? m[4].toLowerCase() : '';
       out.push({ t: m[1] ? 'c' : m[2] ? 's' : m[3] ? 'n' : !w ? 'p' : LANG.ps.CONST[w] === 1 ? 'n' : w.charAt(0) === '$' || w.charAt(0) === '-' || w.charAt(0) === '[' ? 'b' : LANG.ps.KW[w] === 1 || /^[a-z]+-[a-z]\w*$/.test(w) && !/[\\\/.]$/.test(prev) && !/^\.\w/.test(src.slice(re.lastIndex)) ? 'k' : 'p', s: m[0] });
-      prev = m[0];
+      prev = m[0]; last = re.lastIndex;
     }
+    if (last < src.length) out.push({ t: 'p', s: src.slice(last) });
     return out;
   };
   LANG.win.tok = function (code) {

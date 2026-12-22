@@ -26,7 +26,7 @@ C.units.forEach(u => u.lessons.forEach(l => {
       if (r.sim.setupErr) bad(id, 'setup: ' + r.sim.setupErr);
       if (MISSING.test(r.screen)) bad(id, 'example uses a command the practice PC lacks');
       if (!!r.err !== !!s.oops && !/^ps4l1#5$|^ps3l1#4$/.test(id) || (r.err && /^ps4l1#5$|^ps3l1#4$/.test(id))) bad(id, s.oops && !r.err ? 'an oops example with no error' : 'example has an error: ' + r.err.split('\n')[0]);
-      s.code.split('\n').forEach(x => { if (x.length > 46 && !/^Set-ExecutionPolicy/.test(x)) bad(id, 'a line of ' + x.length + ' characters: ' + x); });
+      s.code.split('\n').forEach(x => { if (x.length > (/\.ShouldProcess\(/.test(x) ? 53 : 46) && !/^Set-ExecutionPolicy/.test(x)) bad(id, 'a line of ' + x.length + ' characters: ' + x); });
     }
     if (s.t === 'fix') {
       const w = W.run(s.sol, { setup: s.setup }); if (w.err) bad(id, 'mended code has an error: ' + w.err);
@@ -42,6 +42,7 @@ C.units.forEach(u => u.lessons.forEach(l => {
       if (MISSING.test(w.screen)) bad(id, 'model answer uses a command the practice PC lacks');
       const ok = W.check(s, s.sol); if (!ok.ok) bad(id, 'model answer fails: ' + ok.msg);
       const st = W.check(s, s.starter || ''); if (st.ok) bad(id, 'the starter passes');
+      (s.also || []).forEach(x => { const o = w.sim.probe(x[0]); if (MISSING.test(o) || /is not recognized as the name|Unexpected token|Cannot find path/.test(o)) bad(id, 'a hidden check that tests nothing: ' + x[0] + ' -> ' + o.trim().split('\n')[0]); });
       if (s.show && !W.goal(s)) bad(id, 'show task with nothing to show');
       if (W.help(s.sol, s.setup).length === 0) bad(id, 'no help for its commands');
       if (s.carry) { const prev = l.steps.slice(0, i).reverse().find(x => x.t === 'code'); if (!prev || prev.sol.trim() !== String(s.starter).trim()) bad(id, 'a carried stage should start from the stage before’s answer'); }

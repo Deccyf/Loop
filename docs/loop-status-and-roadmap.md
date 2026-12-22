@@ -5,8 +5,8 @@ installable version at https://deccyf.github.io/Loop/, and the same commit is pu
 NOTES.md has the full history.
 
 ## What exists
-- 22 courses, 1,360 lessons, 8,971 steps, 2,408 tasks where code really runs (code, fix and open briefs), 329 guided builds.
-- Every course has five levels, up to expert, apart from PowerShell, which has Levels 1 and 2 (Level 2 is on the working branch, not yet live).
+- 22 courses, 1,372 lessons, 9,059 steps, 2,434 tasks where code really runs (code, fix and open briefs), 333 guided builds.
+- Every course has five levels, up to expert, apart from PowerShell, which has Levels 1 to 3 (Levels 2 and 3 are on the working branch, not yet live).
 - Every course has a running project of the learner's own, a "Now for real" lesson at the end of Level 1, "Try it for real" cards from
   Level 2 up, a certificate for each level, its own illustration, Blink's lines, and search.
 - Every lesson of every course has been checked against sources, with about 300 corrections. NOTES.md lists what could not be confirmed.
@@ -31,11 +31,13 @@ NOTES.md has the full history.
 - **PowerShell, Level 1**: a 22nd course, for people who want Windows to do the boring jobs. Fourteen lessons.
 - **PowerShell, Level 2** (on the working branch, not yet live): functions, CSV and JSON files, patterns, and scripts that cope when
   something fails. Twelve lessons. PowerShell's errors now show in red and its warnings in yellow, as on a real PC.
+- **PowerShell, Level 3** (on the working branch, not yet live): tools fit to share, with rules, help and a rehearsal; jobs that Windows runs
+  by itself; and modules. Twelve lessons. Long lines in PowerShell's example and goal boxes now wrap, so nothing runs off the side of a phone.
 
 ## Proposed order of next work
 1. A trial with a real learner, on a real phone. Only the owner can do it, and it remains the most useful next step: the first friend to
    try it changed the terminal for the better.
-2. PowerShell, Levels 3 to 5, once Levels 1 and 2 have been tried.
+2. PowerShell, Levels 4 and 5: other PCs and the web, then signing, tests and performance.
 3. More hardware or systems courses from docs/more-hardware-courses.md, if wanted.
 4. Learning with others. Needs a server.
 

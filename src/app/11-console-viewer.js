@@ -3,11 +3,11 @@
     host.innerHTML = '<div class="con"><div class="con-head"><span>' + (title || 'Console') + '</span><div class="con-act"></div></div>' +
       '<div class="con-body" aria-live="polite" tabindex="0" role="group" aria-label="' + esc(title || 'Console') + ' output"><p class="con-idle">' + (idle || 'Press Run to see what your code does.') + '</p></div></div>';
     const body = $('.con-body', host), act = $('.con-act', host);
-    let buf = '', raf = 0, pre = null;
+    let buf = '', raf = 0, pre = null; const langOf = () => { const at = host.closest('[data-lang]'); return at ? at.dataset.lang : ''; };
     const flush = () => {
       raf = 0; if (!buf) return;
       if (!pre) { pre = document.createElement('pre'); pre.className = 'con-out'; body.appendChild(pre); }
-      const at = host.closest('[data-lang]'); pre.insertAdjacentHTML('beforeend', outHtml(buf, at ? at.dataset.lang : '')); buf = ''; body.scrollTop = body.scrollHeight;
+      pre.insertAdjacentHTML('beforeend', outHtml(buf, langOf())); buf = ''; body.scrollTop = body.scrollHeight;
     };
     const api = {
       clear() { if (raf) cancelAnimationFrame(raf); raf = 0; body.innerHTML = ''; pre = null; buf = ''; act.innerHTML = ''; },
@@ -19,7 +19,7 @@
           '<div class="con-tip">' + inline(f.tip) + '</div>');
       },
       diff(want, got) {
-        api.add('<div class="con-diff"><div><span>Goal</span><pre>' + (want === '' ? '(nothing)' : esc(want)) + '</pre></div><div><span>Yours</span><pre>' + (got === '' ? '(nothing)' : esc(got)) + '</pre></div></div>');
+        api.add('<div class="con-diff"><div><span>Goal</span><pre>' + (want === '' ? '(nothing)' : outHtml(want, langOf())) + '</pre></div><div><span>Yours</span><pre>' + (got === '' ? '(nothing)' : outHtml(got, langOf())) + '</pre></div></div>');
       },
       input(prompt) {
         return new Promise(res => {

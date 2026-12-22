@@ -3179,4 +3179,34 @@ the learner hasn't seen) and `only: true` (the answer must be exactly that outpu
 -ErrorAction, scopes and dot-sourcing, profiles, and regular expressions. How 5.1 writes `' < > &` in JSON isn't on them, and isn't taught.
 Tests: `t_ps2.js` (65), `check-ps.js` (198 steps, 53 tasks) with 275 other answers, colours in `t_term.py`; all twelve lessons walked right and
 wrong, and the whole course in the script view.
-**Next, if wanted:** Levels 3 to 5. Level 3 could be modules, `Write-Error`, comment-based help and jobs that run by themselves.
+
+## PowerShell, Level 3 (22 December 2026, on the branch, not yet on main)
+Twelve lessons, four of them builds, in `ext-ps3.js`: tools that somebody else could use, and that run without you.
+- **ps9 Hard to get wrong**: Mandatory, ValidateSet, ValidateRange and switches; -Verbose, Write-Error and help of its own; the build makes a
+  function fit to share.
+- **ps10 Join the pipeline**: ValueFromPipeline with begin, process and end; SupportsShouldProcess; the build is an archive that can rehearse.
+- **ps11 Jobs that run themselves**: dates and limits, splatting, scheduled tasks and the folder they start in; the build is an evening backup
+  that puts itself on the schedule.
+- **ps12 Modules**: .psm1 files and what they export, approved verbs, PSModulePath, manifests, the Gallery; the build is a toolbox of three tools.
+Four project stages and four "Try it for real" cards (ext-zzyours2.js), and four diagrams (ps-gate, ps-blocks, ps-task, ps-module).
+**The engine** (`sim-win.js`, "Level 3 of the PowerShell course"). Rules on settings, aliases for them, prompts for what's missing, pipeline
+binding, -WhatIf and -Confirm on a learner's own function, comment-based help, Get-Verb, New-TimeSpan, dates read as .NET reads them, scheduled
+tasks that really run their script (in System32, with its exit code), `powershell.exe -File` and `-Command`, modules that load by themselves,
+manifests, a small Gallery, Out-String, and `2>$null` with its relations. A set-up's plain lines run in PowerShell, as Sam. `@script X.psm1
+[command]` saves a module, imports it afresh and runs the command.
+**The IT support PC has none of the new commands** (`only6`): it still says that the practice PC lacks them, as its own answers expect.
+**A step's hidden calls (`also`) ran as the administrator**, whose folders are different, so a few in the new lessons compared nothing with nothing.
+In this course they now run as Sam, and `check-ps.js` refuses one that only gives an error about a missing command or path.
+**Colouring lost characters.** `-At 5pm` was shown as `-At pm`: PowerShell's colouring dropped anything no pattern took. Only the new lessons had
+such code. `t_colour.js` is new: every piece of code in every course must come through colouring unchanged (10,028 pieces).
+**The app.** In this course, long lines in example, goal and comparison boxes wrap, as in the terminal. Tables, and lines that point at something
+above them, still scroll sideways (`foldLines`, 06-engines.js).
+**Checked against** Microsoft Learn's 5.1 pages: advanced functions and their parameters, ShouldProcess, comment-based help, the scheduled task
+cmdlets and settings, about_Modules, PSModulePath, manifests, Install-Module and the Gallery, Get-Date, approved verbs, and output streams.
+**Not confirmed there:** the exact words of the questions asked by Unregister-ScheduledTask and by an untrusted repository, ValidateRange's exact
+message in 5.1, that one misspelt help name hides the whole comment (long-standing behaviour, but not on the page), and that `2>$null` leaves
+an unknown command's error showing. The practice PC's Gallery versions are only an example.
+Tests: `t_ps3.js` (104), `t_colour.js`, `check-ps.js` (286 steps, 79 tasks) with 389 other answers; all twelve lessons walked right, wrong and in
+the script view.
+**Next, if wanted:** Levels 4 and 5. Level 4 could be other PCs (Invoke-Command, sessions), REST and web pages, and jobs side by side. Level 5 could be
+signing, Pester tests, performance and a release of the module.

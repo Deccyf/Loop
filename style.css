@@ -1492,7 +1492,8 @@ table.xl td.spill { background: color-mix(in srgb, var(--ok) 8%, transparent); b
 [data-lang="win"] .term, [data-lang="ps"] .term { --t-bg: #0c0c0c; --t-fg: #cccccc; --t-bar: #202020; --t-dim: #9a9a9a; --t-key: #383838; }
 .term[data-shell="ps"] { --t-bg: #012456; --t-fg: #eeedf0; --t-bar: #011c45; --t-dim: #b4bfd2; --t-key: #0b3a7a; }
 /* PowerShell's errors are red and its warnings yellow, here and wherever else its output is shown (outHtml, 06-engines.js) */
-samp:is(.pserr, .pswarn) { font: inherit; }
+samp:is(.pserr, .pswarn, .psfold) { font: inherit; }
+.psfold { white-space: pre-wrap; overflow-wrap: anywhere; }
 .pserr { color: var(--bad); }
 .pswarn { background: rgba(255, 200, 61, .24); box-shadow: 0 0 0 2px rgba(255, 200, 61, .24); border-radius: 2px; }
 .term .pserr { color: #ff8f98; }

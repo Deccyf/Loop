@@ -81,10 +81,23 @@
   const isSh = K.isSh, isWin = l => l === 'win' || l === 'ps', isTerm = l => l === 'git' || l === 'rs' || isWin(l) || isSh(l);   // commands typed into a terminal (or a router's console, or Command Prompt)
   COURSES.forEach(c => { if (c.setup) SETUP[c.lang] = c.setup; });
   /* What a machine said, as HTML. PowerShell's is coloured as PowerShell colours it: an error in red, from its message down to its
-     FullyQualifiedErrorId, and a warning in yellow. (A message folds at 119 characters, so the line above belongs to it if it's full.) */
+     FullyQualifiedErrorId, and a warning in yellow. (A message folds at 119 characters, so the line above belongs to it if it's full.)
+     In the PowerShell course a long line wraps, as it does in the terminal, unless it's part of a table or points at something above it. */
+  const foldLines = ls => {
+    const out = ls.map(esc); let i = 0;
+    while (i < ls.length) {
+      let j = i; while (j < ls.length && ls[j].trim()) j++;
+      const table = ls.slice(i, j).some(l => /^ *-{2,}( +-{2,})+ *$/.test(l));
+      for (let k = i; k < j; k++) if (ls[k].length > 28 && (/^(PS [A-Z]:|>> )/.test(ls[k]) || !table) && !/^ *\+ /.test(ls[k])) out[k] = '<samp class="psfold">' + out[k] + '</samp>';
+      i = Math.max(j, i + 1);
+    }
+    return out;
+  };
   const outHtml = (text, lang) => {
-    const t = String(text); if (!isWin(lang) || !/FullyQualifiedErrorId|^WARNING: /m.test(t)) return esc(t);
-    const ls = t.split('\n'), kind = ls.map(l => /^WARNING: /.test(l) ? 'pswarn' : '');
+    const t = String(text), fold = lang === 'ps', marks = isWin(lang) && /FullyQualifiedErrorId|^(WARNING|VERBOSE): /m.test(t); if (!fold && !marks) return esc(t);
+    const ls = t.split('\n'), eh = fold ? foldLines(ls) : ls.map(esc); if (!marks) return eh.join('\n');
+    const kind = ls.map(l => /^(WARNING|VERBOSE): /.test(l) ? 'pswarn' : '');
+    ls.forEach((l, i) => { if (i && !kind[i] && kind[i - 1] === 'pswarn' && l && ls[i - 1].length + 1 + l.split(' ')[0].length > 119) kind[i] = 'pswarn'; });      // the rest of a long one
     ls.forEach((l, i) => {
       if (!/^ +\+ FullyQualifiedErrorId +: /.test(l)) return;
       let j = i; while (j > 0 && !/^At (line|[A-Za-z]:\\.*):\d+ char:\d+$/.test(ls[j])) j--;
@@ -96,9 +109,9 @@
     });
     let html = '';
     for (let i = 0; i < ls.length; i++) {
-      if (!kind[i]) { html += esc(ls[i]) + (i < ls.length - 1 ? '\n' : ''); continue; }
+      if (!kind[i]) { html += eh[i] + (i < ls.length - 1 ? '\n' : ''); continue; }
       let j = i; while (j + 1 < ls.length && kind[j + 1] === kind[i]) j++;
-      html += '<samp class="' + kind[i] + '">' + esc(ls.slice(i, j + 1).join('\n')) + '</samp>' + (j < ls.length - 1 ? '\n' : ''); i = j;
+      html += '<samp class="' + kind[i] + '">' + eh.slice(i, j + 1).join('\n') + '</samp>' + (j < ls.length - 1 ? '\n' : ''); i = j;
     }
     return html;
   };

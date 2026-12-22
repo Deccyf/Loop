@@ -1290,6 +1290,24 @@ var LOOP_FIGS = (function () {
     B(80, 6, 160, 30, 'Copy-Item', 'k', '') + A(120, 36, 82, 66) + A(200, 36, 238, 66) + T(66, 50, 'it works', 's b') + T(256, 50, 'it fails', 's b') +
     B(14, 68, 136, 58, '', 'ok') + T(82, 86, 'the rest of try', 'b') + T(82, 107, '"Saved"', 'mono') + B(170, 68, 136, 58, '', 'bad') + T(238, 86, 'catch', 'mono b') + T(238, 107, '"Not saved"', 'mono') +
     A(82, 126, 124, 160) + A(238, 126, 196, 160) + B(70, 164, 180, 34, 'the rest of the script', 'r'));
+  /* PowerShell, Level 3: settings checked at the door, the three blocks of a function in a pipeline, a scheduled task, and where a module lives */
+  F['ps-gate'] = fig(320, 168, 'Two ways of running the function Get-Share, whose rule says that Total has to be given. Get-Share 60 meets the rule, so the function runs and hands back 30. Get-Share, with nothing after it, is stopped at the rule, and PowerShell asks for the Total before anything runs.',
+    'The rules are checked at the door, before any line inside runs.',
+    T(58, 14, 'you type', 's b') + T(262, 14, 'what happens', 's b') + B(126, 28, 68, 132, '', 'k') + T(160, 74, '$Total', 'mono b on') + T(160, 94, 'has to', 's on') + T(160, 110, 'be given', 's on') +
+    B(6, 40, 104, 36, 'Get-Share 60', 'r') + A(110, 58, 124, 58) + A(194, 58, 208, 58) + B(210, 40, 104, 36, '30', 'ok') +
+    B(6, 112, 104, 36, 'Get-Share', 'r') + A(110, 130, 124, 130) + A(194, 130, 208, 130) + B(210, 112, 104, 36, 'Total:', 'bad', 'it asks first'));
+  F['ps-blocks'] = fig(320, 232, 'A function in a pipeline, as three boxes one under another. The begin block runs once, before the first object. The process block runs once for each object: three files come down the pipe, so it runs three times. The end block runs once, after the last object.',
+    'One start, one finish, and as many turns in the middle as there are objects.',
+    B(128, 6, 186, 46, 'begin', 'r', 'once, before the first') + A(221, 52, 221, 66) + B(128, 68, 186, 96, 'process', 'k', 'once for each: 3 times') + A(221, 164, 221, 178) + B(128, 180, 186, 46, 'end', 'r', 'once, after the last') +
+    ['budget.xlsx', 'notes.txt', 'report.docx'].map(function (n, i) { return B(6, 70 + i * 32, 98, 26, n, 'dash') + A(104, 83 + i * 32, 126, 83 + i * 32); }).join(''));
+  F['ps-task'] = fig(320, 196, 'A scheduled task and its two parts. The action, calc.exe, is what to run. The trigger, every day at 17:00, is when. The two go into a task named Sums at five, which Windows keeps in Task Scheduler. When 17:00 comes, Calculator opens.',
+    'An action and a trigger make a task. Windows does the rest.',
+    T(78, 12, 'what', 's b') + T(242, 12, 'when', 's b') + B(8, 22, 140, 46, 'Action', 'r', 'calc.exe') + B(172, 22, 140, 46, 'Trigger', 'r', 'every day, 17:00') + A(98, 68, 124, 86) + A(222, 68, 196, 86) +
+    B(50, 88, 220, 46, 'Sums at five', 'k', 'the task, in Task Scheduler') + A(160, 134, 160, 154) + B(66, 156, 188, 32, '17:00: Calculator opens', 'ok'));
+  F['ps-module'] = fig(320, 204, 'Three boxes, one inside another. The outer one is the folder Modules, where PowerShell looks. In it is a folder, SamTools, and in that is a file, SamTools.psm1. The folder and the file have the same name. Get-Size, a function in that file, works in any window.',
+    'The folder and the file share a name, so PowerShell can find it.',
+    B(20, 4, 280, 144, '') + T(160, 18, 'the folder Modules', 's b') + B(44, 34, 232, 100, '', 'dash') + T(160, 50, 'the folder SamTools', 's b') + B(72, 68, 176, 48, 'SamTools.psm1', 'k', 'the file') +
+    A(160, 148, 160, 166) + B(52, 168, 216, 30, 'Get-Size works in any window', 'ok'));
   /* IT support, Level 2: objects down PowerShell's pipeline, and the parts of a UNC path */
   F['it-pipe'] = fig(320, 316, 'A PowerShell pipeline, one cmdlet under another. Get-Service hands on four service objects: Spooler and Dhcp, which are running, and Fax and BITS, which are stopped. Where-Object Status -eq Stopped keeps Fax and BITS. Sort-Object Name puts them in order, BITS then Fax. Format-Table Name, Status turns them into text for the screen.',
     'Each cmdlet hands objects on to the next. Only the last turns them into text.',

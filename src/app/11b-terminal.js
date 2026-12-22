@@ -256,7 +256,7 @@
         clear() { extra.innerHTML = ''; act.innerHTML = ''; }, out() { }, flush() { },
         add(html) { const d = document.createElement('div'); d.innerHTML = html; extra.appendChild(d); bottom(false); return d; },
         error(f) { api.con.add('<div class="con-tip">' + inline(f.tip) + '</div>'); },
-        diff(want, got) { $$('.con-diff', extra).forEach(x => x.parentNode.remove()); api.con.add('<div class="con-diff"><div><span>Goal</span><pre>' + (want === '' ? '(nothing)' : esc(want)) + '</pre></div><div><span>Yours</span><pre>' + (got === '' ? '(nothing)' : esc(got)) + '</pre></div></div>'); },
+        diff(want, got) { $$('.con-diff', extra).forEach(x => x.parentNode.remove()); api.con.add('<div class="con-diff"><div><span>Goal</span><pre>' + (want === '' ? '(nothing)' : outHtml(want, lang)) + '</pre></div><div><span>Yours</span><pre>' + (got === '' ? '(nothing)' : outHtml(got, lang)) + '</pre></div></div>'); },
         input() { return Promise.resolve(''); },
         action(label, fn) { act.innerHTML = '<button type="button" class="key sm k2" data-tutor>' + label + '</button>'; act.firstChild.onclick = fn; },
         reveal() { peek(box); }

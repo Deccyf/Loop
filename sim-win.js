@@ -1142,7 +1142,7 @@ var LOOP_WIN = (function () {
         list.push(statement());
         ws(false); var c = peek();
         if (c === ';' || c === '\n') { i++; continue; }
-        if ((close && c === close) || i >= n || /^(param|function|if|foreach|try|while|for|do|switch)$/.test(list[list.length - 1].k)) continue;      // a block ends itself
+        if ((close && c === close) || i >= n || /^(param|function|if|foreach|try|while|for|do|switch|part6)$/.test(list[list.length - 1].k)) continue;      // a block ends itself
         throw new PsSyntax('Unexpected token \'' + tokAt() + '\' in expression or statement.', i);
       }
     }
@@ -1189,6 +1189,16 @@ var LOOP_WIN = (function () {
       if (peek() !== ')') throw new PsSyntax('Missing closing \')\' after expression in \'' + what + '\' statement.', i, 'MissingEndParenthesisAfterStatement');
       i++; nest--; return c;
     };
+    /* What an attribute in front of a parameter says about it: where it may come from, and the rules for its value (the PowerShell course's Level 3). */
+    function attr6(prm, what, text) {
+      var list = function () { return (text.match(/"[^"]*"|'[^']*'|[^,\s]+/g) || []).map(function (x) { return x.replace(/^(['"])(.*)\1$/, '$2'); }); };
+      if (what === 'parameter') { if (/valuefrompipeline(?!bypropertyname)(?!\s*=\s*\$false)/i.test(text)) prm.pipe = true; if (/valuefrompipelinebypropertyname(?!\s*=\s*\$false)/i.test(text)) prm.byProp = true; }
+      else if (what === 'alias') prm.alias = list();
+      else if (what === 'validaterange') prm.range = text.replace(/\[double\]/gi, '').split(',').map(Number);
+      else if (what === 'validatepattern') prm.pat = list()[0];
+      else if (what === 'validatenotnullorempty') prm.full = true;
+      else if (what === 'validatecount') prm.count = text.split(',').map(Number);
+    }
     function params5() {      // after the opening bracket
       var list = [], m; nest++;
       for (;;) {
@@ -1196,13 +1206,14 @@ var LOOP_WIN = (function () {
         var prm = { t: null, must: false, adv: false, set: null };
         while (peek() === '[') {
           if ((m = /^\[([A-Za-z_][\w.]*)(\[\])?\]/.exec(rest()))) { prm.t = low(m[1]); prm.many = !!m[2]; }
-          else if ((m = /^\[([A-Za-z]\w*)\(([^\]]*)\)\]/.exec(rest()))) { prm.adv = true; if (/^parameter$/i.test(m[1]) && /mandatory(?!\s*=\s*\$false)/i.test(m[2])) prm.must = true; if (/^validateset$/i.test(m[1])) prm.set = m[2].split(',').map(function (x) { return x.trim().replace(/^['"]|['"]$/g, ''); }); }
+          else if (/^\[ValidateScript\(\s*\{/i.test(rest())) { i += /^\[ValidateScript\(\s*/i.exec(rest())[0].length; prm.adv = true; prm.test = sblock(); ws(true); if (!/^\)\]/.test(rest())) throw new PsSyntax('Unexpected token \'' + tokAt() + '\' in expression or statement.', i); i += 2; ws(true); continue; }
+          else if ((m = /^\[([A-Za-z]\w*)\(((?:"[^"]*"|'[^']*'|\[double\]|[^\]"'])*)\)\]/i.exec(rest()))) { attr6(prm, low(m[1]), m[2]); prm.adv = true; if (/^parameter$/i.test(m[1]) && /mandatory(?!\s*=\s*\$false)/i.test(m[2])) prm.must = true; if (/^validateset$/i.test(m[1])) prm.set = (m[2].match(/"[^"]*"|'[^']*'|[^,\s]+/g) || []).map(function (x) { return x.replace(/^['"]|['"]$/g, ''); }); }
           else throw new PsSyntax('Unexpected token \'' + tokAt() + '\' in expression or statement.', i);
           i += m[0].length; ws(true);
         }
         m = /^\$([A-Za-z_]\w*)/.exec(rest()); if (!m) throw new PsSyntax('Missing \')\' in function parameter list.', i, 'MissingEndParenthesisInFunctionParameterList');
         prm.v = m[1]; i += m[0].length; ws(true);
-        if (peek() === '=') { i++; ws(true); prm.def = logicNoComma(); ws(true); }
+        if (peek() === '=') { i++; ws(true); var da = i; prm.def = logicNoComma(); prm.dt = src.slice(da, i).trim(); ws(true); }
         list.push(prm);
         if (peek() === ',') { i++; continue; }
         if (peek() !== ')') throw new PsSyntax('Missing \')\' in function parameter list.', i, 'MissingEndParenthesisInFunctionParameterList');
@@ -1210,12 +1221,14 @@ var LOOP_WIN = (function () {
     }
     function statement5(at) {
       var m, r = rest(), kw = /^(function|param|try|throw|return|break|continue|while|for|switch|do)(?![\w-])/i.exec(r), out;
-      if ((m = /^\[CmdletBinding\([^)]*\)\]/i.exec(r))) { i += m[0].length; ws(true); out = statement(); if (out.k === 'param') out.adv = true; return out; }
+      if ((m = /^\[OutputType\([^\n]*\)\][ \t]*\n/i.exec(r))) { i += m[0].length; ws(true); return statement(); }
+      if ((m = /^\[CmdletBinding\(([^)]*)\)\]/i.exec(r))) { i += m[0].length; ws(true); out = statement(); if (out.k === 'param') { out.adv = true; out.bind = m[1]; } return out; }
+      if ((m = /^(begin|process|end)(?=\s*\{)/i.exec(r))) { i += m[0].length; return { k: 'part6', name: low(m[0]), body: block(low(m[0])), at: at }; }
       if (kw) {
         var w = low(kw[1]); i += kw[0].length;
         if (w === 'function') {
           ws(false); m = /^[A-Za-z_][\w-]*/.exec(rest()); if (!m) throw new PsSyntax('Missing name after function keyword.', i, 'MissingNameAfterKeyword');
-          i += m[0].length; ws(true); out = { k: 'function', name: m[0], params: null, at: at };
+          i += m[0].length; ws(true); out = { k: 'function', name: m[0], params: null, at: at, whole: src };
           if (peek() === '(') { i++; out.params = params5(); ws(true); }
           if (peek() !== '{') throw new PsSyntax('Missing function body in function declaration.', i, 'MissingFunctionBody');
           out.sb = sblock(); return out;
@@ -1271,7 +1284,7 @@ var LOOP_WIN = (function () {
       for (;;) {
         ws(false);
         els.push(element(first)); first = false;
-        ws(false);
+        ws(false); away6(els[els.length - 1]);
         if (peek() === '|') { i++; ws(true); if (i >= n || /[|;)}]/.test(peek())) throw new PsSyntax('An empty pipe element is not allowed.', i, 'EmptyPipeElement'); continue; }
         if ((m = /^(>>?)[ \t]*/.exec(rest()))) {         // > and >> send what would be shown into a file, as Out-File does
           i += m[0].length; var to = argValue(); els.redirect = { to: to, add: m[1] === '>>' }; ws(false);
@@ -1288,14 +1301,20 @@ var LOOP_WIN = (function () {
       }
       return command();
     }
+    /* 2>$null and *>$null: one kind of message, or all of them, sent away from the screen (or into a file). */
+    function away6(el) {
+      var m; while ((m = /^([2-6*])>(&1|>?[ \t]*)/.exec(rest()))) { i += m[0].length; (el.away = el.away || []).push({ n: m[1], to: m[2] === '&1' ? null : argValue(), add: />/.test(m[2]) }); el.end = i; ws(false); }
+      return el.away;
+    }
     function bare() { var m = /^[^\s|;(){},>]+/.exec(rest()); if (!m) return ''; i += m[0].length; return m[0]; }
     function command() {
-      var at = i, op = /^([.&])[ \t]*(?=[$'"{A-Za-z.\\])/.exec(rest()), args = [], name, ne = null;
+      var at = i, op = /^([.&])[ \t]*(?=[$'"{A-Za-z.\\])/.exec(rest()), args = [], name, ne = null, off = {};
       if (op && (op[1] === '&' || /[ \t]/.test(op[0]))) { i += op[0].length; if (/[$'"{]/.test(peek())) { ne = peek() === '{' ? sblock() : joined6() ? word6() : postfix(primary()); name = 'x'; } else name = bare(); op = op[1]; } else { op = null; name = bare(); }
       if (!name) throw new PsSyntax('Unexpected token \'' + tokAt() + '\' in expression or statement.', i);
       for (;;) {
         ws(false); var c = peek();
         if (i >= n || c === '|' || c === ';' || c === '\n' || c === ')' || c === '}' || c === '>') break;
+        if (/^[2-6*]>/.test(rest())) { away6(off); continue; }
         var m = /^@([A-Za-z_]\w*)(?=[\s|;)}]|$)/.exec(rest());
         if (m) { i += m[0].length; args.push({ splat: m[1] }); continue; }
         m = /^-([A-Za-z_?][\w-]*)(:?)/.exec(rest());
@@ -1308,7 +1327,7 @@ var LOOP_WIN = (function () {
         if (peek() === ',') { var items = [v]; while (peek() === ',') { i++; ws(true); items.push(argValue()); v1 = i; ws(false); } v = { k: 'arr', items: items }; }
         args.push({ v: v, a0: v0, a1: v1 });
       }
-      return { k: 'cmd', name: name, args: args, at: at, end: i, op: op, ne: ne };
+      return { k: 'cmd', name: name, args: args, at: at, end: i, op: op, ne: ne, away: off.away };
     }
     function argValue() {
       var c = peek();
@@ -1620,15 +1639,15 @@ var LOOP_WIN = (function () {
   var CLASS = function (name) { return 'Microsoft.PowerShell.Commands.' + name.replace(/-/g, '') + 'Command'; };
   /* ctx: the PC, the scope, the text being run (src) and the script's path (file), what has been output so far (items) and the errors. */
   function Ctx(pc, scope, src, file) { this.pc = pc; this.scope = scope; this.src = src; this.file = file || null; this.items = []; this.errs = []; this.cur = undefined; this.tries = 0; this.using = null; }
-  Ctx.prototype.child = function (src, file) { var c = new Ctx(this.pc, new Scope(this.scope), src, file); c.tries = this.tries; c.using = this.using; c.cur = this.cur; return c; };
+  Ctx.prototype.child = function (src, file) { var c = new Ctx(this.pc, new Scope(this.scope), src, file); c.tries = this.tries; c.using = this.using; c.cur = this.cur; c.in6 = this.in6; return c; };
   /* A non-terminating error: shown, and the command carries on. */
   Ctx.prototype.error = function (el, msg, cat, fq) {
     var t = psErrText(this, el.at, el.end, el.who, msg, cat, fq), ea = el.ea || low(cell(this.scope.get('erroractionpreference')) || '');      // Level 5: -ErrorAction Stop makes it one that try can catch
-    if (ea === 'stop') throw new PsErr(t); if (/^(silentlycontinue|ignore)$/.test(ea)) return;
+    if (ea === 'stop') { var es = new PsErr(t); es.thrown = !!this.pc.lang6; throw es; } if (/^(silentlycontinue|ignore)$/.test(ea)) return;
     this.errs.push(t); this.pc.err = t; shown6(this, t);
   };
   /* In the PowerShell course an error takes its place among what a script shows, and $Error remembers it. */
-  function shown6(ctx, t) { if (ctx.pc.lang6) ctx.items.push({ _host: t + '\n' }); keep6(ctx.pc, t); }
+  function shown6(ctx, t) { if (ctx.pc.lang6) ctx.items.push({ _host: t + '\n', err6: true }); keep6(ctx.pc, t); }
   function keep6(pc, t) { (pc.errs6 = pc.errs6 || []).unshift(errRec({ text: t })); }
   Ctx.prototype.stop = function (el, msg, cat, fq) { throw new PsErr(psErrText(this, el.at, el.end, el.who, msg, cat, fq)); };
 
@@ -1673,7 +1692,7 @@ var LOOP_WIN = (function () {
     if (k === '_' || k === 'psitem') return ctx.cur === undefined ? null : ctx.cur;
     if (/^using:/.test(k)) { if (!ctx.using) throw new PsErr('A Using variable cannot be retrieved. A Using variable can be used only with Invoke-Command, Start-Job, or InlineScript in the script workflow. When it is used with Invoke-Command, the Using variable is valid only if the script block is invoked on a remote computer.\nAt line:1 char:1\n+ ' + ctx.src.split('\n')[0] + '\n+ ~\n    + CategoryInfo          : InvalidOperation: (:) [], RuntimeException\n    + FullyQualifiedErrorId : UsingWithoutInvokeCommand'); v = ctx.using.get(k.slice(6)); return v === undefined ? null : v; }
     k = k.replace(/^(script|global|local):/, '');
-    if (/^env:/.test(k)) { var ev_ = { computername: HOST, username: pc.who(), userprofile: 'C:\\Users\\' + pc.who(), windir: 'C:\\WINDOWS', systemroot: 'C:\\WINDOWS', os: 'Windows_NT', userdomain: pc.dom ? NETBIOS : HOST, logonserver: '\\\\' + (pc.dom ? 'DC01' : HOST), homedrive: 'C:', homepath: '\\Users\\' + pc.who(), temp: 'C:\\Users\\' + pc.who() + '\\AppData\\Local\\Temp' }[k.slice(4)]; return ev_ === undefined ? null : ev_; }
+    if (/^env:/.test(k)) { var ev_ = { computername: HOST, username: pc.who(), userprofile: 'C:\\Users\\' + pc.who(), windir: 'C:\\WINDOWS', systemroot: 'C:\\WINDOWS', os: 'Windows_NT', userdomain: pc.dom ? NETBIOS : HOST, logonserver: '\\\\' + (pc.dom ? 'DC01' : HOST), homedrive: 'C:', homepath: '\\Users\\' + pc.who(), temp: 'C:\\Users\\' + pc.who() + '\\AppData\\Local\\Temp', programfiles: 'C:\\Program Files', psmodulepath: pc.lang6 ? modPaths6(pc).join(';') : undefined }[k.slice(4)]; return ev_ === undefined ? null : ev_; }
     v = ctx.scope.get(k); if (v !== undefined) return v;
     if (k === 'home') return 'C:\\Users\\' + pc.who();
     if (k === 'psversiontable') return psVersion6();
@@ -1682,6 +1701,10 @@ var LOOP_WIN = (function () {
     if (k === 'pshome') return 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0';
     if (k === 'profile') return 'C:\\Users\\' + pc.who() + '\\Documents\\WindowsPowerShell\\Microsoft.PowerShell_profile.ps1';
     if (k === 'erroractionpreference') return 'Continue';
+    if (k === 'psscriptroot') return ctx.file ? ctx.file.split('\\').slice(0, -1).join('\\') : '';
+    if (k === 'pscommandpath') return ctx.file || '';
+    if (k === 'verbosepreference') return 'SilentlyContinue'; if (k === 'whatifpreference') return false; if (k === 'confirmpreference') return 'High';
+    if (k === 'lastexitcode') return pc.exit6 === undefined ? null : pc.exit6;
     if (k === 'pid') return pc.psPid();
     if (k === 'pwd') return pc.here(pc.cwd);
     return null;
@@ -1689,7 +1712,7 @@ var LOOP_WIN = (function () {
   /* Statements: what each outputs goes to ctx.items. Errors that stop a statement are shown, and the next statement still runs. */
   function runStmts(stmts, ctx) {
     var saved = ctx.items, out = []; ctx.items = out;
-    try { runBody(stmts, ctx); } catch (e) { if (!(e instanceof Ret)) throw e; } finally { ctx.items = saved; }
+    try { runBody(stmts, ctx); } catch (e) { if (unwinds6(e)) e.out = out.concat(e.out); if (!(e instanceof Ret)) throw e; } finally { ctx.items = saved; }
     return out;
   }
   /* The statements of a block, one after another. An error that stops one is shown, and the next still runs, unless a `try` is waiting for it or it was thrown. */
@@ -1724,18 +1747,29 @@ var LOOP_WIN = (function () {
     this.writeFile(where, text === '' ? '' : text + '\n', add);
   };
   /* Runs something whose output goes into a variable or an expression, not to the screen: the practice PC's own notes stay out of it. */
-  function hold(ctx, fn) { var pc = ctx.pc, got; pc.held = (pc.held || 0) + 1; try { got = fn(); } finally { pc.held--; } return aside6(got, ctx); }
+  function hold(ctx, fn) { var pc = ctx.pc, got; pc.held = (pc.held || 0) + 1; try { got = fn(); } catch (e) { if (unwinds6(e)) e.out = e.out.filter(function (x) { return x && x._host !== undefined; }); throw e; } finally { pc.held--; } return aside6(got, ctx); }
   /* Write-Host's lines, warnings and (in the PowerShell course) errors go straight to the screen: they are never part of a value, or of what goes down a pipe. */
   function aside6(list, ctx) {
     if (!Array.isArray(list) || !list.some(function (x) { return x && x._host !== undefined; })) return list;
     return list.filter(function (x) { if (x && x._host !== undefined) { ctx.items.push(x); return false; } return true; });
+  }
+  /* What `2>$null` and the others do: the lines of that kind are taken out before anybody sees them. An error that stops the command isn't one of them. */
+  var KIND6 = function (h) { return h.err6 ? '2' : /^WARNING: /.test(h._host) ? '3' : /^VERBOSE: /.test(h._host) ? '4' : '6'; };
+  function sent6(el, ctx, fn) {
+    var was = ctx.items, mine = ctx.items = [], got, gone = el.away.map(function () { return []; }), sift = function (list) {
+      return list.filter(function (x) { if (!x || x._host === undefined || x._host === MISSING) return true; var k = KIND6(x); return !el.away.some(function (a, j) { if (!a.to || a.n !== '*' && a.n !== k) return false; gone[j].push(x._host); return true; }); });
+    };
+    try { got = fn(); } finally { ctx.items = was; sift(mine).forEach(function (x) { was.push(x); }); }
+    got = sift(got || []);
+    el.away.forEach(function (a, j) { var to = a.to && ev(a.to, ctx); if (a.n === '*' && a.to) { gone[j] = gone[j].concat(got.length ? [outDefault(got)] : []); got = []; } if (to !== null && to !== undefined) ctx.pc.writeFile(ctx.pc.here(ctx.pc.psParts(cell(to))), gone[j].length ? gone[j].join('\n') + '\n' : '', a.add); });
+    return got;
   }
   function runPipe(els, ctx) {
     var data = null, k;
     for (k = 0; k < els.length; k++) {
       var el = els[k];
       if (el.k === 'expr') { var v = ev(el.e, ctx); data = v && v.k === 'sb' ? [v] : flat(v); continue; }
-      data = runCmd(el, ctx, k === 0 ? null : data, k < els.length - 1 || ctx.pc.held > 0);
+      data = el.away ? sent6(el, ctx, function () { return runCmd(el, ctx, k === 0 ? null : data, k < els.length - 1 || ctx.pc.held > 0); }) : runCmd(el, ctx, k === 0 ? null : data, k < els.length - 1 || ctx.pc.held > 0);
       if (k < els.length - 1) data = aside6(data, ctx);
     }
     return data || [];
@@ -1791,6 +1825,12 @@ var LOOP_WIN = (function () {
       if (spec.rest) { b._pos.push(val); continue; }
       ctx.stop(el, 'A positional parameter cannot be found that accepts argument \'' + cell(val) + '\'.', 'InvalidArgument: (:) [' + el.who + '], ParameterBindingException', 'PositionalParameterNotFound,' + CLASS(el.who));
     }
+    if (ctx.pc.lang6) {      // what a function was run with, it passes on to the cmdlets it calls
+      var pref = function (n) { return low(cell(ctx.scope.get(n) || '')); };
+      if (b.WhatIf === undefined && truthy(ctx.scope.get('whatifpreference'))) b.WhatIf = true;
+      if (b.Verbose === undefined && pref('verbosepreference') === 'continue') b.Verbose = true;
+      if (b.Confirm === undefined && pref('confirmpreference') === 'low') b.Confirm = true;
+    }
     return b;
   }
   var names = function (v) { return flat(v).map(function (x) { return cell(x); }); };
@@ -1800,14 +1840,16 @@ var LOOP_WIN = (function () {
     el = ready5(el, ctx); if (el.ran) return el.ran;
     if (/^(silentlycontinue|ignore)$/.test(el.ea || '') && !el.quiet) { el.quiet = true; try { return runCmd(el, ctx, input, piped); } catch (e) { if (e instanceof PsErr) return []; throw e; } finally { el.quiet = false; } }
     var pc = ctx.pc, raw = el.name, l = low(raw), name = ALIAS[l] || raw, c = CMDLETS[low(name)], fn = ctx.scope.get('function:' + low(name));
+    if (!fn && !c && pc.lang6) fn = auto6(low(name), ctx, el);
     if (fn) return callFn(fn, el, ctx, input);
     if (pc.remoteNow()) { var rr = remoteCmd(el, ctx, input, piped); if (rr) return rr; }     // Level 4: a session on DC01
     el.who = c ? c.name : raw;
     if (/\.ps1$/i.test(raw)) return pc.script(el, ctx, raw);
-    if (c) { pc.key(c.name); if (c.run === 'missing') return [{ _host: MISSING }]; return c.run(el, ctx, input || [], piped) || []; }
+    if (c) { pc.key(c.name); if (c.run === 'missing' || c.only6 && !pc.lang6) return [{ _host: MISSING }]; return c.run(el, ctx, input || [], piped) || []; }
     if (l === 'cmd' || l === 'cmd.exe') { pc.key('cmd'); pc.shells.push({ sh: 'cmd', cwd: pc.cwd.slice() }); return CMDBANNER.split('\n'); }
+    if (pc.lang6 && el.args.length && (l === 'powershell' || l === 'powershell.exe')) { pc.key('powershell -File'); var kid = [], run6; el.args.forEach(function (a) { if (a.p !== undefined) { kid.push('-' + a.p); if (a.colon) kid.push(str(ev(a.v, ctx))); } else flat(ev(a.v, ctx)).forEach(function (v) { kid.push(cell(v)); }); }); run6 = pc.child6(kid, pc.cwd); pc.exit6 = run6.code > 2147483647 ? run6.code - 4294967296 : run6.code; return run6.out; }
     if (l === 'powershell' || l === 'powershell.exe') { pc.key('powershell'); pc.psStart(); return PSBANNER.replace(/\n$/, '').split('\n').concat(['']); }
-    if (l === 'exit') { pc.psExit(); return []; }
+    if (l === 'exit') { if (pc.lang6 && ctx.in6) throw new Exit6(el.args.length && el.args[0].v ? num(ev(el.args[0].v, ctx)) : 0); pc.psExit(); return []; }
     if (NATIVE.test(raw)) return native(el, ctx, input);
     if (/^\.?\\|^\.\//.test(raw) || /^[A-Za-z]:\\/.test(raw)) {
       var f = pc.node(pc.parts(raw.replace(/^\.\//, '.\\')) || []);
@@ -1914,7 +1956,7 @@ var LOOP_WIN = (function () {
     return [obj(T, { Name: 'Office printer', ComputerName: '', Type: 'Local', DriverName: 'Microsoft IPP Class Driver', PortName: '192.168.1.50', Shared: false, Published: false, DeviceType: 'Print', PrinterStatus: this.stuck && n ? 'Error' : 'Normal', JobCount: n }),
       obj(T, { Name: 'Microsoft Print to PDF', ComputerName: '', Type: 'Local', DriverName: 'Microsoft Print To PDF', PortName: 'PORTPROMPT:', Shared: false, Published: false, DeviceType: 'Print', PrinterStatus: 'Normal', JobCount: 0 })];
   };
-  PC.prototype.policyNow = function () { return this.policy.MachinePolicy && this.policy.MachinePolicy !== 'Undefined' ? this.policy.MachinePolicy : this.policy.CurrentUser !== 'Undefined' ? this.policy.CurrentUser : this.policy.LocalMachine !== 'Undefined' ? this.policy.LocalMachine : 'Restricted'; };
+  PC.prototype.policyNow = function () { return this.policy.MachinePolicy && this.policy.MachinePolicy !== 'Undefined' ? this.policy.MachinePolicy : this.policy.Process && this.policy.Process !== 'Undefined' ? this.policy.Process : this.policy.CurrentUser !== 'Undefined' ? this.policy.CurrentUser : this.policy.LocalMachine !== 'Undefined' ? this.policy.LocalMachine : 'Restricted'; };
   PC.prototype.driveObj = function (name, root, prov) {
     var c = name === 'C', share = !c && /^\\\\/.test(root || '');
     var o = obj('System.Management.Automation.PSDriveInfo', { Name: name, Used: c ? TOTAL - this.freeBytes() : share ? SHARE_VOL.total - SHARE_VOL.free : null, Free: c ? this.freeBytes() : share ? SHARE_VOL.free : null, Provider: prov || 'FileSystem', Root: root });
@@ -2193,10 +2235,11 @@ var LOOP_WIN = (function () {
       var path = cell(b.Path), parts = pc.psParts(path), dir = parts && pc.node(parts.slice(0, -1));
       if (!parts || !dir || !dir.d) { ctx.error(el, 'Could not find a part of the path \'' + (parts ? pc.here(parts) : path) + '\'.', 'ObjectNotFound: (' + (parts ? pc.here(parts) : path) + ':String) [' + el.who + '], DirectoryNotFoundException', 'GetContentWriterDirectoryNotFoundError,' + CLASS(el.who)); return []; }
       if (pc.guarded(parts) || pc.locked(parts)) { ctx.error(el, 'Access to the path \'' + pc.here(pc.canon(parts)) + '\' is denied.', 'PermissionDenied: (' + pc.here(pc.canon(parts)) + ':String) [' + el.who + '], UnauthorizedAccessException', 'GetContentWriterUnauthorizedAccessError,' + CLASS(el.who)); return []; }
+      var said = []; if (!may6(ctx, b, (add ? 'Add' : 'Set') + ' Content', 'Path: ' + pc.here(parts), said)) return said;
       var text = val.map(function (v) { return cell(v); }).join('\n') + '\n', f = dir.k[low(parts[parts.length - 1])];
       if (f && add && f.text !== null && f.text !== '' && !/\n$/.test(f.text)) f.text += '\n';
       pc.writeFile(pc.here(parts), text, add);
-      return [];
+      return said;
     };
   };
   def('Set-Content', 'm', { pos: ['Path', 'Value'], named: ['Encoding'], sw: ['Force', 'NoNewline', 'PassThru'] }, setContent(false));
@@ -2462,8 +2505,9 @@ var LOOP_WIN = (function () {
     if (f.text === null) return [];
     var sub = ctx.child(f.text, full), stmts;
     try { stmts = psParse(f.text); } catch (e) { if (e instanceof PsSyntax) throw new PsErr(parseErrText(sub, e)); throw e; }
+    sub.in6 = true;
     if (el.op === '.') sub.scope = ctx.scope;       // Level 5: `. .\\tools.ps1` keeps the script's functions and variables
-    return call5(el, ctx, sub, stmts, stmts[0] && stmts[0].k === 'param' ? stmts[0].params : null, raw);
+    try { return call5(el, ctx, sub, stmts, stmts[0] && stmts[0].k === 'param' ? stmts[0].params : null, raw); } catch (e) { if (!(e instanceof Exit6)) throw e; pc.exit6 = e.code; return e.out; }
   };
   function parseErrText(ctx, e) {
     var src = ctx.src, at = Math.min(e.at, src.length), before = src.slice(0, at), ln = before.split('\n').length, ls = before.lastIndexOf('\n') + 1, le = src.indexOf('\n', at); if (le < 0) le = src.length;
@@ -2477,7 +2521,7 @@ var LOOP_WIN = (function () {
     try { stmts = psParse(text); } catch (e) { if (e instanceof PsSyntax) { var t = parseErrText(ctx, e); this.err = t; return t + '\n'; } throw e; }
     for (k = 0; k < stmts.length; k++) {
       var out = []; ctx.errs = []; ctx.items = out;
-      try { ctx.st = stmts[k]; runStmt(stmts[k], ctx); } catch (e) { if (e instanceof PsErr) { (e.out || []).forEach(function (x) { out.push(x); }); ctx.errs.push(e.text); this.err = e.text; shown6(ctx, e.text); } else if (!(e instanceof Ret || e instanceof Brk || e instanceof Cnt)) throw e; }
+      try { ctx.st = stmts[k]; runStmt(stmts[k], ctx); } catch (e) { if (e instanceof Wait6) { e.out.forEach(function (x) { out.push(x); }); out.push({ _host: e.q }); ctx.ask = true; this.pending = function () { return ''; }; this.pending.blank = true; } else if (e instanceof PsErr) { (e.out || []).forEach(function (x) { out.push(x); }); ctx.errs.push(e.text); this.err = e.text; shown6(ctx, e.text); } else if (!(e instanceof Ret || e instanceof Brk || e instanceof Cnt)) throw e; }
       this.ok6 = !ctx.errs.length;
       if (ctx.errs.length && !this.lang6) blocks.push(ctx.errs.join('\n\n') + '\n');
       if (out.length) blocks.push(outDefault(out));
@@ -3127,7 +3171,7 @@ var LOOP_WIN = (function () {
     pc.key('Get-ScheduledTaskInfo');
     if (b.TaskName === undefined && !input.length) ctx.stop(el, 'Cannot process command because of one or more missing mandatory parameters: TaskName.', 'InvalidArgument: (:) [Get-ScheduledTaskInfo], ParameterBindingException', 'MissingMandatoryParameter,Get-ScheduledTaskInfo');
     return taskTargets(el, ctx, b, input).map(function (t) {
-      var o = obj(STI_T, { LastRunTime: t.last ? dt(t.last) : null, LastTaskResult: t.result, NextRunTime: t.state === 'Disabled' || t.next === 'N/A' ? null : dt(t.next), NumberOfMissedRuns: 0, TaskName: t.name, TaskPath: t.path, PSComputerName: '' });
+      var o = obj(STI_T, { LastRunTime: dt(t.last || '30/11/1999 00:00:00'), LastTaskResult: t.result, NextRunTime: t.state === 'Disabled' || t.next === 'N/A' ? null : dt(t.next), NumberOfMissedRuns: 0, TaskName: t.name, TaskPath: t.path, PSComputerName: '' });
       o.str = 'MSFT_TaskDynamicInfo'; return o;
     });
   });
@@ -3903,7 +3947,7 @@ var LOOP_WIN = (function () {
       if ((m = /^@user\s+(\S+)(.*)$/.exec(line))) { var u = this.users[low(m[1])] || (this.users[low(m[1])] = account(m[1], '', ['Users'], true, { set: '02/09/2026 10:31:07' })); if (/admin/.test(m[2]) && u.groups.indexOf('Administrators') < 0) u.groups.unshift('Administrators'); if (/locked/.test(m[2])) u.locked = true; if (/disabled/.test(m[2])) u.active = false; continue; }
       if (line.charAt(0) === '@' && this.dir4(line)) continue;
       if (line.charAt(0) === '@') throw new Error('setup: unknown direction ' + line);
-      this.err = null; this.exec(line); this.pending = null;
+      this.err = null; if (this.lang6) { this.shells = [{ sh: 'ps', scope: new Scope() }]; this.admin = false; } this.exec(line); this.pending = null; this.admin = true;      // the PowerShell course's set-ups are in PowerShell, and Sam's own
       if (this.err && !this.setupErr) this.setupErr = this.err + ' (setup line: ' + line + ')';
     }
     this.admin = admin; this.cwd = this.home(); if (cd) this.cwd = this.parts(cd);
@@ -3934,6 +3978,7 @@ var LOOP_WIN = (function () {
     };
     sim.prepare(opts && opts.setup);
     if (sim.script6) return sim.runScript6(String(code || ''));
+    sim.more6 = function () { return i + 1 < lines.length ? lines[++i] : null; };
     for (i = 0; i < lines.length; i++) {
       line = lines[i].replace(/^\s+|\s+$/g, '');
       if (sim.closed) break;
@@ -3983,7 +4028,8 @@ var LOOP_WIN = (function () {
   function runStmt5(s, ctx) {
     var pc = ctx.pc, v, j, keep, list;
     if (s.k === 'param') return;
-    if (s.k === 'function') { ctx.scope.set('function:' + low(s.name), { k: 'sb', body: s.sb.body, src: s.sb.src, full: s.sb.full, name: s.name, params: s.params, file: ctx.file }); return; }
+    if (s.k === 'function') { ctx.scope.set('function:' + low(s.name), { k: 'sb', body: s.sb.body, src: s.sb.src, full: s.sb.full, name: s.name, params: s.params, file: ctx.file, above: s.whole.slice(0, s.at) }); return; }
+    if (s.k === 'part6') return runBody(s.body, ctx);
     if (s.k === 'return') { if (s.val) runPipe(s.val, ctx).forEach(function (x) { ctx.items.push(x); }); throw new Ret(); }
     if (s.k === 'break') throw new Brk();
     if (s.k === 'continue') throw new Cnt();
@@ -4079,10 +4125,21 @@ var LOOP_WIN = (function () {
     return undefined;
   }
   function dateProp5(d, k) { var j = js5(d); return { year: j.getUTCFullYear(), month: j.getUTCMonth() + 1, day: j.getUTCDate(), hour: j.getUTCHours(), minute: j.getUTCMinutes(), dayofweek: en(DAYS5[j.getUTCDay()], j.getUTCDay()), date: dt(d._d.slice(0, 10) + ' 00:00:00') }[k]; }
-  function date5(v) { if (v && v._d !== undefined) return v; var m = /^(\d{4})-(\d\d)-(\d\d)(?:[T ](\d\d):(\d\d)(?::(\d\d))?)?$/.exec(cell(v)), u = m || !/^\d\d\/\d\d\/\d{4}/.test(cell(v)) ? null : cell(v).split(/[\/ ]/); if (m) return dt(m[3] + '/' + m[2] + '/' + m[1] + ' ' + (m[4] || '00') + ':' + (m[5] || '00') + ':' + (m[6] || '00')); return u ? dt(u[1] + '/' + u[0] + '/' + u[2] + ' ' + (u[3] || '00:00:00')) : null; }      // a cast reads a date the American way round, whatever the PC's settings
+  /* Text as a date: 2026-12-25, 25 December 2026, or numbers with slashes. A cast reads those the American way round, month first,
+     whatever the PC's settings; a cmdlet's own -Date or -Start (home) reads them as the PC does, day first. */
+  var MON5 = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+  function date5(v, home) {
+    if (v && v._d !== undefined) return v;
+    var t = cell(v).trim(), m, d, mo, y, T = '(?:[T ]+(\\d{1,2}):(\\d\\d)(?::(\\d\\d))?)?$', p2 = function (n) { return ('0' + +n).slice(-2); };
+    if ((m = new RegExp('^(\\d{4})-(\\d{1,2})-(\\d{1,2})' + T).exec(t))) { y = m[1]; mo = m[2]; d = m[3]; }
+    else if ((m = new RegExp('^(\\d{1,2})/(\\d{1,2})/(\\d{4})' + T).exec(t))) { d = home ? m[1] : m[2]; mo = home ? m[2] : m[1]; y = m[3]; }
+    else if ((m = new RegExp('^(\\d{1,2})[ -]([A-Za-z]{3,9})[ -](\\d{4})' + T).exec(t)) || (m = new RegExp('^([A-Za-z]{3,9}) (\\d{1,2}),? (\\d{4})' + T).exec(t))) { d = /^\d/.test(m[1]) ? m[1] : m[2]; mo = MON5.indexOf((/^\d/.test(m[1]) ? m[2] : m[1]).slice(0, 3).toLowerCase()) + 1; y = m[3]; }
+    if (!m || !(+mo >= 1 && +mo <= 12 && +d >= 1 && +d <= new Date(Date.UTC(+y, +mo, 0)).getUTCDate())) return null;
+    return dt(p2(d) + '/' + p2(mo) + '/' + y + ' ' + p2(m[4] || 0) + ':' + (m[5] || '00') + ':' + (m[6] || '00'));
+  }
   def('Get-Date', 'u', { pos: ['Date'], named: ['Format', 'UFormat', 'Year', 'Month', 'Day'], sw: [] }, function (el, ctx) {
-    var b = bind(el, this.spec, ctx), d = b.Date !== undefined ? date5(b.Date) : dt(TODAY + ' ' + NOW + ':22');
-    if (d && !(+d._d.slice(3, 5) < 13)) d = dt(d._d.slice(3, 5) + '/' + d._d.slice(0, 2) + d._d.slice(5));
+    var b = bind(el, this.spec, ctx), d = b.Date !== undefined ? date5(b.Date, true) : dt(TODAY + ' ' + NOW + ':22');
+    if (!d) ctx.stop(el, 'Cannot bind parameter \'Date\'. Cannot convert value "' + cell(b.Date) + '" to type "System.DateTime". Error: "String was not recognized as a valid DateTime."', 'InvalidArgument: (:) [Get-Date], ParameterBindingException', 'CannotConvertArgumentNoMessage,' + CLASS('Get-Date'));
     if (b.UFormat !== undefined) return ['(The practice PC’s Get-Date takes -Format, such as `Get-Date -Format yyyy-MM-dd`.)'];
     return [b.Format !== undefined ? dateText(d, cell(b.Format)) : d];
   });
@@ -4107,41 +4164,51 @@ var LOOP_WIN = (function () {
     return el;
   }
   /* A function's or script's parameters, filled from what was typed: by name, then in order, then from its defaults. */
-  function fill5(el, ctx, c, params, name, strict) {
-    var got = {}, extra = [], loose = [], j, order_ = params.filter(function (p) { return p.t !== 'switch'; }), at = 0, k;
+  function fill5(el, ctx, c, params, name, strict, piped) {
+    var l6 = ctx.pc.lang6, given = {}, got = {}, extra = [], loose = [], j, order_ = params.filter(function (p) { return p.t !== 'switch'; }), at = 0, k;
     var bad = function (msg, cat, fq, a) { var e = new PsErr(psErrText(ctx, a && a.a0 !== undefined ? a.a0 : el.at, a && a.a0 !== undefined ? a.a1 : el.end, name, msg, cat, fq + ',' + name)); throw e; };
     var fit = function (p, v, a) {
-      if (p.many) return flat(v);
-      if (/^(int|int32|long|double|decimal)$/.test(p.t || '')) { var n = num(v); if (isNaN(n)) bad('Cannot process argument transformation on parameter \'' + p.v + '\'. Cannot convert value "' + cell(v) + '" to type "System.' + (p.t === 'double' ? 'Double' : 'Int32') + '". Error: "Input string was not in a correct format."', 'InvalidData: (:) [' + name + '], ParameterBindingArgumentTransformationException', 'ParameterArgumentTransformationError', a); return /^int/.test(p.t) ? Math.round(n) : n; }
+      if (p.many && !l6) return flat(v);
+      if (p.many) return flat(v).map(function (x) { return fit(one6(p), x, a); });
+      if (/^(int|int32|long|double|decimal)$/.test(p.t || '')) { var n = num(v); if (isNaN(n)) bad('Cannot process argument transformation on parameter \'' + p.v + '\'. Cannot convert value "' + cell(v) + '" to type "System.' + (p.t === 'double' ? 'Double' : 'Int32') + '". Error: "Input string was not in a correct format."', 'InvalidData: (:) [' + name + '], ParameterBindingArgumentTransformationException', 'ParameterArgumentTransformationError', a); v = /^int/.test(p.t) ? Math.round(n) : n; if (!l6) return v; }
       if (p.t === 'string') v = str(v); if (p.t === 'bool') v = truthy(v); if (p.t === 'datetime') v = date5(v);
-      if (p.set && !p.set.some(function (x) { return low(x) === low(cell(v)); })) bad('Cannot validate argument on parameter \'' + p.v + '\'. The argument "' + cell(v) + '" does not belong to the set "' + p.set.join(',') + '" specified by the ValidateSet attribute. Supply an argument that is in the set and then try the command again.', 'InvalidData: (:) [' + name + '], ParameterBindingValidationException', 'ParameterArgumentValidationError');
+      if (p.set && !p.set.some(function (x) { return low(x) === low(cell(v)); })) bad('Cannot validate argument on parameter \'' + p.v + '\'. The argument "' + cell(v) + '" does not belong to the set "' + p.set.join(',') + '" specified by the ValidateSet attribute. Supply an argument that is in the set and then try the command again.', 'InvalidData: (:) [' + name + '], ParameterBindingValidationException', 'ParameterArgumentValidationError', l6 ? a : null);
+      if (l6) rules6(p, v, c, function (why, empty) { bad(why, 'InvalidData: (:) [' + name + '], ParameterBindingValidationException', empty ? 'ParameterArgumentValidationErrorEmptyStringNotAllowed' : 'ParameterArgumentValidationError', a); });
       return v;
     };
     for (j = 0; j < el.args.length; j++) {
       var a = el.args[j];
       if (a.p === undefined) { extra.push({ x: ev(a.v, ctx), a: a }); continue; }
-      var hit = params.filter(function (p) { return low(p.v) === low(a.p); }); if (!hit.length) hit = params.filter(function (p) { return low(p.v).indexOf(low(a.p)) === 0; });
-      if (/^(ea|erroract\w*|verbose)$/i.test(a.p) && !hit.length) { if (!a.colon && !/^verb/i.test(a.p)) j++; continue; }
+      var hit = params.filter(function (p) { return low(p.v) === low(a.p) || p.alias && p.alias.some(function (n) { return low(n) === low(a.p); }); }); if (!hit.length) hit = params.filter(function (p) { return low(p.v).indexOf(low(a.p)) === 0; });
+      if (l6 && strict && !hit.length && common6(a, el.args[j + 1], c, ctx)) { if (!a.colon && !/^(vb|verb\w*|db|debug|wi|wh\w*|cf|conf\w*)$/i.test(a.p)) j++; continue; }
+      if (/^(ea|erroract\w*|verbose)$/i.test(a.p) && !hit.length && !(l6 && /^verb/i.test(a.p))) { if (!a.colon && !/^verb/i.test(a.p)) j++; continue; }
       if (!hit.length) { if (strict) bad('A parameter cannot be found that matches parameter name \'' + a.p + '\'.', 'InvalidArgument: (:) [' + name + '], ParameterBindingException', 'NamedParameterNotFound'); loose.push('-' + a.p); continue; }      // a plain function lets it by, into $args
       if (hit[0].t === 'switch') { got[low(hit[0].v)] = a.colon ? truthy(ev(a.v, ctx)) : true; continue; }
       if (a.colon) { got[low(hit[0].v)] = fit(hit[0], ev(a.v, ctx)); continue; }
       var nx = el.args[j + 1]; if (!nx || nx.p !== undefined) bad('Missing an argument for parameter \'' + hit[0].v + '\'. Specify a parameter of type \'System.' + (/^int/.test(hit[0].t || '') ? 'Int32' : hit[0].t === 'string' ? 'String' : 'Object') + '\' and try again.', 'InvalidArgument: (:) [' + name + '], ParameterBindingException', 'MissingArgument');
       got[low(hit[0].v)] = fit(hit[0], ev(nx.v, ctx), nx); j++;
     }
+    if (l6) order_ = order_.filter(function (p) { return !piped || !p.pipe || extra.length >= order_.length; });      // what comes down the pipe leaves the order to the rest
     while (extra.length) { while (at < order_.length && got[low(order_[at].v)] !== undefined) at++; if (at >= order_.length) break; var e0 = extra.shift(); got[low(order_[at].v)] = fit(order_[at], e0.x, e0.a); }
     if (extra.length && strict) bad('A positional parameter cannot be found that accepts argument \'' + cell(extra[0].x) + '\'.', 'InvalidArgument: (:) [' + name + '], ParameterBindingException', 'PositionalParameterNotFound');
     c.scope.set('args', loose.concat(extra.map(function (x) { return x.x; })));
+    keys(got).forEach(function (x) { given[x] = got[x]; });
+    if (l6) { var bp = hashOf(); params.forEach(function (p) { if (given[low(p.v)] !== undefined) setKey6(bp, p.v, given[low(p.v)]); }); c.scope.set('psboundparameters', bp); }
+    var asks = l6 ? params.filter(function (p) { return p.must && got[low(p.v)] === undefined && !(piped && (p.pipe || p.byProp)); }) : [];
+    if (asks.length) asks6(ctx, name, asks, function (p, v) { got[low(p.v)] = given[low(p.v)] = fit(p, v); });
     params.forEach(function (p) {
       k = low(p.v);
       if (got[k] === undefined) {
-        if (p.must) throw new PsErr('(PowerShell would ask for ' + p.v + ' here, because ' + name + ' marks it as Mandatory. On the practice PC, give it on the line: `' + name + ' -' + p.v + ' ...`.)');
-        got[k] = p.def ? fit(p, ev(p.def, c)) : p.t === 'switch' || p.t === 'bool' ? false : /^(int|int32|long|double|decimal)$/.test(p.t || '') ? 0 : p.t === 'string' ? '' : p.many ? [] : null;
+        if (p.must && !(l6 && piped && (p.pipe || p.byProp))) throw new PsErr('(PowerShell would ask for ' + p.v + ' here, because ' + name + ' marks it as Mandatory. On the practice PC, give it on the line: `' + name + ' -' + p.v + ' ...`.)');
+        got[k] = p.def ? fit(l6 ? { v: p.v, t: p.t, many: p.many } : p, ev(p.def, c)) : p.t === 'switch' || p.t === 'bool' ? false : /^(int|int32|long|double|decimal)$/.test(p.t || '') ? 0 : p.t === 'string' ? '' : p.many ? [] : null;
       }
       c.scope.set(p.v, got[k]);
     });
+    return { given: given, fit: fit };
   }
   /* Runs a function's or script's body in its own context, and hands back what it output. */
-  function call5(el, ctx, c, body, params, name) {
+  function call5(el, ctx, c, body, params, name, input) {
+    if (ctx.pc.lang6) return call6(el, ctx, c, body, params, name, input);
     var out = []; c.items = out;
     if (params) fill5(el, ctx, c, params, name, params.some(function (p) { return p.adv; }) || (body[0] && body[0].adv)); else if (el.args) { c.scope.set('args', el.args.map(function (a) { return a.p !== undefined ? '-' + a.p : ev(a.v, ctx); })); }
     try { hold(c, function () { runBody(body, c); }); } catch (e) { if (!(e instanceof Ret)) { if (e instanceof PsErr) { e.out = out.concat(e.out || []); c.errs.forEach(function (x) { ctx.errs.push(x); }); } throw e; } }
@@ -4149,9 +4216,9 @@ var LOOP_WIN = (function () {
     return out;
   }
   function callFn(fn, el, ctx, input) {
-    var c = new Ctx(ctx.pc, new Scope(ctx.scope), fn.full || ctx.src, fn.file || null), first = fn.body[0]; c.tries = ctx.tries; c.using = ctx.using; c.cur = ctx.cur;
+    var c = new Ctx(ctx.pc, new Scope(fn.mod6 ? fn.mod6.scope : ctx.scope), fn.full || ctx.src, fn.file || null), first = fn.body[0]; c.tries = ctx.tries; c.using = ctx.using; c.cur = ctx.cur; c.in6 = ctx.in6;
     if (input) c.scope.set('input', input);
-    return call5(el, ctx, c, fn.body, fn.params || (first && first.k === 'param' ? first.params : null), fn.name || 'x');
+    return call5(el, ctx, c, fn.body, fn.params || (first && first.k === 'param' ? first.params : null), fn.name || 'x', input);
   }
 
   /* ── CSV files ── Export-Csv puts quotes round every value, and Windows PowerShell 5.1 adds a #TYPE line unless -NoTypeInformation is given. */
@@ -4635,7 +4702,7 @@ var LOOP_WIN = (function () {
     if (many) return flat(v).map(function (x) { return cast6(x, t, ctx); });
     if (t === 'pscustomobject') return custom5(v);
     if (t === 'ordered') { if (v && v._hash) Object.defineProperty(v, '_ordered', { value: true, enumerable: false }); return v; }
-    if (t === 'datetime') { var d = date5(v); if (d && !(+d._d.slice(3, 5) < 13)) throw exprErr(ctx, 'Cannot convert value "' + cell(v) + '" to type "System.DateTime". Error: "String was not recognized as a valid DateTime."', INVARG, 'InvalidCastParseTargetInvocation'); if (!d) throw exprErr(ctx, 'Cannot convert value "' + cell(v) + '" to type "System.DateTime". Error: "The string was not recognized as a valid DateTime. There is an unknown word starting at index 0."', INVARG, 'InvalidCastParseTargetInvocation'); return d; }
+    if (t === 'datetime') { var d = date5(v); if (!d && cell(v) !== '') throw exprErr(ctx, 'Cannot convert value "' + cell(v) + '" to type "System.DateTime". Error: "String was not recognized as a valid DateTime."', INVARG, 'InvalidCastParseTargetInvocation'); if (!d) throw exprErr(ctx, 'Cannot convert value "' + cell(v) + '" to type "System.DateTime". Error: "The string was not recognized as a valid DateTime. There is an unknown word starting at index 0."', INVARG, 'InvalidCastParseTargetInvocation'); return d; }
     if (/^(int|int32|int64|long)$/.test(t)) return even6(num6(v, ctx, /64|long/.test(t) ? 'Int64' : 'Int32'));
     if (/^(double|decimal|single|float)$/.test(t)) return num6(v, ctx, 'Double');
     if (t === 'string') return str(v);
@@ -4843,7 +4910,6 @@ var LOOP_WIN = (function () {
   }
   var item6 = function (pc, x) { var o = pc.itemObj(x.n, x.parts.slice(0, -1)); o.str = o.p.FullName; return o; };
   var stamp6 = function (d) { d.t = TODAY + '  ' + NOW; };
-  var whatIf6 = function (what, on) { return { _host: 'What if: Performing the operation "' + what + '" on target "' + on + '".' }; };
   var fileErr6 = function (ctx, el, msg, cat, what, kind, fq) { ctx.error(el, msg, cat + ': (' + what + ') [' + el.who + '], ' + kind, fq + ',' + CLASS(el.who)); };
   var kindOf6 = function (pc, x) { return pc.here(x.parts) + ':' + (x.n.d ? 'DirectoryInfo' : 'FileInfo'); };
   def('Get-ChildItem', 'm', { pos: ['Path', 'Filter'], named: ['Include', 'Exclude', 'Depth', 'LiteralPath'], sw: ['Force', 'Name', 'Recurse', 'File', 'Directory', 'Hidden'], type: { Path: 'System.String[]', Depth: 'System.UInt32' } }, function (el, ctx, input) {
@@ -4879,15 +4945,15 @@ var LOOP_WIN = (function () {
     var pc = ctx.pc, parts = pc.psParts(path), was = parts && pc.node(parts), isDir = /^(d|container)/i.test(cell(b.ItemType || '')), where = parts ? pc.here(parts) : path, k, dir;
     if (/^(symb|junc|hard)/i.test(cell(b.ItemType || ''))) return [MISSING];
     if (was && !(b.Force && !(was.d && !isDir))) { if (was.d && isDir) fileErr6(ctx, el, 'An item with the specified name ' + where + ' already exists.', 'ResourceExists', where + ':String', 'IOException', 'DirectoryExist'); else if (was.d) fileErr6(ctx, el, 'Access to the path \'' + where + '\' is denied.', 'PermissionDenied', where + ':String', 'UnauthorizedAccessException', 'NewItemUnauthorizedAccessError'); else fileErr6(ctx, el, 'The file \'' + where + '\' already exists.', 'WriteError', where + ':String', 'IOException', 'NewItemIOError'); return []; }
-    if (b.WhatIf) return [whatIf6(isDir ? 'Create Directory' : 'Create File', 'Destination: ' + where)];
+    var said = []; if (!may6(ctx, b, isDir ? 'Create Directory' : 'Create File', 'Destination: ' + where, said)) return said;
     if (isDir) {
-      if (was) return [item6(pc, { n: was, parts: pc.canon(parts) })];
+      if (was) return said.concat([item6(pc, { n: was, parts: pc.canon(parts) })]);
       for (k = 2; k <= parts.length; k++) if (!pc.node(parts.slice(0, k))) { dir = room6(el, ctx, parts.slice(0, k), null, 'NewItemUnauthorizedAccessError'); if (!dir) return []; dir.k[low(parts[k - 1])] = D(parts[k - 1], [], { t: TODAY + '  ' + NOW }); stamp6(dir); }      // and any folder above it that's missing
-      return [item6(pc, { n: pc.node(parts), parts: pc.canon(parts) })];
+      return said.concat([item6(pc, { n: pc.node(parts), parts: pc.canon(parts) })]);
     }
     dir = room6(el, ctx, parts, null, 'NewItemUnauthorizedAccessError'); if (!dir) return [];
     pc.writeFile(where, b.Value === undefined ? '' : str(b.Value), false); stamp6(dir);
-    return [item6(pc, { n: pc.node(parts), parts: pc.canon(parts) })];
+    return said.concat([item6(pc, { n: pc.node(parts), parts: pc.canon(parts) })]);
   };
   def('New-Item', 'm', { pos: ['Path'], named: ['ItemType', 'Name', 'Value'], sw: ['Force'] }, function (el, ctx, input) {
     var b = bind(el, this.spec, ctx), list = b.Path === undefined ? (b.Name !== undefined ? ['.'] : input.length ? paths6(input) : null) : names(b.Path), out = [];
@@ -4902,7 +4968,7 @@ var LOOP_WIN = (function () {
     aims6(el, ctx, b, input, !!b.Force).forEach(function (x) {
       var where = pc.here(x.parts), at = low(pc.here(pc.cwd));
       if ((b.Include !== undefined && !any(b.Include, x.n.n)) || (b.Exclude !== undefined && any(b.Exclude, x.n.n))) return;
-      if (b.WhatIf) { out.push(whatIf6(x.n.d ? 'Remove Directory' : 'Remove File', where)); return; }
+      if (!may6(ctx, b, x.n.d ? 'Remove Directory' : 'Remove File', where, out)) return;
       if (x.parts.length < 2 || (x.n.d && (at + '\\').indexOf(low(where) + '\\') === 0)) return fileErr6(ctx, el, 'Cannot remove the item at \'' + where + '\' because it is in use.', 'InvalidOperation', '', 'PSInvalidOperationException', 'InvalidOperation');
       if (pc.guarded(x.parts) || pc.locked(x.parts)) return fileErr6(ctx, el, 'Cannot remove item ' + where + ': Access to the path \'' + x.n.n + '\' is denied.', 'PermissionDenied', kindOf6(pc, x), 'UnauthorizedAccessException', 'RemoveFileSystemItemUnAuthorizedAccess');
       if (x.n.d && keys(x.n.k).length && !b.Recurse) { ask.push(x); return; }
@@ -4921,7 +4987,7 @@ var LOOP_WIN = (function () {
         var x = pair.x, src = pc.here(x.parts), to = pc.psParts(byItem ? str(one(each(b.Destination, ctx, pair.o))) : cell(b.Destination === undefined ? '.' : b.Destination)), there = to && pc.node(to), into = there && there.d, dst = into ? pc.canon(to).concat([x.n.n]) : to, old, dir, copy;
         if (into && x.n.d && (low(pc.here(dst)) + '\\').indexOf(low(src) + '\\') === 0 && low(pc.here(dst)) !== low(src)) return fileErr6(ctx, el, 'The process cannot access the file because it is being used by another process.', 'WriteError', kindOf6(pc, x), 'IOException', verb + 'DirectoryInfoItemIOError');
         old = dst && pc.node(dst);
-        if (b.WhatIf) { out.push(whatIf6(verb + (x.n.d ? ' Directory' : ' File'), 'Item: ' + src + ' Destination: ' + (dst ? pc.here(dst) : ''))); return; }
+        if (!may6(ctx, b, verb + (x.n.d ? ' Directory' : ' File'), 'Item: ' + src + ' Destination: ' + (dst ? pc.here(dst) : ''), out)) return;
         dir = room6(el, ctx, dst, x, verb + (x.n.d ? 'DirectoryInfo' : 'FileInfo') + 'ItemUnauthorizedAccessError'); if (!dir) return;
         if (move && pc.guarded(x.parts)) return fileErr6(ctx, el, 'Access to the path \'' + src + '\' is denied.', 'PermissionDenied', kindOf6(pc, x), 'UnauthorizedAccessException', 'MoveFileInfoItemUnauthorizedAccessError');
         if (old === x.n) { if (!move) fileErr6(ctx, el, 'Cannot overwrite the item ' + src + ' with itself.', 'WriteError', src + ':String', 'IOException', 'CopyError'); else if (x.n.d) fileErr6(ctx, el, 'Source and destination path must be different.', 'WriteError', kindOf6(pc, x), 'IOException', 'MoveDirectoryItemIOError'); return; }
@@ -4947,7 +5013,7 @@ var LOOP_WIN = (function () {
       var o = item6(pc, x), to = b.NewName.k === 'sb' ? str(one(each(b.NewName, ctx, o))) : cell(b.NewName), up = pc.node(x.parts.slice(0, -1)), dst = x.parts.slice(0, -1).concat([to]);
       if (/[\\\/:]/.test(to.replace(/^\.\\/, ''))) return fileErr6(ctx, el, 'Cannot rename the specified target, because it represents a path or device name.', 'InvalidArgument', '', 'PSArgumentException', 'Argument');
       dst[dst.length - 1] = to = to.replace(/^\.\\/, '');
-      if (b.WhatIf) { out.push(whatIf6('Rename ' + (x.n.d ? 'Directory' : 'File'), 'Item: ' + pc.here(x.parts) + ' Destination: ' + pc.here(dst))); return; }
+      if (!may6(ctx, b, 'Rename ' + (x.n.d ? 'Directory' : 'File'), 'Item: ' + pc.here(x.parts) + ' Destination: ' + pc.here(dst), out)) return;
       if (to === x.n.n) return fileErr6(ctx, el, 'Source and destination path must be different.', 'WriteError', pc.here(x.parts) + ':String', 'IOException', 'RenameItemIOError');
       if (pc.guarded(x.parts)) return fileErr6(ctx, el, 'Access to the path \'' + pc.here(x.parts) + '\' is denied.', 'PermissionDenied', pc.here(x.parts) + ':String', 'UnauthorizedAccessException', 'RenameItemUnauthorizedAccessError');
       if (up.k[low(to)] && up.k[low(to)] !== x.n) return fileErr6(ctx, el, 'Cannot create a file when that file already exists.', 'WriteError', pc.here(x.parts) + ':String', 'IOException', 'RenameItemIOError');
@@ -4955,7 +5021,7 @@ var LOOP_WIN = (function () {
     });
     return out;
   });
-  def('Clear-Content', 'm', { pos: ['Path'], named: ['LiteralPath'], sw: ['Force'] }, function (el, ctx, input) { var b = bind(el, this.spec, ctx), pc = ctx.pc; aims6(el, ctx, b, input).forEach(function (x) { if (!x.n.d) pc.writeFile(pc.here(x.parts), '', false); }); return []; });
+  def('Clear-Content', 'm', { pos: ['Path'], named: ['LiteralPath'], sw: ['Force'] }, function (el, ctx, input) { var b = bind(el, this.spec, ctx), pc = ctx.pc, said = []; aims6(el, ctx, b, input).forEach(function (x) { if (!x.n.d && may6(ctx, b, 'Clear Content', 'Path: ' + pc.here(x.parts), said)) pc.writeFile(pc.here(x.parts), '', false); }); return said; });
   def('Join-Path', 'm', { pos: ['Path', 'ChildPath'] }, function (el, ctx) { var b = bind(el, this.spec, ctx); return names(b.Path).map(function (p) { return p.replace(/\\$/, '') + '\\' + cell(b.ChildPath).replace(/^\\/, ''); }); });
   def('Split-Path', 'm', { pos: ['Path'], named: ['LiteralPath'], sw: ['Parent', 'Leaf', 'Qualifier', 'NoQualifier'] }, function (el, ctx, input) { var b = bind(el, this.spec, ctx); return (b.Path === undefined ? paths6(input) : names(b.Path)).map(function (p) { p = p.replace(/\\$/, ''); return b.Leaf ? p.split('\\').pop() : b.Qualifier ? p.slice(0, 2) : b.NoQualifier ? p.slice(2) : p.split('\\').slice(0, -1).join('\\').replace(/^([A-Za-z]:)$/, '$1\\'); }); });
 
@@ -5114,6 +5180,546 @@ var LOOP_WIN = (function () {
     return out.concat([NOTE6, '']);
   };
 
+  /* ════════════ Tools of your own (the PowerShell course's Level 3) ════════════
+     Functions that take their settings as cmdlets do: rules for what they're given, -Verbose, -WhatIf and -Confirm, objects down the
+     pipe one at a time, and help from the comment at the top. Questions in the middle of a line (a missing mandatory setting, a change
+     to confirm) take the next line typed as their answer. Then time spans, tasks made in PowerShell that really run their script, and
+     modules: files of functions that load by themselves from the right folder. */
+
+  /* What ends a line early: a question nobody has answered yet, or `exit` in a script. What had been shown by then goes with it. */
+  function Wait6(q) { this.q = q; this.out = []; }
+  function Exit6(code) { this.code = code; this.out = []; }
+  function unwinds6(e) { return e instanceof Wait6 || e instanceof Exit6; }
+  /* The next line typed is the answer. If there isn't one yet, the question is left showing, and the line waits there. */
+  function answer6(ctx, q) { var a = ctx.pc.more6 ? ctx.pc.more6() : null; if (a === null) throw new Wait6(q); ctx.pc.asked6 = true; return a.replace(/\r$/, ''); }
+  function asks6(ctx, name, ps, take) {
+    ctx.items.push({ _host: '\ncmdlet ' + name + ' at command pipeline position 1\nSupply values for the following parameters:' });
+    var one = function (q) { var a = answer6(ctx, q); ctx.items.push({ _host: q + a }); return a; };
+    ps.forEach(function (p) { var l, a; if (!p.many) return take(p, one(p.v + ': ')); for (l = []; (a = one(p.v + '[' + l.length + ']: ')) !== '';) l.push(a); take(p, l); });
+  }
+  /* Whether a change may be made. -WhatIf says what it would be and stops there, -Confirm asks first, and -Verbose says so as it's made. */
+  var SURE6 = '[Y] Yes  [A] Yes to All  [N] No  [L] No to All  [S] Suspend  [?] Help (default is "Y"): ', SUREHELP6 = 'Y - Continue with only the next step of the operation.\nA - Continue with all the steps of the operation.\nN - Skip this operation and proceed with the next operation.\nL - Skip this operation and all subsequent operations.\nS - Pause the current pipeline and return to the command prompt. Type "exit" to resume the pipeline.';
+  function sure6(ctx, b, text, out) {
+    if (b._no6) return false; if (b._all6) return true;
+    out.push({ _host: '\nConfirm\nAre you sure you want to perform this action?\n' + wrapText(text, WRAP) });
+    for (;;) {
+      var a; try { a = answer6(ctx, SURE6); } catch (e) { if (e instanceof Wait6 && out !== ctx.items) e.out = out.slice(); throw e; }
+      out.push({ _host: SURE6 + a }); a = low(a.trim());
+      if (/^(|y|yes)$/.test(a)) return true; if (/^(a|yes to all)$/.test(a)) return (b._all6 = true); if (/^(n|no|s|suspend)$/.test(a)) return false; if (/^(l|no to all)$/.test(a)) { b._no6 = true; return false; }
+      if (a === '?') out.push({ _host: SUREHELP6 });
+    }
+  }
+  function may6(ctx, b, what, on, out) {
+    var text = 'Performing the operation "' + what + '" on target "' + on + '".';
+    if (b.WhatIf) { out.push({ _host: 'What if: ' + text }); return false; }
+    if (!ctx.pc.lang6) return true;
+    if (b.Confirm && !sure6(ctx, b, text, out)) return false;
+    if (b.Verbose) out.push({ _host: wrapText('VERBOSE: ' + text, WRAP) });
+    return true;
+  }
+  /* The settings every function with [CmdletBinding()] has as well as its own. */
+  function common6(a, next, c, ctx) {
+    var p = low(a.p), is = function (full, least, short) { return p === short || p.length >= least && full.indexOf(p) === 0; }, on = a.colon ? truthy(ev(a.v, ctx)) : true, val = function () { return a.colon ? ev(a.v, ctx) : next && next.p === undefined ? ev(next.v, ctx) : null; };
+    if (is('verbose', 1, 'vb')) { c.scope.set('verbosepreference', on ? 'Continue' : 'SilentlyContinue'); return true; }
+    if (is('debug', 1, 'db')) return true;
+    if (is('erroraction', 6, 'ea')) { c.scope.set('erroractionpreference', cell(val())); return true; }
+    if (is('warningaction', 8, 'wa')) { c.scope.set('warningpreference', cell(val())); return true; }
+    if (is('errorvariable', 6, 'ev') || is('warningvariable', 8, 'wv') || is('informationaction', 12, 'infa') || is('informationvariable', 12, 'iv') || is('outvariable', 4, 'ov') || is('outbuffer', 4, 'ob')) return true;
+    if (!c.should6) return false;
+    if (is('whatif', 1, 'wi')) { c.b6.WhatIf = on; c.scope.set('whatifpreference', on); return true; }
+    if (is('confirm', 2, 'cf')) { c.b6.Confirm = on; c.scope.set('confirmpreference', on ? 'Low' : 'None'); return true; }
+    return false;
+  }
+  /* The rules for a parameter's value, in Windows PowerShell 5.1's words when one is broken. */
+  function one6(p) { var o = {}; keys(p).forEach(function (k) { o[k] = p[k]; }); o.many = false; return o; }
+  function rules6(p, v, c, bad) {
+    var no = function (why) { bad('Cannot validate argument on parameter \'' + p.v + '\'. ' + why); }, n = num(v);
+    if (p.must && typeof v === 'string' && v === '') bad('Cannot bind argument to parameter \'' + p.v + '\' because it is an empty string.', true);
+    if (p.full && (v === null || v === '' || Array.isArray(v) && !v.length)) no('The argument is null or empty. Provide an argument that is not null or empty, and then try the command again.');
+    if (p.range && n > p.range[1]) no('The ' + cell(v) + ' argument is greater than the maximum allowed range of ' + p.range[1] + '. Supply an argument that is less than or equal to ' + p.range[1] + ' and then try the command again.');
+    if (p.range && n < p.range[0]) no('The ' + cell(v) + ' argument is less than the minimum allowed range of ' + p.range[0] + '. Supply an argument that is greater than or equal to ' + p.range[0] + ' and then try the command again.');
+    if (p.pat && !re6(p.pat, 'i').test(cell(v))) no('The argument "' + cell(v) + '" does not match the "' + p.pat + '" pattern. Supply an argument that matches "' + p.pat + '" and try the command again.');
+    if (p.test && !truthy(one(each(p.test, c, v)))) no('The "' + p.test.src + '" validation script for the argument with value "' + cell(v) + '" did not return a result of True. Determine why the validation script failed, and then try the command again.');
+  }
+  var TYPE6 = { string: 'String', int: 'Int32', int32: 'Int32', long: 'Int64', int64: 'Int64', double: 'Double', decimal: 'Decimal', bool: 'Boolean', boolean: 'Boolean', datetime: 'DateTime', hashtable: 'Hashtable', pscustomobject: 'Object', timespan: 'TimeSpan' };
+  function fits6(p, x) { return !p.t || p.t === 'object' || (p.t === 'string' ? typeof x === 'string' : /^(int|int32|long|double|decimal)$/.test(p.t) ? typeof x === 'number' : p.t === 'datetime' ? !!(x && x._d !== undefined) : p.t === 'pscustomobject' ? isObj(x) : isObj(x) && low(typeName(x)).replace(/^system\./, '') === p.t.replace(/^system\./, '')); }
+  /* A function or script, run: its settings filled in, then its begin, process and end blocks. process runs for each object that comes
+     down the pipe; a body with none of the three is all end, so it runs once, and sees only the last. */
+  function call6(el, ctx, c, body, params, name, input) {
+    var head = body[0] && body[0].k === 'param' ? body[0] : null, adv = !!(head && head.adv) || !!(params && params.some(function (p) { return p.adv; })), out = [], parts = {}, piped = input !== null && input !== undefined, bound = null, base = {}, pc = ctx.pc, off;
+    c.items = out; c.name6 = name; c.from6 = { el: el, ctx: ctx }; c.in6 = c.in6 || ctx.in6; c.b6 = {}; c.should6 = /SupportsShouldProcess(?!\s*=\s*\$false)/i.test(head && head.bind || '');
+    if (/ConfirmImpact\s*=\s*['"]?High/i.test(head && head.bind || '')) c.b6.Confirm = true;
+    var my = obj('System.Management.Automation.InvocationInfo', { MyCommand: obj('System.Management.Automation.FunctionInfo', { Name: name.replace(/^.*[\\\/]/, '') }), Line: ctx.src.split('\n')[0] }); my.p.MyCommand.str = my.p.MyCommand.p.Name; c.scope.set('myinvocation', my);
+    if (adv) { var me = obj('System.Management.Automation.PSScriptCmdlet', { ParameterSetName: '__AllParameterSets', MyInvocation: my }); me.c6 = c; c.scope.set('pscmdlet', me); }
+    try {
+      if (params) bound = fill5(el, ctx, c, params, name, adv, piped); else if (el.args) c.scope.set('args', el.args.map(function (a) { return a.p !== undefined ? '-' + a.p : ev(a.v, ctx); }));
+      var takers = (params || []).filter(function (p) { return p.pipe || p.byProp; });
+      takers.forEach(function (p) { base[p.v] = c.scope.get(p.v); });
+      body.forEach(function (s) { if (s.k === 'part6') parts[s.name] = s.body; });
+      off = function (e) { if (!(e instanceof PsErr)) throw e; c.errs.push(e.text); pc.err = e.text; shown6(c, e.text); return false; };
+      var take = function (x) {      // one object from the pipe, to the parameters that can take it: as it is, then by a property's name, then turned into the right type
+        var hit = false;
+        takers.forEach(function (p) {
+          var k, pv, names_ = [p.v].concat(p.alias || []); if (bound.given[low(p.v)] !== undefined) return;
+          if (p.byProp && (isObj(x) || x && x._hash)) for (k = 0; k < names_.length && (pv === undefined || pv === null); k++) pv = x._hash ? x[low(names_[k])] : prop(x, names_[k]);
+          var v = p.pipe && fits6(p, x) ? x : pv !== undefined && pv !== null ? pv : p.pipe ? x : undefined;
+          if (v === undefined) { c.scope.set(p.v, base[p.v]); return; }
+          hit = true; c.scope.set(p.v, bound.fit(p, v));
+        });
+        if (hit) return true;
+        throw new PsErr(psErrText(ctx, el.at, el.end, name, 'The input object cannot be bound to any parameters for the command either because the command does not take pipeline input or the input and its properties do not match any of the parameters that take pipeline input.', 'InvalidArgument: (' + str(x) + ':' + (isObj(x) || x && x._d !== undefined ? 'PSObject' : typeName(x).replace(/^.*\./, '')) + ') [' + name + '], ParameterBindingException', 'InputObjectNotBound,' + name));
+      };
+      var go = function (b) { pc.held = (pc.held || 0) + 1; try { runBody(b, c); } catch (e) { if (!(e instanceof Ret)) throw e; } finally { pc.held--; } }, able = function (x) { if (!takers.length && !adv) return true; try { return take(x); } catch (e) { return off(e); } };
+      if (parts.begin || parts.process || parts.end) {
+        if (parts.begin) go(parts.begin);
+        if (parts.process) { if (piped) input.forEach(function (x) { if (!able(x)) return; var was = c.cur; c.cur = x; try { go(parts.process); } finally { c.cur = was; } }); else go(parts.process); }
+        if (parts.end) go(parts.end);
+      } else { if (piped && (takers.length || adv)) input.forEach(able); go(body); }
+    } catch (e) {
+      if (unwinds6(e)) e.out = out.concat(e.out); else if (e instanceof PsErr) { e.out = out.concat(e.out || []); c.errs.forEach(function (x) { ctx.errs.push(x); }); }
+      throw e;
+    }
+    c.errs.forEach(function (x) { ctx.errs.push(x); }); if (c.ask) ctx.ask = true;
+    return out;
+  }
+  /* $PSCmdlet.ShouldProcess(target), or (target, operation): asked just before a change, for each thing changed. */
+  function cmdlet6(v, m, args, e, ctx) {
+    var c = v.c6, b = c.b6;
+    if (m !== 'shouldprocess') return m === 'shouldcontinue' || m === 'writeerror' || m === 'throwterminatingerror' || m === 'writeverbose' ? MISSING : undefined;
+    if (!args.length) throw exprErr(ctx, 'Cannot find an overload for "ShouldProcess" and the argument count: "0".', 'NotSpecified: (:) [], MethodException', 'MethodCountCouldNotFindBest');
+    if (b.WhatIf === undefined && truthy(c.scope.get('whatifpreference'))) b.WhatIf = true;
+    b.Verbose = low(cell(ctx.scope.get('verbosepreference') || '')) === 'continue';
+    return args.length > 2 && !b.WhatIf ? true : may6(ctx, b, args.length > 2 ? str(args[2]) : args.length > 1 ? str(args[1]) : c.name6, args.length > 2 ? str(args[1]) : str(args[0]), ctx.items);
+  }
+  var methodWas6 = method; method = function (v, name, args, e, ctx) {
+    var r; if (v && v.c6 && (r = cmdlet6(v, low(name), args, e, ctx)) !== undefined) return r;
+    if (v && v._d !== undefined) {
+      var m = low(name), j = js5(v);
+      if (m === 'addyears') { j.setUTCFullYear(j.getUTCFullYear() + num(args[0])); return of5(j); } if (m === 'addseconds') return of5(new Date(j.getTime() + num(args[0]) * 1000));
+      if (m === 'toshorttimestring') return dateText(v, 'HH:mm'); if (m === 'tolongdatestring') return dateText(v, 'dd MMMM yyyy'); if (m === 'subtract') return sum6('-', v, args[0], ctx); if (m === 'add') return sum6('+', v, args[0], ctx);
+    }
+    return methodWas6(v, name, args, e, ctx);
+  };
+
+  /* ── saying what a tool is doing, and what went wrong ── */
+  def('Write-Verbose', 'u', { pos: ['Message'] }, function (el, ctx) { var b = bind(el, this.spec, ctx); return b.Verbose ? [{ _host: wrapText('VERBOSE: ' + str(b.Message), WRAP) }] : []; });
+  def('Write-Error', 'u', { pos: ['Message'], named: ['Category', 'ErrorId', 'Exception', 'RecommendedAction', 'TargetObject'] }, function (el, ctx) {
+    var b = bind(el, this.spec, ctx), m = str(b.Message), f = ctx.from6, cat = (b.Category === undefined ? 'NotSpecified' : cell(b.Category)) + ': (:) [Write-Error], WriteErrorException', fq = (b.ErrorId === undefined ? 'Microsoft.PowerShell.Commands.WriteErrorException' : cell(b.ErrorId)), t, e, ea = el.ea || low(cell(ctx.scope.get('erroractionpreference') || ''));
+    if (f) t = psErrText(f.ctx, f.el.at, f.el.end, /\.ps1$/i.test(ctx.name6) && ctx.file ? ctx.file : ctx.name6, m, cat, fq + ',' + ctx.name6.replace(/^.*[\\\/]/, ''));
+    else t = wrapText(ctx.src.slice(el.at, el.end).trim() + ' : ' + m, WRAP) + '\n    + CategoryInfo          : ' + cat + '\n    + FullyQualifiedErrorId : ' + fq;
+    if (ea === 'stop') { e = new PsErr(t); e.thrown = true; e.msg = m; throw e; } if (/^(silentlycontinue|ignore)$/.test(ea)) return [];
+    ctx.errs.push(t); ctx.pc.err = t; shown6(ctx, t); return [];
+  });
+  var VERBS6 = { Common: 'Add Clear Close Copy Enter Exit Find Format Get Hide Join Lock Move New Open Optimize Pop Push Redo Remove Rename Reset Resize Search Select Set Show Skip Split Step Switch Undo Unlock Watch', Data: 'Backup Checkpoint Compare Compress Convert ConvertFrom ConvertTo Dismount Edit Expand Export Group Import Initialize Limit Merge Mount Out Publish Restore Save Sync Unpublish Update',
+    Lifecycle: 'Approve Assert Complete Confirm Deny Disable Enable Install Invoke Register Request Restart Resume Start Stop Submit Suspend Uninstall Unregister Wait', Diagnostic: 'Debug Measure Ping Repair Resolve Test Trace', Communications: 'Connect Disconnect Read Receive Send Write', Security: 'Block Grant Protect Revoke Unblock Unprotect', Other: 'Use' };
+  var VERB_T = 'Selected.Microsoft.PowerShell.Commands.MemberDefinition', verbs6 = keys(VERBS6).reduce(function (l, g) { return l.concat(VERBS6[g].split(' ').map(function (v) { return [v, g]; })); }, []);
+  TYPES[VERB_T] = { table: [['Verb', 11, '', 'Verb'], ['Group', null, '', 'Group']] };
+  def('Out-String', 'u', { named: ['InputObject', 'Width'], sw: ['Stream'] }, function (el, ctx, input) {
+    var b = bind(el, this.spec, ctx), t = outDefault((b.InputObject !== undefined ? flat(b.InputObject) : input).filter(function (x) { return !(x && x._host !== undefined); }));
+    return b.Stream ? t.split('\n') : [t === '' ? '' : t + '\n'];
+  });
+  def('Get-Verb', 'u', { pos: ['Verb'] }, function (el, ctx, input) { var b = bind(el, this.spec, ctx), want = b.Verb !== undefined ? names(b.Verb) : input.length ? input.map(cell) : ['*']; return verbs6.filter(function (v) { return want.some(function (w) { return wildRe(w).test(v[0]); }); }).map(function (v) { return obj(VERB_T, { Verb: v[0], Group: v[1] }); }); });
+  MODS.none = ['Function', '', ''];
+
+  /* ── help from the comment that goes with a function ── */
+  function told6(fn) {
+    var pick = function (t, from) { var a = from === 'top' ? /^\s*<#/.test(t) ? t.indexOf('<#') : -1 : t.lastIndexOf('<#'), z = a < 0 ? -1 : t.indexOf('#>', a); return a < 0 || z < 0 ? null : [t.slice(a + 2, z), t.slice(z + 2)]; };
+    var hashes = function (t, from) {      // the same, written as lines that each start with #
+      var ls = t.split('\n'), out = [], k, is = function (l) { return /^\s*#(?!>)/.test(l); }; if (from === 'end') ls.reverse(); for (k = 0; k < ls.length && !ls[k].trim() && k < 2; k++); for (; k < ls.length && is(ls[k]); k++) out.push(ls[k].replace(/^\s*#[ \t]?/, '')); if (from === 'end') out.reverse();
+      return out.some(function (l) { return /^\s*\.[a-z]+/i.test(l); }) ? [out.slice(out.map(function (l) { return /^\s*\.[a-z]+/i.test(l); }).indexOf(true)).join('\n'), ''] : null;
+    };
+    var top = pick(fn.src || '', 'top') || hashes(fn.src || '', 'top'), end = pick(fn.src || '', 'end'), up = pick(fn.above || '', 'end') || hashes(fn.above || '', 'end'), t = top ? top[0] : end && !end[1].trim() ? end[0] : up && /^[ \t]*\n?(?:[ \t]*\n)?[ \t]*$/.test(up[1]) ? up[0] : null, h = { param: {}, example: [] }, into = null, bad = false;
+    if (t === null) return null;
+    t.split('\n').forEach(function (l) {
+      var m = /^\s*\.([A-Za-z]+)(?:[ \t]+(\S+))?\s*$/.exec(l), k = m && low(m[1]);
+      if (!m) { if (into) into.push(l); return; }
+      if (!/^(synopsis|description|parameter|example|inputs|outputs|notes|link|component|role|functionality)$/.test(k)) { bad = true; return; }
+      into = []; if (k === 'parameter') h.param[low(m[2] || '')] = into; else if (k === 'example') h.example.push(into); else h[k] = into;
+    });
+    return bad || !into ? null : h;      // a keyword PowerShell doesn't know spoils the whole comment
+  }
+  var bare6 = function (ls) { ls = (ls || []).slice(); while (ls.length && !ls[0].trim()) ls.shift(); while (ls.length && !ls[ls.length - 1].trim()) ls.pop(); return ls; };
+  var prose6 = function (ls) { return bare6(ls).map(function (l) { return l.trim(); }).join('\n').split(/\n\s*\n/).map(function (p) { return wrapText(p.replace(/\n/g, ' '), WRAP - 4).split('\n').map(function (l) { return '    ' + l; }).join('\n'); }).join('\n    \n'); };
+  function sets6(fn) { var h = fn.body && fn.body[0]; return { ps: fn.params || (h && h.k === 'param' ? h.params : []), adv: !!(h && h.adv) || (fn.params || h && h.params || []).some(function (p) { return p.adv; }), should: /SupportsShouldProcess/i.test(h && h.bind || '') }; }
+  function typed6(fn, name, plain) {
+    var s = sets6(fn), T = function (p) { var t = TYPE6[p.t] || 'Object'; if (plain && p.set) return '{' + p.set.join(' | ') + '}'; if (plain) t = { String: 'string', Int32: 'int', Int64: 'long', Double: 'double', Boolean: 'bool', DateTime: 'datetime', Hashtable: 'hashtable' }[t] || t; return '<' + t + (p.many ? '[]' : '') + '>'; };
+    return name + s.ps.map(function (p) { return p.t === 'switch' ? ' [-' + p.v + ']' : p.must ? ' [-' + p.v + '] ' + T(p) : ' [[-' + p.v + '] ' + T(p) + ']'; }).join('') + (s.should ? ' [-WhatIf] [-Confirm]' : '') + (s.adv ? ' [<CommonParameters>]' : '');
+  }
+  function helpOwn6(ctx, fn, name, b) {
+    var h = told6(fn), s = sets6(fn), out = ['', 'NAME', '    ' + name], n = 0, i4 = function (t) { return wrapText(t, WRAP - 4).split('\n').map(function (l) { return '    ' + l; }).join('\n'); }, about = function (p, long) {
+      if (p.t !== 'switch') n++;
+      var src = p.pipe && p.byProp ? 'true (ByValue, ByPropertyName)' : p.pipe ? 'true (ByValue)' : p.byProp ? 'true (ByPropertyName)' : 'false', ls = ['    -' + p.v + (p.t === 'switch' ? ' [<SwitchParameter>]' : ' <' + (TYPE6[p.t] || 'Object') + (p.many ? '[]' : '') + '>')];
+      if (h && h.param[low(p.v)]) ls.push(prose6(h.param[low(p.v)]).split('\n').map(function (l) { return '    ' + l; }).join('\n'));
+      ls.push('        ');
+      if (long) ls = ls.concat(['        Required?                    ' + !!p.must, '        Position?                    ' + (p.t === 'switch' ? 'named' : n), '        Default value                ' + (p.t === 'switch' ? 'False' : p.dt ? p.dt.replace(/^(['"])(.*)\1$/, '$2') : ''), '        Accept pipeline input?       ' + src, '        Accept wildcard characters?  false', '        ']);
+      return ls;
+    };
+    if (b.Parameter !== undefined) { out = ['']; s.ps.forEach(function (p) { var l = about(p, true); if (names(b.Parameter).some(function (w) { return wildRe(w).test(p.v); })) out = out.concat(l.map(function (x) { return x.replace(/^ {4}/, ''); })); }); return out.length > 1 ? out : ['']; }
+    if (!h) return out.concat(['    ', 'SYNTAX', i4(typed6(fn, name, true)), '    ', '', 'ALIASES', '    None', '    ', '', 'REMARKS', '    None', '']);
+    out = out.concat(['    ', 'SYNOPSIS', prose6(h.synopsis) || '    ', '    ', '    ']);
+    var some = b.Examples, all = b.Full || b.Detailed;
+    if (!some) { out = out.concat(['SYNTAX', i4(typed6(fn, name, false)), '    ', '    ']); if (bare6(h.description).length) out = out.concat(['DESCRIPTION', prose6(h.description), '    ', '']); }
+    if (all && (s.ps.length || s.adv)) { out.push('PARAMETERS'); s.ps.forEach(function (p) { out = out.concat(about(p, !!b.Full)); }); if (s.adv) out = out.concat(['    <CommonParameters>', '        This cmdlet supports the common parameters: Verbose, Debug,', '        ErrorAction, ErrorVariable, WarningAction, WarningVariable,', '        OutBuffer, PipelineVariable, and OutVariable. For more information, see', '        about_CommonParameters (https:/go.microsoft.com/fwlink/?LinkID=113216). ', '    ']); }
+    if (some || all) h.example.forEach(function (x, j) { var t = bare6(x), code = (t.shift() || '').trim().replace(/^PS [^>]*>\s*/, ''); out = out.concat(['    -------------------------- EXAMPLE ' + (j + 1) + ' --------------------------', '    ', '    PS C:\\>' + code, '    ']); if (bare6(t).length) out = out.concat([prose6(t), '    ']); out.push('    '); });
+    if (!some) { out = out.concat(['', 'RELATED LINKS']); if (h.link) out.push(prose6(h.link)); out.push(''); }
+    if (!some && !all) out = out.concat(['REMARKS'], h.example.length ? ['    To see the examples, type: "get-help ' + name + ' -examples".'] : [], ['    For more information, type: "get-help ' + name + ' -detailed".', '    For technical information, type: "get-help ' + name + ' -full".', '']);
+    return out;
+  }
+  var helpWas7 = CMDLETS['get-help'].run;
+  CMDLETS['get-help'].run = CMDLETS.help.run = function (el, ctx) {
+    if (!ctx.pc.lang6) return helpWas7(el, ctx);
+    var b = bind(el, { pos: ['Name'], named: ['Parameter', 'Category'], sw: ['Examples', 'Full', 'Detailed', 'Online', 'ShowWindow'] }, ctx), n = b.Name === undefined ? '' : cell(b.Name), fn = n && (ctx.scope.get('function:' + low(n)) || !CMDLETS[low(ALIAS[low(n)] || n)] && auto6(low(n), ctx, el)), parts, f;
+    if (!fn && /\.ps1$/i.test(n) && (parts = ctx.pc.psParts(n)) && (f = ctx.pc.node(parts)) && f.text) try { fn = { src: f.text, body: psParse(f.text), name: ctx.pc.here(ctx.pc.canon(parts)) }; } catch (e) { fn = null; }
+    if (!fn) return helpWas7(el, ctx);
+    ctx.pc.key('Get-Help'); var h6 = helpOwn6(ctx, fn, fn.name || n, b), t6 = told6(fn), o6 = obj(HELPOBJ6, { Name: fn.name || n, Synopsis: t6 ? bare6(t6.synopsis).join('\n').trim() : '\n' + typed6(fn, fn.name || n, true) + '\n' }); o6.text6 = h6.join('\n'); return [o6];
+  };
+
+  /* ── Get-Command, with your own functions among the rest ── */
+  var CMD_T = 'System.Management.Automation.CmdletInfo';
+  function mine6(ctx) { var s = ctx.scope, seen = {}, out = []; for (; s; s = s.parent) keys(s.vars).forEach(function (k) { var f = s.vars[k]; if (/^function:/.test(k) && !seen[k] && f && f.k === 'sb') { seen[k] = true; out.push(f); } }); return out; }
+  var fnInfo6 = function (f) { return obj(CMD_T, { CommandType: 'Function', Name: f.name, Version: f.mod6 ? f.mod6.version : '', Source: f.mod6 ? f.mod6.name : '' }); }, byName6 = function (x, y) { return low(x.p.Name) < low(y.p.Name) ? -1 : 1; };
+  var commandWas6 = CMDLETS['get-command'].run;
+  CMDLETS['get-command'].run = function (el, ctx) {
+    if (!ctx.pc.lang6) return commandWas6.call(this, el, ctx);
+    var spec = { pos: this.spec.pos, named: this.spec.named, sw: this.spec.sw.concat(['Syntax']), type: this.spec.type }, b = bind(el, spec, ctx), out, own, some = function (v, t) { return names(v).some(function (w) { return wildRe(w).test(t); }); };
+    if (b.Name !== undefined) names(b.Name).forEach(function (n) { if (!/[*?]/.test(n) && !ctx.scope.get('function:' + low(n)) && !CMDLETS[low(ALIAS[low(n)] || n)]) auto6(low(n), ctx, el); });
+    if (b.Module !== undefined) names(b.Module).forEach(function (n) { if (!/[*?]/.test(n) && !mods6(ctx.pc)[low(n)]) { var at = findMod6(ctx.pc, n); if (at) loadMod6(ctx, el, at, {}); } });
+    own = mine6(ctx).filter(function (f) { var bits = f.name.split('-'); return (b.Name === undefined || some(b.Name, f.name)) && (b.Module === undefined || f.mod6 && some(b.Module, f.mod6.name)) && (b.Verb === undefined || some(b.Verb, bits[0])) && (b.Noun === undefined || some(b.Noun, bits.slice(1).join('-'))) && (b.CommandType === undefined || /^function$/i.test(cell(b.CommandType))); });
+    if (b.Syntax) { if (own.length) return own.map(function (f) { return '\n' + typed6(f, f.name, true) + '\n'; }); return ['(The practice PC’s Get-Command shows -Syntax for your own functions. `Get-Help` shows it for the rest.)']; }
+    if (own.length && b.Name !== undefined && !names(b.Name).some(function (n) { return /[*?]/.test(n); }) && names(b.Name).length === own.length) return own.map(fnInfo6);
+    if (b.Module !== undefined) {
+      out = keys(CMDLETS).map(function (k) { return CMDLETS[k]; }).filter(function (c) { return c.mod && MODS[c.mod] && some(b.Module, MODS[c.mod][1]) && (b.Verb === undefined || some(b.Verb, c.name.split('-')[0])) && (b.Name === undefined || some(b.Name, c.name)); }).map(function (c) { var m = MODS[c.mod]; return obj(CMD_T, { CommandType: m[0], Name: c.name, Version: m[2], Source: m[1] }); });
+      return out.concat(own.map(fnInfo6)).sort(byName6);
+    }
+    if (b.CommandType !== undefined && /^function$/i.test(cell(b.CommandType))) return own.map(fnInfo6).sort(byName6);
+    out = commandWas6.call(this, el, ctx); if (!own.length) return out;
+    var tail = out.filter(function (x) { return !isObj(x); }); return out.filter(isObj).concat(own.map(fnInfo6)).sort(byName6).concat(tail);
+  };
+
+  /* ── lengths of time ── */
+  def('New-TimeSpan', 'u', { pos: ['Start', 'End'], named: ['LastWriteTime', 'Days', 'Hours', 'Minutes', 'Seconds'] }, function (el, ctx, input) {
+    var b = bind(el, this.spec, ctx), now = dt(TODAY + ' ' + NOW + ':22'), when = function (v) { var d = date5(v, true); if (!d) ctx.stop(el, 'Cannot bind parameter \'Start\'. Cannot convert value "' + cell(v) + '" to type "System.DateTime". Error: "String was not recognized as a valid DateTime."', 'InvalidArgument: (:) [New-TimeSpan], ParameterBindingException', 'CannotConvertArgumentNoMessage,' + CLASS('New-TimeSpan')); return d; };
+    if (['Days', 'Hours', 'Minutes', 'Seconds'].some(function (k) { return b[k] !== undefined; })) return [span6(num6(b.Days || 0, ctx) * 86400 + num6(b.Hours || 0, ctx) * 3600 + num6(b.Minutes || 0, ctx) * 60 + num6(b.Seconds || 0, ctx))];
+    var from = b.Start !== undefined ? [b.Start] : b.LastWriteTime !== undefined ? [b.LastWriteTime] : input.length ? input.map(function (x) { return isObj(x) ? prop(x, 'LastWriteTime') : x; }) : [b.End === undefined ? null : now];
+    return from.map(function (s) { return s === null ? span6(0) : span6((js5(b.End === undefined ? now : when(b.End)) - js5(when(s))) / 1000); });
+  });
+
+  /* ── tasks made in PowerShell ── what to run, when, and how it behaves are three objects, and registering puts them together */
+  var TS_ = 'Microsoft.Management.Infrastructure.CimInstance#Root/Microsoft/Windows/TaskScheduler/MSFT_', DAY6 = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  var act6 = function (t) { var o = obj(ACT_T, { Id: null, Arguments: t.args || null, Execute: t.exe, WorkingDirectory: t.dir || null, PSComputerName: '' }); o.str = 'MSFT_TaskExecAction'; o.act6 = { exe: t.exe, args: t.args || '', dir: t.dir || '' }; return o; };
+  def('New-ScheduledTaskAction', 'sched', { pos: ['Execute', 'Argument', 'WorkingDirectory'], named: ['Id', 'CimSession'] }, function (el, ctx) {
+    var b = bind(el, this.spec, ctx); if (b.Execute === undefined) ctx.stop(el, 'Cannot process command because of one or more missing mandatory parameters: Execute.', 'InvalidArgument: (:) [New-ScheduledTaskAction], ParameterBindingException', 'MissingMandatoryParameter,New-ScheduledTaskAction');
+    return [act6({ exe: cell(b.Execute), args: b.Argument === undefined ? '' : cell(b.Argument), dir: b.WorkingDirectory === undefined ? '' : cell(b.WorkingDirectory) })];
+  });
+  /* The time after -At: 17:30, 5:30pm, 3am, or a date and time. */
+  function at6(v) {
+    var m; if (v && v._d !== undefined) return v; v = cell(v).trim();
+    if ((m = /^(\d{1,2})(?:[:.](\d\d))?\s*(am|pm)?$/i.exec(v)) && (m[2] || m[3])) { var h = +m[1]; if (m[3]) { if (h < 1 || h > 12) return null; h = h % 12 + (/pm/i.test(m[3]) ? 12 : 0); } return h > 23 || +(m[2] || 0) > 59 ? null : dt(TODAY + ' ' + two(h) + ':' + (m[2] || '00') + ':00'); }
+    return date5(v, true);
+  }
+  def('New-ScheduledTaskTrigger', 'sched', { pos: [], named: ['At', 'DaysOfWeek', 'DaysInterval', 'WeeksInterval', 'User', 'RandomDelay', 'RepetitionInterval', 'RepetitionDuration', 'CimSession'], sw: ['Once', 'Daily', 'Weekly', 'AtLogOn', 'AtStartup'] }, function (el, ctx) {
+    var b = bind(el, this.spec, ctx), kind = b.Once ? 'Once' : b.Weekly ? 'Weekly' : b.Daily ? 'Daily' : b.AtLogOn ? 'AtLogOn' : b.AtStartup ? 'AtStartup' : null, timed = /^(Once|Daily|Weekly)$/.test(kind || ''), when, days, bits;
+    if (!kind) ctx.stop(el, 'Parameter set cannot be resolved using the specified named parameters.', 'InvalidArgument: (:) [New-ScheduledTaskTrigger], ParameterBindingException', 'AmbiguousParameterSet,New-ScheduledTaskTrigger');
+    if (timed && b.At === undefined) ctx.stop(el, 'Cannot process command because of one or more missing mandatory parameters: At' + (kind === 'Weekly' && b.DaysOfWeek === undefined ? ' DaysOfWeek' : '') + '.', 'InvalidArgument: (:) [New-ScheduledTaskTrigger], ParameterBindingException', 'MissingMandatoryParameter,New-ScheduledTaskTrigger');
+    when = timed ? at6(b.At) : null;
+    if (timed && !when) ctx.stop(el, 'Cannot process argument transformation on parameter \'At\'. Cannot convert value "' + cell(b.At) + '" to type "System.DateTime". Error: "String was not recognized as a valid DateTime."', 'InvalidData: (:) [New-ScheduledTaskTrigger], ParameterBindingArgumentTransformationException', 'ParameterArgumentTransformationError,New-ScheduledTaskTrigger');
+    days = b.DaysOfWeek === undefined ? [] : names(b.DaysOfWeek).map(function (d) { var i = DAY6.map(low).indexOf(low(d)); if (i < 0) ctx.stop(el, 'Cannot process argument transformation on parameter \'DaysOfWeek\'. Cannot convert value "' + d + '" to type "System.DayOfWeek".', 'InvalidData: (:) [New-ScheduledTaskTrigger], ParameterBindingArgumentTransformationException', 'ParameterArgumentTransformationError,New-ScheduledTaskTrigger'); return i; }).sort();
+    if (kind === 'Weekly' && !days.length) ctx.stop(el, 'Cannot process command because of one or more missing mandatory parameters: DaysOfWeek.', 'InvalidArgument: (:) [New-ScheduledTaskTrigger], ParameterBindingException', 'MissingMandatoryParameter,New-ScheduledTaskTrigger');
+    bits = when ? dateText(when, 'yyyy-MM-ddTHH:mm:ss') : null;
+    var p = { Enabled: true, EndBoundary: null, ExecutionTimeLimit: null, Id: null, Repetition: 'MSFT_TaskRepetitionPattern', StartBoundary: bits };
+    if (kind === 'Daily') p.DaysInterval = b.DaysInterval === undefined ? 1 : num(b.DaysInterval); if (kind === 'Weekly') { p.DaysOfWeek = days.reduce(function (n, d) { return n + Math.pow(2, d); }, 0); p.WeeksInterval = 1; } if (timed) p.RandomDelay = null; if (kind === 'AtLogOn') { p.Delay = null; p.UserId = b.User === undefined ? null : cell(b.User); } p.PSComputerName = '';
+    var o = obj(TS_ + { Once: 'TaskTimeTrigger', Daily: 'TaskDailyTrigger', Weekly: 'TaskWeeklyTrigger', AtLogOn: 'TaskLogonTrigger', AtStartup: 'TaskBootTrigger' }[kind], p); o.str = o._t.replace(/^.*\//, ''); o.trg6 = { kind: kind, when: when, days: days, every: p.DaysInterval || 1, user: b.User === undefined ? null : cell(b.User) }; return [o];
+  });
+  /* A task's settings, as they are unless something else is asked for: not started late, and not on battery. */
+  var SET6 = { late: false, battery: false, wake: false, limit: '' };
+  var setObj6 = function (s) { var o = obj(TS_ + 'TaskSettings3', { AllowDemandStart: true, AllowHardTerminate: true, Compatibility: en('Vista', 2), DeleteExpiredTaskAfter: null, DisallowStartIfOnBatteries: !s.battery, Enabled: true, ExecutionTimeLimit: s.limit || 'PT72H', Hidden: false, IdleSettings: 'MSFT_TaskIdleSettings', MultipleInstances: en('IgnoreNew', 2), NetworkSettings: 'MSFT_TaskNetworkSettings', Priority: 7, RestartCount: 0, RestartInterval: null, RunOnlyIfIdle: false, RunOnlyIfNetworkAvailable: false, StartWhenAvailable: s.late, StopIfGoingOnBatteries: !s.keep, WakeToRun: s.wake }); o.str = 'MSFT_TaskSettings3'; o.set6 = s; return o; };
+  def('New-ScheduledTaskSettingsSet', 'sched', { pos: [], named: ['ExecutionTimeLimit', 'RestartCount', 'RestartInterval', 'MultipleInstances', 'Priority', 'Compatibility', 'IdleDuration', 'CimSession'], sw: ['StartWhenAvailable', 'AllowStartIfOnBatteries', 'DontStopIfGoingOnBatteries', 'WakeToRun', 'Hidden', 'RunOnlyIfNetworkAvailable', 'RunOnlyIfIdle', 'Disable'] }, function (el, ctx) {
+    var b = bind(el, this.spec, ctx), lim = b.ExecutionTimeLimit; return [setObj6({ late: !!b.StartWhenAvailable, battery: !!b.AllowStartIfOnBatteries, keep: !!b.DontStopIfGoingOnBatteries, wake: !!b.WakeToRun, limit: lim && lim.p ? 'PT' + (lim.p.TotalHours % 1 ? lim.p.TotalMinutes + 'M' : lim.p.TotalHours + 'H') : '' })];
+  });
+  def('New-ScheduledTaskPrincipal', 'sched', {}, 'missing');
+  /* When a trigger next goes off, from now. */
+  function next6(g) {
+    if (!g.when) return 'N/A';
+    var hm = g.when._d.slice(11), now = TODAY + ' ' + NOW + ':22', d = dt(TODAY + ' ' + hm), k; if (g.kind === 'Once') return g.when._d;
+    for (k = 0; k < 15; k++, d = dateMethod5(d, 'adddays', [1])) if (js5(d) > js5(dt(now)) && (g.kind !== 'Weekly' || g.days.indexOf(js5(d).getUTCDay()) >= 0)) return d._d;
+    return 'N/A';
+  }
+  var regErr6 = function (ctx, el, msg, cat, code) { ctx.error(el, msg, cat + ': (PS_ScheduledTask:Root/Microsoft/...S_ScheduledTask) [' + el.who + '], CimException', 'HRESULT ' + code + ',' + el.who); };
+  function taskUp6(t, act, trg, set) {
+    if (act) { t.exe = act.exe; t.args = act.args; t.dir = act.dir; }
+    if (trg) { t.type = { Once: 'One Time Only', Daily: 'Daily ', Weekly: 'Weekly', AtLogOn: 'At logon time', AtStartup: 'At system start up' }[trg.kind]; t.next = next6(trg); t.start = trg.when ? trg.when._d.slice(11) : 'N/A'; t.sdate = trg.when ? trg.when._d.slice(0, 10) : 'N/A'; t.days = trg.kind === 'Daily' ? 'Every ' + trg.every + ' day(s)' : trg.kind === 'Weekly' ? trg.days.map(function (d) { return DAY6[d].slice(0, 3).toUpperCase(); }).join(', ') : 'N/A'; }
+    if (set) t.set6 = set; if (!t.set6) t.set6 = SET6; return t;
+  }
+  var first6 = function (v, k) { return flat(v === undefined ? [] : v).filter(function (x) { return x && x[k]; })[0]; };
+  def('Register-ScheduledTask', 'sched', { pos: ['TaskName', 'TaskPath', 'Action', 'Trigger', 'Settings', 'User', 'Password', 'RunLevel', 'Description'], named: ['Principal', 'InputObject', 'Xml', 'CimSession'], sw: ['Force'] }, function (el, ctx) {
+    var b = bind(el, this.spec, ctx), pc = ctx.pc, a = first6(b.Action, 'act6'), g = first6(b.Trigger, 'trg6'), s = first6(b.Settings, 'set6'), need = b.TaskName === undefined ? 'TaskName' : b.Action === undefined ? 'Action' : null, path = b.TaskPath === undefined ? '\\' : ('\\' + cell(b.TaskPath).replace(/^\\|\\$/g, '') + '\\').replace(/^\\\\$/, '\\'), name, sys, old, t;
+    if (need) ctx.stop(el, 'Cannot process command because of one or more missing mandatory parameters: ' + need + '.', 'InvalidArgument: (:) [Register-ScheduledTask], ParameterBindingException', 'MissingMandatoryParameter,Register-ScheduledTask');
+    if (!a) ctx.stop(el, 'Cannot process argument transformation on parameter \'Action\'. Cannot convert the "' + cell(b.Action) + '" value of type "' + typeName(flat(b.Action)[0]) + '" to type "Microsoft.Management.Infrastructure.CimInstance".', 'InvalidData: (:) [Register-ScheduledTask], ParameterBindingArgumentTransformationException', 'ParameterArgumentTransformationError,Register-ScheduledTask');
+    if (b.Trigger !== undefined && !g) ctx.stop(el, 'Cannot process argument transformation on parameter \'Trigger\'. Cannot convert the "' + cell(b.Trigger) + '" value of type "' + typeName(flat(b.Trigger)[0]) + '" to type "Microsoft.Management.Infrastructure.CimInstance".', 'InvalidData: (:) [Register-ScheduledTask], ParameterBindingArgumentTransformationException', 'ParameterArgumentTransformationError,Register-ScheduledTask');
+    name = cell(b.TaskName).replace(/^\\/, ''); if (/\\/.test(name)) { path = '\\' + name.split('\\').slice(0, -1).join('\\') + '\\'; name = name.split('\\').pop(); }
+    sys = b.User !== undefined && /^(nt authority\\)?system$/i.test(cell(b.User));
+    if (!pc.admin && (sys || /^highest$/i.test(cell(b.RunLevel || '')) || b.User !== undefined && low(cell(b.User)).split('\\').pop() !== low(pc.who()) || g && (g.kind === 'AtStartup' || g.kind === 'AtLogOn' && g.user === null))) { regErr6(ctx, el, 'Access is denied.', 'PermissionDenied', '0x80070005'); return []; }
+    old = pc.findTask(name, path);
+    if (old && !b.Force) { regErr6(ctx, el, 'Cannot create a file when that file already exists.', 'ResourceExists', '0x800700b7'); return []; }
+    if (old) pc.tasks = pc.tasks.filter(function (x) { return x !== old; });
+    t = taskUp6({ path: path, name: name, state: 'Ready', next: 'N/A', last: null, result: 267011, author: HOST + '\\' + pc.who(), user: sys ? 'SYSTEM' : pc.who(), type: 'On demand only', start: 'N/A', sdate: 'N/A', days: 'N/A', mode: sys ? 'Background only' : 'Interactive only', own: sys ? null : pc.who(), desc: b.Description === undefined ? '' : cell(b.Description), trg6: g ? g.trg6 : null }, a.act6, g && g.trg6, s && s.set6);
+    pc.tasks.push(t); pc.tasks.sort(function (x, y) { return x.path === y.path ? (low(x.name) < low(y.name) ? -1 : 1) : x.path === '\\' ? -1 : y.path === '\\' ? 1 : low(x.path) < low(y.path) ? -1 : 1; });
+    return [pc.taskObj(t)];
+  });
+  def('Set-ScheduledTask', 'sched', { pos: ['TaskName', 'TaskPath'], named: ['Action', 'Trigger', 'Settings', 'User', 'InputObject', 'CimSession'], sw: [] }, function (el, ctx, input) {
+    var b = bind(el, this.spec, ctx), pc = ctx.pc, a = first6(b.Action, 'act6'), g = first6(b.Trigger, 'trg6'), s = first6(b.Settings, 'set6'), out = [];
+    taskTargets(el, ctx, b, input).forEach(function (t) { if (!pc.mayRunTasks(t)) return ctx.error(el, 'Access is denied.', 'PermissionDenied: (PS_ScheduledTask:Root/Microsoft/...S_ScheduledTask) [Set-ScheduledTask], CimException', 'HRESULT 0x80070005,Set-ScheduledTask'); taskUp6(t, a && a.act6, g && g.trg6, s && s.set6); if (g) t.trg6 = g.trg6; out.push(pc.taskObj(t)); });
+    return out;
+  });
+  def('Unregister-ScheduledTask', 'sched', { pos: ['TaskName', 'TaskPath'], named: ['InputObject', 'CimSession'], sw: [] }, function (el, ctx, input) {
+    var b = bind(el, this.spec, ctx), pc = ctx.pc, out = [], ask = b.Confirm === false ? {} : { Confirm: true };
+    taskTargets(el, ctx, b, input).forEach(function (t) {
+      var text = 'Performing operation \'Delete\' on Target \'' + t.path + t.name + '\'.';
+      if (b.WhatIf) { out.push({ _host: 'What if: ' + text }); return; }
+      if (ask.Confirm && !sure6(ctx, ask, text, out)) return;
+      if (!pc.mayRunTasks(t)) return ctx.error(el, 'Access is denied.', 'PermissionDenied: (PS_ScheduledTask:Root/Microsoft/...S_ScheduledTask) [Unregister-ScheduledTask], CimException', 'HRESULT 0x80070005,Unregister-ScheduledTask');
+      pc.tasks = pc.tasks.filter(function (x) { return x !== t; });
+    });
+    return out;
+  });
+  var taskObjWas6 = PC.prototype.taskObj;
+  PC.prototype.taskObj = function (t) {
+    var o = taskObjWas6.call(this, t); if (!this.lang6) return o;
+    o.p.Actions = [act6(t)]; o.p.Settings = setObj6(t.set6 || SET6);
+    return o;
+  };
+  /* powershell.exe with something to do: -File and a script, or -Command and a line. It opens a PowerShell of its own, does that, and
+     closes. words: what came after its name. Gives back what it showed and its exit code: 0, 1 if an error stopped it, or the script's own. */
+  PC.prototype.child6 = function (words, cwd) {
+    var pc = this, k = 0, w, pol = null, what = null, rest = [], q = function (s) { return /^[-\w.:\\\/$]+$/.test(s) ? s : '\'' + s.replace(/'/g, '\'\'') + '\''; };
+    for (; k < words.length; k++) {
+      w = low(words[k]); if (!/^[-\/]/.test(w)) { what = 'c'; rest = words.slice(k); break; } w = w.slice(1);
+      if (/^(noprofile|nop|noninteractive|noni|nologo|nol|noexit|noe|sta|mta)$/.test(w)) continue;
+      if (/^(ex|ep|exec|executionpolicy)$/.test(w)) { pol = words[++k]; continue; } if (/^(w|win|windowstyle|version|v|inputformat|outputformat|configurationname)$/.test(w)) { k++; continue; }
+      if (/^(f|file)$/.test(w)) { what = 'f'; rest = words.slice(k + 1); break; } if (/^(c|command)$/.test(w)) { what = 'c'; rest = words.slice(k + 1); break; }
+      return { code: 4294770688, out: [words[k] + ' : The term \'' + words[k] + '\' isn’t one of the settings this practice PC’s powershell.exe knows: -NoProfile, -ExecutionPolicy, -File and -Command.'] };
+    }
+    var keep = [pc.cwd, pc.more6, pc.policy.Process, pc.held, pc.err, pc.line, pc.exit6, CTX6], full, f, parts, code, out = [], ctx, bad = 0;
+    pc.cwd = cwd; pc.shells.push({ sh: 'ps', cwd: cwd, scope: new Scope() }); pc.more6 = null; pc.held = 1; pc.exit6 = undefined; if (pol) pc.policy.Process = { bypass: 'Bypass', unrestricted: 'Unrestricted', remotesigned: 'RemoteSigned', restricted: 'Restricted', allsigned: 'AllSigned' }[low(pol)] || pol;
+    try {
+      if (what === 'f') {
+        parts = rest.length && pc.psParts(rest[0]); f = parts && pc.node(parts);
+        if (!f || f.d || !/\.ps1$/i.test(rest[0])) return { code: 4294770688, out: ['The argument \'' + (rest[0] || '') + '\' to the -File parameter does not exist. Provide the path to an existing \'.ps1\' file as an argument to the -File parameter.'] };
+        full = pc.here(pc.canon(parts)); code = '& \'' + full.replace(/'/g, '\'\'') + '\'' + rest.slice(1).map(function (a) { return ' ' + (/^-[A-Za-z]/.test(a) ? a : q(a)); }).join('');
+      } else code = rest.join(' ');
+      ctx = new Ctx(pc, pc.shells[pc.shells.length - 1].scope, code, null); ctx.in6 = true; ctx.items = out;
+      try { psParse(code).forEach(function (s) { runStmt(s, ctx); }); } catch (e) { if (e instanceof Exit6) { pc.exit6 = e.code; out = out.concat(e.out); } else if (e instanceof Wait6) return { wait: true, code: 267009, out: out.concat(e.out) }; else if (e instanceof PsSyntax) { out.push({ _host: parseErrText(ctx, e) }); bad = 1; } else if (e instanceof PsErr) { out = out.concat(e.out || []); shown6({ pc: pc, items: out }, e.text); bad = 1; } else throw e; }
+      return { code: bad || pc.exit6 || 0, out: out };
+    } finally { pc.shells.pop(); pc.cwd = keep[0]; pc.more6 = keep[1]; if (keep[2] === undefined) delete pc.policy.Process; else pc.policy.Process = keep[2]; pc.held = keep[3]; pc.err = keep[4]; pc.line = keep[5]; pc.exit6 = keep[6]; CTX6 = keep[7]; }
+  };
+  /* A command line in pieces, as Windows gives it to a program: quotes keep words together. */
+  function words6(t) { return (String(t || '').match(/(?:"[^"]*"|[^\s"])+/g) || []).map(function (w) { return w.replace(/"/g, ''); }); }
+  /* A task that starts PowerShell really runs its script, in C:\Windows\System32 unless it was told where, and with nobody to see or answer. */
+  var runTaskWas6 = PC.prototype.runTask;
+  PC.prototype.runTask = function (t, said) {
+    if (!this.lang6 || !/(^|\\)powershell(\.exe)?$/i.test(t.exe)) return runTaskWas6.call(this, t, said);
+    var at = t.dir && this.parts(t.dir), r; t.last = TODAY + ' ' + NOW + ':22';
+    if (t.dir && !(at && this.node(at) && this.node(at).d)) { t.result = 2147942667; return said; }
+    r = this.child6(words6(t.args), at ? this.canon(at) : ['C:', 'Windows', 'System32']); t.result = r.code; if (r.wait) t.state = 'Running'; this.lastOut6 = r.out; return said;
+  };
+
+  /* ── modules ── a folder of your own among $env:PSModulePath's, with a .psm1 of the same name in it, and a manifest (.psd1) for its facts */
+  var MOD_T = 'System.Management.Automation.PSModuleInfo', MODCOLS = [['ModuleType', 10, '', 'ModuleType'], ['Version', 10, '', 'Version'], ['Name', 35, '', 'Name'], ['ExportedCommands', null, '', function (o) { var t = '{' + o.fns6.join(', ') + '}'; return t.length > 60 ? t.slice(0, 57) + '...' : t; }]];
+  TYPES[MOD_T] = { custom: function (list) {
+    var gs = []; list.forEach(function (o) { var g = gs[gs.length - 1]; if (!g || g.d !== o.dir6) gs.push(g = { d: o.dir6, rows: [] }); g.rows.push(o); });
+    return gs.map(function (g) { return (g.d ? '\n\n    Directory: ' + g.d + '\n\n' : '') + '\n' + table(g.rows, viewCols(MODCOLS), false) + '\n'; }).join('');
+  }, table: MODCOLS, list: ['Name', 'Path', 'Description', 'ModuleType', 'Version', 'ExportedCommands'] };
+  function modPaths6(pc) { return ['C:\\Users\\' + pc.who() + '\\Documents\\WindowsPowerShell\\Modules', 'C:\\Program Files\\WindowsPowerShell\\Modules', 'C:\\WINDOWS\\system32\\WindowsPowerShell\\v1.0\\Modules']; }
+  function mods6(pc) { var f = pc.shells[pc.shells.length - 1]; return f.mods6 || (f.mods6 = {}); }
+  /* A folder's module: Name.psd1 or Name.psm1 in it, or in a folder for its newest version. */
+  function inFolder6(pc, parts, name) {
+    var d = pc.node(parts), f, v; if (!d || !d.d) return null;
+    if ((f = d.k[low(name) + '.psd1'] || d.k[low(name) + '.psm1'])) return { name: f.n.replace(/\.ps[dm]1$/i, ''), dir: d, at: pc.canon(parts), f: f };
+    v = keys(d.k).filter(function (k) { return d.k[k].d && /^\d+(\.\d+)+$/.test(k); }).sort(function (x, y) { var a = x.split('.').map(Number), b = y.split('.').map(Number), j; for (j = 0; j < 4; j++) if ((a[j] || 0) !== (b[j] || 0)) return (b[j] || 0) - (a[j] || 0); return 0; })[0];
+    return v ? inFolder6(pc, parts.concat([v]), name) : null;
+  }
+  function findMod6(pc, name) { var l = modPaths6(pc), k, hit; for (k = 0; k < l.length; k++) if ((hit = inFolder6(pc, pc.parts(l[k] + '\\' + name) || [], name))) { hit.root = l[k]; return hit; } return null; }
+  /* A manifest's settings, by name. */
+  function facts6(pc, f) { try { var s = psParse(f.text || ''), e = s[0] && s[0].els && s[0].els[0]; return e && e.e && e.e.k === 'hash' ? ev(e.e, new Ctx(pc, new Scope(), f.text, null)) : null; } catch (x) { if (x instanceof PsErr || x instanceof PsSyntax) return null; throw x; } }
+  function text6(pc, at) {      // what a module has, before it's loaded: its version, its .psm1, and the functions it would hand over
+    var man = /\.psd1$/i.test(at.f.n) ? facts6(pc, at.f) : null, root = man ? cell(man.rootmodule || man.moduletoprocess || '') : at.f.n, psm = root ? at.dir.k[low(root)] || at.dir.k[low(root) + '.psm1'] : null, all = [], keep;
+    if (psm && psm.text) psm.text.replace(/<#[\s\S]*?#>/g, '').replace(/^[ \t]*function\s+([A-Za-z_][\w-]*)/gim, function (m, n) { all.push(n); return m; });
+    keep = psm && /^\s*Export-ModuleMember\b/im.test(psm.text || '') ? (/^\s*Export-ModuleMember\s+(?:-Function\s+)?(?:@\()?([^\n)]*)/im.exec(psm.text)[1].split(',').map(function (x) { return x.trim().replace(/^['"]|['"]$/g, ''); })) : ['*'];
+    var out = function (want) { all = all.filter(function (n) { return want.some(function (w) { return wildRe(w).test(n); }); }); }; out(keep); if (man && man.functionstoexport !== undefined) out(flat(man.functionstoexport).map(cell));
+    return { man: man, psm: psm, version: man ? cell(man.moduleversion || '0.0') : '0.0', type: psm ? 'Script' : man ? 'Manifest' : 'Script', fns: all.sort(function (a, b) { return low(a) < low(b) ? -1 : 1; }) };
+  }
+  function modObj6(m) { var o = obj(MOD_T, { ModuleType: m.type, Version: m.version, Name: m.name, Path: m.path, ModuleBase: m.base, Description: m.desc || '', Author: m.author || '', ExportedFunctions: m.fns, ExportedCommands: m.fns }); o.fns6 = m.fns; o.str = m.name; o.mod6 = m; return o; }
+  function loadMod6(ctx, el, at, b) {
+    var pc = ctx.pc, t = text6(pc, at), path = pc.here(at.at.concat([at.f.n])), g = ctx.scope, m, c, stmts, fail = function (msg, cat, fq) { throw new PsErr(psErrText(ctx, el.at, el.end, 'Import-Module', msg, cat, fq + ',Microsoft.PowerShell.Commands.ImportModuleCommand')); };
+    while (g.parent) g = g.parent;
+    if (/\.psd1$/i.test(at.f.n) && !t.man) fail('The module manifest \'' + path + '\' could not be processed because it is not a valid Windows PowerShell module manifest file.', 'InvalidData: (:) [Import-Module], ParseException', 'Modules_InvalidManifest');
+    m = { name: at.name, version: t.version, type: t.type, base: pc.here(at.at), path: t.psm ? pc.here(at.at.concat([t.psm.n])) : path, scope: new Scope(g), fns: [], only: null, desc: t.man ? cell(t.man.description || '') : '', author: t.man ? cell(t.man.author || '') : '' };
+    if (t.man && !t.psm && (t.man.rootmodule || t.man.moduletoprocess)) fail('The module to process \'' + cell(t.man.rootmodule || t.man.moduletoprocess) + '\', listed in field \'ModuleToProcess/RootModule\' of module manifest \'' + path + '\' was not processed because no valid module was found in any module directory.', 'ResourceUnavailable: (' + at.name + ':String) [Import-Module], PSInvalidOperationException', 'Modules_ModuleFileNotFound');
+    if (t.psm) {
+      if (pc.policyNow() === 'Restricted') fail('File ' + m.path + ' cannot be loaded because running scripts is disabled on this system. For more information, see about_Execution_Policies at https:/go.microsoft.com/fwlink/?LinkID=135170.', 'SecurityError: (:) [Import-Module], PSSecurityException', 'UnauthorizedAccess');
+      if (b.Verbose) ctx.items.push({ _host: 'VERBOSE: Loading module from path \'' + m.path + '\'.' });
+      c = new Ctx(pc, m.scope, t.psm.text || '', m.path); c.mod6 = m; c.items = [];
+      try { stmts = psParse(t.psm.text || ''); } catch (e) { if (e instanceof PsSyntax) throw new PsErr(parseErrText(c, e)); throw e; }
+      try { runBody(stmts, c); } finally { c.items.forEach(function (x) { ctx.items.push(x); }); }
+      keys(m.scope.vars).filter(function (k) { return /^function:/.test(k); }).forEach(function (k) { var f = m.scope.vars[k]; f.mod6 = m; if ((!m.only || m.only.some(function (w) { return wildRe(w).test(f.name); })) && (!t.man || t.man.functionstoexport === undefined || flat(t.man.functionstoexport).some(function (w) { return wildRe(cell(w)).test(f.name); }))) m.fns.push(f.name); });
+      m.fns.sort(function (x, y) { return low(x) < low(y) ? -1 : 1; });
+      m.fns.forEach(function (n) { if (b.Verbose) ctx.items.push({ _host: 'VERBOSE: Importing function \'' + n + '\'.' }); g.set('function:' + n, m.scope.get('function:' + low(n))); });
+    }
+    mods6(pc)[low(m.name)] = m;
+    if (!b.DisableNameChecking && !b.quiet && m.fns.some(function (n) { return /-/.test(n) && !verbs6.some(function (v) { return low(v[0]) === low(n.split('-')[0]); }); })) ctx.items.push({ _host: wrapText('WARNING: The names of some imported commands from the module \'' + m.name + '\' include unapproved verbs that might make them less discoverable. To find the commands with unapproved verbs, run the Import-Module command again with the Verbose parameter. For a list of approved verbs, type Get-Verb.', WRAP) });
+    return m;
+  }
+  function dropMod6(pc, m, g) { while (g.parent) g = g.parent; m.fns.forEach(function (n) { var k = 'function:' + low(n); if (g.vars[k] && g.vars[k].mod6 === m) delete g.vars[k]; }); delete mods6(pc)[low(m.name)]; }
+  /* A name nothing here answers to: if a module in one of the usual folders has it, PowerShell loads the module there and then. */
+  function auto6(name, ctx, el) {
+    var pc = ctx.pc, l = modPaths6(pc), k, hit = null; if (!/^[a-z_][\w-]*$/.test(name)) return undefined;
+    for (k = 0; k < l.length && !hit; k++) { var d = pc.node(pc.parts(l[k]) || []); if (d && d.d) keys(d.k).forEach(function (n) { if (hit || !d.k[n].d || mods6(pc)[n]) return; var at = findMod6(pc, n); if (at && text6(pc, at).fns.some(function (f) { return low(f) === name; })) hit = at; }); }
+    if (!hit) return undefined;
+    try { loadMod6(ctx, el, hit, { quiet: true }); } catch (e) {
+      if (!(e instanceof PsErr)) throw e;
+      throw new PsErr(psErrText(ctx, el.at, el.at + el.name.length, el.name, 'The \'' + el.name + '\' command was found in the module \'' + hit.name + '\', but the module could not be loaded. For more information, run \'Import-Module ' + hit.name + '\'.', 'ObjectNotFound: (' + el.name + ':String) [], CommandNotFoundException', 'CouldNotAutoloadMatchingModule'));
+    }
+    return ctx.scope.get('function:' + name);
+  }
+  def('Import-Module', 'c', { pos: ['Name'], named: ['Function', 'RequiredVersion', 'MinimumVersion', 'Prefix', 'Scope', 'ErrorVariable'], sw: ['Force', 'PassThru', 'Global', 'DisableNameChecking', 'NoClobber'] }, function (el, ctx, input) {
+    var b = bind(el, this.spec, ctx), pc = ctx.pc, out = [];
+    (b.Name === undefined ? input : flat(b.Name)).forEach(function (x) {
+      var n = cell(isObj(x) ? x.str : x), at = null, parts, d, was, base, m;
+      if (/[\\\/]/.test(n)) { parts = pc.psParts(n); d = parts && pc.node(parts); if (d && d.d) at = inFolder6(pc, parts, d.n || parts[parts.length - 1]); else if (d && /\.ps[dm1]1?$/i.test(d.n)) at = { name: d.n.replace(/\.\w+$/, ''), dir: pc.node(parts.slice(0, -1)), at: pc.canon(parts.slice(0, -1)), f: d }; }
+      else at = findMod6(pc, n);
+      if (!at && MODS6.some(function (z) { return low(z[1]) === low(n); })) return;
+      if (!at) return ctx.error(el, 'The specified module \'' + n + '\' was not loaded because no valid module file was found in any module directory.', 'ResourceUnavailable: (' + n + ':String) [Import-Module], FileNotFoundException', 'Modules_ModuleNotFound,Microsoft.PowerShell.Commands.ImportModuleCommand');
+      was = mods6(pc)[low(at.name)]; if (was && !b.Force) { if (b.PassThru) out.push(modObj6(was)); return; }
+      if (was) dropMod6(pc, was, ctx.scope); m = loadMod6(ctx, el, at, b); if (b.PassThru) out.push(modObj6(m));
+    });
+    return out;
+  });
+  var MODS6 = [['Manifest', 'Microsoft.PowerShell.Management', '3.1.0.0', ['Add-Computer', 'Add-Content', 'Checkpoint-Computer', 'Clear-Content', 'Clear-EventLog']], ['Manifest', 'Microsoft.PowerShell.Utility', '3.1.0.0', ['Add-Member', 'Add-Type', 'Clear-Variable', 'Compare-Object', 'ConvertFrom-Csv']], ['Script', 'PSReadline', '2.0.0', ['Get-PSReadLineKeyHandler', 'Get-PSReadLineOption', 'Remove-PSReadLineKeyHandler']]];
+  def('Get-Module', 'c', { pos: ['Name'], named: ['FullyQualifiedName', 'PSSession'], sw: ['ListAvailable', 'All', 'Refresh'] }, function (el, ctx) {
+    var b = bind(el, this.spec, ctx), pc = ctx.pc, some = function (n) { return b.Name === undefined || names(b.Name).some(function (w) { return wildRe(w).test(n); }); }, out = [];
+    if (b.ListAvailable) {
+      modPaths6(pc).forEach(function (p) { var d = pc.node(pc.parts(p) || []); if (d && d.d) keys(d.k).sort().forEach(function (k) { var at = d.k[k].d && findMod6(pc, k), t, o; if (!at || !some(at.name)) return; t = text6(pc, at); o = modObj6({ name: at.name, version: t.version, type: t.type, base: pc.here(at.at), path: pc.here(at.at.concat([at.f.n])), fns: t.fns, desc: t.man ? cell(t.man.description || '') : '', author: t.man ? cell(t.man.author || '') : '' }); o.dir6 = p; out.push(o); }); });
+      return b.Name === undefined ? out.concat(['(The practice PC lists the modules you’ve added. A real PC lists Windows’ own as well, and there are dozens.)']) : out;
+    }
+    out = MODS6.map(function (m) { return modObj6({ type: m[0], name: m[1], version: m[2], fns: m[3], path: 'C:\\WINDOWS\\system32\\WindowsPowerShell\\v1.0\\Modules\\' + m[1] + '\\' + m[1] + '.psd1', base: 'C:\\WINDOWS\\system32\\WindowsPowerShell\\v1.0\\Modules\\' + m[1] }); }).concat(keys(mods6(pc)).map(function (k) { return modObj6(mods6(pc)[k]); }));
+    return out.filter(function (o) { return some(o.p.Name); }).sort(byName6);
+  });
+  def('Remove-Module', 'c', { pos: ['Name'], named: ['ModuleInfo', 'FullyQualifiedName'], sw: ['Force'] }, function (el, ctx, input) {
+    var b = bind(el, this.spec, ctx), pc = ctx.pc;
+    (b.Name === undefined ? input.map(function (x) { return x && x.str || cell(x); }) : names(b.Name)).forEach(function (n) {
+      var hit = keys(mods6(pc)).filter(function (k) { return wildRe(n).test(mods6(pc)[k].name); }); hit.forEach(function (k) { dropMod6(pc, mods6(pc)[k], ctx.scope); });
+      if (!hit.length && !/[*?]/.test(n)) ctx.error(el, 'No modules were removed. Verify that the specification of modules to remove is correct and those modules exist in the runspace.', 'ResourceUnavailable: (:) [Remove-Module], InvalidOperationException', 'Modules_NoModulesRemoved,Microsoft.PowerShell.Commands.RemoveModuleCommand');
+    });
+    return [];
+  });
+  def('Export-ModuleMember', 'c', { pos: ['Function'], named: ['Variable', 'Alias', 'Cmdlet'] }, function (el, ctx) {
+    var b = bind(el, this.spec, ctx); if (!ctx.mod6) ctx.stop(el, 'The Export-ModuleMember cmdlet can only be called from inside a module.', 'PermissionDenied: (:) [Export-ModuleMember], InvalidOperationException', 'Modules_CanOnlyExecuteExportModuleMemberInsideAModule,Microsoft.PowerShell.Commands.ExportModuleMemberCommand');
+    ctx.mod6.only = (ctx.mod6.only || []).concat(b.Function === undefined ? [] : names(b.Function)); return [];
+  });
+  var guid6 = function (t) { var h = sha256('loop module ' + t).toLowerCase(); return h.slice(0, 8) + '-' + h.slice(8, 12) + '-4' + h.slice(13, 16) + '-a' + h.slice(17, 20) + '-' + h.slice(20, 32); };
+  def('New-ModuleManifest', 'c', { pos: ['Path'], named: ['RootModule', 'ModuleVersion', 'Author', 'CompanyName', 'Copyright', 'Description', 'FunctionsToExport', 'CmdletsToExport', 'VariablesToExport', 'AliasesToExport', 'PowerShellVersion', 'Guid', 'Tags', 'ProjectUri', 'LicenseUri', 'RequiredModules'], sw: ['PassThru'] }, function (el, ctx) {
+    var b = bind(el, this.spec, ctx), pc = ctx.pc; if (b.Path === undefined) asks6(ctx, 'New-ModuleManifest', [{ v: 'Path' }], function (p, v) { b.Path = v; });
+    var path = cell(b.Path), parts = pc.psParts(path), q = function (v) { return '\'' + cell(v).replace(/'/g, '\'\'') + '\''; }, list = function (v) { var l = flat(v); return l.length ? l.map(q).join(', ') : '@()'; }, who = b.Author === undefined ? pc.who() : cell(b.Author), name = parts ? parts[parts.length - 1].replace(/\.psd1$/i, '') : path;
+    if (!/\.psd1$/i.test(path)) ctx.stop(el, 'Cannot process argument \'Path\' because the value of argument \'' + path + '\' is not valid. The value must have a .psd1 file name extension. Change the value of argument \'Path\' and run the operation again.', 'InvalidArgument: (:) [New-ModuleManifest], PSArgumentException', 'InvalidArgument,Microsoft.PowerShell.Commands.NewModuleManifestCommand');
+    if (!room6(el, ctx, parts, null, 'NewItemUnauthorizedAccessError')) return [];
+    var line = function (say, k, v, given) { return ['# ' + say, given === false ? '# ' + k + ' = \'\'' : k + ' = ' + v, '']; };
+    var t = ['#', '# Module manifest for module \'' + name + '\'', '#', '# Generated by: ' + who, '#', '# Generated on: ' + TODAY, '#', '', '@{', ''].concat(line('Script module or binary module file associated with this manifest.', 'RootModule', q(b.RootModule || ''), b.RootModule !== undefined), line('Version number of this module.', 'ModuleVersion', q(b.ModuleVersion === undefined ? '1.0' : b.ModuleVersion)), line('ID used to uniquely identify this module', 'GUID', q(b.Guid === undefined ? guid6(name) : b.Guid)), line('Author of this module', 'Author', q(who)),
+      line('Company or vendor of this module', 'CompanyName', q(b.CompanyName === undefined ? 'Unknown' : b.CompanyName)), line('Copyright statement for this module', 'Copyright', q(b.Copyright === undefined ? '(c) ' + TODAY.slice(6) + ' ' + who + '. All rights reserved.' : b.Copyright)), line('Description of the functionality provided by this module', 'Description', q(b.Description || ''), b.Description !== undefined), line('Minimum version of the Windows PowerShell engine required by this module', 'PowerShellVersion', q(b.PowerShellVersion || ''), b.PowerShellVersion !== undefined),
+      line('Functions to export from this module', 'FunctionsToExport', list(b.FunctionsToExport === undefined ? '*' : b.FunctionsToExport)), line('Cmdlets to export from this module', 'CmdletsToExport', list(b.CmdletsToExport === undefined ? '*' : b.CmdletsToExport)), line('Variables to export from this module', 'VariablesToExport', list(b.VariablesToExport === undefined ? '*' : b.VariablesToExport)), line('Aliases to export from this module', 'AliasesToExport', list(b.AliasesToExport === undefined ? '*' : b.AliasesToExport)), ['}']);
+    if (b.WhatIf) return [{ _host: 'What if: Performing the operation "Creating the ' + q(pc.here(parts)) + ' module manifest file." on target "' + pc.here(parts) + '".' }];
+    pc.writeFile(pc.here(parts), t.join('\n') + '\n', false); return [];
+  });
+  def('Test-ModuleManifest', 'c', { pos: ['Path'] }, function (el, ctx, input) {
+    var b = bind(el, this.spec, ctx), pc = ctx.pc, out = [];
+    (b.Path === undefined ? paths6(input) : names(b.Path)).forEach(function (p) {
+      var parts = pc.psParts(p), f = parts && pc.node(parts), t, at; if (!f || f.d) return pathErr(ctx, el, parts ? pc.here(parts) : p);
+      at = { name: f.n.replace(/\.psd1$/i, ''), dir: pc.node(parts.slice(0, -1)), at: pc.canon(parts.slice(0, -1)), f: f }; t = text6(pc, at);
+      if (!t.man) ctx.stop(el, 'The module manifest \'' + pc.here(parts) + '\' could not be processed because it is not a valid Windows PowerShell module manifest file.', 'InvalidData: (:) [Test-ModuleManifest], ParseException', 'Modules_InvalidManifest,Microsoft.PowerShell.Commands.TestModuleManifestCommand');
+      if (t.man.rootmodule && !t.psm) ctx.error(el, 'The specified RootModule entry \'' + cell(t.man.rootmodule) + '\' in the module manifest \'' + pc.here(parts) + '\' is invalid. Try again after updating this entry with valid values.', 'ObjectNotFound: (:) [Test-ModuleManifest], PSInvalidOperationException', 'Modules_InvalidRootModuleInModuleManifest,Microsoft.PowerShell.Commands.TestModuleManifestCommand');
+      out.push(modObj6({ name: at.name, version: t.version, type: t.type, base: pc.here(at.at), path: pc.here(parts), fns: t.fns, desc: cell(t.man.description || ''), author: cell(t.man.author || '') }));
+    });
+    return out;
+  });
+
+  /* ── the PowerShell Gallery ── three real modules, at a version that stands still. Their insides aren't here. */
+  var GALLERY6 = [['ImportExcel', '7.8.10', 'PowerShell module to import/export Excel spreadsheets, without Excel', ['Export-Excel', 'Import-Excel']], ['Pester', '5.7.1', 'Pester provides a framework for running BDD style Tests to execute and validate PowerShell commands', ['Describe', 'Invoke-Pester', 'It', 'Should']], ['PSScriptAnalyzer', '1.24.0', 'PSScriptAnalyzer provides script analysis and checks for potential code defects in the scripts', ['Get-ScriptAnalyzerRule', 'Invoke-Formatter', 'Invoke-ScriptAnalyzer']]];
+  var GAL_T = 'Microsoft.PowerShell.Commands.PSRepositoryItemInfo', GALNOTE6 = '(The practice PC’s Gallery has three modules. The real one has many thousands.)';
+  TYPES[GAL_T] = { table: [['Version', 10, '', 'Version'], ['Name', 20, '', 'Name'], ['Repository', 12, '', 'Repository'], ['Description', null, '', function (o) { var t = o.p.Description; return t.length > 70 ? t.slice(0, 67) + '...' : t; }]], list: ['Name', 'Version', 'Type', 'Description', 'Repository'] };
+  var galObj6 = function (g) { var o = obj(GAL_T, { Name: g[0], Version: g[1], Type: 'Module', Description: g[2], Repository: 'PSGallery' }); o.str = g[0]; return o; };
+  var galFind6 = function (el, ctx, list) {
+    var out = []; list.forEach(function (n) { var h = GALLERY6.filter(function (g) { return wildRe(n).test(g[0]); }); if (!h.length && !/[*?]/.test(n)) throw new PsErr(wrapText('PackageManagement\\Find-Package : No match was found for the specified search criteria and module name \'' + n + '\'. Try Get-PSRepository to see all available registered module repositories.', WRAP) + '\n    + CategoryInfo          : ObjectNotFound: (Microsoft.Power...ets.FindPackage:FindPackage) [Find-Package], Exception\n    + FullyQualifiedErrorId : NoMatchFoundForCriteria,Microsoft.PowerShell.PackageManagement.Cmdlets.FindPackage'); out = out.concat(h); }); return out;
+  };
+  MODS.get = ['Function', 'PowerShellGet', '1.0.0.1'];
+  def('Find-Module', 'get', { pos: ['Name'], named: ['Repository', 'Tag', 'Filter', 'Command', 'RequiredVersion', 'MinimumVersion'], sw: ['AllVersions', 'IncludeDependencies'] }, function (el, ctx) {
+    var b = bind(el, this.spec, ctx); if (!ctx.pc.net.cable) ctx.stop(el, 'Unable to resolve package source \'https://www.powershellgallery.com/api/v2\'.', 'ResourceUnavailable: (:) [Find-Module], WebException', 'SourceNotFound,Find-Module');
+    if (b.Name === undefined) return GALLERY6.map(galObj6).concat([GALNOTE6]); var l = names(b.Name); return galFind6(el, ctx, l).map(galObj6).concat(l.some(function (n) { return /[*?]/.test(n); }) ? [GALNOTE6] : []);
+  });
+  def('Install-Module', 'get', { pos: ['Name'], named: ['Scope', 'Repository', 'RequiredVersion', 'MinimumVersion'], sw: ['Force', 'AllowClobber', 'SkipPublisherCheck', 'AcceptLicense'] }, function (el, ctx, input) {
+    var b = bind(el, this.spec, ctx), pc = ctx.pc, mine = b.Scope !== undefined && /^currentuser$/i.test(cell(b.Scope)), root = modPaths6(pc)[mine ? 0 : 1], out = [];
+    if (b.Scope !== undefined && !/^(currentuser|allusers)$/i.test(cell(b.Scope))) ctx.stop(el, 'Cannot validate argument on parameter \'Scope\'. The argument "' + cell(b.Scope) + '" does not belong to the set "CurrentUser,AllUsers" specified by the ValidateSet attribute. Supply an argument that is in the set and then try the command again.', 'InvalidData: (:) [Install-Module], ParameterBindingValidationException', 'ParameterArgumentValidationError,Install-Module');
+    if (!mine && !pc.admin) ctx.stop(el, 'Administrator rights are required to install modules in \'' + modPaths6(pc)[1] + '\'. Log on to the computer with an account that has Administrator rights, and then try again, or install \'' + modPaths6(pc)[0] + '\' by adding "-Scope CurrentUser" to your command. You can also try running the Windows PowerShell session with elevated rights (Run as Administrator).', 'InvalidArgument: (:) [Install-Module], ArgumentException', 'InstallModuleNeedsCurrentUserScopeParameterForNonAdminUser,Install-Module');
+    galFind6(el, ctx, b.Name === undefined ? input.map(function (x) { return x && x.str || cell(x); }) : names(b.Name)).forEach(function (g) {
+      if (inFolder6(pc, pc.parts(root + '\\' + g[0]) || [], g[0]) && !b.Force) return;
+      if (b.WhatIf) { out.push({ _host: 'What if: Performing the operation "Install-Module" on target "Version \'' + g[1] + '\' of module \'' + g[0] + '\'".' }); return; }
+      if (!b.Force) {
+        out.push({ _host: '\nUntrusted repository\n' + wrapText('You are installing the modules from an untrusted repository. If you trust this repository, change its InstallationPolicy value by running the Set-PSRepository cmdlet. Are you sure you want to install the modules from \'PSGallery\'?', WRAP) });
+        var ask = CHOICES + 'N"): ', a; try { a = answer6(ctx, ask); } catch (e) { if (e instanceof Wait6) e.out = out.slice(); throw e; } out.push({ _host: ask + a }); if (!/^(y|yes|a|yes to all)$/.test(low(a.trim()))) return;
+      }
+      var p = pc.parts(root + '\\' + g[0] + '\\' + g[1]), k; for (k = 2; k <= p.length; k++) if (!pc.node(p.slice(0, k))) pc.node(p.slice(0, k - 1)).k[low(p[k - 1])] = D(p[k - 1], [], { t: TODAY + '  ' + NOW });
+      pc.writeFile(root + '\\' + g[0] + '\\' + g[1] + '\\' + g[0] + '.psd1', '@{\nRootModule = \'' + g[0] + '.psm1\'\nModuleVersion = \'' + g[1] + '\'\nDescription = \'' + g[2] + '\'\nFunctionsToExport = ' + g[3].map(function (f) { return '\'' + f + '\''; }).join(', ') + '\n}\n', false);
+      pc.writeFile(root + '\\' + g[0] + '\\' + g[1] + '\\' + g[0] + '.psm1', g[3].map(function (f) { return 'function ' + f + ' {\n    \'(The practice PC has this module’s name and version, but not its insides. On a real PC, this command works.)\'\n}'; }).join('\n') + '\n', false);
+    });
+    return out;
+  });
+  def('Get-InstalledModule', 'get', { pos: ['Name'], named: ['RequiredVersion'], sw: ['AllVersions'] }, function (el, ctx) {
+    var b = bind(el, this.spec, ctx), pc = ctx.pc, has = GALLERY6.filter(function (g) { return findMod6(pc, g[0]); });
+    return (b.Name === undefined ? has : has.filter(function (g) { return names(b.Name).some(function (w) { return wildRe(w).test(g[0]); }); })).map(galObj6);
+  });
+
+  /* What Level 3 adds to where the PC ends up: how a task starts, not just what it runs. */
+  var how6 = function (t) { var s = t.set6 || SET6; return { days: t.type.trim() + ', ' + t.days, dir: low(t.dir || ''), late: !!s.late, battery: !!s.battery, keep: !!s.keep, wake: !!s.wake }; };
+  var shapeWas6 = shape; shape = function (sim) { var o = shapeWas6(sim); if (sim.lang6) { keys(o.files).forEach(function (p) { if (/\.psd1$/.test(p) && o.files[p].text) { var n = sim.node(sim.parts(p) || []), h = n && facts6(sim, n); if (h) o.files[p] = { n: n.n, size: 0, text: 'RootModule ' + cell(h.rootmodule || '') + '\nModuleVersion ' + cell(h.moduleversion || '') + '\nFunctionsToExport ' + flat(h.functionstoexport === undefined ? [] : h.functionstoexport).map(cell).sort().join(', ') + '\n' }; } });
+      o.how6 = {}; sim.tasks.forEach(function (t) { o.how6[low(t.path + t.name)] = { n: t.name, h: how6(t), r: t.result }; }); } return o; };
+  var differWas6 = differ; differ = function (got, want, start, where) {
+    var m = differWas6(got, want, start, where), k, g, w; if (m || !want.how6 || !got.how6) return m;
+    for (k in want.how6) {
+      g = got.how6[k]; w = want.how6[k]; if (!g || same(g, w)) continue; g = g.h; w = w.h;
+      if (g.days !== w.days) return 'The task "' + got.how6[k].n + '" doesn’t start on the right days. Its trigger should be ' + w.days.replace(/, N\/A$/, '').replace(/^Daily, Every 1 day\(s\)$/, 'every day').toLowerCase() + '.';
+      if (g.dir !== w.dir) return w.dir ? 'The task "' + got.how6[k].n + '" should run in ' + w.dir + ': `-WorkingDirectory` on its action.' : 'The task "' + got.how6[k].n + '" was given a folder to run in, and that wasn’t asked for.';
+      if (g.late !== w.late) return w.late ? 'If the PC is off at the time, the task "' + got.how6[k].n + '" is missed. `-StartWhenAvailable` in its settings starts it as soon as it can.' : 'The task "' + got.how6[k].n + '" has `-StartWhenAvailable`, and that wasn’t asked for.';
+      if (g.battery !== w.battery) return w.battery ? 'The task "' + got.how6[k].n + '" won’t start on battery yet: `-AllowStartIfOnBatteries` in its settings.' : 'The task "' + got.how6[k].n + '" has `-AllowStartIfOnBatteries`, and that wasn’t asked for.';
+      if (!same(g, w)) return 'The task "' + got.how6[k].n + '" has settings that weren’t asked for, or is missing one that was.';
+      if (got.how6[k].r !== want.how6[k].r) return want.how6[k].r === 0 ? 'The task "' + got.how6[k].n + '" hasn’t run and finished well yet: its last result is ' + got.how6[k].r + ', and should be 0.' : got.how6[k].r === 267011 ? 'The task "' + got.how6[k].n + '" hasn’t been run yet. `Start-ScheduledTask` runs it now.' : 'The task "' + got.how6[k].n + '" was run, and that wasn’t asked for yet.';
+    }
+    return '';
+  };
+
+  /* What Level 3's cmdlets are for, and how they're typed. */
+  var SYN3 = { 'New-TimeSpan': 'Creates a TimeSpan object.', 'Write-Verbose': 'Writes text to the verbose message stream.', 'Write-Error': 'Writes an object to the error stream.', 'Get-Verb': 'Gets approved PowerShell verbs.', 'Import-Module': 'Adds modules to the current session.', 'Get-Module': 'List the modules imported in the current session or that can be imported from the PSModulePath.', 'Remove-Module': 'Removes modules from the current session.',
+    'Export-ModuleMember': 'Specifies the module members that are exported.', 'New-ModuleManifest': 'Creates a new module manifest.', 'Test-ModuleManifest': 'Verifies that a module manifest file accurately describes the contents of a module.', 'Find-Module': 'Finds modules in a repository that match specified criteria.', 'Install-Module': 'Downloads one or more modules from a repository, and installs them on the local computer.', 'Get-InstalledModule': 'Gets a list of modules on the computer that were installed by PowerShellGet.',
+    'Out-String': 'Sends objects to the host as a series of strings.', 'New-ScheduledTaskAction': 'Creates a scheduled task action.', 'New-ScheduledTaskTrigger': 'Creates a scheduled task trigger object.', 'New-ScheduledTaskSettingsSet': 'Creates a new scheduled task settings object.', 'Register-ScheduledTask': 'Registers a scheduled task definition on a local computer.', 'Unregister-ScheduledTask': 'Unregisters a scheduled task.', 'Set-ScheduledTask': 'Modifies a scheduled task.' };
+  keys(SYN3).forEach(function (k) { SYN[k] = SYN3[k]; CMDLETS[low(k)].only6 = true; });      // the IT support course's PC goes on without them
+  HELP6['New-TimeSpan'] = ['[[-Start] <DateTime>] [[-End] <DateTime>] | [-Days <Int32>] [-Hours <Int32>] [-Minutes <Int32>] [-Seconds <Int32>]', ['From one day to another', '(New-TimeSpan -Start 2026-12-01 -End 2026-12-25).Days', 'With no -End, it counts to now.'], ['A length of time', 'New-TimeSpan -Hours 2', '']];
+  HELP6['Write-Verbose'] = ['[-Message] <String>', ['A message for whoever asks', 'Write-Verbose "Looking in Downloads"', 'Shows nothing, unless the function it’s in was run with -Verbose.']];
+  HELP6['Write-Error'] = ['[-Message] <String> [-Category <ErrorCategory>] [-ErrorId <String>] [-TargetObject <Object>]', ['An error that doesn’t stop the rest', 'Write-Error "There’s no list.txt here"', 'Use throw for one that does.']];
+  HELP6['Get-Verb'] = ['[[-Verb] <String[]>]', ['Is there an approved verb like this?', 'Get-Verb re*', '']];
+  HELP6['Import-Module'] = ['[-Name] <String[]> [-Force] [-PassThru] [-Prefix <String>]', ['A module in this folder', 'Import-Module .\\SamTools.psm1', 'By name alone, it looks in the folders in $env:PSModulePath.'], ['You’ve changed the file', 'Import-Module .\\SamTools.psm1 -Force', 'Without -Force, a module that’s already loaded isn’t read again.']];
+  HELP6['Get-Module'] = ['[[-Name] <String[]>] [-ListAvailable]', ['What’s loaded in this window?', 'Get-Module', ''], ['What could be?', 'Get-Module -ListAvailable', 'Looks in the folders in $env:PSModulePath.']];
+  HELP6['Remove-Module'] = ['[-Name] <String[]> [-Force]', ['Unload a module', 'Remove-Module SamTools', 'The files stay where they are.']];
+  HELP6['Export-ModuleMember'] = ['[[-Function] <String[]>] [-Variable <String[]>] [-Alias <String[]>]', ['Only these two', 'Export-ModuleMember -Function Get-Size, Measure-Folder', 'Goes at the bottom of a .psm1 file. Every other function in it stays private.']];
+  HELP6['New-ModuleManifest'] = ['[-Path] <String> [-RootModule <String>] [-ModuleVersion <Version>] [-Author <String>] [-Description <String>] [-FunctionsToExport <String[]>]', ['A module’s facts, in a file', 'New-ModuleManifest SamTools.psd1 -RootModule SamTools.psm1 -ModuleVersion 1.0.0', '']];
+  HELP6['Test-ModuleManifest'] = ['[-Path] <String>', ['Is it right?', 'Test-ModuleManifest SamTools.psd1', 'Says so if a file it names isn’t there.']];
+  HELP6['Find-Module'] = ['[[-Name] <String[]>] [-Repository <String[]>] [-Tag <String[]>]', ['Look one up', 'Find-Module ImportExcel', 'Finding a module doesn’t install it.']];
+  HELP6['Install-Module'] = ['[-Name] <String[]> [-Scope <String>] [-RequiredVersion <String>] [-Force]', ['Just for you', 'Install-Module ImportExcel -Scope CurrentUser', 'Without -Scope CurrentUser, it needs an administrator.']];
+  HELP6['Get-InstalledModule'] = ['[[-Name] <String[]>]', ['What came from the Gallery?', 'Get-InstalledModule', '']];
+  HELP6['New-ScheduledTaskAction'] = ['[-Execute] <String> [[-Argument] <String>] [[-WorkingDirectory] <String>]', ['Run a script', 'New-ScheduledTaskAction -Execute powershell.exe -Argument "-NoProfile -File C:\\Tools\\tidy.ps1"', '-Execute is the program, and -Argument is what comes after its name.']];
+  HELP6['New-ScheduledTaskTrigger'] = ['-At <DateTime> -Daily | -Weekly -DaysOfWeek <DayOfWeek[]> | -Once | -AtLogOn | -AtStartup', ['Every evening', 'New-ScheduledTaskTrigger -Daily -At 6pm', ''], ['On Fridays', 'New-ScheduledTaskTrigger -Weekly -DaysOfWeek Friday -At 16:30', '']];
+  HELP6['New-ScheduledTaskSettingsSet'] = ['[-StartWhenAvailable] [-AllowStartIfOnBatteries] [-DontStopIfGoingOnBatteries] [-WakeToRun] [-ExecutionTimeLimit <TimeSpan>]', ['Catch up if the PC was off', 'New-ScheduledTaskSettingsSet -StartWhenAvailable', '']];
+  HELP6['Register-ScheduledTask'] = ['[-TaskName] <String> [-Action] <CimInstance[]> [[-Trigger] <CimInstance[]>] [[-Settings] <CimInstance>] [-Description <String>] [-Force]', ['Put it on the schedule', 'Register-ScheduledTask Tidy -Action $do -Trigger $when', 'Make $do and $when first. -Force replaces a task of the same name.']];
+  HELP6['Out-String'] = ['[-InputObject <Object>] [-Stream]', ['What would be shown, as text', '$text = Get-ChildItem | Out-String', 'One string, with the lines in it. -Stream gives a string for each line.']];
+  HELP6['Unregister-ScheduledTask'] = ['[-TaskName] <String[]> [-Confirm]', ['Take it off the schedule', 'Unregister-ScheduledTask Tidy', 'Asks first. -Confirm:$false doesn’t.']];
+  var HELPOBJ6 = 'HelpInfoShort'; TYPES[HELPOBJ6] = { custom: function (list) { return list.map(function (o) { return o.text6; }).join('\n'); }, table: [['Name', null, '', 'Name'], ['Synopsis', null, '', 'Synopsis']], list: ['Name', 'Synopsis'] };
+
   /* ── set-ups ── */
   var DL6 = [['Windows11.iso', 6291456000, '14/03/2026  19:40'], ['team-video.mp4', 1468006400, '27/11/2026  12:10'], ['old-setup.exe', 92274688, '03/02/2026  08:55'], ['beach-01.jpg', 4404019, '18/08/2026  15:02'], ['beach-02.jpg', 3984588, '18/08/2026  15:04'], ['beach-03.jpg', 5138022, '19/08/2026  11:31'],
     ['invoice-1043.pdf', 90112, '04/12/2026  09:12'], ['invoice-1044.pdf', 87040, '07/12/2026  16:20'], ['boarding-pass.pdf', 214016, '12/08/2026  21:07'], ['team-list.csv', 0, '08/12/2026  10:05', 'Name,Team,Extension\nJo Patel,Front Desk,2015\nAlex Reid,Accounts,2032\nSam Hill,Front Desk,2041\nPriya Shah,Accounts,2033\n'], ['jingle.mp3', 5452595, '30/11/2026  17:45']];
@@ -5121,7 +5727,7 @@ var LOOP_WIN = (function () {
     var m, d;
     if (line === '@files') { d = this.node(['C:', 'Users', 'Sam', 'Downloads']); d.k = {}; DL6.forEach(function (f) { d.k[low(f[0])] = F(f[0], f[1], f[3] ? { t: f[2], text: f[3] } : { t: f[2] }); }); return true; }
     if ((m = /^@text\s+([^|]+?)\s*\|(?:\s*(\d\d\/\d\d\/\d{4}) +(\d\d:\d\d)\s*\|)?\s?(.*)$/.exec(line))) { var p = this.parts(m[1]), up = this.node(p.slice(0, -1)); if (!up) throw new Error('setup: no folder for ' + m[1]); up.k[low(p[p.length - 1])] = F(p[p.length - 1], 0, { t: m[2] ? m[2] + '  ' + m[3] : '07/12/2026  14:30', text: m[4].replace(/\\n/g, '\n') + '\n' }); return true; }
-    if ((m = /^@script\s+(\S+\.ps1)(.*)$/.exec(line))) { this.script6 = { name: m[1], args: m[2].trim() }; return true; }
+    if ((m = /^@script\s+(\S+\.psm?1)(.*)$/.exec(line))) { this.script6 = { name: m[1], args: m[2].trim() }; return true; }
     if (line === '@lang') { this.lang6 = true; return true; }
     return false;
   };
@@ -5130,7 +5736,12 @@ var LOOP_WIN = (function () {
   PC.prototype.runScript6 = function (code) {
     var s = this.script6, at = this.cwd, dir = this.node(at), line = '.\\' + s.name + (s.args ? ' ' + s.args : ''), prompt = this.prompt(), out, f = F(s.name, 0, { t: TODAY + '  ' + NOW, text: code.replace(/\s+$/, '') + '\n' });
     f.mine = true; dir.k[low(s.name)] = f; if (this.policyNow() === 'Restricted') this.policy.CurrentUser = this.start.policyWas6 = 'RemoteSigned';
+    if (/\.psm1$/i.test(s.name)) {      // a module: it's saved and imported, then the command after its name is run
+      var ls = ['Import-Module .\\' + s.name + ' -Force'].concat(s.args || []), scr = '', os = [], k; for (k = 0; k < ls.length; k++) { scr += prompt + ls[k] + '\n'; out = this.exec(ls[k]); this.start = this.start || shape(this); if (out) scr += out + '\n'; os.push(out || ''); if (this.err && !k) break; }
+      return { screen: scr + this.prompt(), err: this.err, sim: this, outs: os, said: os.map(function () { return false; }), ask: false, hide: false, blank: false, closed: this.closed, pend: null };
+    }
     out = this.exec(line); this.start = this.start || shape(this);
+    if (this.pending && this.lang6) { this.pending = null; out += '\n\n(PowerShell is waiting here for an answer, and a script in the editor can’t be given one. Give the setting on the line instead.)'; }
     return { screen: prompt + line + (out ? '\n' + out : '') + '\n' + this.prompt(), err: this.err, sim: this, outs: [out || ''], said: [false], ask: false, hide: false, blank: false, closed: this.closed, pend: null };
   };
 
@@ -5244,7 +5855,7 @@ var LOOP_WIN = (function () {
   /* A command run in an administrator's prompt (for open projects' checks and `verify`), leaving the console as it was. */
   PC.prototype.probe = function (line) {
     var keep = [this.admin, this.cwd, this.pending, this.err, this.line, this.keys.slice()], out;
-    this.admin = true; this.pending = null;
+    this.admin = this.lang6 ? keep[0] : true; this.pending = null;      // the PowerShell course looks as Sam does, whose folders these are
     out = this.exec(line);
     this.admin = keep[0]; this.cwd = keep[1]; this.pending = keep[2]; this.err = keep[3]; this.line = keep[4]; this.keys = keep[5];
     return out;
@@ -5390,6 +6001,23 @@ var LOOP_WIN = (function () {
     [/\[pscustomobject\]/i, '[PSCustomObject]@{ Name = "Tea"; Price = 2 }: an object of your own'], [/\[(double|int)\]/i, '[double]$text: treat text as a number\n[int]  a whole number'], [/-split\b/i, '-split: cut text into a list\n"a,b" -split ","'], [/-join\b/i, '-join: stick a list together\n$list -join ", "'],
     [/-replace\b/i, '-replace: swap every match\n$name -replace " ", "-"'], [/-(not)?match\b/i, '-match: does the text fit the pattern?\n$Matches[1]  what the first brackets caught'], [/\\d|\\w|\\\./, '\\d a digit, \\w a letter or digit, \\. a real dot\n+ one or more, {4} exactly four, ^ start, $ end'],
     [/\btry\s*\{/i, 'try { } catch { }: if something in try fails, do what’s in catch\n$_.Exception.Message  what went wrong'], [/-erroraction\s+stop|-ea\s+stop/i, '-ErrorAction Stop: make this cmdlet’s errors ones that catch can see'], [/\bfinally\s*\{/i, 'finally { }: done last, whether it worked or not'], [/\bthrow\b/i, 'throw "why": stop here, with an error of your own']);
+  /* The help sheet and the error tips for Level 3. */
+  var MORE7 = {
+    'New-TimeSpan': 'New-TimeSpan: how long from one date to another\n(New-TimeSpan -End 2026-12-25).Days', 'Write-Verbose': 'Write-Verbose: a message shown only with -Verbose', 'Write-Error': 'Write-Error: an error of your own that lets the rest carry on', 'Get-Verb': 'Get-Verb re*: approved verbs for names',
+    'New-ScheduledTaskAction': 'New-ScheduledTaskAction: what a task runs\n-Execute powershell.exe  the program\n-Argument "-NoProfile -File C:\\full\\path.ps1"  what comes after its name', 'New-ScheduledTaskTrigger': 'New-ScheduledTaskTrigger: when it runs\n-Daily -At 6pm\n-Weekly -DaysOfWeek Friday -At 16:30', 'New-ScheduledTaskSettingsSet': 'New-ScheduledTaskSettingsSet: how it behaves\n-StartWhenAvailable  catch up if the PC was off',
+    'Register-ScheduledTask': 'Register-ScheduledTask: put it on the schedule\nRegister-ScheduledTask Name -Action $do -Trigger $when', 'Unregister-ScheduledTask': 'Unregister-ScheduledTask: take it off the schedule', 'Start-ScheduledTask': 'Start-ScheduledTask Name: run it now, to try it', 'Get-ScheduledTaskInfo': 'Get-ScheduledTaskInfo Name: when it last ran, and how it went\nLastTaskResult 0  it finished well',
+    'Import-Module': 'Import-Module .\\Tools.psm1: load a module\n-Force  read it again after a change', 'Get-Module': 'Get-Module: modules loaded in this window\n-ListAvailable  ones that could be', 'Remove-Module': 'Remove-Module: unload one', 'Export-ModuleMember': 'Export-ModuleMember -Function A, B: only these can be used from outside',
+    'New-ModuleManifest': 'New-ModuleManifest: a module’s name, version and author, in a .psd1 file\n-RootModule Tools.psm1  the file with the functions\n-ModuleVersion 1.0.0', 'Test-ModuleManifest': 'Test-ModuleManifest: check a .psd1 file', 'Find-Module': 'Find-Module: look in the PowerShell Gallery', 'Install-Module': 'Install-Module Name -Scope CurrentUser: install from the Gallery, just for you'
+  };
+  keys(MORE7).forEach(function (k) { MAN6[k] = MORE7[k]; });
+  LANG6.push([/cmdletbinding\s*\(\s*supportsshouldprocess/i, '[CmdletBinding(SupportsShouldProcess)]: give a function -WhatIf and -Confirm'], [/cmdletbinding\s*\(\s*\)/i, '[CmdletBinding()]: give a function -Verbose and the rest, as cmdlets have'], [/\bmandatory\b/i, '[Parameter(Mandatory)]: it has to be given, or PowerShell asks for it'], [/valuefrompipeline/i, '[Parameter(ValueFromPipeline)]: take what comes down the pipe\nprocess { }  done once for each one'],
+    [/\bbegin\s*\{/i, 'begin { }: done once, before the first\nend { }: done once, after the last'], [/validateset/i, '[ValidateSet("A", "B")]: only these will do'], [/validaterange/i, '[ValidateRange(1, 20)]: only from the first to the second'], [/\[switch\]/i, '[switch]$Name: off, unless it’s given\n-Recurse:$Recurse  pass it on to a cmdlet'], [/shouldprocess\s*\(/i, '$PSCmdlet.ShouldProcess("what", "do what"): False with -WhatIf, so nothing’s done'],
+    [/\.adddays\s*\(/i, '$date.AddDays(-30): 30 days earlier'], [/\[datetime\]/i, '[datetime]"2026-12-25": text as a date, year first'], [/\.(total)?days\b/i, '($later - $earlier).Days: whole days between\n.TotalDays  with the part of a day'], [/\$psscriptroot/i, '$PSScriptRoot: the folder this script is in'], [/\$pscommandpath/i, '$PSCommandPath: this script’s own path'], [/(^|\s)@[A-Za-z]\w*/m, 'Get-ChildItem @settings: hand over a hash table of settings at once']);
+  PSTIPS.unshift([/The input object cannot be bound to any parameters/, 'Something came down the pipe to a function that doesn’t take it. Its setting needs `[Parameter(ValueFromPipeline)]`.'],
+    [/does not belong to the set/, 'Only the values listed in `[ValidateSet( )]` will do. The message lists them.'], [/(minimum|maximum) allowed range/, 'That number is outside what `[ValidateRange( )]` allows. The message says the limit.'],
+    [/no valid module file was found/, 'PowerShell can’t find that module. For a file in this folder, start with `.\\`. For a name alone, it has to be in a folder of the same name, in one of `$env:PSModulePath`’s folders.'],
+    [/Administrator rights are required to install modules/, 'Without an administrator, install it just for you: add `-Scope CurrentUser`.'], [/Cannot create a file when that file already exists[\s\S]*ScheduledTask/, 'There’s a task of that name already. `-Force` replaces it, and `Unregister-ScheduledTask` removes it.'],
+    [/A parameter cannot be found that matches parameter name 'WhatIf'/, 'The function doesn’t offer `-WhatIf` yet. `[CmdletBinding(SupportsShouldProcess)]` gives it that, and `-Confirm`.'], [/command was found in the module/, 'PowerShell found the module, and couldn’t load it. `Import-Module` with its name shows why.']);
   function help(sol, setup) {
     var r = run(sol, { setup: setup }), out = [], own = r.sim.lang6;
     r.sim.keys.forEach(function (k) { var t = own && MAN6[k] || MAN[k]; if (t) out.push(t); });
