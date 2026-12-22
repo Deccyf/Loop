@@ -1308,6 +1308,26 @@ var LOOP_FIGS = (function () {
     'The folder and the file share a name, so PowerShell can find it.',
     B(20, 4, 280, 144, '') + T(160, 18, 'the folder Modules', 's b') + B(44, 34, 232, 100, '', 'dash') + T(160, 50, 'the folder SamTools', 's b') + B(72, 68, 176, 48, 'SamTools.psm1', 'k', 'the file') +
     A(160, 148, 160, 166) + B(52, 168, 216, 30, 'Get-Size works in any window', 'ok'));
+  F['ps-api'] = fig(320, 178, 'Your script asks the site, api.town.example, for /weather. The site answers with JSON, a line of text. Invoke-RestMethod turns that into an object, whose parts are $w.now, $w.high and $w.rain.',
+    'A question goes out, text comes back, and you get an object.',
+    B(6, 30, 104, 66, 'your script', 'r') + B(204, 30, 110, 66, 'the site', 'k', 'api.town.example') + A(110, 48, 202, 48) + T(156, 40, '/weather', 'mono s') + A(204, 80, 112, 80) + T(156, 96, 'JSON', 's') +
+    A(58, 96, 58, 122) + B(6, 124, 308, 46, '$w.now   $w.high   $w.rain', 'ok', 'an object, with a dot for each part'));
+  F['ps-registry'] = fig(320, 226, 'The registry has two main drives in PowerShell. HKCU: is yours, and HKLM: is the whole PC’s. Inside HKCU: are keys, like folders one inside another, down to the one for colours. In that key is a value, AppsUseLightTheme, which is set to 1.',
+    'Keys are like folders. The settings are the values inside.',
+    B(6, 6, 148, 44, 'HKCU:', 'k', 'yours') + B(166, 6, 148, 44, 'HKLM:', 'dash', 'the whole PC’s') + A(80, 50, 80, 64) + B(6, 66, 308, 44, 'Software\\ … \\Themes', 'r', 'keys, one inside another') + A(80, 110, 80, 124) +
+    B(6, 126, 308, 34, '\\Personalize', 'r') + A(80, 160, 80, 174) + B(6, 176, 308, 44, 'AppsUseLightTheme = 1', 'ok', 'a value: its name, and what it’s set to'));
+  F['ps-remote'] = fig(320, 186, 'Your lines, in curly brackets, go from this PC to three others at the same time. OFFICE-PC15 and RECEPTION-PC run them and send back a copy of the answer. OFFICE-PC16 is asleep, so there is an error for that one.',
+    'The lines go there, and a copy of the answer comes back.',
+    T(58, 54, 'this PC', 's b') + B(6, 62, 104, 62, '{ … }', 'k', 'your lines') + A(110, 80, 198, 40) + A(110, 93, 198, 93) + A(110, 106, 198, 146) +
+    B(200, 12, 114, 44, 'OFFICE-PC15', 'ok', 'a copy comes back') + B(200, 71, 114, 44, 'OFFICE-PC16', 'bad', 'asleep: an error') + B(200, 130, 114, 44, 'RECEPTION-PC', 'ok', 'a copy comes back'));
+  F['ps-jobs'] = fig(320, 196, 'Asking about three roads, each taking four seconds. One after another, the three make a line twelve seconds long. As three jobs they overlap, each starting a moment after the last, and all of them are finished in under six seconds.',
+    'The same work, in the time of the slowest one.',
+    T(160, 14, 'one after another: 12 seconds', 's b') + B(16, 22, 94, 30, 'north', 'r') + B(113, 22, 94, 30, 'bridge', 'r') + B(210, 22, 94, 30, 'east', 'r') +
+    T(160, 80, 'as jobs: under 6 seconds', 's b') + B(16, 88, 122, 30, 'north', 'k') + B(23, 122, 122, 30, 'bridge', 'k') + B(30, 156, 122, 30, 'east', 'k') + B(166, 88, 138, 98, 'free', 'dash', 'for something else'));
+  F['ps-key'] = fig(320, 164, 'Who can open board.xml, the file with the saved key. Sam, on this PC, can. Somebody else on the same PC can’t, and neither can Sam on another PC.',
+    'The file only opens for the person who saved it, on the PC where they did.',
+    B(200, 44, 114, 72, 'board.xml', 'k', 'the key, locked') + B(6, 6, 136, 44, 'Sam, on this PC', 'ok', 'it opens') + B(6, 60, 136, 44, 'IT, on this PC', 'bad', 'it won’t open') + B(6, 114, 136, 44, 'Sam, elsewhere', 'bad', 'it won’t open') +
+    A(142, 28, 198, 62) + A(142, 82, 198, 82) + A(142, 136, 198, 100));
   /* IT support, Level 2: objects down PowerShell's pipeline, and the parts of a UNC path */
   F['it-pipe'] = fig(320, 316, 'A PowerShell pipeline, one cmdlet under another. Get-Service hands on four service objects: Spooler and Dhcp, which are running, and Fax and BITS, which are stopped. Where-Object Status -eq Stopped keeps Fax and BITS. Sort-Object Name puts them in order, BITS then Fax. Format-Table Name, Status turns them into text for the screen.',
     'Each cmdlet hands objects on to the next. Only the last turns them into text.',

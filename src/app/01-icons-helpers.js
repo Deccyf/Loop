@@ -30,8 +30,10 @@
   };
 
   /* ───────── helpers ───────── */
-  // `code` in lesson text, and ``code with a ` in it`` for the few places that need a backtick inside
-  const inline = s => esc(s).replace(/``\s?(.+?)\s?``|`([^`]+)`/g, (m, a, b) => '<code class="ic">' + (a !== undefined ? a : b) + '</code>');
+  // `code` in lesson text, ``code with a ` in it`` for the few places that need a backtick inside, and **bold**. Python's ** in code is left alone.
+  const MARKS = /``\s?(.+?)\s?``|`([^`]+)`|\*\*([^\s*](?:[^*]*[^\s*])?)\*\*/g;
+  const inline = s => esc(s).replace(MARKS, (m, a, b, c) => c !== undefined ? '<strong>' + c.replace(/`([^`]+)`/g, '<code class="ic">$1</code>') + '</strong>' : '<code class="ic">' + (a !== undefined ? a : b) + '</code>');
+  const unmark = s => String(s || '').replace(MARKS, (m, a, b, c) => a !== undefined ? a : b !== undefined ? b : c).replace(/`/g, '');    // the same text with no marks, for names and searches
   /* A card's text: paragraphs with a blank line between them. Lines that each start with "- ", or with a number and a dot, are a list. */
   const listOf = (p, mark, tag) => { const l = p.trim().split('\n'); return l.length > 1 && l.every(x => mark.test(x)) ? '<' + tag + '>' + l.map(x => '<li>' + inline(x.replace(mark, '')) + '</li>').join('') + '</' + tag + '>' : ''; };
   const rich = s => s.split(/\n\n+/).map(p => listOf(p, /^- /, 'ul') || listOf(p, /^\d+\. /, 'ol') || '<p>' + inline(p) + '</p>').join('');

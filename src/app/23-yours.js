@@ -107,7 +107,7 @@
     return hits.sort((a, b) => b.score - a.score || a.n - b.n).map(h => h.x);
   }
   const findSnip = (md, words) => {
-    const flat = String(md || '').replace(/`/g, '').replace(/\s+/g, ' ').trim(), low = flat.toLowerCase();
+    const flat = unmark(md).replace(/\s+/g, ' ').trim(), low = flat.toLowerCase();
     let p = -1; words.some(w => (p = low.indexOf(w)) >= 0);
     const from = p > 44 ? flat.indexOf(' ', p - 44) + 1 : 0, cut = flat.slice(from, from + 100);
     return (from ? '…' : '') + cut.trim() + (from + 100 < flat.length ? '…' : '');

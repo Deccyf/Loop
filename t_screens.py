@@ -11,6 +11,12 @@ SEED = """() => { const s = document.querySelector('.ob-skip'); if (s) s.click()
   give('python', 12); give('linux', 20); S.days[LOOP_LOGIC.dkey(new Date())] = 5; window.__loop.go('dash'); }"""
 with sync_playwright() as p:
     b, pg, logs = new(p, 'light', 390, 844); pg.goto(URL); pg.wait_for_timeout(700); ev = pg.evaluate; ev(SEED); pg.wait_for_timeout(200)
+    # ── **bold** in a card's text is bold, and Python's ** in code isn't touched ──
+    CARD = """([id, i]) => { window.__loop.start(id); const L = window.__loop.L(), md = COURSES.map(c => c.lessons.find(l => l.id === id)).find(Boolean).steps[i].md; L.queue = L.queue.slice(L.queue.findIndex(x => L.steps[x].md === md)); window.__loop.go('lesson');
+      const m = document.querySelector('#main .step'), c = m.cloneNode(true); c.querySelectorAll('code, .code').forEach(x => x.remove());
+      return [[...m.querySelectorAll('p strong, li strong')].map(e => e.textContent), c.textContent.includes('**'), [...m.querySelectorAll('code.ic')].some(e => e.textContent.includes('**'))]; }"""
+    r = ev(CARD, ['g12l1', 0]); check('two stars either side make a word bold', r[0] == ['fork'] and not r[1], r)
+    r = ev(CARD, ['u19l3', 3]); check('two stars in code stay as they are', r[2] and not r[0] and not r[1], r); ev("window.__loop.go('dash')"); pg.wait_for_timeout(200)
     # ── every screen says the same thing ──
     dash = ev("[document.querySelector('.d-hi').textContent, document.querySelector('.d-act b').textContent, document.querySelector('.d-act small').textContent]")
     ev("window.__loop.hello()"); pg.wait_for_timeout(100); hello = pg.locator('.hl-h').inner_text(); facts = pg.locator('.hl-facts').inner_text(); ev("document.querySelector('#sheet [data-close]').click()")

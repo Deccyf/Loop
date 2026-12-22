@@ -1109,7 +1109,7 @@ var LOOP_WIN = (function () {
       if ('({['.indexOf(c) >= 0) depth++; else if (')}]'.indexOf(c) >= 0) depth--;
       i++;
     }
-    if (q || here || depth > 0 || /\|\s*$/.test(t)) return true;
+    if (q || here || depth > 0 || /[|,]\s*$/.test(t)) return true;
     if (/\btry\s*\{/i.test(t)) try { psParse(t); } catch (e) { return e instanceof PsSyntax && e.id === 'MissingCatchOrFinally' && e.at >= t.replace(/\s+$/, '').length; }     // Level 5: a try waits for its catch
     return false;
   }
@@ -1295,7 +1295,7 @@ var LOOP_WIN = (function () {
     var exprStart = function () { var c = peek(); return /[$'"(@[0-9!]/.test(c) || (c === '-' && /[0-9.]/.test(peek(1))) || /^-not\b/i.test(rest()); };
     function element(first) {
       var at = i;
-      if (exprStart()) {
+      if (exprStart() || first && peek() === '{') {
         if (!first) throw new PsSyntax('Expressions are only allowed as the first element of a pipeline.', i, 'ExpressionsMustBeFirstInPipeline');
         return { k: 'expr', e: expr(), at: at, end: i };
       }
@@ -1467,7 +1467,7 @@ var LOOP_WIN = (function () {
       }
     }
     /* A hash's value: an expression, or a list of them with commas between. */
-    function hval() { if (/^[A-Za-z][\w-]*(?![\w(]|::)/.test(rest())) { var sv = nest, p; nest = 0; p = pipeline(); nest = sv; return { k: 'paren', p: p }; } var v = logicNoComma(), l, at; for (;;) { at = i; ws(true); if (peek() !== ',') { i = at; break; } i++; ws(true); l = l || [v]; l.push(logicNoComma()); } return l ? { k: 'arr', items: l } : v; }
+    function hval() { if (/^[A-Za-z][\w-]*(?![\w(]|::)/.test(rest())) { var sv = nest, p; nest = 0; p = pipeline(); nest = sv; return { k: 'paren', p: p }; } var from = i, v = logicNoComma(), l, at; for (;;) { at = i; ws(); if (peek() === '|' && src.charAt(i + 1) !== '|') { i = from; var sv2 = nest, p2; nest = 0; p2 = pipeline(); nest = sv2; return { k: 'paren', p: p2 }; } i = at; ws(true); if (peek() !== ',') { i = at; break; } i++; ws(true); l = l || [v]; l.push(logicNoComma()); } return l ? { k: 'arr', items: l } : v; }
     return statements(null);
   }
   var MULT = { '': 1, kb: 1024, mb: 1048576, gb: 1073741824, tb: 1099511627776 };
@@ -1497,7 +1497,7 @@ var LOOP_WIN = (function () {
   var hashKeys = function (h) { return keys(h).filter(function (k) { return k !== '_hash'; }).map(function (k) { return h._names ? h._names[k] || k : k; }); };
   var allProps = function (o) { return keys(o.p).concat(keys(o.x || {})); };
   var propName = function (o, name) { if (!isObj(o)) return name; var k = low(name); return allProps(o).filter(function (x) { return low(x) === k; })[0] || name; };
-  var fmtNum = function (v) { if (Number.isInteger(v)) return String(v); var s = v.toPrecision(15); if (/e/.test(s)) return String(v); return s.replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, ''); };
+  var fmtNum = function (v) { if (Number.isInteger(v)) return String(v); if (Math.abs(v) < 1e-4) { var tiny = v.toExponential(14).split('e-'); return tiny[0].replace(/0+$/, '').replace(/\.$/, '') + 'E-' + ('0' + tiny[1]).slice(-2); } var s = v.toPrecision(15); if (/e/.test(s)) return String(v); return s.replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, ''); };
   /* A value as one line of text, as a table cell or a list's value shows it. */
   function cell(v) {
     if (v === null || v === undefined) return '';
@@ -1615,6 +1615,7 @@ var LOOP_WIN = (function () {
       var it = items[k];
       if (it && it._fmt !== undefined) { flush(); blocks.push(it._fmt); continue; }
       if (it && it._hash) { flush(); keys(it).forEach(function (h) { if (h !== '_hash') run.push(obj('System.Collections.DictionaryEntry', { Name: it._names ? it._names[h] || h : h, Value: it[h] })); }); flush(); continue; }
+      if (isObj(it) && it.secret !== undefined) { flush(); blocks.push(it.str); continue; }
       if (isObj(it)) { if (run.length && (run[0]._t !== it._t)) flush(); run.push(it); continue; }
       flush();
       if (it && it._host !== undefined) { blocks.push(it._host); continue; }
@@ -2085,11 +2086,11 @@ var LOOP_WIN = (function () {
     if (b.First !== undefined) list = list.slice(0, num(b.First));
     if (b.Last !== undefined) list = list.slice(Math.max(0, list.length - num(b.Last)));
     if (b.Unique) { var seen = []; list = list.filter(function (x) { var k = isObj(x) ? JSON.stringify(x.p) : cell(x); if (seen.indexOf(k) >= 0) return false; seen.push(k); return true; }); }
-    if (b.ExpandProperty !== undefined) { var en_ = cell(b.ExpandProperty), out = []; list.forEach(function (o) { var v = prop(o, en_); if (v === undefined) ctx.error(el, 'Property "' + en_ + '" cannot be found.', 'InvalidArgument: (' + cell(o) + ':PSObject) [Select-Object], PSArgumentException', 'ExpandPropertyNotFound,' + CLASS('Select-Object')); else out = out.concat(flat(v)); }); return out; }
+    if (b.ExpandProperty !== undefined) { var en_ = cell(b.ExpandProperty), out = []; list.forEach(function (o) { var v = Array.isArray(o) ? undefined : prop(o, en_); if (v === undefined) ctx.error(el, 'Property "' + en_ + '" cannot be found.', 'InvalidArgument: (' + cell(o) + ':PSObject) [Select-Object], PSArgumentException', 'ExpandPropertyNotFound,' + CLASS('Select-Object')); else out = out.concat(flat(v)); }); return out; }
     if (b.Property === undefined) return list;
     var props = propList(b.Property, ctx, list[0]);
     return list.map(function (o) {
-      var p = {}; props.forEach(function (x) { if (typeof x === 'object') p[x.label] = x.get(o); else { var v = prop(o, x); p[propName(o, x)] = v === undefined ? null : v; } });
+      var p = {}; props.forEach(function (x) { if (typeof x === 'object') p[x.label] = x.get(o); else { var v = Array.isArray(o) ? (/^(length|count)$/i.test(x) ? o.length : undefined) : prop(o, x); p[propName(o, x)] = v === undefined ? null : v; } });
       var r = obj(isObj(o) ? 'Selected.' + o._t : 'Selected.System.Object', p); r.pr = o.pr; return r;
     });
   });
@@ -2103,7 +2104,7 @@ var LOOP_WIN = (function () {
     var pn = cell(ev(propArg.v, ctx)), value;
     if (opArg) { var vi = el.args.indexOf(opArg) + 1, va = opArg.colon ? opArg.v : el.args[vi] && el.args[vi].p === undefined ? el.args[vi].v : vals[1] && vals[1].v; value = va ? ev(va, ctx) : true; }
     var op = opArg ? low(opArg.p).replace(/^[ci](?=eq|ne|gt|ge|lt|le|like|notlike|match|notmatch)/, '') : null;
-    return input.filter(function (x) { var v = prop(x, pn); if (v === undefined) v = null; return op ? truthy(compare(op, v, value, /^c/i.test(opArg.p))) : truthy(v); });
+    return input.filter(function (x) { var v = Array.isArray(x) ? (/^(length|count)$/i.test(pn) ? x.length : null) : prop(x, pn); if (v === undefined) v = null; return op ? truthy(compare(op, v, value, /^c/i.test(opArg.p))) : truthy(v); });
   });
   def('Sort-Object', 'u', { pos: ['Property'], named: ['InputObject'], sw: ['Descending', 'Unique', 'CaseSensitive'] }, function (el, ctx, input) {
     var b = bind(el, this.spec, ctx), props = b.Property === undefined ? [null] : propList(b.Property, ctx, input[0]);
@@ -2131,6 +2132,7 @@ var LOOP_WIN = (function () {
   /* Format-Table and Format-List lay the objects out there and then: what comes out is text to show, and nothing can be sorted or chosen after it. */
   var formatCmd = function (kind) {
     return function (el, ctx, input) {
+      if (input.some(Array.isArray)) input = [].concat.apply([], input);
       var b = bind(el, this.spec, ctx), blocks = [], run = [], out = [];
       var props = b.Property === undefined ? null : propList(b.Property, ctx, input.filter(isObj)[0]);
       var all = props && props.length === 1 && props[0] === '*';
@@ -2521,7 +2523,7 @@ var LOOP_WIN = (function () {
     try { stmts = psParse(text); } catch (e) { if (e instanceof PsSyntax) { var t = parseErrText(ctx, e); this.err = t; return t + '\n'; } throw e; }
     for (k = 0; k < stmts.length; k++) {
       var out = []; ctx.errs = []; ctx.items = out;
-      try { ctx.st = stmts[k]; runStmt(stmts[k], ctx); } catch (e) { if (e instanceof Wait6) { e.out.forEach(function (x) { out.push(x); }); out.push({ _host: e.q }); ctx.ask = true; this.pending = function () { return ''; }; this.pending.blank = true; } else if (e instanceof PsErr) { (e.out || []).forEach(function (x) { out.push(x); }); ctx.errs.push(e.text); this.err = e.text; shown6(ctx, e.text); } else if (!(e instanceof Ret || e instanceof Brk || e instanceof Cnt)) throw e; }
+      try { ctx.st = stmts[k]; runStmt(stmts[k], ctx); } catch (e) { if (e instanceof Wait6) { e.out.forEach(function (x) { out.push(x); }); out.push({ _host: e.q }); ctx.ask = true; this.pending = function () { return ''; }; this.pending.blank = true; this.pending.hide = this.pending.stars = !!e.hide; } else if (e instanceof PsErr) { (e.out || []).forEach(function (x) { out.push(x); }); ctx.errs.push(e.text); this.err = e.text; shown6(ctx, e.text); } else if (!(e instanceof Ret || e instanceof Brk || e instanceof Cnt)) throw e; }
       this.ok6 = !ctx.errs.length;
       if (ctx.errs.length && !this.lang6) blocks.push(ctx.errs.join('\n\n') + '\n');
       if (out.length) blocks.push(outDefault(out));
@@ -3370,7 +3372,7 @@ var LOOP_WIN = (function () {
       var gone = w.v.filter(function (x) { return !g.v.some(function (y) { return vname(y) === vname(x); }); })[0];
       if (gone) return vname(gone) + ' has gone from ' + w.n + ', and it should still be there. `reg import` puts back a key saved with `reg export`.';
       var still = g.v.filter(function (x) { return !w.v.some(function (y) { return vname(y) === vname(x); }); })[0];
-      if (still) return /\\Run$/i.test(w.n) ? vname(still) + ' is still in the Run key, so it still starts at sign-in. `reg delete` with `/v ' + vname(still) + '` removes it.' : vname(still) + ' is still in ' + w.n + '.';
+      if (still) return /\\Run$/i.test(w.n) ? vname(still) + ' is still in the Run key, so it still starts at sign-in. `reg delete` with `/v ' + vname(still) + '` removes it.' : 'There’s a value called ' + vname(still) + ' in ' + w.n + ', and there shouldn’t be.';
       var changed = w.v.filter(function (x) { return g.v.indexOf(x) < 0; })[0];
       if (changed) return 'The value ' + vname(changed) + ' in ' + w.n + ' isn’t what it should be.';
     }
@@ -4124,7 +4126,7 @@ var LOOP_WIN = (function () {
     if (m === 'toshortdatestring') return dateText(v, 'd');
     return undefined;
   }
-  function dateProp5(d, k) { var j = js5(d); return { year: j.getUTCFullYear(), month: j.getUTCMonth() + 1, day: j.getUTCDate(), hour: j.getUTCHours(), minute: j.getUTCMinutes(), dayofweek: en(DAYS5[j.getUTCDay()], j.getUTCDay()), date: dt(d._d.slice(0, 10) + ' 00:00:00') }[k]; }
+  function dateProp5(d, k) { var j = js5(d); return { year: j.getUTCFullYear(), month: j.getUTCMonth() + 1, day: j.getUTCDate(), hour: j.getUTCHours(), minute: j.getUTCMinutes(), second: j.getUTCSeconds(), millisecond: 0, dayofyear: Math.round((Date.UTC(j.getUTCFullYear(), j.getUTCMonth(), j.getUTCDate()) - Date.UTC(j.getUTCFullYear(), 0, 1)) / 864e5) + 1, dayofweek: en(DAYS5[j.getUTCDay()], j.getUTCDay()), date: dt(d._d.slice(0, 10) + ' 00:00:00') }[k]; }
   /* Text as a date: 2026-12-25, 25 December 2026, or numbers with slashes. A cast reads those the American way round, month first,
      whatever the PC's settings; a cmdlet's own -Date or -Start (home) reads them as the PC does, day first. */
   var MON5 = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
@@ -4154,7 +4156,7 @@ var LOOP_WIN = (function () {
       el = { k: 'cmd', name: cell(v), args: a, at: el.at, end: el.end, op: el.op };
     }
     for (j = 0; j < a.length; j++) {
-      if (a[j].splat === undefined) { out.push(a[j]); continue; }
+      if (a[j].splat === undefined) { v = a[j].v && a[j].v.k === 'var' ? ctx.scope.get(a[j].v.v) : null; if (v && v.k === 'sb') { sp = true; out.push({ p: a[j].p, v: v, colon: a[j].colon }); } else out.push(a[j]); continue; }
       sp = true; v = ctx.scope.get(a[j].splat);
       if (v && v._hash) keys(v).forEach(function (k) { if (k !== '_hash') out.push({ p: v._names ? v._names[k] || k : k, v: { k: 'val', v: v[k] }, colon: true }); });
       else flat(v).forEach(function (x) { out.push({ v: { k: 'val', v: x } }); });
@@ -4299,8 +4301,8 @@ var LOOP_WIN = (function () {
   /* An error on another PC comes back without the line it happened on, and with that PC's name. */
   var remText = function (t, n) { return String(t).split('\n').filter(function (l) { return !/^(At line:|At [A-Za-z]:\\|\+ )/.test(l); }).join('\n').replace(/^[\w-]+ : /, '') + '\n    + PSComputerName        : ' + n; };
   /* Runs a script block on another PC (or this one, for DC01's session), as an administrator there. */
-  PC.prototype.on5 = function (n, sb, ctx, args, stop) {
-    var me = this, dc = n === 'DC01', p = dc ? this : this.fleet[n], keep = HOST, cwd = this.cwd.slice(), c = new Ctx(p, new Scope(), sb.full || ctx.src, null), out, first = sb.body[0]; c.using = ctx.scope;
+  PC.prototype.on5 = function (n, sb, ctx, args, stop, scope) {
+    var me = this, dc = n === 'DC01', p = dc ? this : this.fleet[n], keep = HOST, cwd = this.cwd.slice(), c = new Ctx(p, scope || new Scope(), sb.full || ctx.src, null), out, first = sb.body[0]; c.using = ctx.scope;
     if (dc) this.shells.push({ sh: 'ps', remote: 'DC01', cwd: this.cwd.slice(), scope: c.scope }); else HOST = n;
     var done = function () { if (dc) { me.shells.pop(); me.cwd = cwd; } HOST = keep; };
     try { out = call5({ args: args, at: 0, end: 1 }, ctx, c, sb.body, sb.params || (first && first.k === 'param' ? first.params : null), sb.name || 'x'); }
@@ -4321,7 +4323,7 @@ var LOOP_WIN = (function () {
     names(b.ComputerName).forEach(function (n) {
       var f = pc.fleet && fleetName(n), dc = pc.dom && /^(dc01|dc01\.office\.example|192\.168\.1\.5)$/i.test(n), real = dc ? 'DC01' : f ? f[0] : low(n) === low(HOST) ? HOST : null, e = null;
       if (!real) e = remErr(n, NOCONN(n) + 'The WinRM client cannot process the request because the server name cannot be resolved. For more information, see the about_Remote_Troubleshooting Help topic.', 'OpenError: (' + n + ':String) [], PSRemotingTransportException', 'ComputerNotFound,PSSessionStateBroken');
-      else if (!pc.admin) e = remErr(n, NOCONN(n) + 'Access is denied. For more information, see the about_Remote_Troubleshooting Help topic.', 'OpenError: (' + n + ':String) [], PSRemotingTransportException', 'AccessDenied,PSSessionStateBroken');
+      else if (!pc.admin) e = remErr(n, NOCONN(n) + (pc.bad7 ? 'The user name or password is incorrect.' : 'Access is denied.') + ' For more information, see the about_Remote_Troubleshooting Help topic.', 'OpenError: (' + n + ':String) [], PSRemotingTransportException', (pc.bad7 ? 'LogonFailure' : 'AccessDenied') + ',PSSessionStateBroken');
       else if (f && (pc.fleet[f[0]].asleep || pc.reach(f[1]) !== 'ok')) e = remErr(n, NOCONN(n) + 'WinRM cannot complete the operation. Verify that the specified computer name is valid, that the computer is accessible over the network, and that a firewall exception for the WinRM service is enabled and allows access from this computer. By default, the WinRM firewall exception for public profiles limits access to remote computers within the same local subnet. For more information, see the about_Remote_Troubleshooting Help topic.', 'OpenError: (' + n + ':String) [], PSRemotingTransportException', 'WinRMOperationTimeout,PSSessionStateBroken');
       if (e) { if (el.ea === 'stop') throw e; if (!/^(silentlycontinue|ignore)$/.test(el.ea || '')) { ctx.errs.push(e.text); pc.err = e.text; } return; }
       if (real === HOST) { out = out.concat(callFn(sb, { args: args, at: el.at, end: el.end }, ctx, null).map(function (o) { return from5(o, real); })); return; }
@@ -4858,7 +4860,7 @@ var LOOP_WIN = (function () {
     var kinds = b.MemberType === undefined ? null : names(b.MemberType).map(low), hit = function (k) { k = low(k); return !kinds || kinds.some(function (x) { return x === k || x === 'all' || (x === 'properties' && /property$/.test(k)) || (x === 'methods' && /method$/.test(k)); }); };
     list.forEach(function (v) {
       var t = typeName(v); if (v === null || seen.indexOf(t) >= 0) return; seen.push(t);
-      members6(v).filter(function (m) { return hit(m[1]) && (b.Name === undefined || names(b.Name).some(function (n) { return wildRe(n).test(m[0]); })); })
+      members6(v).filter(function (m) { return !(dead7(v) && m[1] === 'Method' && !/^(GetType|ToString)$/.test(m[0])) && hit(m[1]) && (b.Name === undefined || names(b.Name).some(function (n) { return wildRe(n).test(m[0]); })); })
         .sort(function (x, y) { return x[1] !== y[1] ? (x[1] < y[1] ? -1 : 1) : low(x[0]) < low(y[0]) ? -1 : 1; })
         .forEach(function (m) { var o = obj(MEM_T, { TypeName: t, Name: m[0], MemberType: m[1], Definition: m.slice(2).join(' | ') }); o.str = o.p.Definition; out.push(o); });
     });
@@ -5949,6 +5951,541 @@ var LOOP_WIN = (function () {
     return { name: 'Windows said no', line: null, detail: detail.trim(), tip: 'Read the last line Windows printed. It usually says what went wrong.' };
   }
 
+  /* ════════════ Beyond this PC (the PowerShell course's Level 4) ════════════
+     A made-up town's website and a team's message board that answer Invoke-RestMethod; the registry, written to as well as read; what
+     Windows knows about itself, here and on the office's other PCs; sessions that stay open; background jobs, on a clock of the
+     practice PC's own, so that nothing really waits; and what a script needs when nobody's watching: saved sign-ins, transcripts,
+     #Requires and exit codes. None of it is on the IT support course's PC. */
+
+  /* ── the clock ── seconds that waiting, web requests and other PCs have taken since the start */
+  function secs7(pc) { return pc.clock7 || 0; }
+  function wait7(pc, s) { pc.clock7 = secs7(pc) + s; }
+  function now7(pc) { var d = dt(TODAY + ' ' + NOW + ':22'), s = Math.floor(secs7(pc)); return s ? of5(new Date(js5(d).getTime() + s * 1000)) : d; }
+  function span7(sec) { var o = span6(Math.floor(sec)), ms = Math.floor((sec - Math.floor(sec)) * 1000); o.p.Milliseconds = ms; o.p.Ticks = Math.round(sec * 1e7); o.p.TotalDays = sec / 86400; o.p.TotalHours = sec / 3600; o.p.TotalMinutes = sec / 60; o.p.TotalSeconds = sec; o.p.TotalMilliseconds = sec * 1000; return o; }
+  /* A cmdlet of Level 4's: the IT support course's PC goes on without it. */
+  var NEW7 = [], def7 = function (name, mod, spec, run) { def(name, mod, spec, run); NEW7.push(name); };
+  /* A cmdlet that was here already, and does more in this course: run is given what the old one would do. */
+  var more7 = function (name, run) { var c = CMDLETS[low(name)], was = c.run; c.run = function (el, ctx, input, piped) { var me = this, old = function (e, inp) { return was.call(me, e || el, ctx, inp || input, piped); }; return ctx.pc.lang6 ? run.call(me, el, ctx, input, old, piped) : old(); }; };
+  /* A command with its settings worked out once, so that looking at them first does nothing twice. */
+  var once7 = function (el, ctx) { var e = {}; keys(el).forEach(function (k) { e[k] = el[k]; }); e.args = el.args.map(function (a) { if (!a.v || a.v.k === 'sb') return a; var o = {}; keys(a).forEach(function (k) { o[k] = a[k]; }); o.v = { k: 'val', v: ev(a.v, ctx) }; return o; }); return e; };
+  def7('Start-Sleep', 'u', { pos: ['Seconds'], named: ['Milliseconds'] }, function (el, ctx) { var b = bind(el, this.spec, ctx); wait7(ctx.pc, b.Milliseconds !== undefined ? num(b.Milliseconds) / 1000 : num(b.Seconds) || 0); return []; }); NEW7.pop();
+  def7('Measure-Command', 'u', { pos: ['Expression'], named: ['InputObject'] }, function (el, ctx) {
+    var b = bind(el, this.spec, ctx), t = secs7(ctx.pc); if (!b.Expression || b.Expression.k !== 'sb') ctx.stop(el, 'Cannot process command because of one or more missing mandatory parameters: Expression.', 'InvalidArgument: (:) [Measure-Command], ParameterBindingException', 'MissingMandatoryParameter,' + CLASS('Measure-Command'));
+    hold(ctx, function () { return runStmts(b.Expression.body, ctx); }); return [span7(secs7(ctx.pc) - t + 0.0142)];
+  });
+
+  /* ── the web ──
+     api.town.example is a small town's website for programs, and board.example is a team's message board, which wants a key. Each path
+     gives back [status, what it says, seconds it takes]. */
+  var WHY7 = { 400: ['Bad Request', 'BadRequest'], 401: ['Unauthorized', 'Unauthorized'], 403: ['Forbidden', 'Forbidden'], 404: ['Not Found', 'NotFound'], 405: ['Method Not Allowed', 'MethodNotAllowed'], 415: ['Unsupported Media Type', 'UnsupportedMediaType'], 429: ['Too Many Requests', '429'], 500: ['Internal Server Error', 'InternalServerError'], 503: ['Server Unavailable', 'ServiceUnavailable'] };
+  function world7(pc) {
+    return pc.web7 || (pc.web7 = {
+      now: { place: 'Millbrook', now: 7, high: 9, rain: 80, wind: 24 },
+      week: [['Wednesday', 9, 3, 80], ['Thursday', 8, 2, 65], ['Friday', 11, 5, 20], ['Saturday', 12, 6, 10], ['Sunday', 7, 1, 40]].map(function (d) { return { day: d[0], high: d[1], low: d[2], rain: d[3] }; }),
+      buses: { 'mill lane': [['4', 'Station', 6], ['12', 'Hospital', 14], ['4', 'Station', 26]], station: [['12', 'Hospital', 9], ['7', 'University', 3], ['X1', 'Airport', 22], ['4', 'Mill Lane', 13]], 'high street': [['7', 'University', 11], ['12', 'Hospital', 17]] },
+      bins: { 'mill lane': ['2026-12-10', 'green'], 'high street': ['2026-12-11', 'black'], 'station road': ['2026-12-16', 'green'] },
+      roads: { north: ['North Road', 24], bridge: ['South Bridge', 17], east: ['East Street', 31] },
+      reports: [], next: 5012, board: [{ id: 301, from: 'Priya', text: 'The lift is mended' }, { id: 302, from: 'Jo', text: 'Cake in the kitchen' }], posts: 0, key: 'harbour-7431', busy: 0, down: false, slow: 0, asked: 0
+    });
+  }
+  var title7 = function (s) { return s.replace(/\b[a-z]/g, function (c) { return c.toUpperCase(); }); };
+  function town7(w, m, path, q, body, type) {
+    var said = function (t) { return JSON.stringify({ error: t }); }, s, b;
+    if (path === '/reports' && m === 'POST') {
+      if (!/json/i.test(type)) return [415, said('Send the report as JSON'), 0.2]; try { b = JSON.parse(body); } catch (e) { return [400, said('That isn’t JSON'), 0.2]; } b = b || {};
+      if (!b.place || !b.problem) return [400, said('A report needs a place and a problem'), 0.2];
+      s = { id: w.next++, place: String(b.place), problem: String(b.problem), status: 'received' }; w.reports.push(s); return [201, s, 0.3];
+    }
+    if (m !== 'GET') return [405, null, 0.2];
+    if (path === '/') return [200, '<!DOCTYPE html>\n<html><head><title>Millbrook for programs</title></head>\n<body><h1>Millbrook for programs</h1>\n<p>Try /weather, /weather/week, /buses, /bins, /traffic or /reports.</p>\n</body></html>\n', 0.2, 'text/html'];
+    if (path === '/weather') return [200, w.now, 0.2]; if (path === '/weather/week') return [200, w.week, 0.2];
+    if (path === '/buses') { if (!q.stop) return [400, said('Which stop? Add stop'), 0.2]; s = w.buses[low(q.stop)]; return s ? [200, s.map(function (x) { return { route: x[0], to: x[1], minutes: x[2] }; }), 0.2] : [404, null, 0.2]; }
+    if (path === '/bins') { if (!q.street) return [400, said('Which street? Add street'), 0.2]; s = w.bins[low(q.street)]; return s ? [200, { street: title7(low(q.street)), next: s[0], colour: s[1] }, 0.2] : [404, null, 0.2]; }
+    if ((s = /^\/traffic\/(\w+)$/.exec(path)) && w.roads[low(s[1])]) { b = w.roads[low(s[1])]; return [200, { road: b[0], minutes: b[1] }, 4]; }
+    if (path === '/reports') return [200, w.reports, 0.2]; if ((s = /^\/reports\/(\d+)$/.exec(path))) { b = w.reports.filter(function (r) { return r.id === +s[1]; })[0]; return b ? [200, b, 0.2] : [404, null, 0.2]; }
+    if (path === '/map.pdf') return [200, null, 1.4, 'application/pdf', 428032];
+    return [404, null, 0.2];
+  }
+  function board7(w, m, path, q, body, type, head) {
+    var b, s, said = function (t) { return JSON.stringify({ error: t }); }; if (path !== '/api/messages') return [404, null, 0.2];
+    if (String(head.authorization || '') !== 'Bearer ' + w.key) return [401, null, 0.2];
+    if (m === 'GET') return [200, w.board, 0.2]; if (m !== 'POST') return [405, null, 0.2];
+    if (!/json/i.test(type)) return [415, said('Send the message as JSON'), 0.2]; try { b = JSON.parse(body); } catch (e) { return [400, said('That isn’t JSON'), 0.2]; }
+    if (!b || !b.text) return [400, said('A message needs some text'), 0.2];
+    s = { id: 303 + w.posts++, from: 'Sam', text: String(b.text) }; w.board.push(s); return [201, s, 0.3];
+  }
+  var SITES7 = { 'api.town.example': town7, 'board.example': board7 };
+  /* An error from the web: what's shown is what the site said about it, if it said anything, and `catch` can ask for its number. */
+  function webErr7(el, ctx, msg, web, fq) {
+    var cls = CLASS(el.who), kind = web.kind || 'WebException', e = new PsErr(psErrText(ctx, el.at, el.end, el.who, web.body || msg, web.kind ? 'InvalidOperation: (:) [' + el.who + '], ' + kind : 'InvalidOperation: (System.Net.HttpWebRequest:HttpWebRequest) [' + el.who + '], WebException', (fq || 'WebCmdletWebResponseException') + ',' + cls));
+    e.msg = msg; e.web = web; return e;
+  }
+  function ask7(el, ctx, b) {
+    var pc = ctx.pc, w = world7(pc), url = cell(b.Uri), m = (b.Method === undefined ? 'GET' : cell(b.Method)).toUpperCase(), type = b.ContentType === undefined ? (m === 'POST' ? 'application/x-www-form-urlencoded' : '') : cell(b.ContentType), body = b.Body, u, q = {}, head = {}, site, r, host, path, text;
+    if (/^\/|^https?:\/\/(\/|$)/i.test(url) || !url) throw webErr7(el, ctx, 'Invalid URI: The hostname could not be parsed.', { code: 0, kind: 'UriFormatException' }, 'System.UriFormatException');
+    u = /^(?:https?:\/\/)?([^\/?#]+)([^?#]*)(?:\?([^#]*))?/i.exec(url); host = low(u[1]); path = low(u[2]).replace(/(.)\/$/, '$1') || '/';
+    var un = function (s) { s = s.replace(/\+/g, ' '); try { return decodeURIComponent(s); } catch (e) { return s; } };
+    (u[3] || '').split('&').filter(Boolean).forEach(function (p) { var i = p.indexOf('='); q[low(un(i < 0 ? p : p.slice(0, i)))] = i < 0 ? '' : un(p.slice(i + 1)); });
+    if (b.Headers && b.Headers._hash) hashKeys(b.Headers).forEach(function (k) { head[low(k)] = cell(b.Headers[low(k)]); });
+    if (body && body._hash && m === 'GET') { hashKeys(body).forEach(function (k) { q[low(k)] = cell(body[low(k)]); }); body = null; }      // a hash table on a GET goes in the address
+    if (body !== undefined && body !== null && m === 'GET') throw webErr7(el, ctx, 'Cannot send a content-body with this verb-type.', { code: 0, kind: 'ProtocolViolationException' }, 'System.Net.ProtocolViolationException');
+    text = body && body._hash ? hashKeys(body).map(function (k) { return k + '=' + encodeURIComponent(cell(body[low(k)])); }).join('&') : body === undefined || body === null ? '' : flat(body).map(cell).join('\n');
+    w.asked++; site = SITES7[host] || (host === 'www.loop.example' ? function () { return [200, '<!DOCTYPE html>\n<html><head><title>Loop</title></head>\n<body><h1>Loop</h1></body></html>\n', 0.2, 'text/html']; } : null);
+    if (!site || pc.reach('1.1.1.1') !== 'ok') throw webErr7(el, ctx, 'The remote name could not be resolved: \'' + host + '\'', { code: 0 });
+    r = w.down ? [503, null, 0.2] : w.busy > 0 ? (w.busy--, [503, null, 0.2]) : site(w, m, path, q, text, type, head);
+    if (w.slow) r = [r[0], r[1], w.slow, r[3], r[4]];
+    if (b.TimeoutSec !== undefined && num(b.TimeoutSec) > 0 && r[2] > num(b.TimeoutSec)) { wait7(pc, num(b.TimeoutSec)); throw webErr7(el, ctx, 'The operation has timed out.', { code: 0 }); }
+    wait7(pc, r[2]);
+    if (r[0] >= 400) throw webErr7(el, ctx, 'The remote server returned an error: (' + r[0] + ') ' + WHY7[r[0]][0] + '.', { code: r[0], body: r[1], method: m, uri: url });
+    return { code: r[0], value: r[1], type: r[3] || 'application/json', size: r[4] };
+  }
+  var WEB7 = { pos: ['Uri'], named: ['Method', 'Body', 'Headers', 'ContentType', 'OutFile', 'TimeoutSec', 'Credential', 'UserAgent', 'InFile', 'WebSession', 'SessionVariable', 'MaximumRedirection', 'Proxy'], sw: ['UseBasicParsing', 'UseDefaultCredentials', 'DisableKeepAlive', 'PassThru'], type: { Uri: 'System.Uri', Headers: 'System.Collections.IDictionary', Method: 'Microsoft.PowerShell.Commands.WebRequestMethod', TimeoutSec: 'System.Int32' } };
+  var text7 = function (a) { return typeof a.value === 'string' ? a.value : a.value === null ? '' : JSON.stringify(a.value); };
+  function save7(el, ctx, path, a) {
+    var pc = ctx.pc, parts = pc.psParts(path), dir = parts && pc.node(parts.slice(0, -1)), where = parts ? pc.here(parts) : path;
+    if (!dir || !dir.d) ctx.stop(el, 'Could not find a part of the path \'' + where + '\'.', 'NotSpecified: (:) [' + el.who + '], DirectoryNotFoundException', 'System.IO.DirectoryNotFoundException,' + CLASS(el.who));
+    if (pc.guarded(parts) || pc.locked(parts)) ctx.stop(el, 'Access to the path \'' + where + '\' is denied.', 'NotSpecified: (:) [' + el.who + '], UnauthorizedAccessException', 'System.UnauthorizedAccessException,' + CLASS(el.who));
+    if (a.size) dir.k[low(parts[parts.length - 1])] = F(parts[parts.length - 1], a.size, { t: TODAY + '  ' + NOW }); else pc.writeFile(where, text7(a), false);
+  }
+  var uri7 = function (el, ctx, b) { if (b.Uri === undefined) ctx.stop(el, 'Cannot process command because of one or more missing mandatory parameters: Uri.', 'InvalidArgument: (:) [' + el.who + '], ParameterBindingException', 'MissingMandatoryParameter,' + CLASS(el.who)); };
+  def7('Invoke-RestMethod', 'u', WEB7, function (el, ctx) {
+    var b = bind(el, this.spec, ctx), a; uri7(el, ctx, b); a = ask7(el, ctx, b);
+    if (b.OutFile !== undefined) { save7(el, ctx, cell(b.OutFile), a); return []; }
+    return a.value === null ? [] : [typeof a.value === 'string' ? a.value : unjson6(a.value)];      // a list comes out in one piece, as it does in 5.1
+  });
+  var BASIC7 = 'Microsoft.PowerShell.Commands.BasicHtmlWebResponseObject'; TYPES[BASIC7] = { list: ['StatusCode', 'StatusDescription', 'Content', 'Headers', 'RawContentLength'] };
+  var ASK7 = '[Y] Yes  [A] Yes to All  [N] No  [L] No to All  [S] Suspend  [?] Help (default is "N"): ';
+  def7('Invoke-WebRequest', 'u', WEB7, function (el, ctx) {
+    var b = bind(el, this.spec, ctx), a, t, o, yes; uri7(el, ctx, b);
+    if (!b.UseBasicParsing) {      // since December 2025 it stops and asks, unless it's told not to read the page as a browser would
+      ctx.items.push({ _host: '\nSecurity Warning: Script Execution Risk\nInvoke-WebRequest parses the content of the web page. Script code in the web page might be run when the page is parsed.\n      RECOMMENDED ACTION:\n      Use the -UseBasicParsing switch to avoid script code execution.\n\n      Do you want to continue?\n' });
+      yes = low(answer6(ctx, ASK7).trim()); ctx.items.push({ _host: ASK7 + yes }); if (!/^(y|yes|a|yes to all)$/.test(yes)) return [];
+    }
+    a = ask7(el, ctx, b); if (b.OutFile !== undefined) { save7(el, ctx, cell(b.OutFile), a); if (!b.PassThru) return []; }
+    t = text7(a); o = obj(BASIC7, { StatusCode: a.code, StatusDescription: a.code === 201 ? 'Created' : 'OK', Content: t, Headers: hashOf(), RawContentLength: a.size || t.length }); setKey6(o.p.Headers, 'Content-Type', a.type); return [o];
+  });
+  ALIAS.irm = 'Invoke-RestMethod'; ALIAS.iwr = 'Invoke-WebRequest'; ALIAS.wget = 'Invoke-WebRequest'; ALIAS.curl = 'Invoke-WebRequest';
+  /* What `catch` is given for a web error: its number, and what the site said. */
+  var errWas7 = errRec; errRec = function (e) {
+    var o = errWas7(e), w = e.web, x; if (!w) return o; x = o.p.Exception; x._t = 'System.Net.WebException';
+    x.p.Response = w.code ? obj('System.Net.HttpWebResponse', { StatusCode: en(WHY7[w.code][1], w.code), StatusDescription: WHY7[w.code][0], Method: w.method, ResponseUri: w.uri }) : null;
+    if (w.body) { o.p.ErrorDetails = obj('System.Management.Automation.ErrorDetails', { Message: w.body }); o.p.ErrorDetails.str = w.body; o.str = w.body; } return o;
+  };
+
+  /* ── the registry, written to ── the same cmdlets as for files, given a path that starts HKCU: or HKLM: */
+  var REG_T = 'Microsoft.Win32.RegistryKey', ISREG7 = /^(HK(CU|LM|CR|U|CC):|(Microsoft\.PowerShell\.Core\\)?Registry::)/i;
+  var regLines7 = function (g) { var w = g.v.reduce(function (m, v) { return Math.max(m, v.n.length); }, 0); return g.v.slice().sort(function (a, b) { return low(a.n) < low(b.n) ? -1 : 1; }).map(function (v) { return pad(v.n, w) + ' : ' + (Array.isArray(v.d) ? '{' + v.d.join(', ') + '}' : v.d); }); };
+  TYPES[REG_T] = { custom: function (list) {
+    var ups = [], at = {}; list.forEach(function (o) { if (!at[o.up7]) { at[o.up7] = []; ups.push(o.up7); } at[o.up7].push(o); });
+    return ups.map(function (u) { return '\n    Hive: ' + u + '\n\n\n' + pad('Name', 30) + ' Property\n' + pad('----', 30) + ' --------\n' + at[u].map(function (o) { var ls = regLines7(o.key7); return (pad(o.p.PSChildName, 30) + ' ' + (ls[0] || '')).replace(/\s+$/, '') + ls.slice(1).map(function (l) { return '\n' + pad('', 31) + l; }).join(''); }).join('\n') + '\n\n'; }).join('');
+  } };
+  function regObj7(k, g) { var bits = g.n.split('\\'), leaf = bits.pop(), up = bits.join('\\'), o = obj(REG_T, { SubKeyCount: g.subs.length, ValueCount: g.v.length, Name: g.n, Property: g.v.map(function (v) { return v.n; }), PSPath: 'Microsoft.PowerShell.Core\\Registry::' + g.n, PSParentPath: 'Microsoft.PowerShell.Core\\Registry::' + up, PSChildName: leaf, PSProvider: 'Microsoft.PowerShell.Core\\Registry' }); o.str = g.n; o.up7 = up; o.key7 = g; return o; }
+  var KIND7 = { string: 'REG_SZ', expandstring: 'REG_EXPAND_SZ', binary: 'REG_BINARY', dword: 'REG_DWORD', multistring: 'REG_MULTI_SZ', qword: 'REG_QWORD' };
+  function noReg7(ctx, el, path) { ctx.error(el, 'Cannot find path \'' + path + '\' because it does not exist.', 'ObjectNotFound: (' + path + ':String) [' + el.who + '], ItemNotFoundException', 'PathNotFound,' + CLASS(el.who)); }
+  function shut7(ctx, el, k) { if (k.store !== 'm' || ctx.pc.admin) return false; ctx.error(el, 'Requested registry access is not allowed.', 'PermissionDenied: (' + k.n + ':String) [' + el.who + '], SecurityException', 'System.Security.SecurityException,' + CLASS(el.who)); return true; }
+  /* Puts a value in a key. A number is a DWord and text is a String, unless it's told, or the value is there already and has a kind. */
+  function put7(ctx, el, pc, k, name, v, kind) {
+    var at = k.store + '|' + low(k.n), key = pc.reg[at] || (pc.reg[at] = { n: k.n, v: [] }), had = key.v.filter(function (x) { return low(x.n) === low(name); })[0], t = kind ? KIND7[low(kind)] : had ? had.t : Array.isArray(v) ? 'REG_MULTI_SZ' : typeof v === 'number' ? (Math.abs(v) > 2147483647 ? 'REG_QWORD' : 'REG_DWORD') : 'REG_SZ', d;
+    if (!t) ctx.stop(el, 'Cannot bind parameter \'Type\'. Cannot convert value "' + kind + '" to type "Microsoft.Win32.RegistryValueKind" due to enumeration values that are not valid. Specify one of the following enumeration values and try again. The possible enumeration values are "String,ExpandString,Binary,DWord,MultiString,QWord,Unknown".', 'InvalidArgument: (:) [' + el.who + '], ParameterBindingException', 'CannotConvertArgumentNoMessage,' + CLASS(el.who));
+    if (/WORD$/.test(t)) { d = typeof v === 'number' ? v : typeof v === 'boolean' ? (v ? 1 : 0) : /^\s*-?\d+\s*$/.test(cell(v)) ? Number(cell(v)) : null; if (d === null) ctx.stop(el, 'Cannot convert value "' + cell(v) + '" to type "System.Int32". Error: "Input string was not in a correct format."', 'InvalidArgument: (:) [' + el.who + '], PSInvalidCastException', 'InvalidCastFromStringToInteger,' + CLASS(el.who)); }
+    else d = t === 'REG_MULTI_SZ' ? flat(v).map(cell) : cell(v);
+    if (had) { had.d = d; had.t = t; } else key.v.push({ n: name, t: t, d: d });
+    if (pc.syncPolicy) pc.syncPolicy();
+  }
+  /* Get-ChildItem and the rest: a registry path is dealt with here, and anything else goes to the cmdlet as it was. */
+  var onReg7 = function (name, spec, run) {
+    more7(name, function (el, ctx, input, old) {
+      var e = once7(el, ctx), b, path; try { b = bind(e, spec, ctx); } catch (x) { if (x instanceof PsErr) return old(e); throw x; }
+      path = b.Path !== undefined ? b.Path : b.LiteralPath !== undefined ? b.LiteralPath : input.length && input.every(function (x) { return isObj(x) ? x._t === REG_T : ISREG7.test(cell(x)); }) ? input.map(function (x) { return isObj(x) ? x.p.PSPath : x; }) : undefined;
+      if (path !== undefined && isObj(path) && path._t === REG_T) path = path.p.PSPath;
+      if (path === undefined || !names(path).some(function (p) { return ISREG7.test(p); })) return old(e);
+      return names(path).reduce(function (out, p) { return out.concat(run(e, ctx, b, p, ctx.pc.psReg(p.replace(/:$/, ':\\')), ctx.pc) || []); }, []);
+    });
+  };
+  onReg7('Get-ChildItem', CMDLETS['get-childitem'].spec, function (el, ctx, b, p, k, pc) { var g = k && pc.regGet(k), all = []; if (!g) return noReg7(ctx, el, p); (function down(x) { x.subs.forEach(function (n) { var kk = { store: k.store, n: n, hive: k.hive }, h = pc.regGet(kk); all.push(regObj7(kk, h)); if (b.Recurse) down(h); }); })(g); return all; });
+  onReg7('Get-Item', CMDLETS['get-item'].spec, function (el, ctx, b, p, k, pc) { var g = k && pc.regGet(k); return g ? [regObj7(k, g)] : noReg7(ctx, el, p); });
+  onReg7('Test-Path', CMDLETS['test-path'].spec, function (el, ctx, b, p, k, pc) { return [!!(k && pc.regGet(k))]; });
+  onReg7('Set-Location', CMDLETS['set-location'].spec, function (el, ctx, b, p) { ctx.items.push({ _host: '(You can go into the registry on a real PC, as if it were a drive. The practice PC stays on drive C, so give a key’s whole path instead.)' }); return []; });
+  onReg7('New-Item', CMDLETS['new-item'].spec, function (el, ctx, b, p, k, pc) {
+    var up, out = []; if (b.Name !== undefined) { p = p.replace(/\\$/, '') + '\\' + cell(b.Name); k = pc.psReg(p); } if (!k) return noReg7(ctx, el, p);
+    up = { store: k.store, n: k.n.split('\\').slice(0, -1).join('\\'), hive: k.hive };
+    if (pc.regGet(k) && !b.Force) { ctx.error(el, 'A key in this path already exists.', 'ResourceExists: (Microsoft.PowerSh...RegistryWrapper:RegistryWrapper) [New-Item], IOException', 'System.IO.IOException,Microsoft.PowerShell.Commands.NewItemCommand'); return []; }
+    if (!pc.regGet(up) && !b.Force) { ctx.error(el, 'The registry key at the specified path does not exist.', 'InvalidArgument: (' + up.n + ':String) [New-Item], ArgumentException', 'System.ArgumentException,Microsoft.PowerShell.Commands.NewItemCommand'); return []; }
+    if (shut7(ctx, el, k) || !may6(ctx, b, 'New Item', 'Item: ' + k.n, out)) return out;
+    pc.reg[k.store + '|' + low(k.n)] = { n: k.n, v: [] }; if (b.Value !== undefined) put7(ctx, el, pc, k, '(default)', b.Value);
+    return out.concat([regObj7(k, pc.regGet(k))]);
+  });
+  onReg7('Remove-Item', CMDLETS['remove-item'].spec, function (el, ctx, b, p, k, pc) {
+    var g = k && pc.regGet(k), out = []; if (!g) return noReg7(ctx, el, p); if (shut7(ctx, el, k)) return [];
+    if (g.subs.length && !b.Recurse) throw new PsErr('(That key has others inside it, so PowerShell would ask first here. On the practice PC, add `-Recurse` if they should all go.)');
+    if (!may6(ctx, b, 'Remove Key', 'Item: ' + k.n, out)) return out;
+    keys(pc.reg).forEach(function (x) { if (x === g.at || x.indexOf(g.at + '\\') === 0) delete pc.reg[x]; }); return out;
+  });
+  var IP7 = { pos: ['Path', 'Name', 'Value'], named: ['LiteralPath', 'Type', 'PropertyType'], sw: ['Force', 'PassThru'] };
+  /* A key's values as an object, as Get-ItemProperty gives them. */
+  onReg7('Get-ItemProperty', CMDLETS['get-itemproperty'].spec, function (el, ctx, b, p, k, pc) {
+    var g = k && pc.regGet(k), want = b.Name === undefined ? null : names(b.Name), o; if (!g) return noReg7(ctx, el, p);
+    if (want && !g.v.some(function (v) { return want.some(function (w) { return wildRe(w).test(v.n); }); })) { want.forEach(function (w) { noProp7(ctx, el, w, g.n); }); return []; }
+    o = regObj7(k, g); var q = {}; g.v.forEach(function (v) { if (!want || want.some(function (w) { return wildRe(w).test(v.n); })) q[v.n] = /WORD$/.test(v.t) ? Number(v.d) : v.d; });
+    ['PSPath', 'PSParentPath', 'PSChildName'].forEach(function (n) { q[n] = o.p[n]; }); q.PSDrive = k.hive === 'HKEY_CURRENT_USER' ? 'HKCU' : 'HKLM'; q.PSProvider = o.p.PSProvider; o = obj(PSCO, q); o.str = '@{...}'; return [o];
+  });
+  function noProp7(ctx, el, w, n) { ctx.error(el, 'Property ' + w + ' does not exist at path ' + n + '.', 'InvalidArgument: (' + w + ':String) [' + el.who + '], PSArgumentException', 'System.Management.Automation.PSArgumentException,' + CLASS(el.who)); }
+  def7('Get-ItemPropertyValue', 'm', { pos: ['Path', 'Name'], named: ['LiteralPath'] }, function (el, ctx) {
+    var b = bind(el, this.spec, ctx), pc = ctx.pc, p = cell(b.Path !== undefined ? b.Path : b.LiteralPath || '.'), k = ISREG7.test(p) ? pc.psReg(p) : null, g = k && pc.regGet(k), n;
+    if (!ISREG7.test(p)) { n = pc.node(pc.psParts(p) || []); if (!n) { noReg7(ctx, el, p); return []; } n = pc.itemObj(n, pc.psParts(p).slice(0, -1)); return names(b.Name).map(function (w) { return prop(n, w); }).filter(function (v) { return v !== undefined; }); }
+    if (!g) { noReg7(ctx, el, p); return []; }
+    return names(b.Name).reduce(function (out, w) { var v = g.v.filter(function (x) { return low(x.n) === low(w); })[0]; if (!v) { noProp7(ctx, el, w, g.n); return out; } return out.concat([/WORD$/.test(v.t) ? Number(v.d) : v.d]); }, []);
+  });
+  def7('Set-ItemProperty', 'm', IP7, function (el, ctx) {
+    var b = bind(el, this.spec, ctx), pc = ctx.pc, p = cell(b.Path !== undefined ? b.Path : b.LiteralPath || ''), k = ISREG7.test(p) ? pc.psReg(p) : null, out = [], n;
+    if (!ISREG7.test(p)) { n = pc.node(pc.psParts(p) || []); if (!n) noReg7(ctx, el, p); else return [MISSING]; return []; }
+    if (!k || !pc.regGet(k)) { noReg7(ctx, el, p); return []; } if (shut7(ctx, el, k)) return [];
+    if (b.Name === undefined || b.Value === undefined) ctx.stop(el, 'Cannot process command because of one or more missing mandatory parameters: ' + (b.Name === undefined ? 'Name' : 'Value') + '.', 'InvalidArgument: (:) [Set-ItemProperty], ParameterBindingException', 'MissingMandatoryParameter,' + CLASS('Set-ItemProperty'));
+    if (!may6(ctx, b, 'Set Property', 'Item: ' + k.n + ' Property: ' + cell(b.Name), out)) return out;
+    put7(ctx, el, pc, k, cell(b.Name), b.Value, b.Type === undefined ? null : cell(b.Type)); return out;
+  });
+  def7('New-ItemProperty', 'm', IP7, function (el, ctx) {
+    var b = bind(el, this.spec, ctx), pc = ctx.pc, p = cell(b.Path !== undefined ? b.Path : b.LiteralPath || ''), k = ISREG7.test(p) ? pc.psReg(p) : null, g = k && pc.regGet(k), kind = b.PropertyType !== undefined ? b.PropertyType : b.Type, n = cell(b.Name), out = [];
+    if (!g) { noReg7(ctx, el, p); return []; } if (shut7(ctx, el, k)) return [];
+    if (!b.Force && g.v.some(function (v) { return low(v.n) === low(n); })) { ctx.error(el, 'The property already exists.', 'ResourceExists: (' + g.n + ':String) [New-ItemProperty], IOException', 'System.IO.IOException,Microsoft.PowerShell.Commands.NewItemPropertyCommand'); return []; }
+    if (!may6(ctx, b, 'New Property', 'Item: ' + k.n + ' Property: ' + n, out)) return out;
+    put7(ctx, el, pc, k, n, b.Value === undefined ? '' : b.Value, kind === undefined ? null : cell(kind));
+    return out.concat(CMDLETS['get-itemproperty'].run({ k: 'cmd', name: 'Get-ItemProperty', who: 'Get-ItemProperty', at: el.at, end: el.end, args: [{ v: { k: 'val', v: p } }, { v: { k: 'val', v: n } }] }, ctx, [], false));
+  });
+  ALIAS.gp = 'Get-ItemProperty'; ALIAS.gpv = 'Get-ItemPropertyValue'; ALIAS.sp = 'Set-ItemProperty'; ALIAS.rp = 'Remove-ItemProperty';
+  /* The keys the lessons look at, as Windows 11 has them for somebody who has changed nothing. */
+  PC.prototype.keys7 = function () {
+    var R = this.reg, put = function (path, vals) { var n = 'HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\' + path; ['Sam', 'ITAdmin'].forEach(function (u) { R[u + '|' + low(n)] = { n: n, v: vals.map(function (v) { return { n: v[0], t: 'REG_DWORD', d: v[1] }; }) }; }); };
+    put('Themes\\Personalize', [['AppsUseLightTheme', 1], ['EnableTransparency', 1], ['SystemUsesLightTheme', 1]]); put('Explorer\\Advanced', [['Hidden', 2], ['HideFileExt', 1], ['TaskbarAl', 1]]);
+  };
+
+  /* ── what Windows knows about itself ── a filter in WQL's words, and the same questions asked of the office's other PCs */
+  var KIT7 = { 'OFFICE-PC14': ['OptiPlex 7010', '12th Gen Intel(R) Core(TM) i5-12500', 6, 12, 3000], 'RECEPTION-PC': ['OptiPlex 3080', 'Intel(R) Core(TM) i3-10100 CPU @ 3.60GHz', 4, 8, 3600], 'OFFICE-PC15': ['OptiPlex 7010', '12th Gen Intel(R) Core(TM) i5-12500', 6, 12, 3000], 'OFFICE-PC16': ['OptiPlex 3080', 'Intel(R) Core(TM) i3-10100 CPU @ 3.60GHz', 4, 8, 3600] };
+  TYPES[CIM + 'Win32_Processor'] = { table: [['DeviceID', null, '', 'DeviceID'], ['Name', null, '', 'Name'], ['Caption', null, '', 'Caption'], ['MaxClockSpeed', null, 'R', 'MaxClockSpeed'], ['SocketDesignation', null, '', 'SocketDesignation'], ['Manufacturer', null, '', 'Manufacturer']] };
+  /* DriveType = 3 AND FreeSpace < 100, as a test. null if it isn't WQL. */
+  function wql7(t) {
+    var parts = String(t).split(/\s+and\s+/i).map(function (c) { var m = /^\s*(\w+)\s*(=|<>|!=|<=|>=|<|>|\s+like\s+)\s*('([^']*)'|"([^"]*)"|-?\d+|true|false|null)\s*$/i.exec(c); if (!m) return null; return { p: m[1], op: low(m[2].trim()), v: m[4] !== undefined ? m[4] : m[5] !== undefined ? m[5] : /^-?\d+$/.test(m[3]) ? Number(m[3]) : low(m[3]) === 'null' ? null : low(m[3]) === 'true' }; });
+    if (parts.some(function (p) { return !p; })) return null;
+    return function (o) { return parts.every(function (p) { var x = prop(o, p.p), v = p.v, a = typeof v === 'string' ? low(cell(x)) : x, b = typeof v === 'string' ? low(v) : v; return p.op === '=' ? a === b : p.op === '<>' || p.op === '!=' ? a !== b : p.op === 'like' ? new RegExp('^' + b.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/%/g, '.*').replace(/_/g, '.') + '$', 'i').test(a) : p.op === '<' ? a < b : p.op === '>' ? a > b : p.op === '<=' ? a <= b : a >= b; }); };
+  }
+  more7('Get-CimInstance', function (el, ctx, input, old) {
+    var e = once7(el, ctx), b = bind(e, this.spec, ctx), pc = ctx.pc, c = low(cell(b.ClassName !== undefined ? b.ClassName : b.Class || '')), kit = KIT7[HOST] || KIT7['OFFICE-PC14'], test, list, me = this, out = [], rest;
+    if (b.ComputerName !== undefined) {
+      rest = e.args.filter(function (a, i) { return !(a.p !== undefined && /^c(o|n)/i.test(a.p)) && !(i && e.args[i - 1].p !== undefined && /^c(o|n)/i.test(e.args[i - 1].p)); });
+      return CMDLETS['invoke-command'].run({ k: 'cmd', name: el.name, who: 'Get-CimInstance', at: el.at, end: el.end, ea: el.ea, args: [{ p: 'ComputerName' }, { v: { k: 'val', v: b.ComputerName } }, { p: 'ScriptBlock' }, { v: { k: 'sb', body: [{ k: 'pipe', els: [{ k: 'cmd', name: 'Get-CimInstance', at: el.at, end: el.end, args: rest }] }] } }] }, ctx, [], false);
+    }
+    if (b.Filter !== undefined) { test = wql7(cell(b.Filter)); if (!test) { ctx.error(el, 'Invalid query ', 'InvalidArgument: (:) [Get-CimInstance], CimException', 'HRESULT 0x80041017,Microsoft.Management.Infrastructure.CimCmdlets.GetCimInstanceCommand'); return []; } }
+    if (c === 'win32_processor') list = [obj(CIM + 'Win32_Processor', { DeviceID: 'CPU0', Name: kit[1], Caption: 'Intel64 Family 6', MaxClockSpeed: kit[4], SocketDesignation: 'CPU 1', Manufacturer: 'GenuineIntel', NumberOfCores: kit[2], NumberOfLogicalProcessors: kit[3] })];
+    else list = me === this && old({ k: e.k, name: e.name, who: e.who, at: e.at, end: e.end, ea: e.ea, args: [{ v: { k: 'val', v: b.ClassName !== undefined ? b.ClassName : b.Class || '' } }] });
+    if (c === 'win32_computersystem') list.forEach(function (o) { o.p.Model = kit[0]; });
+    if (c === 'win32_logicaldisk' && pc.drives7) list = list.concat(pc.drives7.map(function (d) { return obj(CIM + 'Win32_LogicalDisk', { DeviceID: d[0], DriveType: d[1], ProviderName: null, VolumeName: d[2], Size: d[3], FreeSpace: d[4], FileSystem: d[1] === 5 ? null : d[1] === 2 ? 'FAT32' : 'NTFS' }); }));
+    list.forEach(function (o) { if (isObj(o) && o.str === undefined) o.str = o._t.replace(/^.*\//, '') + (o.p.DeviceID ? ': ' + o.p.Name + ' (DeviceID = "' + o.p.DeviceID + '")' : ': ' + (o.p.Caption || o.p.Name)); });
+    return test ? list.filter(function (o) { return !isObj(o) || test(o); }) : list;
+  });
+  var bootWas7 = PC.prototype.boot; PC.prototype.boot = function () { return this.up7 && !this.sys.boots ? dt(this.up7) : bootWas7.call(this); };
+
+  /* ── other PCs ── what comes back is a copy: its properties are there, and what it could do isn't */
+  function sess7(pc) { return pc.sess7 || (pc.sess7 = []); }
+  var SESS_T = 'System.Management.Automation.Runspaces.PSSession'; TYPES[SESS_T] = { table: [['Id', 3, 'R', 'Id'], ['Name', 15, '', 'Name'], ['ComputerName', 15, '', 'ComputerName'], ['ComputerType', 15, '', 'ComputerType'], ['State', 13, '', 'State'], ['ConfigurationName', 20, '', 'ConfigurationName'], ['Availability', 13, 'R', 'Availability']] };
+  /* One PC reached, or the error for why not: Invoke-Command's own check, with nothing to run. */
+  var EMPTY7 = { k: 'sb', body: [], src: '' };
+  def7('New-PSSession', 'c', { pos: ['ComputerName'], named: ['Credential', 'Name', 'Port', 'ThrottleLimit', 'Authentication', 'SessionOption', 'ConfigurationName'], sw: ['UseSSL', 'EnableNetworkAccess'] }, function (el, ctx) {
+    var b = bind(el, this.spec, ctx), pc = ctx.pc, out = [];
+    names(b.ComputerName === undefined ? HOST : b.ComputerName).forEach(function (n, i) {
+      var was = ctx.errs.length, f = fleetName(n), real = f ? f[0] : n.toUpperCase(), all = sess7(pc), id = pc.sid7 = (pc.sid7 || 0) + 1, o;
+      CMDLETS['invoke-command'].run({ k: 'cmd', name: 'New-PSSession', who: 'New-PSSession', at: el.at, end: el.end, ea: el.ea, args: [{ p: 'ComputerName' }, { v: { k: 'val', v: n } }, { p: 'ScriptBlock' }, { v: EMPTY7 }].concat(b.Credential === undefined ? [] : [{ p: 'Credential' }, { v: { k: 'val', v: b.Credential } }]) }, ctx, [], false);
+      if (ctx.errs.length > was || pc.unmet7) { pc.unmet7 = false; pc.sid7--; return; }
+      o = obj(SESS_T, { Id: id, Name: b.Name !== undefined ? names(b.Name)[i] || 'Session' + id : 'Session' + id, ComputerName: real, ComputerType: 'RemoteMachine', State: 'Opened', ConfigurationName: 'Microsoft.PowerShell', Availability: 'Available' }); o.scope7 = new Scope(); o.str = '[PSSession]' + o.p.Name; all.push(o); out.push(o);
+    });
+    return out;
+  });
+  def7('Get-PSSession', 'c', { pos: ['ComputerName'], named: ['Name', 'Id'] }, function (el, ctx) { var b = bind(el, this.spec, ctx), has = function (v, x) { return v === undefined || names(v).some(function (w) { return wildRe(w).test(String(x)); }); }; return sess7(ctx.pc).filter(function (s) { return has(b.ComputerName, s.p.ComputerName) && has(b.Name, s.p.Name) && has(b.Id, s.p.Id); }); });
+  def7('Remove-PSSession', 'c', { pos: ['Session'], named: ['Id', 'Name', 'ComputerName'] }, function (el, ctx, input) { var b = bind(el, this.spec, ctx), pc = ctx.pc, gone = b.Session !== undefined ? flat(b.Session) : input.length ? input : sess7(pc).filter(function (s) { return b.Id !== undefined && names(b.Id).indexOf(String(s.p.Id)) >= 0 || b.Name !== undefined && names(b.Name).map(low).indexOf(low(s.p.Name)) >= 0 || b.ComputerName !== undefined && names(b.ComputerName).map(low).indexOf(low(s.p.ComputerName)) >= 0; }); gone.forEach(function (s) { if (s && s.p) { s.p.State = 'Closed'; s.p.Availability = 'None'; } }); pc.sess7 = sess7(pc).filter(function (s) { return gone.indexOf(s) < 0; }); return []; });
+  more7('Invoke-Command', function (el, ctx, input, old) {
+    var pc = ctx.pc, a0 = el.args[0], e = el, b, out = [], got, was = ctx.errs.length, away = function (l) { l = l.filter(function (x) { return !(x && x.err6); }); ctx.errs.slice(was).forEach(function (t) { shown6(ctx, t); }); return l; }; wait7(pc, el.args.some(function (a) { return a.p !== undefined && /^(com|cn|ses)/i.test(a.p); }) || a0 && a0.v && a0.v.k !== 'sb' && a0.p === undefined ? 0.8 : 0);
+    /* The first thing given can be a session, or several, in place of a name. */
+    if (a0 && a0.p === undefined && a0.v && a0.v.k === 'var' && (got = flat(ctx.scope.get(a0.v.v))).length && got.every(function (s) { return s && s.scope7; })) e = el = { k: 'cmd', name: el.name, who: el.who, at: el.at, end: el.end, ea: el.ea, args: [{ p: 'Session' }].concat(el.args) };
+    if (el.args.some(function (a) { return a.p !== undefined && /^ses/i.test(a.p); })) {
+      if (a0 && a0.v && a0.v.k === 'sb') e = { k: 'cmd', name: el.name, who: el.who, at: el.at, end: el.end, ea: el.ea, args: [{ p: 'ScriptBlock' }].concat(el.args) };
+      e = { k: 'cmd', name: e.name, who: e.who, at: e.at, end: e.end, ea: e.ea, args: e.args.map(function (a) { return a; }) }; b = bind(e, { pos: ['ScriptBlock'], named: this.spec.named.concat(['ComputerName']), sw: this.spec.sw }, ctx);
+      if (b.Session === undefined || b.Session === null || !flat(b.Session).length) ctx.stop(el, 'Cannot validate argument on parameter \'Session\'. The argument is null or empty. Provide an argument that is not null or empty, and then try the command again.', 'InvalidData: (:) [Invoke-Command], ParameterBindingValidationException', 'ParameterArgumentValidationError,Microsoft.PowerShell.Commands.InvokeCommandCommand');
+      flat(b.Session).forEach(function (s) {
+        if (!s || !s.scope7 || s.p.State !== 'Opened') { ctx.error(el, 'Because the session state for session ' + (s && s.p ? s.p.Name : '') + ' is not equal to Open, you cannot run a command in the session.  The session state is ' + (s && s.p ? s.p.State : 'Broken') + '.', 'OpenError: (:) [Invoke-Command], PSInvalidOperationException', 'PSSessionStateBroken'); return; }
+        got = pc.on5(s.p.ComputerName, b.ScriptBlock, ctx, flat(b.ArgumentList).map(function (v) { return { v: { k: 'val', v: v } }; }), el.ea === 'stop', s.scope7); out = out.concat(got);
+      });
+      return away(out);
+    }
+    if (pc.fleet) keys(pc.fleet).forEach(function (n) { pc.fleet[n].clock7 = secs7(pc); pc.fleet[n].web7 = world7(pc); });
+    e = once7(e, ctx);      // what's typed is worked out as the person who typed it, before anyone else signs in
+    got = as7(ctx, e, this.spec, function () { return old(e); }); if (pc.fleet) keys(pc.fleet).forEach(function (n) { pc.clock7 = Math.max(secs7(pc), secs7(pc.fleet[n])); }); return a0 && a0.v && a0.v.k === 'sb' && e.args.length === 1 ? got : away(got);
+  });
+  /* A method of something that came from another PC, or out of a job: the copy hasn't got it. */
+  function dead7(v) { return isObj(v) && !!(v.pcn || v.job7) && !!(CTX6 && CTX6.pc.lang6); }
+  var typeWas7 = typeName; typeName = function (v) { return dead7(v) ? 'Deserialized.' + typeWas7(v) : typeWas7(v); };
+  var methodWas7 = method; method = function (v, name, args, e, ctx) {
+    var r; if (v && v.cred7 && low(name) === 'getnetworkcredential') { var u = v.p.UserName.split('\\'); r = obj('System.Net.NetworkCredential', { UserName: u[u.length - 1], Password: v.p.Password.secret, SecurePassword: v.p.Password, Domain: u.length > 1 ? u[0] : '' }); r.str = r._t; return r; }
+    if (dead7(v) && !/^(tostring|gettype|equals|gethashcode)$/i.test(name)) throw exprErr(ctx, 'Method invocation failed because [' + typeName(v) + '] does not contain a method named \'' + name + '\'.', 'InvalidOperation: (' + name + ':String) [], RuntimeException', 'MethodNotFound');
+    return methodWas7(v, name, args, e, ctx);
+  };
+
+  /* ── jobs ── the block is run there and then, in a PowerShell of its own, and its answer is kept until the clock says it would be ready */
+  var JOB_T = 'System.Management.Automation.PSRemotingJob';
+  TYPES[JOB_T] = { table: [['Id', 6, 'L', 'Id'], ['Name', 15, '', 'Name'], ['PSJobTypeName', 15, '', 'PSJobTypeName'], ['State', 13, '', 'State'], ['HasMoreData', 15, '', 'HasMoreData'], ['Location', 20, '', 'Location'], ['Command', 25, '', 'Command']], list: ['Id', 'Name', 'PSJobTypeName', 'State', 'HasMoreData', 'Location', 'Command'] };
+  function jobs7(pc) { return pc.jobs7 || (pc.jobs7 = []); }
+  function copy7(o) { if (!isObj(o) || o._host !== undefined) return o; var p = {}, r; keys(o.p).forEach(function (k) { p[k] = o.p[k]; }); p.RunspaceId = o.p.RunspaceId || '9b1d6c3e-52a7-4f0b-8c6d-1e7f04a9d235'; r = obj(o._t, p); r.str = o.str; r.x = o.x; r.dir = o.dir; r.stamp = o.stamp; r.wrap = o.wrap; r.job7 = true; return r; }
+  def7('Start-Job', 'c', { pos: ['ScriptBlock'], named: ['Name', 'ArgumentList', 'FilePath', 'InitializationScript', 'Credential', 'InputObject'], sw: ['RunAs32'] }, function (el, ctx) {
+    var b = bind(el, this.spec, ctx), pc = ctx.pc, sb = b.ScriptBlock, t0 = secs7(pc), id = pc.jid7 = (pc.jid7 === undefined ? 1 : pc.jid7 + 2), c, keep, first, out = [], o, bad = false;
+    if (!sb || sb.k !== 'sb') { if (b.FilePath !== undefined) return [{ _host: '(The practice PC’s Start-Job takes a script block. `Start-Job { & \'C:\\full\\path.ps1\' }` runs a script.)' }]; ctx.stop(el, 'Cannot bind parameter \'ScriptBlock\'. Cannot convert the "' + cell(sb) + '" value of type "' + typeName(sb) + '" to type "System.Management.Automation.ScriptBlock".', 'InvalidArgument: (:) [Start-Job], ParameterBindingException', 'CannotConvertArgumentNoMessage,' + CLASS('Start-Job')); }
+    keep = [pc.cwd, pc.more6, pc.err, pc.held]; first = sb.body[0]; c = new Ctx(pc, new Scope(), sb.full || ctx.src, null); c.using = ctx.scope; c.in6 = true;
+    pc.cwd = ['C:', 'Users', pc.who(), 'Documents']; if (!pc.node(pc.cwd)) pc.cwd = keep[0]; pc.more6 = null; pc.held = 1; pc.shells.push({ sh: 'ps', cwd: pc.cwd.slice(), scope: c.scope });
+    try { out = call5({ args: flat(b.ArgumentList).map(function (v) { return { v: { k: 'val', v: v } }; }), at: 0, end: 1 }, ctx, c, sb.body, first && first.k === 'param' ? first.params : null, 'job'); }
+    catch (e) { if (e instanceof Exit6) out = e.out; else if (e instanceof Wait6) { out = e.out; bad = 'Blocked'; } else if (e instanceof PsErr) { out = (e.out || []).concat([{ _host: e.text + '\n', err6: true }]); keep6(pc, e.text); bad = 'Failed'; } else throw e; }
+    finally { pc.shells.pop(); pc.cwd = keep[0]; pc.more6 = keep[1]; pc.err = keep[2]; pc.held = keep[3]; }
+    if (c.errs.length) ctx.errs = ctx.errs.filter(function (x) { return c.errs.indexOf(x) < 0; });
+    o = obj(JOB_T, {}); o.end7 = t0 + 1.1 + (secs7(pc) - t0); pc.clock7 = t0 + 0.3; o.out7 = out.map(function (x) { return x && x.err6 ? { _host: remText(x._host.replace(/\n$/, ''), 'localhost') + '\n', err6: true } : copy7(x); }); o.left7 = o.out7.length > 0;
+    o.p.Id = id; o.p.Name = b.Name === undefined ? 'Job' + id : cell(b.Name); o.p.PSJobTypeName = 'BackgroundJob';
+    Object.defineProperty(o.p, 'State', { enumerable: true, get: function () { return o.gone7 || (secs7(pc) < o.end7 ? 'Running' : bad || 'Completed'); } });
+    Object.defineProperty(o.p, 'HasMoreData', { enumerable: true, get: function () { return o.left7 || secs7(pc) < o.end7; } });
+    o.p.Location = 'localhost'; o.p.Command = String(sb.src || '').replace(/^\{|\}$/g, ''); o.str = JOB_T; jobs7(pc).push(o); return [o];
+  });
+  /* The jobs a command names: as objects, by number or by name, or down the pipe. */
+  function which7(el, ctx, b, input, all) {
+    var pc = ctx.pc, js = jobs7(pc), given = b.Job !== undefined ? flat(b.Job) : b.Id === undefined && b.Name === undefined ? input : null, bad = function (what, how, k) { ctx.error(el, 'The command cannot find the job because the job ' + how + ' ' + what + ' was not found. Verify the value of the ' + k + ' parameter, and then try the command again.', 'ObjectNotFound: (' + what + ':' + (k === 'Id' ? 'Int32' : 'String') + ') [' + el.who + '], PSArgumentException', 'JobWithSpecified' + k + 'NotFound,' + CLASS(el.who)); };
+    if (given && given.length) return given.reduce(function (l, j) { if (isObj(j) && j._t === JOB_T) return l.concat([j]); var h = js.filter(function (x) { return String(x.p.Id) === cell(j); }); if (!h.length) bad(cell(j), 'identifier', 'Id'); return l.concat(h); }, []);
+    if (b.Id !== undefined) return names(b.Id).reduce(function (l, n) { var h = js.filter(function (x) { return String(x.p.Id) === n; }); if (!h.length) bad(n, 'identifier', 'Id'); return l.concat(h); }, []);
+    if (b.Name !== undefined) return names(b.Name).reduce(function (l, n) { var h = js.filter(function (x) { return wildRe(n).test(x.p.Name); }); if (!h.length && !/[*?]/.test(n)) bad(n, 'name', 'Name'); return l.concat(h); }, []);
+    return all ? js.slice() : [];
+  }
+  def7('Get-Job', 'c', { pos: ['Id'], named: ['Name', 'State'] }, function (el, ctx) { var b = bind(el, this.spec, ctx); return which7(el, ctx, b, [], true).filter(function (j) { return b.State === undefined || low(j.p.State) === low(cell(b.State)); }); });
+  def7('Wait-Job', 'c', { pos: ['Job'], named: ['Id', 'Name', 'Timeout'], sw: ['Any', 'Force'] }, function (el, ctx, input) {
+    var b = bind(el, this.spec, ctx), pc = ctx.pc, js = which7(el, ctx, b, input), ends = js.filter(function (j) { return !j.gone7; }).map(function (j) { return j.end7; }), till; if (!js.length) return [];
+    till = Math.max(secs7(pc), ends.length ? Math[b.Any ? 'min' : 'max'].apply(null, ends) : 0); if (b.Timeout !== undefined) till = Math.min(till, secs7(pc) + num(b.Timeout)); pc.clock7 = till;
+    js = js.filter(function (j) { return j.gone7 || j.end7 <= till; }); return b.Any ? js.slice(0, 1) : js;
+  });
+  def7('Receive-Job', 'c', { pos: ['Job'], named: ['Id', 'Name', 'ComputerName', 'Location'], sw: ['Keep', 'Wait', 'AutoRemoveJob', 'NoRecurse', 'WriteEvents', 'WriteJobInResults'] }, function (el, ctx, input) {
+    var b = bind(el, this.spec, ctx), pc = ctx.pc, js = which7(el, ctx, b, input), out = []; if (b.Wait) js.forEach(function (j) { pc.clock7 = Math.max(secs7(pc), j.end7); });
+    js.forEach(function (j) { if (secs7(pc) < j.end7 || !j.left7) return; out = out.concat(j.out7); j.out7.forEach(function (x) { if (x && x.err6) { ctx.errs.push(x._host); pc.err = x._host; } }); if (!b.Keep) j.left7 = false; if (b.AutoRemoveJob && b.Wait) pc.jobs7 = jobs7(pc).filter(function (x) { return x !== j; }); }); return out;
+  });
+  def7('Stop-Job', 'c', { pos: ['Job'], named: ['Id', 'Name'], sw: ['PassThru'] }, function (el, ctx, input) { var b = bind(el, this.spec, ctx); which7(el, ctx, b, input).forEach(function (j) { if (j.p.State === 'Running') { j.gone7 = 'Stopped'; j.left7 = false; j.end7 = secs7(ctx.pc); } }); return []; });
+  def7('Remove-Job', 'c', { pos: ['Job'], named: ['Id', 'Name', 'State'], sw: ['Force'] }, function (el, ctx, input) {
+    var b = bind(el, this.spec, ctx), pc = ctx.pc; which7(el, ctx, b, input).forEach(function (j) {
+      if (j.p.State === 'Running' && !b.Force) { ctx.error(el, 'The command cannot remove the job with the job ID ' + j.p.Id + ' because the job is not finished. To remove the job, first stop the job, or use the Force parameter.', 'InvalidOperation: (System.Managemen...n.PSRemotingJob:PSRemotingJob) [Remove-Job], ArgumentException', 'JobObjectNotFinishedCannotBeRemoved,Microsoft.PowerShell.Commands.RemoveJobCommand'); return; }
+      pc.jobs7 = jobs7(pc).filter(function (x) { return x !== j; }); }); return [];
+  });
+  ALIAS.sajb = 'Start-Job'; ALIAS.gjb = 'Get-Job'; ALIAS.rcjb = 'Receive-Job'; ALIAS.wjb = 'Wait-Job'; ALIAS.rjb = 'Remove-Job'; ALIAS.spjb = 'Stop-Job'; ALIAS.nsn = 'New-PSSession'; ALIAS.gsn = 'Get-PSSession'; ALIAS.rsn = 'Remove-PSSession'; 
+
+  /* ── sign-ins and secrets ── a password is kept as a SecureString, and saved so that only the same person on the same PC can read it */
+  var CRED_T = 'System.Management.Automation.PSCredential', VAULT7 = {}; TYPES[CRED_T] = { table: [['UserName', null, '', 'UserName'], ['Password', null, 'R', 'Password']], list: ['UserName', 'Password'] };
+  function secure7(t) { var o = obj('System.Security.SecureString', { Length: t.length }); o.str = 'System.Security.SecureString'; o.secret = t; return o; }
+  function cred7(user, secret) { var o = obj(CRED_T, { UserName: user, Password: secret }); o.str = CRED_T; o.cred7 = true; return o; }
+  /* What Windows makes of a secret for one person on one PC: a long number, the same each time here, so that answers can be compared. */
+  function lock7(secret, who) { var h = 2166136261, out = '01000000d08c9ddf0115d1118c7a00c04fc297eb01000000', k, t = secret + '|' + who; for (k = 0; k < t.length; k++) h = Math.imul(h ^ t.charCodeAt(k), 16777619) >>> 0; for (k = 0; k < 24; k++) { h = Math.imul(h ^ (h >>> 13) ^ k, 1274126177) >>> 0; out += ('0000000' + h.toString(16)).slice(-8); } VAULT7[out] = { s: secret, w: who }; return out; }
+  function unlock7(ctx, el, hex) {
+    var v = VAULT7[low(String(hex).trim())]; if (!v) ctx.stop(el, 'Input string was not in a correct format.', 'InvalidArgument: (:) [' + el.who + '], FormatException', 'ImportSecureString_InvalidArgument,' + CLASS(el.who));
+    if (v.w !== me7(ctx.pc)) ctx.stop(el, 'Key not valid for use in specified state.\n', el.who === 'Import-Clixml' ? 'NotSpecified: (:) [Import-Clixml], CryptographicException' : 'InvalidArgument: (:) [' + el.who + '], CryptographicException', el.who === 'Import-Clixml' ? 'System.Security.Cryptography.CryptographicException,Microsoft.PowerShell.Commands.ImportClixmlCommand' : 'ImportSecureString_InvalidArgument_CryptographicError,' + CLASS(el.who));
+    return v.s;
+  }
+  function me7(pc) { return HOST + '\\' + pc.who(); }
+  /* A question whose answer is shown as stars, or not at all. */
+  function secret7(ctx, q) { var a; try { a = answer6(ctx, q); } catch (e) { if (e instanceof Wait6) e.hide = true; throw e; } ctx.items.push({ _host: q + a.replace(/./g, '*') }); return a; }
+  def7('Read-Host', 'u', { pos: ['Prompt'], sw: ['AsSecureString'] }, function (el, ctx) {
+    var b = bind(el, this.spec, ctx), q = b.Prompt === undefined ? '' : flat(b.Prompt).map(cell).join(' ') + ': ', a; if (b.AsSecureString) return [secure7(secret7(ctx, q))];
+    a = answer6(ctx, q); ctx.items.push({ _host: q + a }); return [a];
+  });
+  def7('Get-Credential', 's', { pos: ['Credential'], named: ['UserName', 'Message'] }, function (el, ctx) {
+    var b = bind(el, this.spec, ctx), u = b.Credential !== undefined ? b.Credential : b.UserName, q = 'User name: '; if (isObj(u) && u.cred7) return [u];
+    ctx.items.push({ _host: '(On a real PC a box opens here, headed “Windows PowerShell credential request”.' + (b.Message === undefined ? '' : ' It says “' + cell(b.Message) + '”.') + (u === undefined ? '' : ' The user name, ' + cell(u) + ', is filled in.') + ')' });
+    if (u === undefined) { u = answer6(ctx, q); ctx.items.push({ _host: q + u }); } return [cred7(cell(u), secure7(secret7(ctx, 'Password: ')))];
+  });
+  def7('ConvertTo-SecureString', 's', { pos: ['String'], named: ['Key'], sw: ['AsPlainText', 'Force'] }, function (el, ctx, input) {
+    var b = bind(el, this.spec, ctx), t = b.String !== undefined ? b.String : input[0]; if (!b.AsPlainText) return [secure7(unlock7(ctx, el, cell(t)))];
+    if (!b.Force) ctx.stop(el, 'The system cannot protect plain text input. To suppress this warning and convert the plain text to a SecureString, reissue the command specifying the Force parameter. For more information ,type: get-help ConvertTo-SecureString.', 'InvalidArgument: (:) [ConvertTo-SecureString], ArgumentException', 'ImportSecureString_ForceRequired,' + CLASS('ConvertTo-SecureString'));
+    return [secure7(cell(t))];
+  });
+  def7('ConvertFrom-SecureString', 's', { pos: ['SecureString'], named: ['Key'] }, function (el, ctx, input) { var b = bind(el, this.spec, ctx), s = b.SecureString !== undefined ? b.SecureString : input[0]; if (!isObj(s) || s.secret === undefined) ctx.stop(el, 'Cannot bind parameter \'SecureString\'. Cannot convert the "' + cell(s) + '" value of type "' + typeName(s) + '" to type "System.Security.SecureString".', 'InvalidArgument: (:) [ConvertFrom-SecureString], ParameterBindingException', 'CannotConvertArgumentNoMessage,' + CLASS('ConvertFrom-SecureString')); return [lock7(s.secret, me7(ctx.pc))]; });
+  var XML7 = '<Objs Version="1.1.0.1" xmlns="http://schemas.microsoft.com/powershell/2004/04">\n';
+  function credXml7(user, hex) { return XML7 + '  <Obj RefId="0">\n    <TN RefId="0">\n      <T>System.Management.Automation.PSCredential</T>\n      <T>System.Object</T>\n    </TN>\n    <ToString>System.Management.Automation.PSCredential</ToString>\n    <Props>\n      <S N="UserName">' + user + '</S>\n      <SS N="Password">' + hex + '</SS>\n    </Props>\n  </Obj>\n</Objs>\n'; }
+  def7('Export-Clixml', 'u', { pos: ['Path'], named: ['InputObject', 'LiteralPath', 'Depth', 'Encoding'], sw: ['Force', 'NoClobber'] }, function (el, ctx, input, piped) {
+    var b = bind(el, this.spec, ctx), o = b.InputObject !== undefined ? b.InputObject : input[0], p = cell(b.Path !== undefined ? b.Path : b.LiteralPath), hex;
+    if (b.Path === undefined && b.LiteralPath === undefined) ctx.stop(el, 'Cannot process command because of one or more missing mandatory parameters: Path.', 'InvalidArgument: (:) [Export-Clixml], ParameterBindingException', 'MissingMandatoryParameter,' + CLASS('Export-Clixml'));
+    if (!isObj(o) || !o.cred7 && o.secret === undefined) return [{ _host: '(The practice PC’s Export-Clixml saves a sign-in from Get-Credential, or a SecureString. On a real PC it saves any object.)' }];
+    hex = lock7(o.cred7 ? o.p.Password.secret : o.secret, me7(ctx.pc)); save7(el, ctx, p, { value: (o.cred7 ? credXml7(o.p.UserName, hex) : XML7 + '  <SS>' + hex + '</SS>\n</Objs>\n').replace(/\n$/, '') }); return [];
+  });
+  def7('Import-Clixml', 'u', { pos: ['Path'], named: ['LiteralPath'] }, function (el, ctx) {
+    var b = bind(el, this.spec, ctx), pc = ctx.pc; return names(b.Path !== undefined ? b.Path : b.LiteralPath).map(function (p) {
+      var at = pc.psParts(p), f = at && pc.node(at), u, h; if (!f || f.d) ctx.stop(el, 'Could not find file \'' + (at ? pc.here(at) : p) + '\'.', 'OpenError: (:) [Import-Clixml], FileNotFoundException', 'FileOpenFailure,Microsoft.PowerShell.Commands.ImportClixmlCommand');
+      h = /<SS(?: N="Password")?>([0-9a-f]+)<\/SS>/.exec(f.text || ''); u = /<S N="UserName">([^<]*)<\/S>/.exec(f.text || '');
+      if (!h) ctx.stop(el, 'Data at the root level is invalid. Line 1, position 1.', 'NotSpecified: (:) [Import-Clixml], XmlException', 'System.Xml.XmlException,Microsoft.PowerShell.Commands.ImportClixmlCommand');
+      return u ? cred7(u[1], secure7(unlock7(ctx, el, h[1]))) : secure7(unlock7(ctx, el, h[1]));
+    });
+  });
+  /* A command run on other PCs as somebody else: `-Credential`, with a sign-in. The office's administrator is ITAdmin. */
+  var ADMIN7 = 'Quiet-Harbour-27';
+  function as7(ctx, el, spec, fn) {
+    var pc = ctx.pc, a = null, was = pc.admin, k; el.args.forEach(function (x, i) { if (x.p !== undefined && /^cred/i.test(x.p)) a = x.colon ? x.v : el.args[i + 1] && el.args[i + 1].v; }); if (!a) return fn();
+    a = ev(a, ctx); if (Array.isArray(a) && a.length === 1) a = a[0]; if (!isObj(a) || !a.cred7) return fn(); k = low(a.p.UserName).replace(/^(office|office\.example)\\/, '');
+    pc.admin = k === 'itadmin' && a.p.Password.secret === ADMIN7; pc.bad7 = !pc.admin; try { return fn(); } finally { pc.admin = was; pc.bad7 = false; }
+  }
+
+  /* ── when nobody's watching ── what was shown, kept in a file; what a script insists on; and text run as if it had been typed */
+  function stamp7(pc) { var d = now7(pc)._d; return d.slice(6, 10) + d.slice(3, 5) + d.slice(0, 2) + d.slice(11, 13) + d.slice(14, 16) + d.slice(17, 19); }
+  var STARS7 = '**********************\n';
+  function endTran7(pc, body) {
+    var t = pc.tran7, v = '5.1.26100.' + VER.split('.')[3]; pc.tran7 = null;
+    pc.writeFile(t.path, STARS7 + 'Windows PowerShell transcript start\nStart time: ' + t.from + '\nUsername: ' + t.who + '\nRunAs User: ' + t.who + '\nConfiguration Name: \nMachine: ' + HOST + ' (Microsoft Windows NT 10.0.26100.0)\nHost Application: C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe\nProcess ID: 6120\nPSVersion: ' + v + '\nPSEdition: Desktop\nPSCompatibleVersions: 1.0, 2.0, 3.0, 4.0, 5.0, ' + v + '\nBuildVersion: 10.0.26100.' + VER.split('.')[3] + '\nCLRVersion: 4.0.30319.42000\nWSManStackVersion: 3.0\nPSRemotingProtocolVersion: 2.3\nSerializationVersion: 1.1.0.1\n' +
+      STARS7 + 'Transcript started, output file is ' + t.path + '\n' + t.buf.concat(body ? [body] : []).filter(function (x) { return x.trim(); }).map(function (x) { return x.replace(/\n+$/, '') + '\n'; }).join('') + STARS7 + 'Windows PowerShell transcript end\nEnd time: ' + stamp7(pc) + '\n' + STARS7, t.add);
+  }
+  function said7(items, at) { var l = items.slice(at); return l.length ? outDefault(l) : ''; }
+  def7('Start-Transcript', 'h', { pos: ['Path'], named: ['LiteralPath', 'OutputDirectory'], sw: ['Append', 'Force', 'NoClobber', 'IncludeInvocationHeader'] }, function (el, ctx) {
+    var b = bind(el, this.spec, ctx), pc = ctx.pc, p = b.Path !== undefined ? b.Path : b.LiteralPath, st = stamp7(pc), parts, dir, full;
+    if (p === undefined) p = (b.OutputDirectory !== undefined ? cell(b.OutputDirectory).replace(/\\$/, '') : 'C:\\Users\\' + pc.who() + '\\Documents') + '\\PowerShell_transcript.' + HOST + '.k3Vt8QpZ.' + st + '.txt';
+    parts = pc.psParts(cell(p)); dir = parts && pc.node(parts.slice(0, -1)); full = parts ? pc.here(parts) : cell(p);
+    if (!dir || !dir.d) ctx.stop(el, 'Transcription cannot be started due to the error: Could not find a part of the path \'' + full + '\'.', 'InvalidOperation: (:) [Start-Transcript], InvalidOperationException', 'CannotStartTranscription,Microsoft.PowerShell.Commands.StartTranscriptCommand');
+    if (pc.guarded(parts) || pc.locked(parts)) ctx.stop(el, 'Transcription cannot be started due to the error: Access to the path \'' + full + '\' is denied.', 'InvalidOperation: (:) [Start-Transcript], InvalidOperationException', 'CannotStartTranscription,Microsoft.PowerShell.Commands.StartTranscriptCommand');
+    if (pc.tran7) endTran7(pc, said7(pc.tran7.items, pc.tran7.at)); pc.tran7 = { path: full, add: !!b.Append, from: st, who: me7(pc), items: ctx.items, at: ctx.items.length + 1, buf: [] }; return ['Transcript started, output file is ' + full];
+  });
+  def7('Stop-Transcript', 'h', { pos: [] }, function (el, ctx) {
+    var pc = ctx.pc, t = pc.tran7; if (!t) ctx.stop(el, 'An error occurred stopping transcription: The host is not currently transcribing.', 'InvalidOperation: (:) [Stop-Transcript], PSInvalidOperationException', 'InvalidOperation,Microsoft.PowerShell.Commands.StopTranscriptCommand');
+    endTran7(pc, t.items === ctx.items ? said7(t.items, t.at) : ''); return ['Transcript stopped, output file is ' + t.path];
+  });
+  /* A transcript that runs from one line to the next, and one that's still going when PowerShell closes. */
+  var lineWas7 = PC.prototype.psLine; PC.prototype.psLine = function (text) {
+    var t = this.tran7, p = this.prompt(), out = lineWas7.call(this, text), n = this.tran7; if (!n) return out;
+    if (n === t) n.buf.push(p + text + '\n' + (out || '')); else { n.buf.push(said7(n.items, n.at)); n.items = null; } return out;
+  };
+  var childWas7 = PC.prototype.child6; PC.prototype.child6 = function (words, cwd) {
+    var t = this.tran7, r, at; this.tran7 = null; r = childWas7.call(this, words, cwd);
+    if (this.tran7 && !r.wait) { at = -1; r.out.forEach(function (x, i) { if (typeof x === 'string' && /^Transcript started, output file is/.test(x)) at = i; }); endTran7(this, this.tran7.buf.length ? '' : at >= 0 ? said7(r.out, at + 1) : said7(this.tran7.items, this.tran7.at)); } this.tran7 = t; return r;
+  };
+  /* #Requires: what a script needs before any of it runs, wherever in the file it's written. */
+  var scriptWas7 = PC.prototype.script; PC.prototype.script = function (el, ctx, raw) {
+    var pc = this, parts = pc.lang6 && /[\\\/]/.test(raw) && pc.psParts(raw.replace(/^\.\//, '.\\')), f = parts && pc.node(parts), re = /^[ \t]*#requires[ \t]+(.*)$/gim, m, n, v, gone, no = function (msg, cat, fq) { throw new PsErr(psErrText(ctx, el.at, el.end, raw, 'The script \'' + f.n + '\' cannot be run because ' + msg, cat + ': (' + f.n + ':String) [], ScriptRequiresException', fq)); };
+    while (f && f.text && (m = re.exec(f.text))) {
+      if (/-runasadministrator\b/i.test(m[1]) && !pc.admin) no('it contains a "#requires" statement for running as Administrator. The current Windows PowerShell session is not running as Administrator. Start Windows PowerShell by  using the Run as Administrator option, and then try running the script again.', 'PermissionDenied', 'ScriptRequiresElevation');
+      if ((n = /-version\s+(\d+)(?:\.(\d+))?/i.exec(m[1])) && (+n[1] > 5 || +n[1] === 5 && +(n[2] || 0) > 1)) { v = '5.1.26100.' + VER.split('.')[3]; no('it contained a "#requires" statement for Windows PowerShell ' + n[1] + '.' + (n[2] || 0) + '. The version of Windows PowerShell that is required by the script does not match the currently running version of Windows PowerShell ' + v + '.', 'ResourceUnavailable', 'ScriptRequiresUnmatchedPSVersion'); }
+      if ((n = /-modules?\s+([\w.\-]+(?:\s*,\s*[\w.\-]+)*)/i.exec(m[1]))) { gone = n[1].split(/\s*,\s*/).filter(function (x) { return !findMod6(pc, x) && !keys(CMDLETS).some(function (c) { return CMDLETS[c].mod && low((MODS[CMDLETS[c].mod] || [])[1] || '') === low(x); }); }); if (gone.length) no('the following modules that are specified by the "#requires" statements of the script are missing: ' + gone.join(', ') + '.', 'ResourceUnavailable', 'ScriptRequiresMissingModules'); }
+    }
+    return scriptWas7.call(pc, el, ctx, raw);
+  };
+  def7('Invoke-Expression', 'u', { pos: ['Command'] }, function (el, ctx, input) {
+    var b = bind(el, this.spec, ctx), t = b.Command !== undefined ? cell(b.Command) : input.map(cell).join('\n'), c = new Ctx(ctx.pc, ctx.scope, t, ctx.cur), st; c.in6 = ctx.in6; c.items = []; c.errs = ctx.errs;
+    try { st = psParse(t); } catch (e) { if (e instanceof PsSyntax) throw new PsErr(parseErrText(c, e)); throw e; } runStmtsInto7(st, c, ctx); return [];
+  });
+  function runStmtsInto7(st, c, ctx) { c.items = ctx.items; st.forEach(function (s) { runStmt(s, c); }); }
+  ALIAS.iex = 'Invoke-Expression'; ALIAS.sajb = 'Start-Job';
+
+  /* ── a web page ── a table of objects as HTML, a line at a time */
+  function html7(t) { return cell(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+  def7('ConvertTo-Html', 'u', { pos: ['Property', 'Head', 'Title', 'Body'], named: ['InputObject', 'As', 'CssUri', 'PostContent', 'PreContent'], sw: ['Fragment'] }, function (el, ctx, input) {
+    var b = bind(el, this.spec, ctx), l = b.InputObject !== undefined ? flat(b.InputObject) : input, ps = b.Property === undefined ? l[0] && isObj(l[0]) ? keys(l[0].p) : ['*'] : names(b.Property), more = function (v) { return v === undefined ? [] : flat(v).map(cell); }, out = [], val = function (o, p) { return p === '*' ? html7(o) : html7(prop(o, p)); };
+    if (!b.Fragment) { out = ['<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN"  "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">', '<html xmlns="http://www.w3.org/1999/xhtml">', '<head>'].concat(b.Head !== undefined ? more(b.Head) : ['<title>' + (b.Title === undefined ? 'HTML TABLE' : html7(b.Title)) + '</title>'], b.CssUri !== undefined ? ['<link rel="stylesheet" type="text/css" href="' + cell(b.CssUri) + '" />'] : [], ['</head><body>'], more(b.Body)); }
+    out = out.concat(more(b.PreContent)); ps = ps.map(function (p) { return l[0] ? propName(l[0], p) : p; });
+    if (!l.length) out.push('<table>', '</table>');
+    else if (/^list$/i.test(cell(b.As === undefined ? '' : b.As))) { out.push('<table>'); l.forEach(function (o, i) { if (i) out.push('<tr><td><hr></td></tr>'); ps.forEach(function (p) { out.push('<tr><td>' + p + ':</td><td>' + val(o, p) + '</td></tr>'); }); }); out.push('</table>'); }
+    else { out.push('<table>', '<colgroup>' + ps.map(function () { return '<col/>'; }).join('') + '</colgroup>', '<tr>' + ps.map(function (p) { return '<th>' + p + '</th>'; }).join('') + '</tr>'); l.forEach(function (o) { out.push('<tr>' + ps.map(function (p) { return '<td>' + val(o, p) + '</td>'; }).join('') + '</tr>'); }); out.push('</table>'); }
+    return out.concat(more(b.PostContent), b.Fragment ? [] : ['</body></html>']);
+  });
+  more7('Get-Date', function (el, ctx, input, old) {
+    var pc = ctx.pc, e; if (secs7(pc) < 1 || input.length || el.args.some(function (a) { return a.p !== undefined && /^d/i.test(a.p); }) || el.args[0] && el.args[0].p === undefined) return old();
+    e = { k: el.k, name: el.name, who: el.who, at: el.at, end: el.end, ea: el.ea, args: el.args.concat([{ p: 'Date' }, { v: { k: 'val', v: now7(pc) } }]) }; return old(e);
+  });
+
+  /* ── what a lesson can start from ──
+     @var $name = value (ready in the window); @web busy 2 (the sites answer 503 twice), @web down, @web slow 30 (seconds); @cred FILE | user | password [| PC\person who saved it];
+     @reg KEY | name | value; @disk E: | kind | name | size | free; @up dd/mm/yyyy hh:mm:ss (when Windows started) */
+  var dir6Was7 = PC.prototype.dir6; PC.prototype.dir6 = function (line) {
+    var m, p, k; if (dir6Was7.call(this, line)) { if (line === '@lang') this.keys7(); return true; }
+    if ((m = /^@var\s+(\$.+)$/.exec(line))) { this.vars7.push(m[1]); return true; }
+    if ((m = /^@web\s+(busy|down|slow)(?:\s+(\d+))?$/.exec(line))) { world7(this)[m[1]] = m[1] === 'down' ? true : +m[2]; return true; }
+    if ((m = /^@cred\s+([^|]+?)\s*\|\s*([^|]+?)\s*\|\s*([^|]+?)\s*(?:\|\s*(\S+)\s*)?$/.exec(line))) { p = this.parts(m[1]); this.node(p.slice(0, -1)).k[low(p[p.length - 1])] = F(p[p.length - 1], 0, { t: '07/12/2026  14:30', text: credXml7(m[2], lock7(m[3], m[4] || 'OFFICE-PC14\\Sam')) }); return true; }
+    if ((m = /^@reg\s+([^|]+?)\s*\|\s*([^|]+?)\s*\|\s*(.*?)\s*$/.exec(line))) { k = this.psReg(m[1]); p = this.reg; (k.store === 'm' ? ['m'] : ['Sam', 'ITAdmin']).forEach(function (u) { var at = u + '|' + low(k.n); p[at] = p[at] || { n: k.n, v: [] }; p[at].v = p[at].v.filter(function (v) { return low(v.n) !== low(m[2]); }).concat([{ n: m[2], t: /^\d+$/.test(m[3]) ? 'REG_DWORD' : 'REG_SZ', d: /^\d+$/.test(m[3]) ? +m[3] : m[3] }]); }); return true; }
+    if ((m = /^@disk\s+(\w:)\s*\|\s*(\d)\s*\|\s*([^|]*?)\s*\|\s*(\d+)\s*\|\s*(\d+)$/.exec(line))) { (this.drives7 = this.drives7 || []).push([m[1], +m[2], m[3] || null, +m[4], +m[5]]); this.maps[m[1].charAt(0).toUpperCase()] = { root: m[1], how: 'stick' }; return true; }
+    if ((m = /^@up\s+(\d\d\/\d\d\/\d{4} \d\d:\d\d:\d\d)$/.exec(line))) { this.up7 = m[1]; return true; } return false;
+  };
+  var fleetWas7 = PC.prototype.mkFleet; PC.prototype.mkFleet = function () { fleetWas7.call(this); if (!this.lang6) return; var f = this.fleet; keys(f).forEach(function (n) { f[n].lang6 = true; f[n].keys7(); }); f['OFFICE-PC15'].up7 = '28/10/2026 08:52:10'; f['RECEPTION-PC'].up7 = '07/12/2026 07:58:41'; };
+
+  /* @var $name = value: a variable that's ready in the window when the learner starts. */
+  var prepWas7 = PC.prototype.prepare; PC.prototype.prepare = function (setup) {
+    this.vars7 = []; prepWas7.call(this, setup); if (!this.vars7.length) return; var t = this;
+    this.vars7.forEach(function (l) { t.err = null; t.exec(l); if (t.err && !t.setupErr) t.setupErr = t.err + ' (setup line: @var ' + l + ')'; });
+    this.err = null; this.keys = []; this.pending = null; this.start = shape(this);
+  };
+  /* A drive that isn't there: every command that takes a path says so first. A memory stick from @disk is a drive of its own. */
+  var rootWas7 = PC.prototype.root; PC.prototype.root = function (parts) { var r = parts && parts[0], s; if (this.lang6 && this.drives7 && /^[A-Z]:$/.test(r)) { s = this.drives7.filter(function (d) { return d[0].toUpperCase() === r; })[0]; if (s) return (s.root7 = s.root7 || D(r)); } return rootWas7.call(this, parts); };
+  var pathy7 = /^(path|literalpath|destination|filepath|outfile)$/i, lost7 = function (el, ctx, spec) {
+    var out = null, at = 0, frame = ctx.pc.shells[ctx.pc.shells.length - 1], pos = spec.pos || [], sw = (spec.sw || []).map(low), see = function (v) { flat(v).forEach(function (x) { var m = typeof x === 'string' && /^([A-Za-z]):/.exec(x), L = m && m[1].toUpperCase(); if (m && !out && !ctx.pc.root([L + ':']) && !(frame.drives && frame.drives[low(L)])) out = m[1]; }); };
+    el.args.forEach(function (a, i) {
+      var before = el.args[i - 1], full;
+      if (a.p !== undefined) { full = pos.concat(spec.named || []).filter(function (n) { return low(n).indexOf(low(a.p)) === 0; }); if (full.length && pathy7.test(full[0]) && (a.colon ? a.v : el.args[i + 1] && el.args[i + 1].p === undefined)) see(ev(a.colon ? a.v : el.args[i + 1].v, ctx)); return; }
+      if (before && before.p !== undefined && !before.colon && !sw.some(function (n) { return n.indexOf(low(before.p)) === 0; })) return;      // that one's the value of a setting
+      while (pos[at] && el.args.some(function (o) { return o.p !== undefined && low(pos[at]).indexOf(low(o.p)) === 0; })) at++;
+      if (pathy7.test(pos[at] || '') && a.v && a.v.k !== 'sb') see(ev(a.v, ctx)); at++;
+    });
+    return out;
+  };
+  ['Get-Item', 'Get-ChildItem', 'Set-Location', 'Get-Content', 'Set-Content', 'Add-Content', 'Clear-Content', 'Copy-Item', 'Move-Item', 'Remove-Item', 'Rename-Item', 'New-Item', 'Invoke-Item', 'Out-File', 'Export-Csv', 'Import-Csv', 'Export-Clixml', 'Import-Clixml'].forEach(function (n) {
+    if (!CMDLETS[low(n)]) return;
+    more7(n, function (el, ctx, input, old) {
+      var e = once7(el, ctx), d = lost7(e, ctx, this.spec); if (!d) return old(e);
+      ctx.error(el, 'Cannot find drive. A drive with the name \'' + d + '\' does not exist.', 'ObjectNotFound: (' + d + ':String) [' + n + '], DriveNotFoundException', 'DriveNotFound,' + CLASS(n)); return [];
+    });
+  });
+  /* A hidden check can change the conditions first: '@web down', a new line, then the command. */
+  var probeWas7 = PC.prototype.probe; PC.prototype.probe = function (cmd) { var ls = String(cmd).split('\n'); while (/^@/.test(ls[0]) && this.lang6 && this.dir6(ls[0])) ls.shift(); return probeWas7.call(this, ls.join('\n')); };
+  /* A web page is judged by its title and what's in its tables. */
+  function page7(t) { var out = [], m, re = /<(title|t[hd])>([\s\S]*?)<\/\1>/gi; while ((m = re.exec(t))) out.push(low(m[1]) + ' ' + m[2]); return out.join('\n'); }
+  /* ── where it's all ended up ── what the town and the board were sent, and what was left running */
+  var shapeWas7 = shape; shape = function (sim) {
+    var o = shapeWas7(sim), w = sim.web7; if (!sim.lang6) return o;
+    o.web7 = { town: w ? w.reports.map(function (r) { return { place: r.place, problem: r.problem }; }) : [], board: w ? w.board.slice(2).map(function (m) { return m.text; }) : [] }; o.jobs7 = jobs7(sim).length; o.sess7 = sess7(sim).length; o.tran7 = !!sim.tran7;
+    keys(o.files).forEach(function (p) {
+      var t = o.files[p].text, m; if (!t) return; if (/\.html?$/i.test(p)) o.files[p] = { n: o.files[p].n, size: 0, text: page7(t) }; else if (t.indexOf(STARS7 + 'Windows PowerShell transcript start') === 0) o.files[p] = { n: o.files[p].n, size: 0, text: 'transcript x' + t.split('Windows PowerShell transcript start').length, tran7: true };
+      else if ((m = /<S N="UserName">([^<]*)<\/S>\s*<SS N="Password">([0-9a-f]+)</.exec(t))) o.files[p] = { n: o.files[p].n, size: 0, text: 'sign-in ' + m[1] + ' ' + m[2], cred7: [m[1], m[2]] };
+    }); return o;
+  };
+  var differWas7 = differ; differ = function (got, want, start, where) {
+    var k, i, g, w, m, q = function (t) { return '“' + t + '”'; };
+    if (want.web7 && got.web7) {
+      g = got.web7.town; w = want.web7.town;
+      for (i = 0; i < w.length; i++) { if (!g[i]) return 'No report has reached the town yet. It’s sent with `-Method Post`, as JSON, to `/reports`.'; if (g[i].place !== w[i].place) return 'The report’s place is ' + q(g[i].place) + ', and it should be ' + q(w[i].place) + '.'; if (g[i].problem !== w[i].problem) return 'The report’s problem is ' + q(g[i].problem) + ', and it should be ' + q(w[i].problem) + '.'; }
+      if (g.length > w.length) return w.length ? 'The town was sent ' + g.length + ' reports, and it should have had ' + w.length + '.' : 'A report was sent to the town, and this step didn’t ask for one.';
+      g = got.web7.board; w = want.web7.board;
+      for (i = 0; i < w.length; i++) { if (g[i] === undefined) return 'The message hasn’t reached the board yet.'; if (g[i] !== w[i]) return 'The board was sent ' + q(g[i]) + ', and it should say ' + q(w[i]) + '.'; }
+      if (g.length > w.length) return w.length ? 'The board was sent ' + g.length + ' messages, and it should have had ' + w.length + '.' : 'A message was sent to the board, and this step didn’t ask for one.';
+    }
+    for (k in want.files) { g = got.files[k]; w = want.files[k]; if (!g) continue;
+      if (w.cred7 && g.cred7 && !same(g.cred7, w.cred7)) return g.cred7[0] !== w.cred7[0] ? g.n + ' has the user name ' + q(g.cred7[0]) + ', and it should be ' + q(w.cred7[0]) + '.' : 'The password in ' + g.n + ' isn’t the one asked for.';
+      if (w.cred7 && !g.cred7) return g.n + ' should hold a sign-in: `Get-Credential`, down the pipe to `Export-Clixml`.'; if (w.tran7 && !g.tran7) return g.n + ' should be a transcript: `Start-Transcript` with its path, and `Stop-Transcript` at the end.';
+    }
+    m = differWas7(got, want, start, where); if (m || !want.web7 || !got.web7) return m;
+    if (got.tran7 && !want.tran7) return 'The transcript’s still running. `Stop-Transcript` ends it, and it’s safest in `finally`.';
+    if (got.jobs7 > want.jobs7) return 'There’s still a job here that’s been finished with. `Remove-Job` clears it away.'; if (got.jobs7 < want.jobs7) return 'There should be a job here at the end. `Start-Job` starts one, and `Remove-Job` wasn’t asked for.';
+    if (got.sess7 > want.sess7) return 'There’s still a session open. `Remove-PSSession` closes it.'; if (got.sess7 < want.sess7) return 'There should be a session open at the end: `New-PSSession` opens one.';
+    return '';
+  };
+
+  /* What Level 4's cmdlets are for, and how they're typed. */
+  var SYN7 = { 'Invoke-RestMethod': 'Sends an HTTP or HTTPS request to a RESTful web service.', 'Invoke-WebRequest': 'Gets content from a web page on the Internet.', 'Measure-Command': 'Measures the time it takes to run script blocks and cmdlets.', 'Get-ItemPropertyValue': 'Gets the value for one or more properties of a specified item.', 'Set-ItemProperty': 'Creates or changes the value of a property of an item.',
+    'New-ItemProperty': 'Creates a new property for an item and sets its value.', 'New-PSSession': 'Creates a persistent connection to a local or remote computer.', 'Get-PSSession': 'Gets the PowerShell sessions on local and remote computers.', 'Remove-PSSession': 'Closes one or more PowerShell sessions (PSSessions).', 'Start-Job': 'Starts a PowerShell background job.', 'Get-Job': 'Gets PowerShell background jobs that are running in the current session.',
+    'Wait-Job': 'Waits until one or all of the PowerShell jobs running in the session are in a terminating state.', 'Receive-Job': 'Gets the results of the PowerShell background jobs in the current session.', 'Stop-Job': 'Stops a PowerShell background job.', 'Remove-Job': 'Deletes a PowerShell background job.', 'Read-Host': 'Reads a line of input from the console.', 'Get-Credential': 'Gets a credential object based on a user name and password.',
+    'ConvertFrom-SecureString': 'Converts a secure string to an encrypted standard string.', 'Export-Clixml': 'Creates an XML-based representation of an object or objects and stores it in a file.', 'Import-Clixml': 'Imports a CLIXML file and creates corresponding objects in PowerShell.', 'Start-Transcript': 'Creates a record of all or part of a PowerShell session to a text file.', 'Stop-Transcript': 'Stops a transcript.',
+    'Invoke-Expression': 'Runs commands or expressions on the local computer.', 'ConvertTo-Html': 'Converts .NET objects into HTML that can be displayed in a Web browser.' };
+  NEW7.forEach(function (n) { if (SYN7[n]) SYN[n] = SYN7[n]; CMDLETS[low(n)].only6 = true; });
+  HELP6['Invoke-RestMethod'] = ['[-Uri] <Uri> [-Method <WebRequestMethod>] [-Body <Object>] [-Headers <IDictionary>] [-ContentType <String>] [-OutFile <String>] [-TimeoutSec <Int32>]', ['Ask a site for data', 'Invoke-RestMethod https://api.town.example/weather', 'JSON comes back as objects.'], ['Send some', 'Invoke-RestMethod $url -Method Post -Body $json -ContentType "application/json"', '']];
+  HELP6['Invoke-WebRequest'] = ['[-Uri] <Uri> [-UseBasicParsing] [-Method <WebRequestMethod>] [-Body <Object>] [-Headers <IDictionary>] [-OutFile <String>] [-TimeoutSec <Int32>]', ['Download a file', 'Invoke-WebRequest https://api.town.example/map.pdf -OutFile map.pdf -UseBasicParsing', 'Without -UseBasicParsing, it stops and asks first.']];
+  HELP6['Measure-Command'] = ['[-Expression] <ScriptBlock>', ['How long does it take?', '(Measure-Command { Get-ChildItem -Recurse }).TotalSeconds', 'What the block would have shown isn’t shown.']];
+  HELP6['Get-ItemPropertyValue'] = ['[[-Path] <String[]>] [-Name] <String[]>', ['One value from the registry', 'Get-ItemPropertyValue HKCU:\\Environment -Name TEMP', '']];
+  HELP6['Set-ItemProperty'] = ['[-Path] <String[]> [-Name] <String> [-Value] <Object> [-Type <RegistryValueKind>] [-WhatIf]', ['Change a value in the registry', 'Set-ItemProperty HKCU:\\Software\\Loop -Name Sound -Value 1', 'Makes the value if it isn’t there. The key has to be there already.']];
+  HELP6['New-PSSession'] = ['[[-ComputerName] <String[]>] [-Credential <PSCredential>] [-Name <String[]>]', ['A connection that stays open', '$s = New-PSSession RECEPTION-PC', 'Use it with Invoke-Command -Session $s, and close it with Remove-PSSession $s.']];
+  HELP6['Start-Job'] = ['[-ScriptBlock] <ScriptBlock> [-Name <String>] [-ArgumentList <Object[]>]', ['Something slow, in the background', '$job = Start-Job { Get-ChildItem C:\\ -Recurse }', 'It runs in a PowerShell of its own, so it can’t see your variables without $using:.']];
+  HELP6['Wait-Job'] = ['[-Job] <Job[]> [-Timeout <Int32>] [-Any]', ['Wait for them all', '$jobs | Wait-Job', '']]; HELP6['Get-Job'] = ['[[-Id] <Int32[]>] [-Name <String[]>] [-State <JobState>]', ['What’s running?', 'Get-Job', '']];
+  HELP6['Receive-Job'] = ['[-Job] <Job[]> [-Keep] [-Wait] [-AutoRemoveJob]', ['What did it find?', 'Receive-Job $job', 'Gives it once, unless there’s a -Keep.']]; HELP6['Remove-Job'] = ['[-Job] <Job[]> [-Force]', ['Clear it away', 'Remove-Job $job', '']];
+  HELP6['Get-Credential'] = ['[[-Credential] <PSCredential>] [-Message <String>] [-UserName <String>]', ['Ask for a password', '$cred = Get-Credential board', 'A box asks for it, so that it’s never in your script.']];
+  HELP6['Export-Clixml'] = ['[-Path] <String> [-InputObject <PSObject>] [-Force]', ['Save a sign-in', 'Get-Credential board | Export-Clixml board.xml', 'Only you, on this PC, can read the password back.']]; HELP6['Import-Clixml'] = ['[-Path] <String[]>', ['Read it back', '$cred = Import-Clixml board.xml', '']];
+  HELP6['Read-Host'] = ['[[-Prompt] <Object>] [-AsSecureString]', ['Ask whoever’s there', '$name = Read-Host "Name"', '']];
+  HELP6['Start-Transcript'] = ['[[-Path] <String>] [-Append] [-Force]', ['Keep what’s shown', 'Start-Transcript C:\\Tools\\log.txt -Append', 'Stop-Transcript ends it.']]; HELP6['Stop-Transcript'] = ['', ['Stop keeping it', 'Stop-Transcript', '']];
+  HELP6['ConvertTo-Html'] = ['[[-Property] <Object[]>] [-Title <String>] [-PreContent <String[]>] [-Fragment]', ['A page of files', 'Get-ChildItem | ConvertTo-Html Name, Length | Set-Content files.html', ''], ['Just the table', 'Get-ChildItem | ConvertTo-Html Name, Length -Fragment', '']];
+
   /* What each command does, for the help sheet. */
   var MAN = {
     dir: 'dir: list the files and folders where you are\ndir /b  just the names\ndir /o-s  biggest first\ndir /s  this folder and every folder inside it',
@@ -6018,6 +6555,28 @@ var LOOP_WIN = (function () {
     [/no valid module file was found/, 'PowerShell can’t find that module. For a file in this folder, start with `.\\`. For a name alone, it has to be in a folder of the same name, in one of `$env:PSModulePath`’s folders.'],
     [/Administrator rights are required to install modules/, 'Without an administrator, install it just for you: add `-Scope CurrentUser`.'], [/Cannot create a file when that file already exists[\s\S]*ScheduledTask/, 'There’s a task of that name already. `-Force` replaces it, and `Unregister-ScheduledTask` removes it.'],
     [/A parameter cannot be found that matches parameter name 'WhatIf'/, 'The function doesn’t offer `-WhatIf` yet. `[CmdletBinding(SupportsShouldProcess)]` gives it that, and `-Confirm`.'], [/command was found in the module/, 'PowerShell found the module, and couldn’t load it. `Import-Module` with its name shows why.']);
+  /* The help sheet and the error tips for Level 4. */
+  var MORE8 = {
+    'Invoke-RestMethod': 'Invoke-RestMethod: ask a site for data, and get objects back\n-Method Post -Body $json -ContentType "application/json"  send some\n-Headers @{ }  a key, for sites that want one\n-Body @{ stop = "Station" }  questions, on a plain request', 'Invoke-WebRequest': 'Invoke-WebRequest: get a page or a file as it is\n-OutFile map.pdf  save it\n-UseBasicParsing  don’t stop and ask',
+    'ConvertTo-Html': 'ConvertTo-Html: a table of objects as a web page\n-Title "PCs"  -Fragment  just the table', 'Measure-Command': 'Measure-Command { }: how long something takes\n.TotalSeconds  as a number', 'Get-CimInstance': 'Get-CimInstance Win32_OperatingSystem: ask Windows about itself\nWin32_ComputerSystem  Win32_LogicalDisk  Win32_BIOS  Win32_Processor\n-Filter "DriveType=3"  its own way of writing a test, with =',
+    'Get-ItemProperty': 'Get-ItemProperty HKCU:\\…: every value in a registry key', 'Get-ItemPropertyValue': 'Get-ItemPropertyValue HKCU:\\… -Name X: just the one value', 'Set-ItemProperty': 'Set-ItemProperty HKCU:\\… -Name X -Value 1: change a value, or make it', 'Remove-ItemProperty': 'Remove-ItemProperty HKCU:\\… -Name X: take a value out',
+    'Invoke-Command': 'Invoke-Command -ComputerName A, B -ScriptBlock { }: run it on other PCs\n$using:name  send one of your variables along\nPSComputerName  which PC an answer came from', 'New-PSSession': 'New-PSSession A: a connection that stays open\nInvoke-Command -Session $s { }', 'Remove-PSSession': 'Remove-PSSession $s: close it',
+    'Start-Job': 'Start-Job { }: run it in the background, in a PowerShell of its own\n$using:name  send a variable along', 'Get-Job': 'Get-Job: the jobs in this window, and how they’re getting on', 'Wait-Job': 'Wait-Job: wait until they’ve finished', 'Receive-Job': 'Receive-Job: what a job found\n-Keep  leave it there to be read again', 'Remove-Job': 'Remove-Job: clear a finished job away',
+    'Get-Credential': 'Get-Credential NAME: ask for a password in a box\n.GetNetworkCredential().Password  the password as text', 'Export-Clixml': 'Export-Clixml file.xml: save a sign-in, so that only you on this PC can read it', 'Import-Clixml': 'Import-Clixml file.xml: read a saved sign-in back',
+    'Start-Transcript': 'Start-Transcript C:\\full\\path.txt -Append: keep everything that’s shown in a file', 'Stop-Transcript': 'Stop-Transcript: stop keeping it. It’s safest in finally', 'Start-Sleep': 'Start-Sleep 5: wait five seconds', 'Read-Host': 'Read-Host "Name": ask whoever’s at the keyboard', 'Invoke-Expression': 'Invoke-Expression: run text as if you’d typed it. Never with text from somebody else'
+  };
+  keys(MORE8).forEach(function (k) { MAN6[k] = MORE8[k]; });
+  LANG6.push([/\$using:/i, '$using:name: one of your variables, inside a block that runs somewhere else'], [/exception\.response/i, '[int]$_.Exception.Response.StatusCode: the number a site answered with, inside catch'], [/^\s*exit\s+\d/im, 'exit 1: finish, and say that it went wrong. 0 means it went well'],
+    [/^\s*#requires/im, '#Requires -Version 5.1: refuse to run anywhere older\n#Requires -RunAsAdministrator'], [/getnetworkcredential/i, '$cred.GetNetworkCredential().Password: the password out of a sign-in, as text'], [/-in\s/i, '-in: is it one of these?\n$code -in 400, 404']);
+  PSTIPS.unshift([/remote name could not be resolved/, 'There’s no site by that name, or the PC’s offline. Check the address letter by letter.'], [/operation has timed out/, 'The site took longer to answer than `-TimeoutSec` allows. It may be busy: try again later, or allow longer.'],
+    [/\(400\) Bad Request|needs a place and a problem|Which stop\?|Which street\?|That isn’t JSON/, 'The site understood who you wanted, and not what you asked. Check the names and values you sent.'], [/\(401\) Unauthorized/, 'The site doesn’t know who’s asking. It wants a key, in `-Headers`, and it has to be right.'], [/\(404\) Not Found/, 'The site is there, and it has nothing at that address. Check the end of the address, and any names in it.'],
+    [/\(405\) Method Not Allowed/, 'That address doesn’t take that kind of request. Reading is `Get`, which is what you have without `-Method`, and sending is `Post`.'], [/\(415\)|Send the (report|message) as JSON/, 'The site wants JSON, and was sent something else. `ConvertTo-Json` makes it, and `-ContentType "application/json"` says so.'],
+    [/\(503\) Server Unavailable/, 'The site is there, and too busy to answer. It’s worth trying again in a little while.'], [/Cannot send a content-body with this verb-type/, 'Something can only be sent with `-Method Post`. A plain request just asks.'], [/hostname could not be parsed/, 'That isn’t a whole address. It starts with `https://`, then the site’s name: check that the variable in it isn’t empty.'],
+    [/Requested registry access is not allowed/, 'HKLM: is for the whole PC, so changing it needs an administrator. HKCU: is yours.'], [/Property .* does not exist at path/, 'The key’s there, and it has no value of that name. `Get-ItemProperty` with only the key shows what it has.'], [/registry key at the specified path does not exist/, 'The key above it isn’t there either. `-Force` makes every key on the way.'],
+    [/Invalid query/, '`-Filter` here has its own way of writing a test: `=` for equal, `<>` for not equal, and text in single quotes.'], [/contains a "#requires" statement for running as Administrator/, 'The script says that it needs an administrator, so none of it ran.'], [/contained a "#requires" statement/, 'The script says that it needs a newer PowerShell than this one, so none of it ran.'],
+    [/Deserialized\./, 'That’s a copy, sent back from another PC or a job. It has the facts, and it can’t do anything. Call the method where the real one is, inside the block.'], [/job is not finished/, 'It’s still running. `Wait-Job` waits for it, and `Stop-Job` stops it.'], [/cannot find the job/, 'There’s no job of that number or name in this window. `Get-Job` lists them.'],
+    [/Key not valid for use in specified state/, 'That file was saved by somebody else, or on another PC. Only the person who saved it can read it, on the PC where they did.'], [/cannot protect plain text input/, '`-AsPlainText` needs `-Force` too, to say that you know the text is there to be seen.'], [/user name or password is incorrect/, 'The other PC didn’t accept that name and password.'],
+    [/not currently transcribing/, 'There’s no transcript running to stop. `Start-Transcript` starts one.']);
   function help(sol, setup) {
     var r = run(sol, { setup: setup }), out = [], own = r.sim.lang6;
     r.sim.keys.forEach(function (k) { var t = own && MAN6[k] || MAN[k]; if (t) out.push(t); });

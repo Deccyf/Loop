@@ -3208,5 +3208,37 @@ message in 5.1, that one misspelt help name hides the whole comment (long-standi
 an unknown command's error showing. The practice PC's Gallery versions are only an example.
 Tests: `t_ps3.js` (104), `t_colour.js`, `check-ps.js` (286 steps, 79 tasks) with 389 other answers; all twelve lessons walked right, wrong and in
 the script view.
-**Next, if wanted:** Levels 4 and 5. Level 4 could be other PCs (Invoke-Command, sessions), REST and web pages, and jobs side by side. Level 5 could be
-signing, Pester tests, performance and a release of the module.
+**Next:** Level 4, below.
+
+## PowerShell, Level 4 (22 December 2026, on the branch, not yet on main)
+Twelve lessons, four of them builds, in `ext-ps4.js`: scripts that reach beyond this window, and can be left alone.
+- **ps13 Ask the web**: Invoke-RestMethod, questions in -Body, Post and JSON, what the numbers mean, Invoke-WebRequest; the build is a morning note
+  of weather, bins and buses that copes when the site's down.
+- **ps14 Inside Windows**: CIM classes and their filters, the registry, saving a key before changing it; the build is a report on this PC as a web page.
+- **ps15 Many PCs, many jobs**: Invoke-Command on several PCs, `$using:`, sessions, Start-Job, and when jobs aren't worth it; the build checks the
+  whole office and says what needs doing.
+- **ps16 Keys, and nobody watching**: Get-Credential and Export-Clixml, exit numbers, transcripts, trying again, #Requires, why not
+  Invoke-Expression; the build posts to the team's board every morning, with no key in it.
+Four project stages and four "Try it for real" cards (ext-zzyours2.js), and five diagrams (ps-api, ps-registry, ps-remote, ps-jobs, ps-key).
+**The engine** (`sim-win.js`, "Beyond this PC"). A made-up town and message board that answer as sites do, with the right numbers and
+messages; HKCU: and HKLM: as drives; CIM with WQL filters; the office's other PCs, which hand back copies; jobs that overlap; saved sign-ins that only
+open for the person and PC that made them; transcripts; #Requires; ConvertTo-Html. The practice PC has a clock of its own, which moves on when
+something would take time, so nobody waits and Measure-Command still tells the truth.
+**New set-up lines:** `@web down`, `@web busy 2`, `@web slow 30`, `@up <date>`, `@cred <file> | <name> | <password> [| <whose>]`, `@var $name = value`.
+A hidden check can begin with an `@web` line; it stays that way for the checks after it, so those go last.
+**Also put right in the engine:** every file command says so when a drive isn't there (Copy-Item from D: used to say "Copied"), a script block can be
+kept in a variable, a line ending in a comma carries on, a list that comes down the pipe in one lump acts as it does in 5.1, and a date
+knows its seconds and its day of the year.
+**A fault that was live in Version 68: `**bold**` was never bold.** Eleven cards in Git, Networking, Ethical hacking and PC hardware showed the asterisks,
+and so did the tutor's answers when they used them. The app now draws it (`MARKS` and `inline`, 01-icons-helpers.js), leaves Python's `**` in code alone, and
+`check-all.js` refuses any text whose asterisks would be shown. `unmark` is the same text without its marks, for names and searches.
+**Checked against** Microsoft Learn's 5.1 pages: Invoke-RestMethod, Invoke-WebRequest (and Microsoft's page about its warning since December 2025),
+CIM and Win32 classes, the registry provider, Run keys, Invoke-Command, sessions, remote output and variables, jobs, Get-Credential, Export-Clixml,
+SecureString, Start-Transcript, about_Requires, `powershell.exe -File` and its exit codes, and Avoid using Invoke-Expression. That a leaked key is
+found within minutes comes from several researchers' tests with bait keys (Comparitech, Orca Security, Unit 42).
+**Not confirmed on a Microsoft page:** that `AppsUseLightTheme` and `HideFileExt` mean what the lessons say (many independent guides agree), the exact
+words of some messages, and what ConvertTo-Html writes when nothing is piped in.
+**Level 3 and IT support print what they did**: outputs recorded before the work and compared after it.
+Tests: `t_ps4.js` (115), `check-ps.js` (375 steps, 105 tasks) with 558 other answers, two for bold in `t_screens.py`; all twelve lessons walked right,
+wrong and in the script view.
+**Next, if wanted:** Level 5: Pester tests, classes, speed, signing, a style checker, and a release of the module.

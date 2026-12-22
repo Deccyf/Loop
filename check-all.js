@@ -1,10 +1,13 @@
 /* Checks the shape of every step of every course, without a browser:  node check-all.js
    This is about structure, not about whether answers are right (the check-<course> scripts and walk.py do that):
-   every kind of step has the parts the app reads, answers point at something that exists, ids are unique, and no lesson ends on a teaching card. */
+   every kind of step has the parts the app reads, answers point at something that exists, ids are unique, no lesson ends on a teaching card, and no text has asterisks that would be shown as they are. */
 const ctx = require('./course-files.js').load(__dirname);
 let bad = 0, steps = 0, lessons = 0; const seen = {}, kinds = {};
 const fail = (w, m) => { bad++; console.log('FAIL ' + w + ': ' + m); };
 const str = v => typeof v === 'string' && v.trim().length > 0;
+/* The marks the app turns into code and bold, taken from the app itself. Whatever asterisks are left in pairs would be seen by the learner. */
+const MARKS = new RegExp(/const MARKS = \/(.*)\/g;/.exec(require('fs').readFileSync(__dirname + '/src/app/01-icons-helpers.js', 'utf8'))[1], 'g');
+const prose = s => [s.h, s.q, s.md, s.why, s.hint, s.nudge].concat(s.mono ? [] : s.opts || [], s.items || [], (s.checks || []).map(c => c.text)).filter(x => typeof x === 'string');
 for (const C of ctx.ALL) {
   ['id', 'lang', 'name'].forEach(k => { if (!str(C[k])) fail(C.id || '?', 'the course has no ' + k); });
   C.units.forEach(u => {
@@ -20,6 +23,7 @@ for (const C of ctx.ALL) {
       if (last.t === 'learn') fail(l.id, 'ends on a teaching card, with nothing for the learner to do');
       l.steps.forEach((s, i) => {
         const w = l.id + ' #' + (i + 1) + ' ' + s.t; steps++; kinds[s.t] = (kinds[s.t] || 0) + 1;
+        prose(s).forEach(t => { const left = /.{0,20}\*\*.{0,20}/.exec(t.replace(MARKS, '')); if (left) fail(w, 'asterisks that would be shown: ' + left[0]); });
         if (s.t === 'learn') { if (!str(s.h) || !str(s.md)) fail(w, 'no heading or text'); if (s.fig && !(ctx.LOOP_FIGS || {})[s.fig]) fail(w, 'names a diagram that does not exist: ' + s.fig); }
         else if (s.t === 'choice') {
           if (!str(s.q)) fail(w, 'no question');

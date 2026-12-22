@@ -19,10 +19,9 @@
   const madeName = l => l.title.replace(/^(Build|Final project|Project): /, '').replace(/^./, ch => ch.toUpperCase());
   function canText() {
     const rows = canDo(), d = new Date(), months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-    const plain = s => String(s).replace(/`/g, '');
     return ['What I can do, from Loop (' + d.getDate() + ' ' + months[d.getMonth()] + ' ' + d.getFullYear() + ')'].concat(rows.map(r =>
       '\n' + r.C.name + ': ' + r.done + ' of ' + plural(r.total, 'lesson') +
-      (r.skills.length ? '\nSkills\n' + r.skills.map(l => '- ' + l.title + (proofOf(l) ? '. Proved by: ' + plain(proofOf(l)) : '')).join('\n') : '') +
+      (r.skills.length ? '\nSkills\n' + r.skills.map(l => '- ' + l.title + (proofOf(l) ? '. Proved by: ' + unmark(proofOf(l)) : '')).join('\n') : '') +
       (r.made.length ? '\nBuilt\n' + r.made.map(l => '- ' + madeName(l) + (S.rb && S.rb[l.id] ? ' (and rebuilt from a blank page)' : '')).join('\n') : '') +
       (r.hard.length ? '\nHarder tasks\n' + r.hard.map(l => '- ' + l.title).join('\n') : '') +
       (r.real.length ? '\nOn a real computer\n' + r.real.map(l => '- ' + l.title).join('\n') : ''))).join('\n');
