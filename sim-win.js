@@ -33,6 +33,9 @@
      @files                      eleven files of several kinds and sizes in Downloads
      @text PATH | [dd/mm/yyyy hh:mm |] TEXT\nMORE   a text file, with a date if one is given
      @script NAME.ps1 [ARGS]     the learner's code is that script: saved in the folder they are in, and run from there
+     @script NAME.ps1 > COMMAND  the same, but once it's saved that command is run, not the script (Invoke-Pester, say)
+     @bikes                      bikes.csv and trips.csv, the town's bike hire, in the user's folder
+     @pester, @analyzer          Pester, or PSScriptAnalyzer, already installed for the user
 
    LOOP_WIN.run(code, { setup }) -> { screen, err, sim, outs }     LOOP_WIN.check(step, code) -> { ok } or { ok: false, kind, msg }
    LOOP_WIN.goal(step) -> what a `show` task should show          LOOP_WIN.help(sol, setup) -> what each command in an answer does
@@ -159,6 +162,7 @@ var LOOP_WIN = (function () {
     this.l4();          // Level 4: Defender, System Restore, the firewall, BitLocker, a domain, Remote Desktop's rules, Wi-Fi
     this.l5();          // Level 5: its name, the programs winget keeps, the office's other PCs, crashes, the disk's health
   }
+  PC.prototype.work9 = 0;      // seconds of work done so far, for Measure-Command
   PC.prototype.key = function (k) { if (this.keys.indexOf(k) < 0) this.keys.push(k); };
   PC.prototype.fail = function (msg) { if (!this.err) this.err = this.prompt() + this.line + '\n' + msg; return msg; };
   PC.prototype.who = function () { return this.admin ? 'ITAdmin' : 'Sam'; };
@@ -1133,16 +1137,16 @@ var LOOP_WIN = (function () {
     };
     var tokAt = function () { var m = /^(\S+?)(?=[\s|;)}]|$)/.exec(rest()); return m ? m[1] : peek(); };
     function statements(close) {
-      var list = [];
+      var open = Math.max(0, src.lastIndexOf('{', i - 1)), list = [];
       for (;;) {
         ws(true); while (peek() === ';') { i++; ws(true); }
-        if (i >= n) { if (close) throw new PsSyntax(close === '}' ? 'Missing closing \'}\' in statement block or type definition.' : 'Missing closing \')\' in expression.', n, close === '}' ? 'MissingEndCurlyBrace' : 'MissingEndParenthesisInExpression'); return list; }
+        if (i >= n) { if (close) throw new PsSyntax(close === '}' ? 'Missing closing \'}\' in statement block or type definition.' : 'Missing closing \')\' in expression.', close === '}' ? open : n, close === '}' ? 'MissingEndCurlyBrace' : 'MissingEndParenthesisInExpression'); return list; }
         if (close && peek() === close) { i++; return list; }
         if (')}'.indexOf(peek()) >= 0) throw new PsSyntax('Unexpected token \'' + peek() + '\' in expression or statement.', i);
-        list.push(statement());
+        list.push(statement()); if (/^(class|enum)$/.test(list[list.length - 1].k)) list.types9 = true;
         ws(false); var c = peek();
         if (c === ';' || c === '\n') { i++; continue; }
-        if ((close && c === close) || i >= n || /^(param|function|if|foreach|try|while|for|do|switch|part6)$/.test(list[list.length - 1].k)) continue;      // a block ends itself
+        if ((close && c === close) || i >= n || /^(param|function|if|foreach|try|while|for|do|switch|part6|class|enum|using)$/.test(list[list.length - 1].k)) continue;      // a block ends itself
         throw new PsSyntax('Unexpected token \'' + tokAt() + '\' in expression or statement.', i);
       }
     }
@@ -1204,13 +1208,7 @@ var LOOP_WIN = (function () {
       for (;;) {
         ws(true); if (peek() === ')') { i++; nest--; return list; }
         var prm = { t: null, must: false, adv: false, set: null };
-        while (peek() === '[') {
-          if ((m = /^\[([A-Za-z_][\w.]*)(\[\])?\]/.exec(rest()))) { prm.t = low(m[1]); prm.many = !!m[2]; }
-          else if (/^\[ValidateScript\(\s*\{/i.test(rest())) { i += /^\[ValidateScript\(\s*/i.exec(rest())[0].length; prm.adv = true; prm.test = sblock(); ws(true); if (!/^\)\]/.test(rest())) throw new PsSyntax('Unexpected token \'' + tokAt() + '\' in expression or statement.', i); i += 2; ws(true); continue; }
-          else if ((m = /^\[([A-Za-z]\w*)\(((?:"[^"]*"|'[^']*'|\[double\]|[^\]"'])*)\)\]/i.exec(rest()))) { attr6(prm, low(m[1]), m[2]); prm.adv = true; if (/^parameter$/i.test(m[1]) && /mandatory(?!\s*=\s*\$false)/i.test(m[2])) prm.must = true; if (/^validateset$/i.test(m[1])) prm.set = (m[2].match(/"[^"]*"|'[^']*'|[^,\s]+/g) || []).map(function (x) { return x.replace(/^['"]|['"]$/g, ''); }); }
-          else throw new PsSyntax('Unexpected token \'' + tokAt() + '\' in expression or statement.', i);
-          i += m[0].length; ws(true);
-        }
+        while (peek() === '[') { m = square9(prm); if (m === true) continue; i += m; ws(true); }
         m = /^\$([A-Za-z_]\w*)/.exec(rest()); if (!m) throw new PsSyntax('Missing \')\' in function parameter list.', i, 'MissingEndParenthesisInFunctionParameterList');
         prm.v = m[1]; i += m[0].length; ws(true);
         if (peek() === '=') { i++; ws(true); var da = i; prm.def = logicNoComma(); prm.dt = src.slice(da, i).trim(); ws(true); }
@@ -1219,11 +1217,81 @@ var LOOP_WIN = (function () {
         if (peek() !== ')') throw new PsSyntax('Missing \')\' in function parameter list.', i, 'MissingEndParenthesisInFunctionParameterList');
       }
     }
+    /* One pair of square brackets in front of a parameter, or of a class's property: its type, or a rule for it. Gives back how long it was. */
+    function square9(prm) {
+      var m;
+          if ((m = /^\[([A-Za-z_][\w.]*)(?:\[([A-Za-z_][\w.]*)\])?(\[\])?\]/.exec(rest()))) { prm.t = low(m[1]); prm.gen = m[2] ? low(m[2]) : null; prm.many = !!m[3]; }
+          else if (/^\[ValidateScript\(\s*\{/i.test(rest())) { i += /^\[ValidateScript\(\s*/i.exec(rest())[0].length; prm.adv = true; prm.test = sblock(); ws(true); if (!/^\)\]/.test(rest())) throw new PsSyntax('Unexpected token \'' + tokAt() + '\' in expression or statement.', i); i += 2; ws(true); return true; }
+          else if ((m = /^\[([A-Za-z]\w*)\(((?:"[^"]*"|'[^']*'|\[double\]|[^\]"'])*)\)\]/i.exec(rest()))) { attr6(prm, low(m[1]), m[2]); prm.adv = true; if (/^parameter$/i.test(m[1]) && /mandatory(?!\s*=\s*\$false)/i.test(m[2])) prm.must = true; if (/^validateset$/i.test(m[1])) prm.set = (m[2].match(/"[^"]*"|'[^']*'|[^,\s]+/g) || []).map(function (x) { return x.replace(/^['"]|['"]$/g, ''); }); }
+          else throw new PsSyntax('Unexpected token \'' + tokAt() + '\' in expression or statement.', i);
+      return m[0].length;
+    }
+    /* class Name { ... }: its properties, the functions that belong to it, and how a new one is made (the PowerShell course's Level 5). */
+    function class9(name, base, at) {
+      var c = { k: 'class', name: name, base: base || null, props: [], ctors: [], methods: [], at: at, whole: src }, save = nest, m, prm, me, mat, nat; nest = 0;
+      var open = i - 1;
+      for (;;) {
+        ws(true); while (peek() === ';') { i++; ws(true); }
+        if (i >= n) throw new PsSyntax('Missing closing \'}\' in statement block or type definition.', open, 'MissingEndCurlyBrace');
+        if (peek() === '}') { i++; nest = save; return c; }
+        prm = { t: null, must: false, adv: false, set: null }; mat = i;
+        for (;;) {
+          if ((m = /^(hidden|static)(?=[\s\[$])/i.exec(rest()))) { prm[low(m[1])] = true; i += m[0].length; ws(true); continue; }
+          if (peek() !== '[') break; m = square9(prm); if (m === true) continue; i += m; ws(true);
+        }
+        if ((m = /^\$([A-Za-z_]\w*)/.exec(rest()))) {
+          i += m[0].length; prm.v = m[1]; ws(false); if (c.props.some(function (p) { return low(p.v) === low(prm.v); })) { me = new PsSyntax('The member \'' + prm.v + '\' is already defined.', mat, 'MemberAlreadyDefined'); me.len = i - mat; throw me; }
+          if (peek() === '=') { i++; ws(true); prm.def = { k: 'pipe9', p: pipeline() }; } c.props.push(prm); ws(false); if (!/[;}\n]/.test(peek()) && i < n) throw new PsSyntax('Unexpected token \'' + tokAt() + '\' in expression or statement.', i); continue;
+        }
+        if (!(m = /^[A-Za-z_]\w*/.exec(rest()))) throw new PsSyntax('Unexpected token \'' + tokAt() + '\' in expression or statement.', i);
+        nat = i; i += m[0].length; ws(false); me = { v: m[0], t: prm.t, gen: prm.gen, many: prm.many, stat: !!prm.static, hid: !!prm.hidden, at: nat, whole: src };
+        if (peek() !== '(') throw new PsSyntax('Missing \'(\' in class method parameter list.', i, 'MissingMethodParameterList');
+        i++; me.params = params5(); ws(true); me.ctor = low(me.v) === low(name) && !prm.t;
+        if (me.ctor && (m = /^:\s*base\s*\(/i.exec(rest()))) { i += m[0].length; nest++; me.up = callArgs(); nest--; ws(true); }
+        if (peek() !== '{') throw new PsSyntax('Missing function body in function declaration.', i, 'MissingFunctionBody');
+        me.sb = sblock(); method9(me); (me.ctor ? c.ctors : c.methods).push(me);
+      }
+    }
+    /* What PowerShell checks about a class's functions before any of it runs: variables of its own only, and an answer on every way out. */
+    function method9(me) {
+      var own = {}, bad = function (msg, at, id, len) { var e = new PsSyntax(msg, at, id); e.len = len; throw e; }, gives = !me.ctor && me.t && me.t !== 'void';
+      'this _ psitem true false null args input matches error home pshome psscriptroot pscommandpath psversiontable pwd pid lastexitcode host executioncontext myinvocation profile ? erroractionpreference warningpreference verbosepreference foreach switch'.split(' ').forEach(function (v) { own[v] = true; });
+      me.params.forEach(function (p) { own[low(p.v)] = true; });
+      (function walk(x) { if (!x || typeof x !== 'object') return; if (Array.isArray(x)) return x.forEach(walk); if (x.k === 'sb') return; if ((x.k === 'set' || x.k === 'foreach') && typeof x.v === 'string') own[low(x.v)] = true; keys(x).forEach(function (k) { walk(x[k]); }); })(me.sb.body);
+      (function walk(x) {
+        if (!x || typeof x !== 'object') return; if (Array.isArray(x)) return x.forEach(walk); if (x.k === 'sb') return;
+        if (x.k === 'var' && x.at !== undefined && !/:/.test(x.v) && !own[low(x.v)]) bad('Variable is not assigned in the method.', x.at, 'VariableNotLocal', x.v.length + 1);
+        if (x.k === 'return' && !gives && x.val) bad('Invalid return statement within void method.', x.at, 'VoidMethodHasReturn', Math.max(1, src.slice(x.at, x.end).replace(/\s*(\n[\s\S]*)?$/, '').length));
+        if (x.k === 'return' && gives && !x.val) bad('Invalid return statement within non-void method.', x.at, 'NonVoidMethodMissingReturnValue', 6);
+        keys(x).forEach(function (k) { walk(x[k]); });
+      })(me.sb.body);
+      var ends = function (l) { return l.some(function (s) {
+        if (s.k === 'return' || s.k === 'throw') return true;
+        if (s.k === 'if') return !!s.els && ends(s.els) && s.arms.every(function (a) { return ends(a.body); });
+        if (s.k === 'try') return !!s.fin && ends(s.fin) || ends(s.body) && s.catches.every(ends);
+        if (s.k === 'switch') return !!s.els && ends(s.els) && s.arms.every(function (a) { return ends(a.body); }); return false;
+      }); };
+      if (gives && !ends(me.sb.body)) bad('Not all code path returns value within method.', me.at, 'MethodHasCodePathNotReturn', me.v.length);
+    }
     function statement5(at) {
       var m, r = rest(), kw = /^(function|param|try|throw|return|break|continue|while|for|switch|do)(?![\w-])/i.exec(r), out;
       if ((m = /^\[OutputType\([^\n]*\)\][ \t]*\n/i.exec(r))) { i += m[0].length; ws(true); return statement(); }
       if ((m = /^\[CmdletBinding\(([^)]*)\)\]/i.exec(r))) { i += m[0].length; ws(true); out = statement(); if (out.k === 'param') { out.adv = true; out.bind = m[1]; } return out; }
       if ((m = /^(begin|process|end)(?=\s*\{)/i.exec(r))) { i += m[0].length; return { k: 'part6', name: low(m[0]), body: block(low(m[0])), at: at }; }
+      if ((m = /^class\s+([A-Za-z_]\w*)\s*(?::\s*([A-Za-z_][\w.]*)[^{\n]*)?\s*\{/i.exec(r))) { i += m[0].length; return class9(m[1], m[2], at); }
+      if ((m = /^enum\s+([A-Za-z_]\w*)\s*\{/i.exec(r))) {
+        i += m[0].length; out = { k: 'enum', name: m[1], vals: [], at: at }; var next9 = 0;
+        for (;;) {
+          ws(true); while (/[;,]/.test(peek())) { i++; ws(true); } if (peek() === '}') { i++; return out; }
+          m = /^([A-Za-z_]\w*)(?:[ \t]*=[ \t]*(-?\d+))?/.exec(rest()); if (!m) throw new PsSyntax(i >= n ? 'Missing closing \'}\' in statement block or type definition.' : 'Unexpected token \'' + tokAt() + '\' in expression or statement.', i, i >= n ? 'MissingEndCurlyBrace' : 'UnexpectedToken');
+          if (m[2] !== undefined) next9 = +m[2]; out.vals.push([m[1], next9++]); i += m[0].length;
+        }
+      }
+      if ((m = /^using\s+(namespace|module)\s+([^\s;]+)/i.exec(r))) { i += m[0].length; return { k: 'using', what: low(m[1]), name: m[2], at: at }; }
+      if ((m = /^\[([A-Za-z_][\w.]*)\]::([A-Za-z_]\w*)\s*(\+\+|--|[-+*\/]?=(?!=))/.exec(r))) {
+        i += m[0].length; ws(false); out = { k: 'stat9', t: low(m[1]), name: m[2], op: m[3].charAt(0).replace('=', ''), at: at };
+        out.val = /^(\+\+|--)$/.test(m[3]) ? [{ k: 'expr', e: { k: 'num', v: 1 } }] : pipeline(); return out;
+      }
       if (kw) {
         var w = low(kw[1]); i += kw[0].length;
         if (w === 'function') {
@@ -1261,9 +1329,9 @@ var LOOP_WIN = (function () {
         }
       }
       var NAME = '\\$((?:(?:env|script|global|local):)?[A-Za-z_]\\w*)';
-      if ((m = new RegExp('^(?:\\[([\\w.]+)(?:\\[\\])?\\]\\s*)?' + NAME + '\\s*([-+*/]?=)(?!=)').exec(r))) {
+      if ((m = new RegExp('^(?:\\[([\\w.]+)(?:\\[([A-Za-z_][\\w.]*)\\])?(\\[\\])?\\]\\s*)?' + NAME + '\\s*([-+*/]?=)(?!=)').exec(r))) {
         i += m[0].length; ws(false);
-        out = { k: 'set', v: m[2].replace(/^(script|global|local):/i, ''), op: m[3].slice(0, -1), t: m[1] ? low(m[1]) : null, at: at };
+        out = { k: 'set', v: m[4].replace(/^(script|global|local):/i, ''), op: m[5].slice(0, -1), t: m[1] ? low(m[1]) : null, gen: m[2] ? low(m[2]) : null, at: at };
         if (/^(foreach\s*\(|if\s*\(|(switch|try|while|for|do)(?![\w-]))/i.test(rest())) out.st = statement(); else out.val = pipeline();
         return out;
       }
@@ -1272,6 +1340,7 @@ var LOOP_WIN = (function () {
         var to = postfix(primary()); ws(false); m = /^([-+*/]?)=/.exec(rest()); i += m[0].length; ws(false);
         return { k: 'put', to: to, op: m[1], val: pipeline(), at: at, end: i };
       }
+      if ((m = /^\$[A-Za-z_]\w*(?:\.[A-Za-z_]\w*|\[[^\]\n]+\])+(?=\+\+|--)/.exec(r))) { var up9 = postfix(primary()), sign9 = peek(); i += 2; return { k: 'put', to: up9, op: sign9, val: [{ k: 'expr', e: { k: 'num', v: 1 } }], at: at, end: i }; }
       return null;
     }
     /* What's inside brackets: a pipeline, or a value being put in a variable, `if ($n = 0)`, which is also the answer (a slip everyone makes) */
@@ -1411,9 +1480,9 @@ var LOOP_WIN = (function () {
       if (c === '\'') return { k: 'str', v: squote() };
       if (c === '"') return dquote();
       if (c === '@' && (peek(1) === '\'' || peek(1) === '"')) return here();
-      if (c === '@' && peek(1) === '(') { i += 2; nest++; var nc = noComma; noComma = 0; var b = statements(')'); noComma = nc; nest--; return { k: 'asub', body: b }; }
+      if (c === '@' && peek(1) === '(') { i += 2; var nc = noComma, nw = nest; noComma = 0; nest = 0; var b = statements(')'); noComma = nc; nest = nw; return { k: 'asub', body: b }; }      // a new line starts a new item, as a new statement does
       if (c === '@' && peek(1) === '{') return hash();
-      if (c === '$' && peek(1) === '(') { i += 2; nest++; var s = statements(')'); nest--; return { k: 'sub', body: s }; }
+      if (c === '$' && peek(1) === '(') { i += 2; var nt = nest; nest = 0; var s = statements(')'); nest = nt; return { k: 'sub', body: s }; }
       if (c === '$') {
         m = /^\$((?:env|using|script|global|local):[A-Za-z_]\w*|\w+|\?|\{[^}]+\})/i.exec(rest());
         if (!m) throw new PsSyntax('Variable reference is not valid. \'$\' was not followed by a valid variable name character. Consider using ${} to delimit the name.', i + 1, 'InvalidVariableReference');
@@ -1421,14 +1490,16 @@ var LOOP_WIN = (function () {
       }
       if (c === '(') { i++; nest++; ws(true); var nc2 = noComma; noComma = 0; var p = inner6(); noComma = nc2; ws(true); if (peek() !== ')') throw new PsSyntax('Missing closing \')\' in expression.', i, 'MissingEndParenthesisInExpression'); i++; nest--; return { k: 'paren', p: p }; }
       if (c === '[') {
-        m = /^\[([A-Za-z_][\w.]*)(?:\[\])?\]/.exec(rest()); if (!m) throw new PsSyntax('Missing type name after \'[\'.', i + 1, 'MissingTypename');
+        m = /^\[([A-Za-z_][\w.]*)(?:\[([A-Za-z_][\w.]*(?:\s*,\s*[A-Za-z_][\w.]*)*)\])?(\[\])?\]/.exec(rest()); if (!m) throw new PsSyntax('Missing type name after \'[\'.', i + 1, 'MissingTypename');
         i += m[0].length;
-        if (src.substr(i, 2) === '::') { i += 2; var nm = /^[A-Za-z_]\w*/.exec(rest()); i += nm[0].length; var args = []; if (peek() === '(') { i++; nest++; args = callArgs(); nest--; } return { k: 'static', t: low(m[1]), name: nm[0], args: args }; }
-        return { k: 'cast', t: low(m[1]), many: /\[\]\]$/.test(m[0]), e: unary() };
+        if (src.substr(i, 2) === '::') { i += 2; var nm = /^[A-Za-z_]\w*/.exec(rest()); if (!nm) throw new PsSyntax('Missing property name after reference operator.', i, 'MissingPropertyName'); i += nm[0].length; var args = [], called = peek() === '('; if (called) { i++; nest++; args = callArgs(); nest--; } return { k: 'static', t: low(m[1]), gen: m[2] ? low(m[2]) : null, name: nm[0], args: args, called: called, at: at, to: at + m[0].length }; }
+        if (/^[ \t]*([.),;|}\n]|$)/.test(rest())) return { k: 'type', t: low(m[1]), many: !!m[3], at: at, to: i };      // the type itself, as a value
+        return { k: 'cast', t: low(m[1]), gen: m[2] ? low(m[2]) : null, many: !!m[3], at: at, to: at + m[0].length, e: one9() };
       }
       if (c === '{') return sblock();
       throw new PsSyntax(i >= n ? 'You must provide a value expression following the \'' + src.slice(0, i).trim().slice(-1) + '\' operator.' : 'Unexpected token \'' + tokAt() + '\' in expression or statement.', i, i >= n ? 'ExpectedValueExpression' : 'UnexpectedToken');
     }
+    function one9() { ws(false); if (peek() === '-' && !/^-[A-Za-z]/.test(rest())) { i++; return { k: 'neg', e: one9() }; } return postfix(primary()); }
     function squote() {
       var out = ''; i++;
       for (;;) { if (i >= n) throw new PsSyntax('The string is missing the terminator: \'.', i, 'TerminatorExpectedAtEndOfString'); var c = peek(); if (c === '\'') { if (peek(1) === '\'') { out += '\''; i += 2; continue; } i++; return out; } out += c; i++; }
@@ -1508,6 +1579,7 @@ var LOOP_WIN = (function () {
     if (v._e !== undefined) return v._e;
     if (v._d !== undefined) return v._d;
     if (v.k === 'sb') return v.src;
+    if (v.cls9 && v.cls9.says) return says9(v);
     if (isObj(v)) return v.str || (v._t === PSCO ? '@{' + keys(v.p).map(function (k) { return k + '=' + cell(v.p[k]); }).join('; ') + '}' : v._t);
     if (v._hash) return 'System.Collections.Hashtable';
     return String(v);
@@ -1542,6 +1614,7 @@ var LOOP_WIN = (function () {
     if (typeof a === 'boolean') { var bb = truthy(b); return a === bb ? 0 : a ? 1 : -1; }
     if (a._e !== undefined) { if (typeof b === 'number') return a.n - b; if (b && b._e !== undefined) return a.n - b.n; return low(a._e) === low(cell(b)) ? 0 : low(a._e) < low(cell(b)) ? -1 : 1; }
     if (a._d !== undefined) { var ka = dkey(a), kb = b._d !== undefined ? dkey(b) : cell(b); return ka < kb ? -1 : ka > kb ? 1 : 0; }
+    if (a.cls9 || b.cls9) return a === b ? 0 : 1;
     var x = cell(a), y = cell(b); if (!cs) { x = low(x); y = low(y); }
     return x < y ? -1 : x > y ? 1 : 0;
   }
@@ -1673,7 +1746,9 @@ var LOOP_WIN = (function () {
       case 'idx': return index6(ev(e.o, ctx), ev(e.i, ctx), ctx);
       case 'call': return method(ev(e.o, ctx), e.name, e.args.map(function (x) { return ev(x, ctx); }), e, ctx);
       case 'static': return staticCall(e, ctx);
-      case 'cast': return cast6(ev(e.e, ctx), e.t, ctx, e.many);
+      case 'cast': if (ctx.pc.lang6) known9(e, ctx); return e.gen ? list9(e.t, e.gen, flat(ev(e.e, ctx)), ctx) : cast6(ev(e.e, ctx), e.t, ctx, e.many);
+      case 'type': return typeFor9(e, ctx);
+      case 'pipe9': return value9(e.p, ctx);
       case 'is': return is6(ev(e.l, ctx), e, ctx);
       case 'not': return !truthy(ev(e.e, ctx));
       case 'neg': return -num(ev(e.e, ctx));
@@ -1719,14 +1794,15 @@ var LOOP_WIN = (function () {
   /* The statements of a block, one after another. An error that stops one is shown, and the next still runs, unless a `try` is waiting for it or it was thrown. */
   function Ret() {} function Brk() {} function Cnt() {}
   function runBody(stmts, ctx) {
+    if (stmts.types9) stmts.forEach(function (t) { if (t.k === 'class' || t.k === 'enum') define9(t, ctx); });
     var was = ctx.st; for (var j = 0; j < stmts.length; j++) try { ctx.st = stmts[j]; runStmt(stmts[j], ctx); ctx.st = was; } catch (e) { ctx.st = was; if (!(e instanceof PsErr) || e.thrown || ctx.tries) throw e; (e.out || []).forEach(function (x) { ctx.items.push(x); }); ctx.errs.push(e.text); ctx.pc.err = e.text; shown6(ctx, e.text); }
   }
   /* One time round a loop: false when `break` ended it. */
   function round5(body, ctx) { try { runBody(body, ctx); } catch (e) { if (e instanceof Brk) return false; if (!(e instanceof Cnt)) throw e; } return true; }
   var CTX6 = null;      // whose statement is running: for errors in places that have no ctx of their own (a pattern that can't be read)
   function runStmt(s, ctx) {
-    CTX6 = ctx;
-    if (s.k === 'set') { var v = s.st ? one(hold(ctx, function () { return runStmts([s.st], ctx); })) : s.val.length === 1 && s.val[0].k === 'expr' ? ev(s.val[0].e, ctx) : one(hold(ctx, function () { return runPipe(s.val, ctx); })); if (/^env:/i.test(s.v)) return; if (s.op) v = sum5(s.op, ctx.scope.get(s.v), v, ctx); if (s.t) v = ev({ k: 'cast', t: s.t, e: { k: 'val', v: v } }, ctx); ctx.scope.set(s.v, v); return; }
+    CTX6 = ctx; ctx.pc.work9 += 1.5e-6;
+    if (s.k === 'set') { var v = s.st ? one(hold(ctx, function () { return runStmts([s.st], ctx); })) : value9(s.val, ctx); if (/^env:/i.test(s.v)) return; if (s.op) v = sum5(s.op, ctx.scope.get(s.v), v, ctx); if (s.t) v = ev({ k: 'cast', t: s.t, gen: s.gen, e: { k: 'val', v: v } }, ctx); ctx.scope.set(s.v, v); return; }
     if (s.k === 'foreach') { var list = flat(one(aside6(runPipe(s.coll, ctx), ctx))); for (var q = 0; q < list.length; q++) { ctx.scope.set(s.v, list[q]); if (!round5(s.body, ctx)) break; } return; }
     if (s.k === 'if') {
       for (var j = 0; j < s.arms.length; j++) if (truthy(one(aside6(runPipe(s.arms[j].cond, ctx), ctx)))) { runBody(s.arms[j].body, ctx); return; }
@@ -1776,7 +1852,7 @@ var LOOP_WIN = (function () {
     return data || [];
   }
   /* A script block run for each object, as Where-Object and ForEach-Object do, with $_ set to it. */
-  function each(sb, ctx, x) { var keep = ctx.cur; ctx.cur = x; try { return runStmts(sb.body, ctx); } finally { ctx.cur = keep; } }
+  function each(sb, ctx, x) { var keep = ctx.cur; ctx.pc.work9 += 6e-6; ctx.cur = x; try { return runStmts(sb.body, ctx); } finally { ctx.cur = keep; } }
 
   /* ── commands ── */
   var ALIAS = { dir: 'Get-ChildItem', ls: 'Get-ChildItem', gci: 'Get-ChildItem', cd: 'Set-Location', chdir: 'Set-Location', sl: 'Set-Location', pwd: 'Get-Location', gl: 'Get-Location',
@@ -1840,13 +1916,15 @@ var LOOP_WIN = (function () {
   function runCmd(el, ctx, input, piped) {
     el = ready5(el, ctx); if (el.ran) return el.ran;
     if (/^(silentlycontinue|ignore)$/.test(el.ea || '') && !el.quiet) { el.quiet = true; try { return runCmd(el, ctx, input, piped); } catch (e) { if (e instanceof PsErr) return []; throw e; } finally { el.quiet = false; } }
-    var pc = ctx.pc, raw = el.name, l = low(raw), name = ALIAS[l] || raw, c = CMDLETS[low(name)], fn = ctx.scope.get('function:' + low(name));
+    var pc = ctx.pc, raw = el.name, l = low(raw), name = ALIAS[l] || raw, c = CMDLETS[low(name)], fn = ctx.scope.get('function:' + low(name)), stand;
+    if (pc.pest9 && (stand = mock9(low(name), el, ctx, input))) return stand;
+    if (!c && (stand = pest9(low(name), ctx, fn))) { el.who = stand.name; pc.key(stand.name); return stand.run === 'missing' ? [{ _host: MISSING }] : stand.run(el, ctx, input || [], piped) || []; }
     if (!fn && !c && pc.lang6) fn = auto6(low(name), ctx, el);
     if (fn) return callFn(fn, el, ctx, input);
     if (pc.remoteNow()) { var rr = remoteCmd(el, ctx, input, piped); if (rr) return rr; }     // Level 4: a session on DC01
     el.who = c ? c.name : raw;
     if (/\.ps1$/i.test(raw)) return pc.script(el, ctx, raw);
-    if (c) { pc.key(c.name); if (c.run === 'missing' || c.only6 && !pc.lang6) return [{ _host: MISSING }]; return c.run(el, ctx, input || [], piped) || []; }
+    if (c) { pc.key(c.name); pc.work9 += 3e-5 + 5e-6 * (input ? input.length : 0); if (c.run === 'missing' || c.only6 && !pc.lang6) return [{ _host: MISSING }]; return c.run(el, ctx, input || [], piped) || []; }
     if (l === 'cmd' || l === 'cmd.exe') { pc.key('cmd'); pc.shells.push({ sh: 'cmd', cwd: pc.cwd.slice() }); return CMDBANNER.split('\n'); }
     if (pc.lang6 && el.args.length && (l === 'powershell' || l === 'powershell.exe')) { pc.key('powershell -File'); var kid = [], run6; el.args.forEach(function (a) { if (a.p !== undefined) { kid.push('-' + a.p); if (a.colon) kid.push(str(ev(a.v, ctx))); } else flat(ev(a.v, ctx)).forEach(function (v) { kid.push(cell(v)); }); }); run6 = pc.child6(kid, pc.cwd); pc.exit6 = run6.code > 2147483647 ? run6.code - 4294967296 : run6.code; return run6.out; }
     if (l === 'powershell' || l === 'powershell.exe') { pc.key('powershell'); pc.psStart(); return PSBANNER.replace(/\n$/, '').split('\n').concat(['']); }
@@ -2115,8 +2193,10 @@ var LOOP_WIN = (function () {
     return list.map(function (x) { return x.o; });
   });
   def('ForEach-Object', 'c', { pos: ['Process'], named: ['MemberName', 'Begin', 'End', 'InputObject'], sw: [] }, function (el, ctx, input) {
-    var b = bind(el, this.spec, ctx), out = [];
-    if (b.Process && b.Process.k === 'sb') { input.forEach(function (x) { out = out.concat(each(b.Process, ctx, x)); }); return out; }
+    var bl = el.args.filter(function (a, j) { return a.p === undefined && a.v && a.v.k === 'sb' && !(j && el.args[j - 1].p !== undefined); });
+    if (bl.length > 1 && bl.length < 4) el = { k: el.k, name: el.name, who: el.who, at: el.at, end: el.end, ea: el.ea, args: [{ p: 'Begin' }, bl[0], { p: 'Process' }, bl[1]].concat(bl[2] ? [{ p: 'End' }, bl[2]] : []) };
+    var b = bind(el, this.spec, ctx), out = [], ends = function (sb) { if (sb && sb.k === 'sb') out = out.concat(runStmts(sb.body, ctx)); };
+    if (b.Process && b.Process.k === 'sb' || b.Begin || b.End) { ends(b.Begin); if (b.Process) input.forEach(function (x) { each(b.Process, ctx, x).forEach(function (y) { out.push(y); }); }); ends(b.End); return out; }
     var m = cell(b.Process === undefined ? b.MemberName : b.Process); input.forEach(function (x) { var v = prop(x, m); if (v !== undefined) out = out.concat(flat(v)); }); return out;
   });
   def('Measure-Object', 'u', { pos: ['Property'], named: ['InputObject'], sw: ['Sum', 'Average', 'Maximum', 'Minimum', 'Line', 'Word', 'Character'] }, function (el, ctx, input) {
@@ -2513,8 +2593,8 @@ var LOOP_WIN = (function () {
   };
   function parseErrText(ctx, e) {
     var src = ctx.src, at = Math.min(e.at, src.length), before = src.slice(0, at), ln = before.split('\n').length, ls = before.lastIndexOf('\n') + 1, le = src.indexOf('\n', at); if (le < 0) le = src.length;
-    return (ctx.file ? 'At ' + ctx.file + ':' + ln + ' char:' + (at - ls + 1) : 'At line:' + ln + ' char:' + (at - ls + 1)) + '\n+ ' + src.slice(ls, le) + '\n+ ' + pad('', at - ls) + '~\n' + wrapText(e.msg, WRAP) +
-      '\n    + CategoryInfo          : ParserError: (:) [], ParentContainsErrorRecordException\n    + FullyQualifiedErrorId : ' + e.id;
+    return (ctx.file ? 'At ' + ctx.file + ':' + ln + ' char:' + (at - ls + 1) : 'At line:' + ln + ' char:' + (at - ls + 1)) + '\n+ ' + src.slice(ls, le) + '\n+ ' + pad('', at - ls) + new Array((e.len || 1) + 1).join('~') + '\n' + wrapText(e.msg, WRAP) +
+      '\n    + CategoryInfo          : ParserError: (:) [], ' + (ctx.file ? 'ParseException' : 'ParentContainsErrorRecordException') + '\n    + FullyQualifiedErrorId : ' + e.id;
   }
   /* A whole command typed at PS C:\...> (once it is complete): parsed, run a statement at a time, and laid out. */
   PC.prototype.psLine = function (text) {
@@ -4022,7 +4102,7 @@ var LOOP_WIN = (function () {
   /* ── the language ── */
   /* An error as `catch` sees it in $_: its message is what was shown, without the command's name or the lines that say where. */
   var ERR_T = 'System.Management.Automation.ErrorRecord', errRec = function (e) {
-    var head = String(e.text).split(/\n(?:At (?:line:|[A-Za-z]:\\)|    \+ )/)[0].replace(/\n/g, ' '), msg = e.msg !== undefined ? e.msg : head.replace(/^[\w.\\-]+ : /, ''), o;
+    var head = String(e.text).split(/\n(?:At (?:line:|[A-Za-z]:\\)|    \+ )/)[0].replace(/\n/g, ' '), msg = e.msg !== undefined ? e.msg : head.replace(/^(?:[A-Za-z]:)?[\w.\\-]+ : /, ''), o;
     o = obj(ERR_T, { Exception: obj('System.Exception', { Message: msg }), FullyQualifiedErrorId: ((/FullyQualifiedErrorId : (.*)/.exec(e.text) || [])[1] || '').trim() });
     o.str = msg; o.err = e.text; return o;
   };
@@ -4032,6 +4112,10 @@ var LOOP_WIN = (function () {
     if (s.k === 'param') return;
     if (s.k === 'function') { ctx.scope.set('function:' + low(s.name), { k: 'sb', body: s.sb.body, src: s.sb.src, full: s.sb.full, name: s.name, params: s.params, file: ctx.file, above: s.whole.slice(0, s.at) }); return; }
     if (s.k === 'part6') return runBody(s.body, ctx);
+    if (s.k === 'class' || s.k === 'enum') return define9(s, ctx);
+    if (s.k === 'using') return using9(s, ctx); if (s.k === 'grab9') { s.got = ctx.scope.vars; return; }
+    if (s.k === 'stat9') return static9(s, ctx);
+    if (s.k === 'return' && ctx.method9) { ctx.ret9 = s.val ? value9(s.val, ctx) : null; throw new Ret(); }
     if (s.k === 'return') { if (s.val) runPipe(s.val, ctx).forEach(function (x) { ctx.items.push(x); }); throw new Ret(); }
     if (s.k === 'break') throw new Brk();
     if (s.k === 'continue') throw new Cnt();
@@ -4079,6 +4163,7 @@ var LOOP_WIN = (function () {
       if (s.op) v = sum5(s.op, ev(s.to, ctx), v, ctx);
       if (o && o._hash) { nm = nm || cell(ix); o[low(nm)] = v; if (o._names) o._names[low(nm)] = nm; return; }
       if (Array.isArray(o) && ix !== null) { var at6 = num(ix) < 0 ? o.length + num(ix) : num(ix); if (!(at6 in o)) throw exprErr(ctx, 'Index was outside the bounds of the array.', 'OperationStopped: (:) [], IndexOutOfRangeException', 'System.IndexOutOfRangeException'); o[at6] = v; return; }
+      if (o && o.cls9 && nm && find9(o.cls9, nm)) return set9(o, find9(o.cls9, nm), v, ctx);
       if (isObj(o) && nm && prop(o, nm) !== undefined) { o.p[propName(o, nm)] = v; return; }
       throw new PsErr(psErrText(ctx, s.at, s.end, '', 'The property \'' + (nm || cell(ix)) + '\' cannot be found on this object. Verify that the property exists and can be set.', 'InvalidOperation: (:) [], RuntimeException', 'PropertyAssignmentException'));
     }
@@ -4086,7 +4171,7 @@ var LOOP_WIN = (function () {
   }
   /* += and the rest: a list grows, text is joined, numbers add up, and nothing plus something is the something. */
   function sum5(op, a, b, ctx) {
-    if (op === '+') { if (Array.isArray(a)) return a.concat(b === null || b === undefined ? [] : b); if (a === null || a === undefined) return b; if (isObj(a)) throw new PsErr('Method invocation failed because [' + a._t + '] does not contain a method named \'op_Addition\'.\nAt line:1 char:1\n+ ' + ctx.src.split('\n')[0] + '\n+ ~\n    + CategoryInfo          : InvalidOperation: (op_Addition:String) [], RuntimeException\n    + FullyQualifiedErrorId : MethodNotFound'); }
+    if (op === '+') { if (Array.isArray(a)) ctx.pc.work9 += 2e-6 + 3.2e-8 * a.length; if (Array.isArray(a)) return a.concat(b === null || b === undefined ? [] : b); if (a === null || a === undefined) return b; if (isObj(a)) throw new PsErr('Method invocation failed because [' + a._t + '] does not contain a method named \'op_Addition\'.\nAt line:1 char:1\n+ ' + ctx.src.split('\n')[0] + '\n+ ~\n    + CategoryInfo          : InvalidOperation: (op_Addition:String) [], RuntimeException\n    + FullyQualifiedErrorId : MethodNotFound'); }
     return ev({ k: 'bin', op: op, l: { k: 'val', v: a === undefined ? null : a }, r: { k: 'val', v: b } }, ctx);
   }
   var commas = function (x, d) { return x.toFixed(d).replace(/\B(?=(\d{3})+(?!\d))/g, function (m, g, at, all) { return all.indexOf('.') >= 0 && at > all.indexOf('.') ? '' : ','; }); };
@@ -4174,6 +4259,7 @@ var LOOP_WIN = (function () {
       if (p.many) return flat(v).map(function (x) { return fit(one6(p), x, a); });
       if (/^(int|int32|long|double|decimal)$/.test(p.t || '')) { var n = num(v); if (isNaN(n)) bad('Cannot process argument transformation on parameter \'' + p.v + '\'. Cannot convert value "' + cell(v) + '" to type "System.' + (p.t === 'double' ? 'Double' : 'Int32') + '". Error: "Input string was not in a correct format."', 'InvalidData: (:) [' + name + '], ParameterBindingArgumentTransformationException', 'ParameterArgumentTransformationError', a); v = /^int/.test(p.t) ? Math.round(n) : n; if (!l6) return v; }
       if (p.t === 'string') v = str(v); if (p.t === 'bool') v = truthy(v); if (p.t === 'datetime') v = date5(v);
+      if (l6 && p.t && cls9(p.t, ctx)) try { v = cast6(v, p.t, ctx); } catch (e9) { if (!e9.raw9) throw e9; bad('Cannot process argument transformation on parameter \'' + p.v + '\'. ' + e9.raw9, 'InvalidData: (:) [' + name + '], ParameterBindingArgumentTransformationException', 'ParameterArgumentTransformationError', a); }
       if (p.set && !p.set.some(function (x) { return low(x) === low(cell(v)); })) bad('Cannot validate argument on parameter \'' + p.v + '\'. The argument "' + cell(v) + '" does not belong to the set "' + p.set.join(',') + '" specified by the ValidateSet attribute. Supply an argument that is in the set and then try the command again.', 'InvalidData: (:) [' + name + '], ParameterBindingValidationException', 'ParameterArgumentValidationError', l6 ? a : null);
       if (l6) rules6(p, v, c, function (why, empty) { bad(why, 'InvalidData: (:) [' + name + '], ParameterBindingValidationException', empty ? 'ParameterArgumentValidationErrorEmptyStringNotAllowed' : 'ParameterArgumentValidationError', a); });
       return v;
@@ -4218,7 +4304,7 @@ var LOOP_WIN = (function () {
     return out;
   }
   function callFn(fn, el, ctx, input) {
-    var c = new Ctx(ctx.pc, new Scope(fn.mod6 ? fn.mod6.scope : ctx.scope), fn.full || ctx.src, fn.file || null), first = fn.body[0]; c.tries = ctx.tries; c.using = ctx.using; c.cur = ctx.cur; c.in6 = ctx.in6;
+    ctx.pc.work9 += 2e-5; var c = new Ctx(ctx.pc, new Scope(fn.mod6 ? fn.mod6.scope : ctx.scope), fn.full || ctx.src, fn.file || null), first = fn.body[0]; c.tries = ctx.tries; c.using = ctx.using; c.cur = ctx.cur; c.in6 = ctx.in6;
     if (input) c.scope.set('input', input);
     return call5(el, ctx, c, fn.body, fn.params || (first && first.k === 'param' ? first.params : null), fn.name || 'x', input);
   }
@@ -4663,7 +4749,7 @@ var LOOP_WIN = (function () {
   /* ── errors in an expression ── shown against the statement, or the part of it after the = */
   function exprErr(ctx, msg, cat, fq) {
     var s = ctx.st || {}, v = s.val && s.val[0] && s.val[0].at !== undefined ? s.val : s.els && !s.els.length ? null : s.k === 'pipe' ? s.els : null, at = v ? v[0].at : s.at || 0, last = v && v[v.length - 1], end = last && last.end ? last.end : ctx.src.length;
-    return new PsErr(psErrText(ctx, Math.min(at, ctx.src.length), end, '', msg, cat, fq));
+    var e9 = new PsErr(psErrText(ctx, Math.min(at, ctx.src.length), end, '', msg, cat, fq)); e9.raw9 = msg; return e9;
   }
   var INV = 'InvalidOperation: (:) [], RuntimeException', INVARG = 'InvalidArgument: (:) [], RuntimeException';
 
@@ -4704,7 +4790,7 @@ var LOOP_WIN = (function () {
     if (many) return flat(v).map(function (x) { return cast6(x, t, ctx); });
     if (t === 'pscustomobject') return custom5(v);
     if (t === 'ordered') { if (v && v._hash) Object.defineProperty(v, '_ordered', { value: true, enumerable: false }); return v; }
-    if (t === 'datetime') { var d = date5(v); if (!d && cell(v) !== '') throw exprErr(ctx, 'Cannot convert value "' + cell(v) + '" to type "System.DateTime". Error: "String was not recognized as a valid DateTime."', INVARG, 'InvalidCastParseTargetInvocation'); if (!d) throw exprErr(ctx, 'Cannot convert value "' + cell(v) + '" to type "System.DateTime". Error: "The string was not recognized as a valid DateTime. There is an unknown word starting at index 0."', INVARG, 'InvalidCastParseTargetInvocation'); return d; }
+    if (t === 'datetime') { var d = date5(v); if (!d && cell(v) !== '' && !/^\s*[a-z]/i.test(cell(v))) throw exprErr(ctx, 'Cannot convert value "' + cell(v) + '" to type "System.DateTime". Error: "String was not recognized as a valid DateTime."', INVARG, 'InvalidCastParseTargetInvocation'); if (!d) throw exprErr(ctx, 'Cannot convert value "' + cell(v) + '" to type "System.DateTime". Error: "The string was not recognized as a valid DateTime. There is an unknown word starting at index 0."', INVARG, 'InvalidCastParseTargetInvocation'); return d; }
     if (/^(int|int32|int64|long)$/.test(t)) return even6(num6(v, ctx, /64|long/.test(t) ? 'Int64' : 'Int32'));
     if (/^(double|decimal|single|float)$/.test(t)) return num6(v, ctx, 'Double');
     if (t === 'string') return str(v);
@@ -4723,7 +4809,7 @@ var LOOP_WIN = (function () {
     }
     if (op === '+') {
       if (Array.isArray(a)) return a.concat(b === null || b === undefined ? [null] : b);
-      if (typeof a === 'string') return a + str(b);
+      if (typeof a === 'string') { ctx.pc.work9 += 1e-9 * a.length; return a + str(b); }
       if (a === null || a === undefined) return b;
       if (a._hash && b && b._hash) { var h = hashOf(a); hashKeys(b).forEach(function (k) { setKey6(h, k, b[low(k)]); }); return h; }
     }
@@ -5115,6 +5201,7 @@ var LOOP_WIN = (function () {
     if (v === null || v === undefined) return 'null';
     if (typeof v === 'number' || typeof v === 'boolean') return String(v);
     if (typeof v === 'string') return jsonText6(v);
+    if (v._e !== undefined && v.n !== undefined) return String(v.n);
     if (v._d !== undefined) return '"\\/Date(' + js5(v).getTime() + ')\\/"';
     if (v.str !== undefined && v._t && !v._hash && v._t !== PSCO && !keys(v.p || {}).length) return jsonText6(v.str);
     if (depth > max) return jsonText6(v._hash ? 'System.Collections.Hashtable' : Array.isArray(v) ? v.map(str).join(' ') : str(v));
@@ -5644,7 +5731,7 @@ var LOOP_WIN = (function () {
   });
 
   /* ── the PowerShell Gallery ── three real modules, at a version that stands still. Their insides aren't here. */
-  var GALLERY6 = [['ImportExcel', '7.8.10', 'PowerShell module to import/export Excel spreadsheets, without Excel', ['Export-Excel', 'Import-Excel']], ['Pester', '5.7.1', 'Pester provides a framework for running BDD style Tests to execute and validate PowerShell commands', ['Describe', 'Invoke-Pester', 'It', 'Should']], ['PSScriptAnalyzer', '1.24.0', 'PSScriptAnalyzer provides script analysis and checks for potential code defects in the scripts', ['Get-ScriptAnalyzerRule', 'Invoke-Formatter', 'Invoke-ScriptAnalyzer']]];
+  var GALLERY6 = [['ImportExcel', '7.8.10', 'PowerShell module to import/export Excel spreadsheets, without Excel', ['Export-Excel', 'Import-Excel']], ['Pester', '6.2.0', 'Pester provides a framework for running BDD style Tests to execute and validate PowerShell commands', 'AfterAll AfterEach BeforeAll BeforeDiscovery BeforeEach Context Describe InModuleScope Invoke-Pester It Mock New-PesterConfiguration Should'.split(' ')], ['PSScriptAnalyzer', '1.25.0', 'PSScriptAnalyzer provides script analysis and checks for potential code defects in the scripts', ['Get-ScriptAnalyzerRule', 'Invoke-Formatter', 'Invoke-ScriptAnalyzer']]];
   var GAL_T = 'Microsoft.PowerShell.Commands.PSRepositoryItemInfo', GALNOTE6 = '(The practice PC’s Gallery has three modules. The real one has many thousands.)';
   TYPES[GAL_T] = { table: [['Version', 10, '', 'Version'], ['Name', 20, '', 'Name'], ['Repository', 12, '', 'Repository'], ['Description', null, '', function (o) { var t = o.p.Description; return t.length > 70 ? t.slice(0, 67) + '...' : t; }]], list: ['Name', 'Version', 'Type', 'Description', 'Repository'] };
   var galObj6 = function (g) { var o = obj(GAL_T, { Name: g[0], Version: g[1], Type: 'Module', Description: g[2], Repository: 'PSGallery' }); o.str = g[0]; return o; };
@@ -5656,6 +5743,11 @@ var LOOP_WIN = (function () {
     var b = bind(el, this.spec, ctx); if (!ctx.pc.net.cable) ctx.stop(el, 'Unable to resolve package source \'https://www.powershellgallery.com/api/v2\'.', 'ResourceUnavailable: (:) [Find-Module], WebException', 'SourceNotFound,Find-Module');
     if (b.Name === undefined) return GALLERY6.map(galObj6).concat([GALNOTE6]); var l = names(b.Name); return galFind6(el, ctx, l).map(galObj6).concat(l.some(function (n) { return /[*?]/.test(n); }) ? [GALNOTE6] : []);
   });
+  function putMod9(pc, root, g) {
+    var p = pc.parts(root + '\\' + g[0] + '\\' + g[1]), k; for (k = 2; k <= p.length; k++) if (!pc.node(p.slice(0, k))) pc.node(p.slice(0, k - 1)).k[low(p[k - 1])] = D(p[k - 1], [], { t: TODAY + '  ' + NOW });
+    pc.writeFile(root + '\\' + g[0] + '\\' + g[1] + '\\' + g[0] + '.psd1', '@{\nRootModule = \'' + g[0] + '.psm1\'\nModuleVersion = \'' + g[1] + '\'\nDescription = \'' + g[2] + '\'\nFunctionsToExport = ' + g[3].map(function (f) { return '\'' + f + '\''; }).join(', ') + '\n}\n', false);
+    pc.writeFile(root + '\\' + g[0] + '\\' + g[1] + '\\' + g[0] + '.psm1', g[3].map(function (f) { return 'function ' + f + ' {\n    \'(The practice PC has this module’s name and version, but not its insides. On a real PC, this command works.)\'\n}'; }).join('\n') + '\n', false);
+  }
   def('Install-Module', 'get', { pos: ['Name'], named: ['Scope', 'Repository', 'RequiredVersion', 'MinimumVersion'], sw: ['Force', 'AllowClobber', 'SkipPublisherCheck', 'AcceptLicense'] }, function (el, ctx, input) {
     var b = bind(el, this.spec, ctx), pc = ctx.pc, mine = b.Scope !== undefined && /^currentuser$/i.test(cell(b.Scope)), root = modPaths6(pc)[mine ? 0 : 1], out = [];
     if (b.Scope !== undefined && !/^(currentuser|allusers)$/i.test(cell(b.Scope))) ctx.stop(el, 'Cannot validate argument on parameter \'Scope\'. The argument "' + cell(b.Scope) + '" does not belong to the set "CurrentUser,AllUsers" specified by the ValidateSet attribute. Supply an argument that is in the set and then try the command again.', 'InvalidData: (:) [Install-Module], ParameterBindingValidationException', 'ParameterArgumentValidationError,Install-Module');
@@ -5663,13 +5755,12 @@ var LOOP_WIN = (function () {
     galFind6(el, ctx, b.Name === undefined ? input.map(function (x) { return x && x.str || cell(x); }) : names(b.Name)).forEach(function (g) {
       if (inFolder6(pc, pc.parts(root + '\\' + g[0]) || [], g[0]) && !b.Force) return;
       if (b.WhatIf) { out.push({ _host: 'What if: Performing the operation "Install-Module" on target "Version \'' + g[1] + '\' of module \'' + g[0] + '\'".' }); return; }
+      if (g[0] === 'Pester' && !b.SkipPublisherCheck) throw new PsErr(wrapText('PackageManagement\\Install-Package : The version \'' + g[1] + '\' of the module \'Pester\' being installed is not catalog signed. Ensure that the version \'' + g[1] + '\' of the module \'Pester\' has the catalog file \'Pester.cat\' and signed with the same publisher \'CN=Microsoft Root Certificate Authority 2010, O=Microsoft Corporation, L=Redmond, S=Washington, C=US\' as the previously-installed module \'Pester\' with version \'3.4.0\' under the directory \'C:\\Program Files\\WindowsPowerShell\\Modules\\Pester\\3.4.0\'. If you still want to install or update, use -SkipPublisherCheck parameter.', WRAP) + '\n    + CategoryInfo          : InvalidOperation: (Microsoft.Power....InstallPackage:InstallPackage) [Install-Package], Exception\n    + FullyQualifiedErrorId : ModuleIsNotCatalogSigned,Validate-ModuleAuthenticodeSignature,Microsoft.PowerShell.PackageManagement.Cmdlets.InstallPackage');
       if (!b.Force) {
         out.push({ _host: '\nUntrusted repository\n' + wrapText('You are installing the modules from an untrusted repository. If you trust this repository, change its InstallationPolicy value by running the Set-PSRepository cmdlet. Are you sure you want to install the modules from \'PSGallery\'?', WRAP) });
         var ask = CHOICES + 'N"): ', a; try { a = answer6(ctx, ask); } catch (e) { if (e instanceof Wait6) e.out = out.slice(); throw e; } out.push({ _host: ask + a }); if (!/^(y|yes|a|yes to all)$/.test(low(a.trim()))) return;
       }
-      var p = pc.parts(root + '\\' + g[0] + '\\' + g[1]), k; for (k = 2; k <= p.length; k++) if (!pc.node(p.slice(0, k))) pc.node(p.slice(0, k - 1)).k[low(p[k - 1])] = D(p[k - 1], [], { t: TODAY + '  ' + NOW });
-      pc.writeFile(root + '\\' + g[0] + '\\' + g[1] + '\\' + g[0] + '.psd1', '@{\nRootModule = \'' + g[0] + '.psm1\'\nModuleVersion = \'' + g[1] + '\'\nDescription = \'' + g[2] + '\'\nFunctionsToExport = ' + g[3].map(function (f) { return '\'' + f + '\''; }).join(', ') + '\n}\n', false);
-      pc.writeFile(root + '\\' + g[0] + '\\' + g[1] + '\\' + g[0] + '.psm1', g[3].map(function (f) { return 'function ' + f + ' {\n    \'(The practice PC has this module’s name and version, but not its insides. On a real PC, this command works.)\'\n}'; }).join('\n') + '\n', false);
+      putMod9(pc, root, g);
     });
     return out;
   });
@@ -5731,12 +5822,14 @@ var LOOP_WIN = (function () {
     if ((m = /^@text\s+([^|]+?)\s*\|(?:\s*(\d\d\/\d\d\/\d{4}) +(\d\d:\d\d)\s*\|)?\s?(.*)$/.exec(line))) { var p = this.parts(m[1]), up = this.node(p.slice(0, -1)); if (!up) throw new Error('setup: no folder for ' + m[1]); up.k[low(p[p.length - 1])] = F(p[p.length - 1], 0, { t: m[2] ? m[2] + '  ' + m[3] : '07/12/2026  14:30', text: m[4].replace(/\\n/g, '\n') + '\n' }); return true; }
     if ((m = /^@script\s+(\S+\.psm?1)(.*)$/.exec(line))) { this.script6 = { name: m[1], args: m[2].trim() }; return true; }
     if (line === '@lang') { this.lang6 = true; return true; }
+    if (line === '@bikes') { d = this.node(['C:', 'Users', 'Sam']); [['bikes.csv', bikes9().bikes], ['trips.csv', bikes9().trips]].forEach(function (x) { d.k[x[0]] = F(x[0], 0, { t: '08/12/2026  23:55', text: csv9(x[1]) }); d.k[x[0]].size = bytes(d.k[x[0]].text); }); return true; }      // Level 5
+    if (line === '@pester' || line === '@analyzer') { d = this; GALLERY6.forEach(function (g) { if (low(g[0]) === { '@pester': 'pester', '@analyzer': 'psscriptanalyzer' }[line]) putMod9(d, 'C:\\Users\\Sam\\Documents\\WindowsPowerShell\\Modules', g); }); return true; }      // Level 5
     return false;
   };
   var dir4_6 = PC.prototype.dir4; PC.prototype.dir4 = function (line) { return dir4_6.call(this, line) || this.dir6(line); };
   /* The learner's code is a script: it is saved in the folder they're in, and run from there. */
   PC.prototype.runScript6 = function (code) {
-    var s = this.script6, at = this.cwd, dir = this.node(at), line = '.\\' + s.name + (s.args ? ' ' + s.args : ''), prompt = this.prompt(), out, f = F(s.name, 0, { t: TODAY + '  ' + NOW, text: code.replace(/\s+$/, '') + '\n' });
+    var s = this.script6, at = this.cwd, dir = this.node(at), line = /^>/.test(s.args) ? s.args.replace(/^>\s*/, '') : '.\\' + s.name + (s.args ? ' ' + s.args : ''), prompt = this.prompt(), out, f = F(s.name, 0, { t: TODAY + '  ' + NOW, text: code.replace(/\s+$/, '') + '\n' });
     f.mine = true; dir.k[low(s.name)] = f; if (this.policyNow() === 'Restricted') this.policy.CurrentUser = this.start.policyWas6 = 'RemoteSigned';
     if (/\.psm1$/i.test(s.name)) {      // a module: it's saved and imported, then the command after its name is run
       var ls = ['Import-Module .\\' + s.name + ' -Force'].concat(s.args || []), scr = '', os = [], k; for (k = 0; k < ls.length; k++) { scr += prompt + ls[k] + '\n'; out = this.exec(ls[k]); this.start = this.start || shape(this); if (out) scr += out + '\n'; os.push(out || ''); if (this.err && !k) break; }
@@ -5997,12 +6090,14 @@ var LOOP_WIN = (function () {
       s = { id: w.next++, place: String(b.place), problem: String(b.problem), status: 'received' }; w.reports.push(s); return [201, s, 0.3];
     }
     if (m !== 'GET') return [405, null, 0.2];
-    if (path === '/') return [200, '<!DOCTYPE html>\n<html><head><title>Millbrook for programs</title></head>\n<body><h1>Millbrook for programs</h1>\n<p>Try /weather, /weather/week, /buses, /bins, /traffic or /reports.</p>\n</body></html>\n', 0.2, 'text/html'];
+    if (path === '/') return [200, '<!DOCTYPE html>\n<html><head><title>Millbrook for programs</title></head>\n<body><h1>Millbrook for programs</h1>\n<p>Try /weather, /weather/week, /buses, /bins, /bikes, /trips, /traffic or /reports.</p>\n</body></html>\n', 0.2, 'text/html'];
     if (path === '/weather') return [200, w.now, 0.2]; if (path === '/weather/week') return [200, w.week, 0.2];
     if (path === '/buses') { if (!q.stop) return [400, said('Which stop? Add stop'), 0.2]; s = w.buses[low(q.stop)]; return s ? [200, s.map(function (x) { return { route: x[0], to: x[1], minutes: x[2] }; }), 0.2] : [404, null, 0.2]; }
     if (path === '/bins') { if (!q.street) return [400, said('Which street? Add street'), 0.2]; s = w.bins[low(q.street)]; return s ? [200, { street: title7(low(q.street)), next: s[0], colour: s[1] }, 0.2] : [404, null, 0.2]; }
     if ((s = /^\/traffic\/(\w+)$/.exec(path)) && w.roads[low(s[1])]) { b = w.roads[low(s[1])]; return [200, { road: b[0], minutes: b[1] }, 4]; }
     if (path === '/reports') return [200, w.reports, 0.2]; if ((s = /^\/reports\/(\d+)$/.exec(path))) { b = w.reports.filter(function (r) { return r.id === +s[1]; })[0]; return b ? [200, b, 0.2] : [404, null, 0.2]; }
+    if (path === '/bikes') return [200, bikes9().bikes, 0.3]; if ((s = /^\/bikes\/(\w+)$/.exec(path))) { b = bikes9().bikes.filter(function (x) { return low(x.id) === low(s[1]); })[0]; return b ? [200, b, 0.2] : [404, null, 0.2]; }      // Level 5
+    if (path === '/trips') { b = bikes9().trips.filter(function (x) { return (!q.day || x.day === q.day) && (!q.bike || low(x.bike) === low(q.bike)); }); return [200, b, 0.2 + b.length * 0.002]; }
     if (path === '/map.pdf') return [200, null, 1.4, 'application/pdf', 428032];
     return [404, null, 0.2];
   }
@@ -6464,7 +6559,458 @@ var LOOP_WIN = (function () {
     return '';
   };
 
-  /* What Level 4's cmdlets are for, and how they're typed. */
+/*L5*/  /* ════════════ Trust it (the PowerShell course's Level 5) ════════════
+     Classes and enums of your own, and lists that grow; tests with Pester; how long things take, from the work a script does; and
+     what a script needs before it's shared: PSScriptAnalyzer's advice, a signature, and a repository in a shared folder. What Pester
+     shows is what Pester 6.2.0 shows, and the errors about classes are PowerShell's own. */
+
+  var NONE9 = []; Object.freeze(NONE9);
+  /* What's after an = : one value as it is (a list stays the same list), or everything a pipeline gives. */
+  function value9(els, ctx) { var v; if (els.length === 1 && els[0].k === 'expr') { v = ev(els[0].e, ctx); return v === NONE9 ? null : v; } return one(hold(ctx, function () { return runPipe(els, ctx); })); }
+  /* ── classes ── { k: 'class' } from the parser, put in the scope as class:name. An object made from one is an ordinary object, with
+     its class in .cls9; a hidden property goes with the extra ones, which are there to be asked for and never shown. */
+  var cls9 = function (t, ctx) { return ctx.scope.get('class:' + low(t)); };
+  function define9(s, ctx) {
+    var c = { name: s.name, scope: ctx.scope, src: s.whole || ctx.src, file: ctx.file, pc: ctx.pc }, k; if (s.def9 && s.def9.scope === ctx.scope) return;
+    if (s.k === 'enum') { c.vals = s.vals; } else {
+      for (k in s) if (k !== 'at' && k !== 'k') c[k] = s[k]; c.stat = {};
+      if (s.base) { c.up = cls9(s.base, ctx) || null; if (!c.up && !/^(system\.)?(object|exception)$|\./i.test(s.base)) throw exprErr(ctx, 'Unable to find type [' + s.base + '].', 'ParserError: (:) [], ParseException', 'TypeNotFound'); }
+      c.says = has9(c, 'tostring', 0) || null;
+      ctx.scope.set('class:' + low(s.name), c); c.props.forEach(function (p) { if (p.static) c.stat[low(p.v)] = p.def ? conv9(p, ev(p.def, ctx), ctx) : blank9(p, ctx); });
+    }
+    Object.defineProperty(s, 'def9', { value: c, enumerable: false, configurable: true }); ctx.scope.set('class:' + low(s.name), c);
+  }
+  function has9(c, m, n) { for (; c; c = c.up) { var hit = (c.methods || []).filter(function (x) { return low(x.v) === m && (n === undefined || x.params.length === n); })[0]; if (hit) return hit; } return null; }
+  function find9(c, name) { for (; c; c = c.up) { var hit = (c.props || []).filter(function (p) { return !p.static && low(p.v) === low(name); })[0]; if (hit) return hit; } return null; }
+  function chain9(c) { var out = []; for (; c; c = c.up) out.unshift(c); return out; }
+  /* What a property holds before anything's been put in it. */
+  function blank9(p, ctx) { var c = p.t && !p.many && !p.gen && cls9(p.t, ctx), z; if (p.many || p.gen || !p.t) return null; if (c && c.vals) { z = c.vals.filter(function (v) { return v[1] === 0; })[0]; return enum9(c, z ? z[0] : '0', 0); } return /^(int|int32|int64|long|double|decimal|single|float|byte)$/.test(p.t) ? 0 : /^(bool|boolean|switch)$/.test(p.t) ? false : p.t === 'datetime' ? dt('01/01/0001 00:00:00') : p.t === 'timespan' ? span6(0) : null; }
+  function enum9(c, name, n) { var v = en(name, n); v._en = c.name; return v; }
+  /* A value, turned into the type a property or a parameter says, and checked against its rules. */
+  function conv9(p, v, ctx) {
+    if (p.gen) v = v === null || v && v.list9 ? v : list9(p.t, p.gen, flat(v), ctx); else if (p.t && !(v === null && !/^(int|int32|int64|long|double|decimal|bool|boolean|string|datetime)$/.test(p.t))) v = cast6(v, p.t, ctx, p.many);
+    var no = function (msg) { var e = new PsErr(msg); e.raw9 = msg.replace(/^Cannot validate argument on parameter '\w+'\. /, ''); throw e; };
+    if (p.set && !p.set.some(function (x) { return low(x) === low(cell(v)); })) no('The argument "' + cell(v) + '" does not belong to the set "' + p.set.join(',') + '" specified by the ValidateSet attribute. Supply an argument that is in the set and then try the command again.');
+    rules6(p, v, ctx, function (why) { no(why); }); return v;
+  }
+  /* An error about a whole statement, and not only what's after its = */
+  function whole9(ctx, msg, cat, fq) { var s = ctx.st || {}, e = new PsErr(psErrText(ctx, s.at || 0, s.end || ctx.src.length, '', msg, cat, fq)); e.raw9 = msg; return e; }
+  function set9(o, p, v, ctx) {
+    try { v = conv9(p, v, ctx); } catch (e) { if (!(e instanceof PsErr) || !e.raw9) throw e; throw whole9(ctx, 'Exception setting "' + p.v + '": "' + e.raw9 + '"', 'NotSpecified: (:) [], SetValueInvocationException', 'ExceptionWhenSetting'); }
+    if (p.hidden) o.x[p.v] = v; else o.p[p.v] = v;
+  }
+  var SHOWN9 = { int: 'int', int32: 'int', int64: 'long', long: 'long', string: 'string', bool: 'bool', boolean: 'bool', double: 'double', datetime: 'datetime', timespan: 'timespan', hashtable: 'hashtable', void: 'void', decimal: 'decimal' };
+  function tname9(p, ctx) { var c = p.t && cls9(p.t, ctx); return !p.t ? (p.ctorless ? 'void' : 'System.Object') : p.gen ? 'System.Collections.Generic.List[' + (SHOWN9[p.gen] || p.gen) + ']' : (c ? c.name : SHOWN9[p.t] || p.t) + (p.many ? '[]' : ''); }
+  var full9 = function (p, ctx) { var c = cls9(p.t, ctx); return c ? c.name : SHORT6[p.t] || p.t; };
+  /* Arguments for one of a class's functions, each turned into its parameter's type. */
+  function fit9(m, vals, ctx, name) {
+    return m.params.map(function (p, i) {
+      try { return conv9(p, vals[i] === undefined ? null : vals[i], ctx); } catch (e) { if (!(e instanceof PsErr) || !e.raw9) throw e; throw exprErr(ctx, 'Cannot convert argument "' + p.v + '", with value: "' + cell(vals[i]) + '", for "' + name + '" to type "' + full9(p, ctx) + '": "' + e.raw9 + '"', 'NotSpecified: (:) [], MethodException', 'MethodArgumentConversionInvalidCastArgument'); }
+    });
+  }
+  function pick9(list, vals, ctx, name) {
+    var hit = list.filter(function (m) { return m.params.length === vals.length; }), j, e0;
+    if (!hit.length) throw exprErr(ctx, 'Cannot find an overload for "' + name + '" and the argument count: "' + vals.length + '".', 'NotSpecified: (:) [], MethodException', 'MethodCountCouldNotFindBest');
+    hit = hit.filter(function (m) { return m.params.every(function (p, i) { return !p.t || fits6(p, vals[i]); }); }).concat(hit);      // the one that fits as it is comes first
+    for (j = 0; j < hit.length; j++) try { return [hit[j], fit9(hit[j], vals, ctx, name)]; } catch (e) { if (!(e instanceof PsErr)) throw e; e0 = e0 || e; } throw e0;
+  }
+  /* Runs one: it sees $this, what it was given, and nothing of whoever called it. What it says without `return` goes nowhere. */
+  function run9(c, m, self, vals, ctx) {
+    var k = new Ctx(ctx.pc, new Scope(c.scope), c.src, c.file), pc = ctx.pc, v; k.tries = 1; k.method9 = true; k.in6 = true; k.using = ctx.using; pc.work9 += 2e-5; pc.deep9 = (pc.deep9 || 0) + 1; pc.held = (pc.held || 0) + 1;
+    if (self) k.scope.set('this', self); m.params.forEach(function (p, i) { k.scope.set(p.v, vals[i]); });
+    if (pc.deep9 > 60) { pc.deep9--; pc.held--; throw exprErr(ctx, 'The script failed due to call depth overflow.', 'InvalidOperation: (0:Int32) [], ParentContainsErrorRecordException', 'CallDepthOverflow'); }
+    try { runBody(m.sb.body, k); } catch (e) { if (!(e instanceof Ret)) { if (e.out) e.out = e.out.filter(function (x) { return x && x._host !== undefined; }); throw e; } } finally { pc.held--; pc.deep9--; k.items.forEach(function (x) { if (x && x._host !== undefined) ctx.items.push(x); }); k.errs.forEach(function (x) { ctx.errs.push(x); }); }
+    if (m.ctor || !m.t || m.t === 'void') return NONE9; v = k.ret9 === undefined ? null : k.ret9; return m.gen ? list9(m.t, m.gen, flat(v), ctx) : v === null && !/^(int|bool|boolean|double|string)$/.test(m.t) ? null : cast6(v, m.t, ctx, m.many);
+  }
+  function new9(c, vals, ctx) {
+    var o = obj(c.name, {}), got; Object.defineProperty(o, 'cls9', { value: c, enumerable: false }); o.x = {}; if (c.vals) throw exprErr(ctx, 'Method invocation failed because [' + c.name + '] does not contain a method named \'new\'.', 'InvalidOperation: (new:String) [], RuntimeException', 'MethodNotFound');
+    if (c.ctors.length) got = pick9(c.ctors, vals, ctx, 'new'); else if (vals.length) pick9([], vals, ctx, 'new');
+    chain9(c).reverse().forEach(function (k) { var at = new Ctx(ctx.pc, new Scope(k.scope), k.src, k.file); k.props.forEach(function (p) { if (p.static) return; var v = p.def ? conv9(p, ev(p.def, at), at) : blank9(p, at); if (p.hidden) o.x[p.v] = v; else o.p[p.v] = v; }); });
+    chain9(c).forEach(function (k) {
+      if (k === c) { if (got) run9(c, got[0], o, got[1], ctx); return; }
+      var up = got && got[0].up && k === c.up ? pick9(k.ctors, up9(got, c, ctx), ctx, 'new') : k.ctors.filter(function (m) { return !m.params.length; }).map(function (m) { return [m, []]; })[0]; if (up) run9(k, up[0], o, up[1], ctx);
+    });
+    return o;
+  }
+  function up9(got, c, ctx) { var k = new Ctx(ctx.pc, new Scope(c.scope), c.src, c.file); got[0].params.forEach(function (p, i) { k.scope.set(p.v, got[1][i]); }); return got[0].up.map(function (x) { return ev(x, k); }); }
+  function says9(o) { var c = o.cls9, m = c.says, k = new Ctx(c.pc, new Scope(c.scope), c.src, c.file); return str(run9(c, m, o, [], k)); }
+  function isa9(o, c) { for (var k = o && o.cls9; k; k = k.up) if (k === c || low(k.name) === low(c.name)) return true; return false; }
+  /* [Name]something: a hash table (or a row from a CSV file) fills in the properties by name, and one plain value goes to a constructor that takes one. */
+  function cast9(v, c, ctx, many) {
+    var o, bad, ks; if (many) return flat(v).map(function (x) { return cast9(x, c, ctx); });
+    if (c.vals) {
+      if (v && v._en === c.name) return v; var hit, n = typeof v === 'number' ? v : NaN;
+      if (typeof v === 'number' || /^-?\d+$/.test(cell(v))) { n = num(v); hit = c.vals.filter(function (x) { return x[1] === n; })[0]; if (hit) return enum9(c, hit[0], hit[1]); }
+      else { hit = c.vals.filter(function (x) { return low(x[0]) === low(cell(v).trim()); })[0]; if (hit) return enum9(c, hit[0], hit[1]); }
+      if (v === null || v === undefined) throw exprErr(ctx, 'Cannot convert null to type "' + c.name + '" due to enumeration values that are not valid. Specify one of the following enumeration values and try again. The possible enumeration values are "' + c.vals.map(function (x) { return x[0]; }).join(',') + '".', INVARG, 'nullToEnumInvalidCast');
+      if (!isNaN(n)) throw exprErr(ctx, 'Cannot convert value "' + cell(v) + '" to type "' + c.name + '" due to enumeration values that are not valid. Specify one of the following enumeration values and try again. The possible enumeration values are "' + c.vals.map(function (x) { return x[0]; }).join(',') + '".', INVARG, 'enumInvalidCast');
+      throw exprErr(ctx, 'Cannot convert value "' + cell(v) + '" to type "' + c.name + '". Error: "Unable to match the identifier name ' + cell(v) + ' to a valid enumerator name. Specify one of the following enumerator names and try again:\n' + c.vals.map(function (x) { return x[0]; }).join(', ') + '"', INVARG, 'SubstringDisambiguationEnumParseThrewAnException');
+    }
+    if (v === null || v === undefined) return null; if (isa9(v, c)) return v;
+    if ((v._hash || v._t === PSCO || /^Selected\.|^CSV:/.test(v._t || '')) && (!c.ctors.length || c.ctors.some(function (m) { return !m.params.length; }))) {
+      o = new9(c, [], ctx); ks = v._hash ? hashKeys(v) : keys(v.p);
+      ks.forEach(function (k) {
+        var p = find9(c, k), x = v._hash ? v[low(k)] : v.p[k];
+        if (!p) throw exprErr(ctx, 'Cannot create object of type "' + c.name + '". The property \'' + k + '\' was not found for the \'' + c.name + '\' object. The settable properties are: ' + chain9(c).reduce(function (l, d) { return l.concat(d.props); }, []).filter(function (q) { return !q.static && !q.hidden; }).map(function (q) { return '[' + q.v + ' <' + (q.t ? full9(q, ctx) : 'System.Object') + (q.many ? '[]' : '') + '>]'; }).join(', ') + '.', 'InvalidArgument: (:) [], RuntimeException', 'ObjectCreationError');
+        try { x = conv9(p, x, ctx); } catch (e) { if (!(e instanceof PsErr) || !e.raw9) throw e; throw exprErr(ctx, 'Cannot create object of type "' + c.name + '". ' + e.raw9, 'InvalidArgument: (:) [], RuntimeException', 'ObjectCreationError'); }
+        if (p.hidden) o.x[p.v] = x; else o.p[p.v] = x;
+      });
+      return o;
+    }
+    bad = c.ctors.filter(function (m) { return m.params.length === 1 && (!m.params[0].t || !isObj(v) && !v._hash || fits6(m.params[0], v)); }); if (bad.length) return new9(c, [v], ctx);
+    throw exprErr(ctx, 'Cannot convert the "' + str(v) + '" value of type "' + typeName(v) + '" to type "' + c.name + '".', INVARG, 'ConvertToFinalInvalidCastException');
+  }
+  /* Types that this PowerShell knows by name. Anything else in square brackets is a slip, or a class that hasn't been written yet. */
+  var DAYS9 = 'Sunday Monday Tuesday Wednesday Thursday Friday Saturday'.split(' ');
+  var KNOWN9 = /^(dayofweek|char|decimal|single|float|byte|sbyte|short|ushort|uint|ulong|uint32|uint64|int16|bigint|guid|uri|xml|regex|version|semver|ordered|void|switch|psobject|securestring|pscredential|math|ref|ipaddress|mailaddress|scriptblock|type|environment|console|convert|enum|random|array|cultureinfo|validateset|cmdletbinding|parameter|wmi|wmiclass|cimsession|adsi|psmoduleinfo|powershell|runspacefactory|nullstring|text|alias|psvariable|psreference|psprimitivedictionary|psnoteproperty|bitconverter|threading|activator|appdomain|gc)$/;
+  var lost9 = function (ctx, t, e) { var m = 'Unable to find type [' + t + '].', c = 'InvalidOperation: (' + t + ':TypeName) [], RuntimeException', x; if (!e || e.at === undefined) return exprErr(ctx, m, c, 'TypeNotFound'); x = new PsErr(psErrText(ctx, e.at, e.to, '', m, c, 'TypeNotFound')); x.raw9 = m; return x; };
+  var castWas9 = cast6; cast6 = function (v, t, ctx, many) {
+    var c = cls9(t, ctx); if (c) return cast9(v, c, ctx, many); if (t === 'void') return [];
+    if (ctx.pc.lang6 && !SHORT6[t] && !KNOWN9.test(t) && t.indexOf('.') < 0) throw lost9(ctx, name9(ctx, t)); return castWas9(v, t, ctx, many);
+  };
+  function known9(e, ctx) { if (!e.gen && e.at !== undefined && !SHORT6[e.t] && !KNOWN9.test(e.t) && e.t.indexOf('.') < 0 && !cls9(e.t, ctx)) throw lost9(ctx, name9(ctx, e.t), e); }
+  /* A type's name as it was typed, for an error about it. */
+  function name9(ctx, t) { var m = new RegExp('\\[(' + t.replace(/\./g, '\\.') + ')\\b', 'i').exec(ctx.src); return m ? m[1] : t; }
+  var isWas9 = is6; is6 = function (v, e, ctx) { var c = cls9(e.t, ctx), y; if (!c) return isWas9(v, e, ctx); if (e.op === 'as') { try { return cast9(v, c, ctx, e.many); } catch (x) { if (x instanceof PsErr) return null; throw x; } } y = c.vals ? !!v && v._en === c.name : isa9(v, c); return e.op === 'is' ? y : !y; };
+  function typeFor9(e, ctx) {
+    var c = cls9(e.t, ctx), f = c ? c.name : SHORT6[e.t] || (/^system\./.test(e.t) ? name9(ctx, e.t) : null), o; if (!f && !KNOWN9.test(e.t)) throw lost9(ctx, name9(ctx, e.t), e); f = f || name9(ctx, e.t);
+    o = obj('System.RuntimeType', { IsPublic: true, IsSerial: !c || !!c.vals, Name: f.split('.').pop(), BaseType: c ? c.vals ? 'System.Enum' : c.up ? c.up.name : 'System.Object' : BASE6[f] || 'System.Object', FullName: f }); o.str = f; o.t9 = e.t; if (c) Object.defineProperty(o, 'c9', { value: c, enumerable: false }); return o;
+  }
+  var typeWas9 = typeName; typeName = function (v) { return v && v.list9 ? 'System.Collections.Generic.List`1[' + (SHORT6[v.list9] || v.list9) + ']' : v && v._en ? v._en : typeWas9(v); };
+
+  /* ── lists that grow ── [System.Collections.Generic.List[string]]: a list like any other here, which also knows how to Add */
+  function list9(t, gen, from, ctx) {
+    var c = cls9(gen, ctx), l; if (!/^(system\.)?(collections\.generic\.)list$/.test(t) && !(t === 'list' && ctx.scope.get('using:system.collections.generic'))) throw lost9(ctx, name9(ctx, t) + '[' + gen + ']');
+    l = from.map(function (x) { return /^(object|psobject|pscustomobject)$/.test(gen) ? x : cast6(x, gen, ctx); }); Object.defineProperty(l, 'list9', { value: c ? c.name : gen, enumerable: false }); return l;
+  }
+  function using9(s, ctx) { if (s.what === 'namespace') { ctx.scope.set('using:' + low(s.name), true); return; } throw exprErr(ctx, '(The practice PC can’t do `using module`. Dot-source the file with the class in it instead.)', 'NotImplemented: (:) [], ParseException', 'UsingModule'); }
+  function listDo9(v, m, args, e, ctx, name) {
+    var put = function (x) { try { return /^(object|psobject|pscustomobject)$/.test(v.list9) ? x : cast6(x, low(v.list9), ctx); } catch (er) { if (!er.raw9) throw er; throw exprErr(ctx, 'Cannot convert argument "item", with value: "' + cell(x) + '", for "' + name + '" to type "' + (SHORT6[v.list9] || v.list9) + '": "' + er.raw9 + '"', 'NotSpecified: (:) [], MethodException', 'MethodArgumentConversionInvalidCastArgument'); } }, i;
+    ctx.pc.work9 += 1e-5;
+    if (m === 'add') { v.push(put(args[0])); return NONE9; } if (m === 'addrange') { flat(args[0]).forEach(function (x) { v.push(put(x)); }); return NONE9; } if (m === 'insert') { v.splice(num(args[0]), 0, put(args[1])); return NONE9; }
+    if (m === 'clear') { v.length = 0; return NONE9; } if (m === 'reverse') { v.reverse(); return NONE9; } if (m === 'sort') { v.sort(sortKey); return NONE9; } if (m === 'toarray') return v.slice();
+    if (m === 'remove') { for (i = 0; i < v.length; i++) if (v[i] === args[0] || order(v[i], args[0], true) === 0) { v.splice(i, 1); return true; } return false; }
+    if (m === 'removeat') { i = num(args[0]); if (i < 0 || i >= v.length) { e = exprErr(ctx, 'Exception calling "RemoveAt" with "1" argument(s): "Index was out of range. Must be non-negative and less than the size of the collection.\nParameter name: index"', 'NotSpecified: (:) [], MethodInvocationException', 'ArgumentOutOfRangeException'); throw e; } v.splice(i, 1); return NONE9; }
+    return undefined;
+  }
+
+  /* ── what they can do ── */
+  var methodWas9 = method; method = function (v, name, args, e, ctx) {
+    var m = low(name), c, r, l; ctx.pc.work9 += 2e-6;
+    if (v && v.list9 && (r = listDo9(v, m, args, e, ctx, name)) !== undefined) return r;
+    if (v && v.cls9 && m !== 'gettype') {
+      l = []; for (c = v.cls9; c; c = c.up) c.methods.forEach(function (x) { if (!x.stat && low(x.v) === m && !l.some(function (y) { return y[1].params.length === x.params.length; })) l.push([c, x]); });
+      if (l.length) { r = pick9(l.map(function (x) { return x[1]; }), args, ctx, l[0][1].v); return run9(l.filter(function (x) { return x[1] === r[0]; })[0][0], r[0], v, r[1], ctx); }
+      if (m === 'tostring') return v.cls9.name; if (m === 'equals') return v === args[0]; if (m === 'gethashcode') return 46104728;
+      throw exprErr(ctx, 'Method invocation failed because [' + v.cls9.name + '] does not contain a method named \'' + name + '\'.', 'InvalidOperation: (' + name + ':String) [], RuntimeException', 'MethodNotFound');
+    }
+    if (v && v.list9 && m === 'gettype') { r = obj('System.RuntimeType', { IsPublic: true, IsSerial: true, Name: 'List`1', BaseType: 'System.Object', FullName: typeName(v) }); r.str = typeName(v); return r; }
+    if (v && v._en && m === 'gettype') return typeFor9({ t: low(v._en) }, ctx); if (v && v.cls9 && m === 'gettype') { r = typeFor9({ t: low(v.cls9.name) }, { scope: v.cls9.scope, src: '' }); return r; }
+    if (v && v.c9 && v.c9.vals && /^getenum(names|values)$/.test(m)) return v.c9.vals.map(function (x) { return m === 'getenumnames' ? x[0] : enum9(v.c9, x[0], x[1]); });
+    return methodWas9(v, name, args, e, ctx);
+  };
+  var staticWas9 = staticCall; staticCall = function (e, ctx) {
+    var c = !e.gen && cls9(e.t, ctx), n = low(e.name), vals, hit, k, l;
+    if (e.gen) { l = list9(e.t, e.gen, [], ctx); if (n !== 'new') return MISSING; vals = e.args.map(function (x) { return ev(x, ctx); }); if (vals.length && typeof vals[0] !== 'number') l.push.apply(l, flat(vals[0])); ctx.pc.work9 += 1e-5; return l; }
+    if (!c && /^(system\.)?dayofweek$/.test(e.t) && !e.called) { k = DAYS9.map(low).indexOf(n); return k < 0 ? null : en(DAYS9[k], k); }
+    if (!c) {
+      if (/^(system\.)?enum$/.test(e.t) && /^get(names|values)$/.test(n)) { k = e.args.length && ev(e.args[0], ctx); return k && k.c9 && k.c9.vals ? k.c9.vals.map(function (x) { return n === 'getnames' ? x[0] : enum9(k.c9, x[0], x[1]); }) : MISSING; }
+      if (n === 'new' && /^(psobject|pscustomobject|object)$/.test(e.t)) return obj(PSCO, {}); if (e.t === 'hashtable' && n === 'new') return hashOf();
+      if (ctx.pc.lang6 && !SHORT6[e.t] && !KNOWN9.test(e.t) && e.t.indexOf('.') < 0) throw lost9(ctx, name9(ctx, e.t), e); return staticWas9(e, ctx);
+    }
+    if (c.vals && !e.called) { hit = c.vals.filter(function (x) { return low(x[0]) === n; })[0]; return hit ? enum9(c, hit[0], hit[1]) : null; }
+    if (n === 'new' && !e.called) return (c.ctors.length ? c.ctors : [{ params: [] }]).map(function (m) { var o = obj('Overload9', { OverloadDefinitions: c.name + ' new(' + m.params.map(function (p) { return tname9(p, ctx) + ' ' + p.v; }).join(', ') + ')' }); return o; });
+    vals = e.args.map(function (x) { return ev(x, ctx); }); if (n === 'new') return new9(c, vals, ctx);
+    if (!e.called) { for (k = c; k; k = k.up) if (k.stat && k.stat[n] !== undefined) return k.stat[n]; return null; }
+    l = []; for (k = c; k; k = k.up) (k.methods || []).forEach(function (x) { if (x.stat && low(x.v) === n) l.push([k, x]); });
+    if (!l.length) throw exprErr(ctx, 'Method invocation failed because [' + c.name + '] does not contain a method named \'' + e.name + '\'.', 'InvalidOperation: (' + e.name + ':String) [], RuntimeException', 'MethodNotFound');
+    hit = pick9(l.map(function (x) { return x[1]; }), vals, ctx, l[0][1].v); return run9(l.filter(function (x) { return x[1] === hit[0]; })[0][0], hit[0], null, hit[1], ctx);
+  };
+  TYPES.Overload9 = { table: [['OverloadDefinitions', null, '', 'OverloadDefinitions']] };
+  /* [Name]::Count = 5, and ++ */
+  function static9(s, ctx) {
+    var c = cls9(s.t, ctx), n = low(s.name), v = value9(s.val, ctx), p; if (!c) throw lost9(ctx, name9(ctx, s.t));
+    p = (c.props || []).filter(function (x) { return x.static && low(x.v) === n; })[0]; if (!p) throw exprErr(ctx, 'The property \'' + s.name + '\' cannot be found on this object. Verify that the property exists and can be set.', INV, 'PropertyAssignmentException');
+    c.stat[n] = conv9(p, s.op ? sum5(s.op, c.stat[n], v, ctx) : v, ctx);
+  }
+  var membersWas9 = members6; members6 = function (v) {
+    if (v && v._en) return S6('CompareTo | Method | int CompareTo(System.Object target), int IComparable.CompareTo(System.Object obj)\nEquals | Method | bool Equals(System.Object obj)\nGetHashCode | Method | int GetHashCode()\nGetType | Method | type GetType()\nHasFlag | Method | bool HasFlag(System.Enum flag)\nToString | Method | string ToString(), string ToString(string format), ...\nvalue__ | Property | int value__ {get;set;}');
+    if (!v || !v.cls9) return membersWas9(v); var c = v.cls9, at = { scope: c.scope }, own = {}, out = [['Equals', 'Method', 'bool Equals(System.Object obj)'], ['GetHashCode', 'Method', 'int GetHashCode()'], ['GetType', 'Method', 'type GetType()'], ['ToString', 'Method', 'string ToString()']];
+    chain9(c).forEach(function (k) { k.methods.forEach(function (m) { if (!m.stat && !m.hid && low(m.v) !== 'tostring') (own[m.v] = own[m.v] || []).push((m.t ? tname9(m, at) : 'void') + ' ' + m.v + '(' + m.params.map(function (p) { return tname9(p, at) + ' ' + p.v; }).join(', ') + ')'); }); });
+    keys(own).forEach(function (n) { out.push([n, 'Method', own[n].join(', ')]); }); out.sort(function (a, b) { return low(a[0]) < low(b[0]) ? -1 : 1; });
+    return out.concat(chain9(c).reduce(function (l, k) { return l.concat(k.props); }, []).filter(function (p) { return !p.static && !p.hidden; }).map(function (p) { return [p.v, 'Property', tname9(p, at) + ' ' + p.v + ' {get;set;}']; }).sort(function (a, b) { return low(a[0]) < low(b[0]) ? -1 : 1; }));
+  };
+  def7('New-Object', 'u', { pos: ['TypeName', 'ArgumentList'], named: ['Property', 'ComObject'] }, function (el, ctx) {
+    var b = bind(el, this.spec, ctx), t = b.TypeName === undefined ? '' : cell(b.TypeName), l = low(t).replace(/^system\.management\.automation\./, ''), c = cls9(l, ctx), args = b.ArgumentList === undefined ? [] : flat(b.ArgumentList), o, m;
+    if (b.ComObject !== undefined) return [{ _host: MISSING }];
+    if (c && !c.vals) { o = new9(c, args, ctx); if (b.Property && b.Property._hash) hashKeys(b.Property).forEach(function (k) { var p = find9(c, k); if (p) set9(o, p, b.Property[low(k)], ctx); }); return [o]; }
+    if (/^(psobject|pscustomobject|object)$/.test(l)) return [custom5(b.Property || hashOf())]; if ((m = /^(system\.)?collections\.generic\.list\[([\w.]+)\]$/.exec(l))) return [list9('collections.generic.list', m[2], args, ctx)]; if (/^(system\.)?datetime$/.test(l) && args.length > 2) return [date5(args[0] + '-' + two(args[1]) + '-' + two(args[2]))];
+    if (/^system\./.test(l)) return [{ _host: MISSING }];
+    ctx.stop(el, 'Cannot find type [' + t + ']: verify that the assembly containing this type is loaded.', 'InvalidType: (:) [New-Object], PSArgumentException', 'TypeNotFound,Microsoft.PowerShell.Commands.NewObjectCommand');
+  });
+
+  /* ── how long it takes ── The practice PC doesn't time itself: each kind of work a script does adds to a count of seconds, from what
+     Microsoft's page on performance measured and from trying the same things in PowerShell. So the figures come out the same for everybody,
+     and they aren't your PC's. Under a hundredth of a second is lost in the time that measuring takes. */
+  more7('Measure-Command', function (el, ctx, input, old) {
+    var pc = ctx.pc, was = pc.work9, got = old(), w = pc.work9 - was; return w < 0.01 || !isObj(got[0]) ? got : [span7(Math.round((got[0].p.TotalSeconds + w) * 1e4) / 1e4)];
+  });
+  var slow9 = function (n, fix, per) { more7(n, function (el, ctx, input, old) { var got = old(); ctx.pc.work9 += fix + per * Math.max(got.length, input.length); return got; }); };
+  slow9('Import-Csv', 0.0012, 1.5e-5); slow9('Export-Csv', 0.0012, 1.5e-5); slow9('Get-Content', 0.0006, 6e-6); slow9('Sort-Object', 0, 1e-5); slow9('Group-Object', 0, 1e-5); slow9('Select-Object', 0, 1e-5); slow9('Set-Content', 0.0008, 3e-6); slow9('Get-ChildItem', 0.0004, 4e-5);
+
+  /* The town's bike hire: 40 bikes and 2,000 trips, the same every time. Its site has them, and @bikes puts them in Sam's folder as CSV files. */
+  var BIKES9 = null, bikes9 = function () {
+    if (BIKES9) return BIKES9; var r = 20261209, next = function (n) { r = (r * 1103515245 + 12345) % 2147483648; return Math.floor(r / 65536) % n; }, b = [], t = [], i, docks = ['Station', 'Market Square', 'Mill Lane', 'Park'];
+    for (i = 1; i <= 40; i++) b.push({ id: 'B' + two(i), model: i % 8 === 0 ? 'Cargo' : i % 3 === 0 ? 'Electric' : 'City', dock: docks[next(4)] });
+    for (i = 1; i <= 2000; i++) t.push({ trip: i, bike: b[next(40)].id, day: '2026-12-0' + Math.ceil(i / 250), minutes: 4 + next(28) + next(28) }); return (BIKES9 = { bikes: b, trips: t });
+  };
+  function csv9(l) { var ks = keys(l[0]); return ks.join(',') + '\n' + l.map(function (x) { return ks.map(function (k) { return x[k]; }).join(','); }).join('\n') + '\n'; }
+
+/*L5B*/  /* ── tests: Pester 6.2.0 ── Its commands are there once the module is in one of the usual folders. As in the real one, a test file is
+     read twice: first to find the tests (what's straight inside a Describe runs then), and then to run them, each in a scope of its own
+     inside its block's. Times come from the tests' names and from what they do, so they're the same for everybody. */
+  var PEST9 = {}, PESTV9 = '6.2.0', TEST9 = /\.Tests\.ps1$/i;
+  MODS.pester = ['Function', 'Pester', PESTV9];
+  var pest9 = function (l, ctx, fn) {      // its command of that name, if it has one and the module is here
+    if (!ctx.pc.lang6 || !PEST9[l] && !/^should-/.test(l) || fn && !(fn.mod6 && fn.mod6.name === 'Pester') || !findMod6(ctx.pc, 'Pester')) return null;
+    return PEST9[l] || { name: 'Should', mod: 'pester', run: 'missing' };
+  };
+  var pdef9 = function (name, spec, run) { PEST9[low(name)] = { name: name, mod: 'pester', spec: spec, run: run }; };
+  var line9 = function (src, at) { return src.slice(0, at).split('\n').length; }, text9 = function (src, at) { var a = src.lastIndexOf('\n', at - 1) + 1, z = src.indexOf('\n', at); return src.slice(a, z < 0 ? src.length : z).trim(); };
+  var last9 = function (l) { return l[l.length - 1]; }, spaces9 = function (n) { return new Array(n + 1).join(' '); };
+  var psm9 = function (pc) { var m = findMod6(pc, 'Pester'); return pc.here(m.at) + '\\Pester.psm1'; };
+  /* A value, as Pester writes it in a message. */
+  function fmt9(v) {
+    if (v === null || v === undefined) return '$null'; if (typeof v === 'string') return '\'' + v.replace(/\r/g, '\u240d').replace(/\n/g, '\u240a').replace(/\t/g, '\u2409') + '\''; if (typeof v === 'boolean') return v ? '$true' : '$false';
+    if (Array.isArray(v)) return '@(' + v.map(fmt9).join(', ') + ')'; if (v._d !== undefined) return dateText(v, 'yyyy-MM-ddTHH:mm:ss') + '.0000000'; if (v.k === 'sb') return '{' + v.src + '}'; if (v.t9) return '[' + (SHOWN9[v.t9] || str(v)) + ']'; return str(v);
+  }
+  var because9 = function (b) { return b.Because === undefined ? '' : ' because ' + cell(b.Because).replace(/^\s*because\s+/i, '') + ','; };
+  /* A test that says no. lines are what Pester shows; at the prompt it's an error like any other. */
+  function no9(ctx, el, lines) {
+    var e = new PsErr(lines.join('\n') + '\nAt ' + psm9(ctx.pc) + ':14309 char:13\n+             throw $errorRecord\n+             ~~~~~~~~~~~~~~~~~~\n    + CategoryInfo          : InvalidResult: (System.Collecti...bject]:Dictionary`2) [], Exception\n    + FullyQualifiedErrorId : PesterAssertionFailed');
+    e.msg = lines.join('\n'); e.thrown = true; e.should9 = { lines: lines, at: 'at ' + text9(ctx.src, el.at) + (ctx.file ? ', ' + ctx.file + ':' + line9(ctx.src, el.at) : ''), file: ctx.file, line: line9(ctx.src, el.at) }; throw e;
+  }
+  var err9 = function (ctx, el, type, msg) { var e = new PsErr(psErrText(ctx, el.at, el.end, '', msg, 'OperationStopped: (:) [], ' + type, msg)); e.thrown = true; e.msg = msg; return e; };
+  /* What's said about an error in a test: its kind, what it says, and the way there. */
+  function reasons9(e, file) {
+    if (e.should9) return e.should9.lines.concat([e.should9.at]);
+    var cat = ((/CategoryInfo\s*: ([^\n]*)/.exec(e.text) || [])[1] || ''), type = (/,\s*([\w.]+)\s*$/.exec(cat) || [])[1] || 'RuntimeException', msg = errRec(e).str, inner = /^Cannot (?:convert value|process argument transformation)[\s\S]*?(Cannot convert value [\s\S]* Error: "([\s\S]*)")$/.exec('Cannot process argument transformation ' + msg), out = [], pl = /\nAt ([^\n]*?):(\d+) char:\d+/.exec('\n' + e.text), at, i;
+    if (type === 'ParentContainsErrorRecordException') type = 'RuntimeException';
+    if (inner) { out.push('FormatException: ' + inner[2], 'PSInvalidCastException: ' + inner[1]); if (type !== 'RuntimeException') out.push('ArgumentTransformationMetadataException: ' + inner[1]); } if (/divide by zero/.test(msg)) out.push('DivideByZeroException: ' + msg);
+    out.push(type + ': ' + msg); out = out.join('\n').split('\n'); at = pl ? [pl[1] + ':' + pl[2]] : [file + ':1'];
+    if (e.tr9) { for (i = 0; i < e.tr9.names.length; i++) out.push('at ' + e.tr9.names[i] + ', ' + e.tr9.places[i]); out.push('at <ScriptBlock>, ' + last9(e.tr9.places)); } else out.push('at <ScriptBlock>, ' + at[0]);
+    return out;
+  }
+  var fnWas9 = callFn; callFn = function (fn, el, ctx, input) {      // which functions an error came up through
+    var pc = ctx.pc; if (!pc.pest9) return fnWas9(fn, el, ctx, input);
+    try { return fnWas9(fn, el, ctx, input); } catch (e) {
+      if (e instanceof PsErr && !e.should9 && fn.name && ctx.file && !(!e.tr9 && new RegExp('\\[' + fn.name.replace(/[^\w-]/g, '.') + '\\], ParameterBinding').test(e.text))) { var p = /\nAt ([^\n]*?):(\d+) char:\d+/.exec('\n' + e.text); e.tr9 = e.tr9 || { names: [], places: [p ? p[1] + ':' + p[2] : ctx.file + ':' + line9(ctx.src, el.at)] }; e.tr9.names.push(fn.name); e.tr9.places.push(ctx.file + ':' + line9(ctx.src, el.at)); }
+      throw e;
+    }
+  };
+
+  /* ── finding the tests ── */
+  function block9(kind) {
+    pdef9(kind, { pos: ['Name', 'Fixture'], named: ['ForEach', 'Tag'], sw: ['Skip'] }, function (el, ctx) {
+      var pc = ctx.pc, P = pc.pest9, b, data; if (!P) return alone9(el, ctx, kind); if (P.phase !== 'find') throw err9(ctx, el, 'RuntimeException', '(On the practice PC, a ' + kind + ' goes straight in the file or in another Describe or Context, not inside a test.)');
+      b = bind(el, this.spec, ctx); if (!b.Fixture || b.Fixture.k !== 'sb') throw lost10(ctx, el, kind, 'No test fixture is provided. (Have you put the open curly brace on the next line?)', 16261);
+      data = b.ForEach === undefined ? [undefined] : flat(b.ForEach);
+      data.forEach(function (d) {
+        var k = new Ctx(pc, new Scope(ctx.scope), ctx.src, ctx.file), B = { kind: kind, name: cell(b.Name), data: d, up: P.cur, kids: [], all: [], each: [], endEach: [], endAll: [], skip: !!b.Skip || P.cur.skip, tag: tags9(b).concat(P.cur.tag), src: ctx.src, file: ctx.file }; k.tries = 1; k.in6 = true;
+        data9(k, d); P.cur.kids.push(B); P.cur = B; try { runBody(b.Fixture.body, k); } finally { P.cur = B.up; }
+      }); return [];
+    });
+  }
+  var tags9 = function (b) { return b.Tag === undefined ? [] : flat(b.Tag).map(cell); };
+  var lost10 = function (ctx, el, who, msg, at) { var e = err9(ctx, el, 'RuntimeException', msg); e.found9 = ['at ' + who + ', ' + psm9(ctx.pc) + ': line ' + at, 'at <ScriptBlock>, ' + ctx.file + ': line ' + line9(ctx.src, el.at)]; return e; };
+  function data9(k, d) { if (d === undefined) return; if (d && d._hash) hashKeys(d).forEach(function (n) { k.scope.set(n, d[low(n)]); }); k.cur = d; }
+  block9('Describe'); block9('Context');
+  pdef9('It', { pos: ['Name', 'Test'], named: ['ForEach', 'TestCases', 'Tag'], sw: ['Skip'] }, function (el, ctx) {
+    var P = ctx.pc.pest9, b, data; if (!P) return alone9(el, ctx, 'It'); if (P.phase !== 'find') throw err9(ctx, el, 'RuntimeException', '(An It goes inside a Describe or a Context, not inside another test.)');
+    b = bind(el, this.spec, ctx); if (!b.Test || b.Test.k !== 'sb') throw lost10(ctx, el, 'It', 'No test scriptblock is provided. Did you put the opening curly brace on the next line?', 17108); if (!P.cur.up) throw lost10(ctx, el, 'It', 'Test cannot be directly in the root.', 17126);
+    data = b.ForEach !== undefined ? b.ForEach : b.TestCases; (data === undefined ? [undefined] : flat(data)).forEach(function (d) { P.cur.kids.push({ kind: 'It', name: cell(b.Name), sb: b.Test, data: d, up: P.cur, skip: !!b.Skip || P.cur.skip, tag: tags9(b).concat(P.cur.tag), src: ctx.src, file: ctx.file, line: line9(ctx.src, el.at) }); }); return [];
+  });
+  [['BeforeAll', 'all'], ['BeforeEach', 'each'], ['AfterEach', 'endEach'], ['AfterAll', 'endAll']].forEach(function (x) {
+    pdef9(x[0], { pos: ['Scriptblock'] }, function (el, ctx) { var P = ctx.pc.pest9, b; if (!P) return alone9(el, ctx, x[0]); b = bind(el, this.spec, ctx); if (P.phase === 'find' && b.Scriptblock && b.Scriptblock.k === 'sb') P.cur[x[1]].push({ sb: b.Scriptblock, src: ctx.src, file: ctx.file }); return []; });
+  });
+  pdef9('BeforeDiscovery', { pos: ['Scriptblock'] }, function (el, ctx) { var b = bind(el, this.spec, ctx); if (ctx.pc.pest9 && b.Scriptblock) runBody(b.Scriptblock.body, ctx); return []; });
+  ['InModuleScope', 'New-PesterConfiguration', 'Set-ItResult', 'Export-JUnitReport', 'Export-NUnitReport'].forEach(function (n) { PEST9[low(n)] = { name: n, mod: 'pester', run: 'missing' }; });
+  /* A test file run by its own name: the first of these runs the whole file, and the rest then have nothing to do. */
+  function alone9(el, ctx) { if (ctx.done9) return []; if (!ctx.file) return [{ _host: MISSING }]; ctx.done9 = true; return pester9(ctx, [ctx.file], { out: 'normal' }).out; }
+
+  /* ── running them ── */
+  function pester9(ctx, files, opt) {
+    var pc = ctx.pc, out = [], say = function (t) { out.push({ _host: t }); }, full = opt.out === 'detailed', quiet = opt.out === 'none', P = { phase: 'find', cur: null, frames: [], calls: [], tests: [] }, was = pc.pest9, roots = [], temp = null, frame = last9(pc.shells), total = 0.04, R = { bad: [], blocks: [], boxes: [] }, errs = pc.err, made, ask = opt.name || opt.tag || opt.not, note = function (t) { if (!quiet) say(t); };
+    if (full) { say('Pester v' + PESTV9); } note(''); note('Running tests from ' + files.length + ' files.'); pc.pest9 = P; made = temp9(pc); temp = made.at;
+    try {
+      files.forEach(function (f) {
+        var n = pc.node(pc.parts(f)), src = n && n.text || '', k = new Ctx(pc, new Scope(ctx.scope), src, f), root = { kind: 'root', name: f, kids: [], all: [], each: [], endEach: [], endAll: [], up: null, tag: [], src: src, file: f, scope: k.scope }, ls; k.tries = 1; k.in6 = true; P.cur = root; P.phase = 'find'; roots.push(root);
+        try { runBody(psParse(src), k); } catch (e) {
+          if (e instanceof Ret || e instanceof Exit6) return; if (!(e instanceof PsErr) && !(e instanceof PsSyntax)) throw e; root.bad = e; R.boxes.push(root);
+          note('[-] Discovery in ' + f + ' failed with:'); ls = e instanceof PsSyntax ? ['System.Management.Automation.ParseException: ' + parseErrText(k, e).replace(/\n    \+ Cat[\s\S]*$/, '')] : ['System.Management.Automation.RuntimeException: ' + errRec(e).str].concat(e.found9 || [reasons9(e, f).pop().replace(/:(\d+)$/, ': line $1')]); ls.forEach(note);
+        } k.items.forEach(function (x) { if (!x || x._host === undefined || x.err6 || quiet) return; out.push(x); });
+      });
+      P.phase = 'run'; roots.forEach(function (r) { mark(r); });
+      if (ask) { if (opt.name) note('Filter \'FullName\' set to (' + opt.name.map(function (x) { return '\'' + x + '\''; }).join(', ') + ').'); if (opt.tag) note('Filter \'Tag\' set to (' + opt.tag.map(function (x) { return '\'' + x + '\''; }).join(', ') + ').'); if (opt.not) note('Filter \'ExcludeTag\' set to (' + opt.not.map(function (x) { return '\'' + x + '\''; }).join(', ') + ').'); note('Filters selected ' + P.tests.filter(function (t) { return t.run; }).length + ' tests to run.'); }
+      roots.forEach(function (r) {
+        var s, mine; if (!r.run) return; if (full) { say(''); say('Running tests from \'' + r.file + '\''); } first = true; s = new Scope(ctx.scope); s.set('TestDrive', temp); keys(r.scope.vars).forEach(function (n) { if (/^class:/.test(n)) s.vars[n] = r.scope.vars[n]; }); frame.drives = frame.drives || {}; mine = frame.drives.testdrive; frame.drives.testdrive = temp; P.frames.push({ of: r, mocks: [] });
+        try { go(r.all, r, s); r.kids.forEach(function (x) { block(x, s, 1); }); go(r.endAll, r, s); } catch (e) { if (!(e instanceof PsErr)) throw e; r.bad = e; fail(r); R.boxes.push(r); note('[-] ' + r.file + ' failed with:'); reasons9(e, r.file).forEach(note); r.said = true; } finally { P.frames.pop(); if (mine === undefined) delete frame.drives.testdrive; else frame.drives.testdrive = mine; wipe9(pc, temp, {}); }
+        if (r.bad && !(r.bad instanceof PsSyntax) && r.said !== true) { note('[-] ' + r.file + ' failed with:'); reasons9(r.bad, r.file).forEach(note); }
+      });
+    } finally { pc.pest9 = was; if (made.undo) made.undo(); pc.err = errs; }
+    var first, num9 = function (w) { return P.tests.filter(function (t) { return t.result === w; }); }, by = { Passed: num9('Passed'), Failed: num9('Failed'), Skipped: num9('Skipped'), NotRun: P.tests.filter(function (t) { return !t.result; }) };
+    note('Tests completed in ' + took9(total)); note('Tests Passed: ' + by.Passed.length + ', Failed: ' + by.Failed.length + ', Skipped: ' + by.Skipped.length + ', Inconclusive: 0, NotRun: ' + by.NotRun.length);
+    if (R.blocks.length) { note('BeforeAll \\ AfterAll failed: ' + R.blocks.length); R.blocks.forEach(function (b) { note('  - ' + path9(b)); }); } if (R.boxes.length) { note('Container failed: ' + R.boxes.length); R.boxes.forEach(function (r) { note('  - ' + r.file); }); }
+    pc.exit6 = by.Failed.length + R.blocks.length + R.boxes.length;
+    return { out: out, res: res9(by, P.tests, R, roots, total) };
+
+    function mark(b) { b.run = false; b.kids.forEach(function (x) { if (x.kind === 'It') { P.tests.push(x); x.run = (!opt.name || opt.name.some(function (w) { return wildRe(w).test(path9(x)); })) && (!opt.tag || x.tag.some(function (t) { return opt.tag.some(function (w) { return wildRe(w).test(t); }); })) && !(opt.not && x.tag.some(function (t) { return opt.not.some(function (w) { return wildRe(w).test(t); }); })); } else mark(x); if (x.run) b.run = true; }); }
+    function fail(b) { b.kids.forEach(function (x) { if (x.kind === 'It') { if (x.run && !x.result) { x.result = 'Failed'; x.said = b.bad; } } else fail(x); }); }
+    function go(list, b, s, cur) { list.forEach(function (x) { var k = new Ctx(pc, s, x.src, x.file); k.tries = 1; k.in6 = true; k.cur = cur; run(x.sb, k); }); }
+    function run(sb, k) { pc.held = (pc.held || 0) + 1; try { runBody(sb.body, k); } catch (e) { if (!(e instanceof Ret)) throw e; } finally { pc.held--; k.items.forEach(function (x) { if (x && x._host !== undefined && !x.err6 && !quiet) out.push(x); }); } }
+    function block(b, up, deep) {
+      if (b.kind === 'It') return test(b, up, deep); if (!b.run) return; var s = new Scope(up), k = { scope: s, cur: undefined }, before = list9f(pc, temp), bad = null, head = function () { if (!full) return; if (deep === 1) { if (!first) say(''); say('Describing ' + b.shown); } else say(spaces9(deep - 1) + (b.kind === 'Context' ? 'Context ' : 'Describing ') + b.shown); first = false; }, no = function (e) { R.blocks.push(b); note('[-] ' + b.kind + ' ' + path9(b) + ' failed'); reasons9(e, b.file).forEach(function (l) { note(spaces9(full ? 2 : 1) + l); }); };
+      data9(k, b.data); b.shown = name9b(b, s, k.cur); P.frames.push({ of: b, mocks: [] }); b.cur = k.cur;
+      try {
+        if (b.kids.some(function anyRun(x) { return x.kind === 'It' ? x.run && !x.skip : x.kids.some(anyRun); })) try { go(b.all, b, s, k.cur); } catch (e) { if (!(e instanceof PsErr)) throw e; bad = e; } head();
+        if (bad) { b.bad = bad; fail(b); no(bad); return; } b.kids.forEach(function (x) { block(x, s, deep + 1); });
+        try { go(b.endAll, b, s, k.cur); } catch (e2) { if (!(e2 instanceof PsErr)) throw e2; no(e2); }
+      } finally { P.frames.pop(); wipe9(pc, temp, before); }
+    }
+    function test(t, up, deep) {
+      if (!t.run) return; var s = new Scope(up), k = new Ctx(pc, s, t.src, t.file), bad = null, line = [], b, ups = [], clock = secs7(pc), work = pc.work9, ms, h = 7, i; k.tries = 1; k.in6 = true; for (b = t.up; b; b = b.up) ups.unshift(b); k.cur = undefined; for (b = t.up; b && k.cur === undefined; b = b.up) k.cur = b.cur;
+      data9(k, t.data); t.shown = name9b(t, s, k.cur); for (i = 0; i < t.shown.length; i++) h = (h * 31 + t.shown.charCodeAt(i)) % 9973;
+      if (t.skip) { t.result = 'Skipped'; if (full) say(spaces9(deep) + '[!] ' + t.shown + ' ' + (1 + h % 3) + 'ms'); return; }
+      P.frames.push({ of: t, mocks: [], test: true });
+      try { ups.forEach(function (u) { go(u.each, u, s, k.cur); }); run(t.sb, k); } catch (e) { if (!(e instanceof PsErr)) throw e; bad = e; }
+      ups.reverse().forEach(function (u) { try { go(u.endEach, u, s, k.cur); } catch (e) { if (!(e instanceof PsErr)) throw e; bad = bad || e; } }); P.frames.pop();
+      ms = 2 + h % 9 + (P.warm ? 0 : 20 + h % 17) + Math.round((secs7(pc) - clock + pc.work9 - work) * 1000); P.warm = true; t.ms = ms; total += ms / 1000 + 0.004; t.result = bad ? 'Failed' : 'Passed'; t.said = bad;
+      if (full) line.push(spaces9(deep) + (bad ? '[-] ' : '[+] ') + t.shown + ' ' + took9(ms / 1000)); else if (bad) line.push('[-] ' + path9(t) + ' ' + took9(ms / 1000));
+      if (bad) reasons9(bad, t.file).forEach(function (l) { line.push(spaces9(full ? deep + 1 : 1) + l); }); line.forEach(note);
+    }
+  }
+  var took9 = function (s) { return s < 1 ? Math.round(s * 1000) + 'ms' : (Math.round(s * 100) / 100) + 's'; };
+  var path9 = function (b) { var l = []; for (; b && b.up; b = b.up) l.unshift(b.shown || b.name); return l.join('.'); };
+  /* <bill> in a test's name: the value it has this time. */
+  function name9b(b, s, cur) {
+    return b.name.replace(/`?<([^<>]+)>/g, function (m, x) {
+      if (m.charAt(0) === '`') return m.slice(1); if (!/^[A-Za-z_][\w.\[\]]*$/.test(x)) return m;
+      var k = new Ctx(b.pc || CTX6.pc, s, '$' + x, null), v; k.cur = cur; k.tries = 1; try { v = ev(psParse('$' + x)[0].els[0].e, k); } catch (e) { if (e instanceof PsErr || e instanceof PsSyntax) return m; throw e; }
+      return v === null || v === undefined ? '$null' : v === '' ? '<empty>' : typeof v === 'string' ? v : fmt9(v);
+    });
+  }
+  /* TestDrive: a folder in Temp for as long as the tests run. What a block's tests put there goes when the block ends. */
+  function temp9(pc) {
+    var at = 'C:\\Users\\' + pc.who() + '\\AppData\\Local\\Temp', ps = pc.parts(at + '\\Pester_4jyp'), k, up = null, name; for (k = 2; k <= ps.length; k++) if (!pc.node(ps.slice(0, k))) { if (!up) { up = pc.node(ps.slice(0, k - 1)); name = low(ps[k - 1]); } pc.node(ps.slice(0, k - 1)).k[low(ps[k - 1])] = D(ps[k - 1], [], { t: TODAY + '  ' + NOW }); }
+    return { at: at + '\\Pester_4jyp', undo: up ? function () { delete up.k[name]; } : null };
+  }
+  function list9f(pc, at) { var o = {}; (function walk(n, p) { if (n && n.d) keys(n.k).forEach(function (k) { o[p + k] = true; walk(n.k[k], p + k + '\\'); }); })(pc.node(pc.parts(at)), ''); return o; }
+  function wipe9(pc, at, keep) { (function walk(n, p) { if (n && n.d) keys(n.k).forEach(function (k) { if (!keep[p + k]) delete n.k[k]; else walk(n.k[k], p + k + '\\'); }); })(pc.node(pc.parts(at)), ''); }
+  var RUN_T9 = 'Pester.Run', TEST_T9 = 'Pester.Test';
+  function test9(t) { var o = obj(TEST_T9, { Name: t.name, ExpandedName: t.shown || t.name, ExpandedPath: path9(t), Result: t.result || 'NotRun', ErrorRecord: t.said ? [errRec(t.said)] : [], Duration: span7((t.ms || 0) / 1000), Passed: t.result === 'Passed', Skipped: t.result === 'Skipped', StartLine: t.line }); if (t.said && t.said.should9) o.p.ErrorRecord[0].str = o.p.ErrorRecord[0].p.Exception.p.Message = t.said.should9.lines.join('\n'); o.str = { Passed: '[+] ', Failed: '[-] ', Skipped: '[!] ' }[t.result] || '[?] '; o.str += o.p.ExpandedName; return o; }
+  function res9(by, all, R, roots, total) {
+    var bad = by.Failed.length + R.blocks.length + R.boxes.length, o = obj(RUN_T9, { Containers: roots.map(function (r) { return (r.kids.length && bad ? '[-] ' : '[+] ') + r.file; }), Result: bad ? 'Failed' : 'Passed', FailedCount: by.Failed.length, FailedBlocksCount: R.blocks.length, FailedContainersCount: R.boxes.length, PassedCount: by.Passed.length, SkippedCount: by.Skipped.length, InconclusiveCount: 0, NotRunCount: by.NotRun.length, TotalCount: all.length, Duration: span7(Math.round(total * 1e4) / 1e4), Version: PESTV9, Failed: by.Failed.map(test9), Passed: by.Passed.map(test9), Skipped: by.Skipped.map(test9), NotRun: by.NotRun.map(test9), Tests: all.map(test9) });
+    o.str = bad ? '[-] Pester' : '[+] Pester'; return o;
+  }
+  pdef9('Invoke-Pester', { pos: ['Path'], named: ['ExcludePath', 'TagFilter', 'ExcludeTagFilter', 'FullNameFilter', 'Output', 'Configuration', 'Container'], sw: ['PassThru', 'CI'] }, function (el, ctx) {
+    var b = bind(el, this.spec, ctx), pc = ctx.pc, files = [], out = b.Output === undefined ? 'normal' : low(cell(b.Output)), r, list = function (v) { return v === undefined ? null : flat(v).map(cell); };
+    if (b.Configuration || b.Container || b.CI || out === 'diagnostic') return [{ _host: MISSING }]; if (!/^(none|normal|detailed|minimal)$/.test(out)) ctx.stop(el, 'Cannot validate argument on parameter \'Output\'. The argument "' + cell(b.Output) + '" does not belong to the set "Diagnostic,Detailed,Normal,Minimal,None" specified by the ValidateSet attribute. Supply an argument that is in the set and then try the command again.', 'InvalidData: (:) [Invoke-Pester], ParameterBindingValidationException', 'ParameterArgumentValidationError,Invoke-Pester');
+    if (pc.pest9) return [{ _host: MISSING }];
+    (b.Path === undefined ? ['.'] : flat(b.Path).map(function (x) { return cell(isObj(x) && prop(x, 'FullName') !== undefined ? prop(x, 'FullName') : x); })).forEach(function (p) {
+      var wild = /[*?]/.test(p), ps = pc.psParts(wild ? p.replace(/[^\\\/]*$/, '') || '.' : p.replace(/^\.\//, '.\\')), n = ps && pc.node(ps), base; if (!n) return; if (!n.d) { files.push(pc.here(pc.canon(ps))); return; } base = ps;
+      if (wild) return keys(n.k).sort().forEach(function (k) { if (!n.k[k].d && TEST9.test(k) && wildRe(p.replace(/^.*[\\\/]/, '')).test(k)) files.push(pc.here(pc.canon(base.concat([k])))); });
+      (function walk(d, at) { keys(d.k).sort().forEach(function (k) { if (!d.k[k].d && TEST9.test(k)) files.push(pc.here(pc.canon(at.concat([k])))); }); keys(d.k).sort().forEach(function (k) { if (d.k[k].d) walk(d.k[k], at.concat([k])); }); })(n, base);
+    });
+    files = files.filter(function (f, j) { return files.indexOf(f) === j; });
+    if (!files.length) throw none9(ctx, el);
+    r = pester9(ctx, files, { out: out === 'minimal' ? 'normal' : out, name: list(b.FullNameFilter), tag: list(b.TagFilter), not: list(b.ExcludeTagFilter) }); return b.PassThru ? r.out.concat([r.res]) : r.out;
+  });
+  function none9(ctx, el) {
+    var m = 'No test files were found and no scriptblocks were provided. Please ensure that you provided at least one path to a *.Tests.ps1 file, or a directory that contains such file. Or that you provided a ScriptBlock test container.', e = new PsErr(wrapText('System.Management.Automation.RuntimeException: ' + m, WRAP) + '\nat Invoke-Pester<End>, ' + psm9(ctx.pc) + ': line 5346\nat <ScriptBlock>, ' + (ctx.file || '<No file>') + ': line ' + line9(ctx.src, el.at)); e.msg = m; e.thrown = true; return e;
+  }
+
+  /* ── Should ── */
+  var IS9 = { eq: 'Be', ceq: 'BeExactly', gt: 'BeGreaterThan', begt: 'BeGreaterThan', lt: 'BeLessThan', belt: 'BeLessThan', ge: 'BeGreaterOrEqual', bege: 'BeGreaterOrEqual', le: 'BeLessOrEqual', bele: 'BeLessOrEqual', haveprefix: '', haveoftype: 'BeOfType', havetype: 'BeOfType' };
+  ['Be', 'BeExactly', 'BeTrue', 'BeFalse', 'BeNullOrEmpty', 'BeGreaterThan', 'BeLessThan', 'BeGreaterOrEqual', 'BeLessOrEqual', 'BeLike', 'BeLikeExactly', 'Match', 'MatchExactly', 'Contain', 'HaveCount', 'BeIn', 'BeOfType', 'Exist', 'FileContentMatch', 'Throw', 'Invoke'].forEach(function (n) { IS9[low(n)] = n; });
+  var COMP9 = { BeGreaterThan: ['gt', 'greater than', 'less than or equal to'], BeLessThan: ['lt', 'less than', 'greater than or equal to'], BeGreaterOrEqual: ['ge', 'greater than or equal to', 'less than'], BeLessOrEqual: ['le', 'less than or equal to', 'greater than'] };
+  pdef9('Should', { pos: ['Expected'], named: ['Because', 'ActualValue', 'ErrorId', 'ExceptionType', 'ExpectedMessage', 'Times', 'ParameterFilter', 'ExclusiveFilter', 'Scope', 'ModuleName', 'CommandName'], sw: ['Not', 'PassThru', 'Exactly'] }, function (el, ctx, input, piped) {
+    var op = null, args = [], b, a, x, not, why, no = function () { no9(ctx, el, [].slice.call(arguments)); }, i, e2, ok, f, n, t, m;
+    el.args.forEach(function (z) { var k = z.p !== undefined && IS9[low(z.p)]; if (k && !op) { op = k; if (z.colon) args.push({ v: z.v }); } else args.push(z); }); e2 = {}; for (i in el) e2[i] = el[i]; e2.args = args; e2.who = 'Should';
+    if (!op) throw err9(ctx, el, 'ParameterBindingException', 'Parameter set cannot be resolved using the specified named parameters. One or more parameters issued cannot be used together or an insufficient number of parameters were provided.');
+    if (ctx.pc.pest9 && ctx.pc.pest9.phase === 'find') throw err9(ctx, el, 'RuntimeException', '(On the practice PC, Should only works inside a test, or at the prompt.)');
+    b = bind(e2, this.spec, ctx); not = !!b.Not; why = because9(b); x = b.Expected === undefined ? null : b.Expected; a = b.ActualValue !== undefined ? b.ActualValue : !input.length ? null : input.length === 1 ? input[0] : input;
+    if (op === 'Invoke') return invoked9(el, ctx, b, not, x === null ? b.CommandName : x);
+    if (op === 'Be' || op === 'BeExactly') { m = be9(a, x, op === 'BeExactly', why); if (not ? !m : m) no.apply(null, not ? ['Expected ' + fmt9(x) + ' to be different from the actual value,' + why + ' but got the same value.'] : m); return []; }
+    if (op === 'BeTrue' || op === 'BeFalse') { ok = truthy(a) === (op === 'BeTrue'); if (ok === not) no('Expected ' + ((op === 'BeTrue') === not ? '$false' : '$true') + ',' + why + ' but got ' + fmt9(a) + '.'); return []; }
+    if (op === 'BeNullOrEmpty') { ok = a === null || a === undefined || a === '' || Array.isArray(a) && !a.length || !!a._hash && !hashKeys(a).length; if (ok === not) no(not ? 'Expected a value,' + why + ' but got $null or empty.' : 'Expected $null or empty,' + why + ' but got ' + fmt9(a) + '.'); return []; }
+    if (COMP9[op]) { ok = compare(COMP9[op][0], a, x); if (truthy(ok) === not) no('Expected the actual value to be ' + COMP9[op][not ? 2 : 1] + ' ' + fmt9(x) + ',' + why + ' but got ' + fmt9(a) + '.'); return []; }
+    if (/^(BeLike|Match)/.test(op)) { n = /Exactly$/.test(op); ok = compare(/^BeLike/.test(op) ? 'like' : 'match', cell(a), x, n); if (ok === not) no('Expected ' + (/^BeLike/.test(op) ? 'like wildcard ' : 'regular expression ') + fmt9(x) + ' to ' + (not ? 'not ' : '') + (n ? 'case sensitively ' : '') + 'match ' + fmt9(a) + ',' + why + ' but it did ' + (not ? 'match.' : 'not match.')); return []; }
+    if (op === 'Contain') { ok = input.some(function (z) { return order(z, x) === 0; }); if (ok === not) no('Expected ' + fmt9(x) + ' to ' + (not ? 'not ' : '') + 'be found in collection ' + fmt9(input) + ',' + why + ' but it was ' + (not ? 'found.' : 'not found.')); return []; }
+    if (op === 'BeIn') { ok = flat(x).some(function (z) { return order(z, a) === 0; }); if (ok === not) no('Expected collection ' + fmt9(flat(x)) + ' to ' + (not ? 'not ' : '') + 'contain ' + fmt9(a) + ',' + why + ' but it was ' + (not ? 'found.' : 'not found.')); return []; }
+    if (op === 'HaveCount') { n = num(x); ok = input.length === n; t = input.length === 1 ? str(input[0]) : fmt9(input); if (ok === not) { if (not) no(n ? 'Expected a collection with size different from ' + n + ',' + why + ' but got collection with that size ' + t + '.' : 'Expected a non-empty collection,' + why + ' but got an empty collection.'); no((n ? 'Expected a collection with size ' + n : 'Expected an empty collection') + ',' + why + ' but got ' + (input.length ? 'collection with size ' + input.length + ' ' + t + '.' : 'an empty collection.')); } return []; }
+    if (op === 'BeOfType') { t = x && x.t9 ? x.t9 : low(cell(x)).replace(/^\[|\]$/g, ''); ok = is6(a, { op: 'is', t: t }, ctx); if (ok === not) no('Expected the value to ' + (not ? 'not ' : '') + 'have type [' + (SHOWN9[t] || cell(x).replace(/^\[|\]$/g, '')) + '] or any of its subtypes,' + why + ' but got ' + (a === null ? '$null with type $null' : fmt9(a) + ' with type [' + (SHOWN9[low(typeName(a)).replace(/^system\./, '')] || typeName(a)) + ']') + '.'); return []; }
+    if (op === 'Exist') { f = ctx.pc.psParts(cell(a)); ok = !!(f && ctx.pc.node(f)); if (ok === not) no('Expected path ' + fmt9(a) + ' to ' + (not ? 'not ' : '') + 'exist,' + why + ' but it did ' + (not ? 'exist.' : 'not exist.')); return []; }
+    if (op === 'FileContentMatch') { f = ctx.pc.psParts(cell(a)); f = f && ctx.pc.node(f); ok = !!f && String(f.text || '').split('\n').some(function (l) { return re6(cell(x), 'i').test(l); }); if (ok === not) no('Expected ' + fmt9(x) + ' to ' + (not ? 'not ' : '') + 'be found in file ' + fmt9(a) + ',' + why + ' but it was ' + (not ? 'found.' : 'not found.')); return []; }
+    return throws9(el, ctx, a, b, not, x === null ? b.ExpectedMessage : x, why, no);
+  });
+  /* What's wrong when two values should be the same: the lines to show, or nothing. */
+  function be9(a, x, cs, why) {
+    var i, j, la = Array.isArray(a) ? a : [a], lx = Array.isArray(x) ? x : [x];
+    if (Array.isArray(x)) {
+      if (a === null || a === undefined) la = []; if (la.length !== lx.length) return ['Expected a collection ' + fmt9(x) + ' with length ' + lx.length + ',' + why + ' but got a collection ' + (la.length === 1 && !Array.isArray(a) ? fmt9(a) : fmt9(la)) + ' with length ' + la.length + '.'];
+      for (i = 0; i < lx.length; i++) if (be9(la[i], lx[i], cs, '')) return ['Expected collections to be the same,' + why + ' but they were different.', 'Collection lengths are both ' + lx.length + '.', 'Collections differ at index ' + i + '.', 'Expected: ' + fmt9(x), 'But was:  ' + fmt9(la)]; return null;
+    }
+    if (Array.isArray(a)) return ['Expected ' + fmt9(x) + ',' + why + ' but got ' + fmt9(a) + '.'];
+    if (typeof a === 'string' && typeof x === 'string') {
+      var p = cs ? a : low(a), q = cs ? x : low(x); if (p === q) return null; for (j = 0; j < p.length && j < q.length && p.charAt(j) === q.charAt(j); j++);
+      return ['Expected strings to be the same,' + why + ' but they were different.'].concat(a.length === x.length ? ['String lengths are both ' + a.length + '.'] : ['Expected length: ' + x.length, 'Actual length:   ' + a.length], ['Strings differ at index ' + j + '.', 'Expected: ' + fmt9(x), 'But was:  ' + fmt9(a), spaces9(11) + new Array(j + 1).join('-') + '^']);
+    }
+    return (a === null || a === undefined) !== (x === null || x === undefined) || order(a, x, cs) !== 0 ? ['Expected ' + fmt9(x) + ',' + why + ' but got ' + fmt9(a) + '.'] : null;
+  }
+  function throws9(el, ctx, sb, b, not, want, why, no) {
+    if (!sb || sb.k !== 'sb') throw err9(ctx, el, 'ArgumentException', 'Input is missing or not a ScriptBlock. Input to \'-Throw\' and \'-Not -Throw\' must be enclosed in curly braces.');
+    var e = null, k = new Ctx(ctx.pc, new Scope(ctx.scope), sb.full || ctx.src, ctx.file), msg, m, where = '', wild; k.tries = 1; k.in6 = true; k.cur = ctx.cur; ctx.pc.held = (ctx.pc.held || 0) + 1;
+    try { runBody(sb.body, k); } catch (x) { if (!(x instanceof Ret)) { if (!(x instanceof PsErr)) throw x; e = x; } } finally { ctx.pc.held--; k.items.forEach(function (x) { if (x && x._host !== undefined && !x.err6) ctx.items.push(x); }); }
+    if (e) { msg = errRec(e).str; m = /\n(At [^\n]*? char:\d+)\n(\+ [^\n]*)\n(\+ [^\n]*)/.exec('\n' + e.text); if (m) where = ' from ' + m[1].replace(/^At /, '') + '\n    ' + m[2] + '\n    ' + m[3]; }
+    wild = want === undefined || want === null ? null : cell(want);
+    if (not) { if (e) no.apply(null, ('Expected no exception to be thrown,' + why + ' but an exception "' + msg + '" was thrown' + where + '.').split('\n')); return []; }
+    if (!e) no('Expected an exception ' + (wild === null ? '' : 'with message like \'' + wild + '\' ') + 'to be thrown,' + why + ' but no exception was thrown.');
+    if (wild !== null && !wildRe(wild).test(msg)) no.apply(null, ('Expected an exception with message like \'' + wild + '\' to be thrown,' + why + ' but the message was \'' + msg + '\'.' + where).split('\n'));
+    return [];
+  }
+
+  /* ── Mock ── a stand-in for a command, for as long as the test or the block it's in */
+  pdef9('Mock', { pos: ['CommandName', 'MockWith'], named: ['ParameterFilter', 'ModuleName', 'RemoveParameterType', 'RemoveParameterValidation'], sw: ['Verifiable'] }, function (el, ctx) {
+    var b = bind(el, this.spec, ctx), P = ctx.pc.pest9, n = cell(b.CommandName), l = low(ALIAS[low(n)] || n), e; if (!P) return [{ _host: MISSING }]; if (P.phase !== 'run') throw err9(ctx, el, 'RuntimeException', '(On the practice PC, a Mock goes in a test or in BeforeAll or BeforeEach, not straight in a Describe.)'); if (b.ModuleName !== undefined) return [{ _host: MISSING }];
+    if (!CMDLETS[l] && !ctx.scope.get('function:' + l) && !auto6(l, ctx, el) && !NATIVE.test(l)) { e = err9(ctx, el, 'CommandNotFoundException', 'Could not find Command ' + n); throw e; }
+    last9(P.frames).mocks.push({ cmd: l, sb: b.MockWith && b.MockWith.k === 'sb' ? b.MockWith : null, only: b.ParameterFilter && b.ParameterFilter.k === 'sb' ? b.ParameterFilter : null, scope: ctx.scope, src: ctx.src, file: ctx.file, at: (ctx.file || '') + ':' + line9(ctx.src, el.at) }); return [];
+  });
+  function mocks9(P, l) { var out = [], i; for (i = P.frames.length - 1; i >= 0; i--) out = out.concat(P.frames[i].mocks.filter(function (m) { return m.cmd === l; }).reverse()); return out.filter(function (m) { return m.only; }).concat(out.filter(function (m) { return !m.only; })); }
+  /* What a command was called with, by the names of its settings. */
+  function given9(el, ctx, l, input) {
+    var fn = ctx.scope.get('function:' + l), c = CMDLETS[l], b, o = {}, st; if (fn) { st = { k: 'grab9' }; fnWas9({ k: 'sb', body: [st], params: fn.params || (fn.body[0] && fn.body[0].k === 'param' ? fn.body[0].params : []), full: fn.full, file: fn.file, name: fn.name }, el, ctx, input); (fn.params || (fn.body[0] && fn.body[0].params) || []).forEach(function (p) { o[p.v] = st.got[low(p.v)]; }); o._given = el.args.filter(function (a) { return a.p !== undefined; }).length; return o; }
+    el.who = c ? c.name : el.name; if (!c || !c.spec) return o; b = bind(el, c.spec, ctx); keys(b).forEach(function (k) { if (k !== '_pos' && b[k] !== undefined) o[k] = b[k]; }); return o;
+  }
+  function asks9(sb, m, vars, ctx) { var k = new Ctx(ctx.pc, new Scope(m.scope), m.src, m.file); k.tries = 1; k.in6 = true; keys(vars).forEach(function (n) { if (n !== '_given') k.scope.set(n, vars[n]); }); return truthy(one(runStmts(sb.body, k))); }
+  function mock9(l, el, ctx, input) {
+    var P = ctx.pc.pest9, ms, vars, hit, k, r; if (!P || P.phase !== 'run' || !P.frames.length) return null; ms = mocks9(P, l); if (!ms.length) return null; el = once7(el, ctx); vars = given9(el, ctx, l, input);
+    hit = ms.filter(function (m) { return !m.only || asks9(m.only, m, vars, ctx); })[0]; if (!hit) return null;
+    P.calls.push({ cmd: l, vars: vars, frames: P.frames.slice(), scope: hit.scope, src: hit.src, file: hit.file, at: hit.at }); if (!hit.sb) return [];
+    if (hit.sb.body[0] && hit.sb.body[0].k === 'param') return fnWas9({ k: 'sb', body: hit.sb.body, params: hit.sb.body[0].params, full: hit.src, file: hit.file, name: el.name }, el, ctx, input);
+    k = new Ctx(ctx.pc, new Scope(hit.scope), hit.src, hit.file); k.tries = 1; k.in6 = true; keys(vars).forEach(function (n) { if (n !== '_given') k.scope.set(n, vars[n]); }); if (input) k.scope.set('input', input);
+    ctx.pc.held = (ctx.pc.held || 0) + 1; try { runBody(hit.sb.body, k); } catch (e) { if (!(e instanceof Ret)) throw e; } finally { ctx.pc.held--; } r = k.items; return r;
+  }
+  function invoked9(el, ctx, b, not, name) {
+    var P = ctx.pc.pest9, n = cell(name), l = low(ALIAS[low(n)] || n), times = b.Times === undefined ? 1 : num(b.Times), exact = !!b.Exactly || times === 0 && b.Times !== undefined, fr, at, i, all, hits, ok, plural = function (k) { return k + (k === 1 ? ' time' : ' times'); }, show, lines, s = b.Scope === undefined ? null : low(cell(b.Scope)), c = CMDLETS[l] ? CMDLETS[l].name : n;
+    if (!P || P.phase !== 'run') return [{ _host: MISSING }]; if (!mocks9(P, l).length) throw err9(ctx, el, 'RuntimeException', 'Should -Invoke: Could not find Mock for command ' + n + ' in script scope. Was the mock defined? Did you use the same -ModuleName as on the Mock? When using InModuleScope are InModuleScope, Mock and Should -Invoke using the same -ModuleName?');
+    fr = P.frames; at = last9(fr); if (s && s !== 'it') for (i = fr.length - 1; i >= 0; i--) if (/^\d+$/.test(s) ? fr.length - 1 - i === +s : low(fr[i].of.kind) === s) { at = fr[i]; break; }
+    all = P.calls.filter(function (x) { return x.cmd === l && x.frames.indexOf(at) >= 0; }); hits = all.filter(function (x) { return !b.ParameterFilter || asks9(b.ParameterFilter, { scope: ctx.scope, src: ctx.src, file: ctx.file }, x.vars, ctx); });
+    ok = not ? b.Times === undefined ? !hits.length : exact ? hits.length !== times : hits.length < times : exact ? hits.length === times : hits.length >= times; if (ok) return [];
+    show = function (x) { return '  ' + (hits.indexOf(x) >= 0 ? '[*] ' : '[ ] ') + c + keys(x.vars).filter(function (k) { return k !== '_given' && x.vars[k] !== null && x.vars[k] !== undefined && x.vars[k] !== false; }).sort().map(function (k) { var v = x.vars[k]; return ' -' + k + ' ' + (v && v._hash ? '@{' + hashKeys(v).map(function (h) { return h + '=' + fmt9(v[low(h)]); }).join('; ') + '}' : v && v.k === 'sb' ? '{' + v.src + '}' : fmt9(v)); }).join('') + ' from ' + x.at; };
+    lines = [not ? 'Expected ' + c + ' not to be called' + (b.Times === undefined ? '' : exact ? ' exactly ' + plural(times) : ' ' + plural(times) + ' or more') + ',' + because9(b) + ' but it was called ' + plural(hits.length) : 'Expected ' + c + ' to be called ' + (exact ? plural(times) + ' exactly' : 'at least ' + plural(times)) + ',' + because9(b) + ' but was called ' + plural(hits.length), 'Performed invocations:'].concat(all.length ? all.map(show) : ['  <none>']); no9(ctx, el, lines);
+  }
+
+/*L5END*/  /* What Level 4's cmdlets are for, and how they're typed. */
   var SYN7 = { 'Invoke-RestMethod': 'Sends an HTTP or HTTPS request to a RESTful web service.', 'Invoke-WebRequest': 'Gets content from a web page on the Internet.', 'Measure-Command': 'Measures the time it takes to run script blocks and cmdlets.', 'Get-ItemPropertyValue': 'Gets the value for one or more properties of a specified item.', 'Set-ItemProperty': 'Creates or changes the value of a property of an item.',
     'New-ItemProperty': 'Creates a new property for an item and sets its value.', 'New-PSSession': 'Creates a persistent connection to a local or remote computer.', 'Get-PSSession': 'Gets the PowerShell sessions on local and remote computers.', 'Remove-PSSession': 'Closes one or more PowerShell sessions (PSSessions).', 'Start-Job': 'Starts a PowerShell background job.', 'Get-Job': 'Gets PowerShell background jobs that are running in the current session.',
     'Wait-Job': 'Waits until one or all of the PowerShell jobs running in the session are in a terminating state.', 'Receive-Job': 'Gets the results of the PowerShell background jobs in the current session.', 'Stop-Job': 'Stops a PowerShell background job.', 'Remove-Job': 'Deletes a PowerShell background job.', 'Read-Host': 'Reads a line of input from the console.', 'Get-Credential': 'Gets a credential object based on a user name and password.',
