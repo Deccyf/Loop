@@ -3125,6 +3125,8 @@ support had them run together in one paragraph. The Windows keys gained `@ = [ ]
 **Checked against** Microsoft Learn (winget's commands, sysprep, Autopilot, Intune's rings, functions, splatting, try and catch, remote variables,
 the CSV and Group-Object cmdlets, Rename- and Add-Computer, the Active Directory cmdlets, the bug check pages, event 41, the stop-error figures,
 bcdedit, the storage cmdlets), the NCSC's page on storage media, and Article 33 of the UK GDPR at legislation.gov.uk (72 hours).
-**Not confirmed from a maker's page:** the memory test's event numbers (1201 and 1202 come from forum answers on Microsoft Q&A and elsewhere), the exact
-wording of winget's messages in its current version, and when each PC gets the black stop screen. The ICO's own site refuses scripts.
+The black stop screen came with Windows 11 24H2 (Microsoft's IT pro blog, "Resilience in action for Windows devices"; its support page says the
+colour depends on the version).
+**Not confirmed from a maker's page:** the memory test's event numbers (1201 and 1202 come from third-party guides and forum answers, which agree)
+and the exact wording of winget's messages in its current version. The ICO's own site refuses scripts.
 Tests: `t_it5.js` (195), 50 more answers in `itcases.json`, `check-it.js` (467 steps, 99 tasks).
