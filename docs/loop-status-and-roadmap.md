@@ -1,6 +1,6 @@
 # Loop: status and roadmap (as of 22 December 2026)
 
-Loop is the learn-to-code app built in this Project. The live version is 70, on `main`: GitHub Pages builds and publishes it as the
+Loop is the learn-to-code app built in this Project. The live version is 71, on `main`: GitHub Pages builds and publishes it as the
 installable version at https://deccyf.github.io/Loop/, and the same commit is published inside Claude.
 NOTES.md has the full history.
 
@@ -37,6 +37,7 @@ NOTES.md has the full history.
   that can be left alone without giving away a key. Twelve lessons.
 - **PowerShell, Level 5**: tests, classes, speed, signing, and a release of
   the module. Twelve lessons. Every course now has five levels.
+- **Sounds for Blink**: small noises that match its movements, under the Sounds switch.
 - **Bold text**: eleven cards in four courses showed asterisks round words that should have been bold.
 
 ## Proposed order of next work

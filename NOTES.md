@@ -3278,7 +3278,7 @@ Windows, needs no -NuGetApiKey for a folder (2.2.5's own code says so); and how 
 **Left out on purpose:** the question about an untrusted publisher, and the one about installing NuGet; and a real signature block is several times longer.
 Tests: `t_ps5.js` (144), `t_ps_real.js` (1,846), `check-ps.js` (469 steps, 135 tasks) with 672 other answers; all twelve lessons walked right and wrong.
 
-## Sounds for Blink (22 December 2026, on the branch, not yet on main)
+## Sounds for Blink (22 December 2026, live since Version 71)
 Asked for by the owner: sounds, and no speaking. Seven soft pops and slides (`MOVES`, `bop` and `moveSound`, 05-extras.js), each made for one of Blink's movements and as
 long as it: a hop, nod, wave, cheer, spin, droop, and waking up. They are heard when Blink is tapped or given an outfit, on every fifth right answer in a row, at the
 end of a lesson, and when Blink says hello or wakes. An ordinary answer keeps its chime and has nothing added. Where a chime comes first, Blink's
